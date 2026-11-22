@@ -50,6 +50,9 @@ MonoBehaviour:
   - Tiles
   - Floor
   - GroundTiles
+  - HOB_StrawberryRow
+  - HOB_MelonVineRow
+  - HOB_GrapeTrellis
   tentPrefixes:
   - MO_Tent
   - CF_Tent

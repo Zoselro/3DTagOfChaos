@@ -282,4 +282,133 @@ public class Request1122Tests
         foreach (Light l in jam.GetComponentsInChildren<Light>(true)) Assert.LessOrEqual(l.intensity, 1.0f, "jam factory is not blinding");
         Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Material>("Assets/09. Environment/HeavenOfBakery/SkyCannons/M_SkyCannon_Door.mat"), "cannon back door material");
     }
+
+    // ---------------- §93-3 재료 건물: 계단 옆 틈·문고리·방 바닥 아래 비침 ----------------
+
+    [Test]
+    public void MaterialBuildings_HaveSolidFillBoxes_AndNoDoorHandles()
+    {
+        foreach (string n in P93BakeryFix.Buildings)
+        {
+            var pf = AssetDatabase.LoadAssetAtPath<GameObject>(P93BakeryFix.PrefabPath(n));
+            Assert.IsNotNull(pf, n);
+            Transform fill = pf.transform.Find("Model/" + P93BakeryFix.FillName);
+            Assert.IsNotNull(fill, n + ": fill boxes under Model (so the giant/destruction treat them like the building)");
+            BoxCollider[] boxes = fill.GetComponents<BoxCollider>();
+            Assert.GreaterOrEqual(boxes.Length, 3, n + ": under-room box + both stair-side gaps");
+            Assert.IsTrue(boxes.All(b => !b.isTrigger), n);
+            P93BakeryFix.InteriorFloors(pf.transform, out float floor, out Rect room);
+            Assert.Greater(floor, 1f, n + ": raised room floor");
+            Assert.IsTrue(boxes.Any(b => b.size.x > room.width * 0.9f && b.center.y + b.size.y * 0.5f < floor), n + ": the base under the room is solid but below the floor");
+            Assert.IsTrue(boxes.All(b => b.center.y + b.size.y * 0.5f <= floor - 0.05f), n + ": no box sticks up through the room floor");
+            MeshFilter shell = pf.GetComponentsInChildren<MeshFilter>(true).First(m => m.name == "HOB_BLD_" + n);
+            Mesh mesh = shell.sharedMesh;
+            var subs = Enumerable.Range(0, mesh.subMeshCount).Select(i => mesh.GetTriangles(i)).ToList();
+            Matrix4x4 M = pf.transform.worldToLocalMatrix * shell.transform.localToWorldMatrix;
+            Assert.AreEqual(0, P93BakeryFix.DoorHandleTris(mesh, subs, M, floor, room).Count, n + ": no floating door-handle pieces left in the doorway");
+        }
+        var jam = AssetDatabase.LoadAssetAtPath<GameObject>(P93BakeryFix.PrefabPath("JamFactory"));
+        StringAssert.EndsWith("_P93", jam.GetComponentsInChildren<MeshFilter>(true).First(m => m.name == "HOB_BLD_JamFactory").sharedMesh.name, "jam factory uses the cleaned mesh");
+    }
+
+    [Test]
+    public void LeakScan_FindsAGapRayThatReachesUnderTheRoom()
+    {
+        // 상자 하나짜리 가짜 건물: 방(바닥 2 m) 앞 벽에 틈이 있으면 광선이 방 아래까지 들어간다
+        var root = new GameObject("_LeakTest");
+        try
+        {
+            var wallL = new GameObject("WallL"); wallL.transform.SetParent(root.transform, false);
+            var bl = wallL.AddComponent<BoxCollider>(); bl.center = new Vector3(-3f, 1f, 5f); bl.size = new Vector3(5f, 2f, 0.5f);
+            var wallR = new GameObject("WallR"); wallR.transform.SetParent(root.transform, false);
+            var br = wallR.AddComponent<BoxCollider>(); br.center = new Vector3(3f, 1f, 5f); br.size = new Vector3(5f, 2f, 0.5f); // 가운데 1 m 틈
+            var mc = new GameObject("Shell").AddComponent<MeshCollider>(); mc.transform.SetParent(root.transform, false);
+            var m = new Mesh { vertices = new[] { new Vector3(-6, 0, -6), new Vector3(6, 0, -6), new Vector3(6, 3, 6), new Vector3(-6, 3, 6) }, triangles = new[] { 0, 2, 1, 0, 3, 2 } };
+            mc.sharedMesh = m;
+            Physics.SyncTransforms();
+            var shell = new Bounds(Vector3.zero, new Vector3(12f, 3f, 12f));
+            var leaks = P93BakeryFix.ScanSide(root.transform, shell, Rect.MinMaxRect(-5f, -5f, 5f, 4.5f), 2f, 0);
+            Assert.IsTrue(leaks.Count > 0 && leaks.All(l => Mathf.Abs(l.U) < 0.8f), "only the 1 m gap leaks");
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
+    // ---------------- §93-9 고원 가장자리 얕은 띠 ↔ 하늘 섬 바닥 깜빡임 ----------------
+
+    [Test]
+    public void PlateauRim_HasNoShallowBandNearTheSkyFloor()
+    {
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(P93RampEntryClear.MeshPath);
+        Assert.IsNotNull(mesh);
+        const float scale = 100f;   // HOB_Plateau_Sky68 모델 크기(장면의 Plateau_*/Model)
+        int band = mesh.vertices.Count(v =>
+        {
+            float h = v.z * scale, r = new Vector2(v.x, v.y).magnitude * scale;
+            return r >= P93RampEntryClear.RimFrom && r <= P93RampEntryClear.RimTo && h > 0.0005f && h <= P93RampEntryClear.RimBand;
+        });
+        Assert.AreEqual(0, band, "no rim vertex sits 0-11 cm above the top, where it would fight the sky floor (+5 cm)");
+        Assert.Greater(P93RampEntryClear.RimBand, HeavenOfBakeryMapBuilder.SubGroundLift, "the flattened band covers the sky floor height");
+    }
+
+    // §93-9b 경사로 꼭대기 흰 발판이 고원 윗면(48.000 m)과 같은 높이로 겹쳐 깜빡였다 → 복사한 경사로 메시에서 발판만 2 cm 올림
+    [Test]
+    public void RampLandings_AreLiftedOffThePlateauTop_InAllThreeRamps()
+    {
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(P93RampEntryClear.RampMeshPath);
+        Assert.IsNotNull(mesh, "lifted ramp mesh asset");
+        Mesh src = AssetDatabase.LoadAllAssetsAtPath("Assets/09. Environment/HeavenOfBakery/HQ/Models/HOB_SwitchRamp_Wide_48m.fbx").OfType<Mesh>().First();
+        Vector3[] a = src.vertices, b = mesh.vertices;
+        Assert.AreEqual(a.Length, b.Length);
+        int moved = 0;
+        for (int i = 0; i < a.Length; i++)
+        {
+            float d = (b[i] - a[i]).magnitude * 100f;   // 모델 크기 100 → m
+            if (d < 1e-5f) continue;
+            moved++;
+            Assert.AreEqual(P93RampEntryClear.LandingLift, d, 0.001f, "only the landing moves, by LandingLift");
+        }
+        Assert.Greater(moved, 0, "the landing top was lifted");
+        Assert.Less(P93RampEntryClear.LandingLift, HeavenOfBakeryMapBuilder.SubGroundLift, "still under the sky floor");
+        string guid = AssetDatabase.AssetPathToGUID(P93RampEntryClear.RampMeshPath);
+        string scene = System.IO.File.ReadAllText("Assets/Scenes/Maps/HeavenOfBakery.unity");
+        int uses = 0; for (int k = scene.IndexOf(guid); k >= 0; k = scene.IndexOf(guid, k + 1)) uses++;
+        Assert.GreaterOrEqual(uses, 6, "Ramp_SW/N/SE MeshFilter + MeshCollider use the lifted mesh");
+    }
+
+    // ---------------- §93-8 HeavenOfBakery 하프 곡(TwinHands 시작 → Cascade, 페르마타로 끝) ----------------
+
+    // (사용자가 60초 두 가지를 들어 보고 고르기로 해 게임에 넣지 않음 — BakeryPaint.ogg 는 옛 곡으로 되돌림. 고른 뒤 길이를 바꿔 다시 켤 것)
+    // [Test]
+    // public void BakeryPaint_IsTheTwinCascadeHarp_EndingOnAFermata()
+    // {
+    //     var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/10. Audio/BGM/BakeryPaint.ogg");
+    //     Assert.IsNotNull(clip);
+    //     Assert.AreEqual(93f, clip.length, 1.5f, "TwinHands 7.3 s + short Cascade intro 5.7 s + Cascade + ritardando + fermata");
+    //     Assert.AreEqual(2, clip.channels);
+    //     // var data = new float[clip.samples * clip.channels];
+    //     // Assert.IsTrue(clip.GetData(data, 0));
+    //     // float Rms(float a, float b)
+    //     // {
+    //     //     int s = (int)(a * clip.frequency) * clip.channels, e = (int)(b * clip.frequency) * clip.channels;
+    //     //     double sum = 0; for (int i = s; i < e; i++) sum += data[i] * data[i];
+    //     //     return Mathf.Sqrt((float)(sum / Mathf.Max(1, e - s)));
+    //     // }
+    //     // float body = Rms(40f, 41f), held = Rms(85f, 86f), end = Rms(clip.length - 1f, clip.length - 0.05f);
+    //     // Assert.Greater(held, body * 0.25f, "the fermata chord still rings 2 s after it starts");
+    //     // Assert.Less(end, body * 0.1f, "and has died away by the end");
+    //     // (스트리밍으로 가져온 곡이라 GetData를 못 쓴다 — 페르마타 울림은 만들 때 h92/harp6.py 출력의 구간 음량으로 확인: 85 s −25 dB, 90 s −49 dB)
+    //     Assert.IsTrue(MusicCatalogSO.IsLoopById(MusicId.BakeryPaint), "plays again from the TwinHands opening after the fermata");
+    // }
+
+    // §93.F-4 사용자가 고른 곡: HarpFull11 — TwinHands 2마디(7.3초) → 글리산도·낮은 도입 없이 1마디(2.9초) 쉼 → Cascade 높은 하프 → 페르마타, 55초
+    [Test]
+    public void BakeryPaint_IsTheChosen55sTwinRestCascadeHarp()
+    {
+        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/10. Audio/BGM/BakeryPaint.ogg");
+        Assert.IsNotNull(clip);
+        Assert.AreEqual(55f, clip.length, 0.3f, "TwinHands 7.3 s + 2.9 s rest + Cascade 31.4 s + ritardando 3.8 s + fermata");
+        Assert.AreEqual(2, clip.channels);
+        // (스트리밍 곡이라 GetData 불가 — 쉼과 페르마타는 h92/harp8.py 출력 구간 음량으로 확인: 9.5 s −57 dB(쉼), 10.0 s −28 dB(Cascade 시작))
+        Assert.IsTrue(MusicCatalogSO.IsLoopById(MusicId.BakeryPaint), "plays again from the TwinHands opening after the fermata");
+    }
 }

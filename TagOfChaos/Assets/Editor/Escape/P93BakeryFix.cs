@@ -153,8 +153,8 @@ public static class P93BakeryFix
                 }
                 baseIndex += t.Length / 3;
             }
-            // (b) 잼 공장: 문 가운데 떠 있는 문고리 조각(따로 떨어진 작은 덩어리)
-            if (n == "JamFactory")
+            // (b) 문 가운데 떠 있는 문고리 조각(따로 떨어진 작은 덩어리) — 잼 공장(사용자 요청), 아몬드·밀에도 같은 조각이 있었다
+            // if (n == "JamFactory")
                 foreach (int tri in DoorHandleTris(src, subTris, M, mainFloor, rect)) if (drop.Add(tri)) handles++;
             if (drop.Count == 0) return n + ": nothing to clear";
             Mesh mesh = Object.Instantiate(src);
@@ -312,12 +312,26 @@ public static class P93BakeryFix
             {
                 // 벽 밑 낮은 띠(한 높이만)는 몸이 못 지나간다 — 0.6 m 넘게 위아래로 뚫린 틈만 막는다
                 if (run.Max(l => l.Y) - run.Min(l => l.Y) < 0.6f) continue;
-                float u0 = run.Min(l => l.U) - ScanStep * 0.6f, u1 = run.Max(l => l.U) + ScanStep * 0.6f;
-                float top = Mathf.Min(run.Max(l => l.Y) + ScanRise, floor - 0.08f);
-                float entry = run.Min(l => l.Entry);       // 바깥 면(이웃 광선이 처음 맞은 깊이) 중 가장 바깥
+                // float u0 = run.Min(l => l.U) - ScanStep * 0.6f, u1 = run.Max(l => l.U) + ScanStep * 0.6f;
+                // float top = Mathf.Min(run.Max(l => l.Y) + ScanRise, floor - 0.08f);
+                // float entry = run.Min(l => l.Entry);       // 바깥 면(이웃 광선이 처음 맞은 깊이) 중 가장 바깥
+                // float inside = RoomEdge(room, side, shell) + 0.1f; // 받침 상자와 겹치게
+                // Vector3 a = SidePoint(side, shell, u0, -0.5f, entry), b = SidePoint(side, shell, u1, top, inside);
+                // AddBox(fills, rootToModel, Vector3.Min(a, b), Vector3.Max(a, b), $"gap side{side}");
+                // 높이 층(ScanRise)마다 상자 하나 — 층마다 틈의 폭·바깥 면 깊이가 달라서(계단 옆 볼은 앞이 낮다), 한 상자로 막으면
+                // 낮은 볼 위로 보이지 않는 벽이 솟는다. 맨 아래 층은 땅 밑(−0.5 m)부터.
                 float inside = RoomEdge(room, side, shell) + 0.1f; // 받침 상자와 겹치게
-                Vector3 a = SidePoint(side, shell, u0, -0.5f, entry), b = SidePoint(side, shell, u1, top, inside);
-                AddBox(fills, rootToModel, Vector3.Min(a, b), Vector3.Max(a, b), $"gap side{side}");
+                float lowest = run.Min(l => l.Y);
+                foreach (IGrouping<int, Leak> layer in run.GroupBy(l => Mathf.RoundToInt(l.Y * 100f)).OrderBy(g => g.Key))
+                {
+                    float y = layer.Key / 100f;
+                    float u0 = layer.Min(l => l.U) - ScanStep * 0.6f, u1 = layer.Max(l => l.U) + ScanStep * 0.6f;
+                    float y0 = Mathf.Approximately(y, lowest) ? -0.5f : y - ScanRise * 0.5f;
+                    float y1 = Mathf.Min(y + ScanRise * 0.5f + 0.05f, floor - 0.08f);
+                    float entry = layer.Min(l => l.Entry);
+                    Vector3 a = SidePoint(side, shell, u0, y0, entry), b = SidePoint(side, shell, u1, y1, inside);
+                    AddBox(fills, rootToModel, Vector3.Min(a, b), Vector3.Max(a, b), $"gap side{side} y{y:F2}");
+                }
             }
         }
         info += $", leaking rays {leaks}";

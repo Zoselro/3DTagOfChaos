@@ -12991,12 +12991,12 @@ bool show = high && NearDropEdge(transform.position, 3f) && !gliding;
 | 1 | 마녀가 부른 거대 괴물이 밀 → 초콜릿·아몬드 고원으로 갈 때 이상해짐 | ✅ (§93.A 적용) | 고친 것: ① 경사로 끝 구간(가운데 선 끝 ↔ 거대 괴물 길)에서 "걸어서 못 감"으로 보고 가라앉았다 솟던 것(`GiantRampLinks.OnRampEnd` + `ReachableOnFoot`) ② 경사로 위에서 길을 다시 찾을 때 연결의 곧은 거리로 재서 되돌아 내려가기를 되풀이하던 것(`LeaveRamp`가 `Expand`한 실제 길이로 잼) ③ 고원→고원 길(약 30점)이 잘리지 않게 `GiantState.MaxPoints` 32 → 48. Play Mode: 밀 → 초콜릿 → 아몬드 → 밀 순서로 왕복 없이 따라감. 남은 것: 대상이 경사로 위에 있을 때 멍청해짐(사진: "Gave up on actor 1 … unreachable at (101.95, 43.03, −45.78)") → §93.A |
 | 1-후속 | 앞발 찍기를 걸어서 피할 수 있음 | ✅ (§93.B 적용) | 임시: 판정을 앞발 원 → 몸 중심~앞발 자리 선분 둘레 3.5 m(`GiantRules.InStompZone`). 사용자 결정(2026-11-22): **몸통 기준** — 몸통 둘레 범위에 들어오면 찍고, 찍는 순간 그 범위 안이면 죽는다 → §93.B |
 | 2 | 하늘 섬 경사로 입구 걸림돌(바위·꽃 조각) | ✅ | `P93RampEntryClear`: 고원 메시를 복사해 경사로 입구 8 m 안의 작은 덩어리(9 m 미만)만 지운 `HOB_Plateau_Sky68_RampClear`를 세 고원 MeshFilter·MeshCollider에 넣음(58조각·3,200삼각형). 원본 FBX는 그대로. 쿠키·거대 괴물 NavMesh 다시 구움 |
-| 3 | 술래가 재료 건물 계단 쪽으로 직진하면 건물을 뚫음 / 잼 공장 문고리에 걸림 / 잼 공장만 눈부심 | 🟡 눈부심만 ✅ | 눈부심: 잼 공장 안 불빛 세기 2.09 → 0.90, 범위 23.3 → 14.0(`HobBakeryBuildings.GlowScale/RangeScale` 0.43/0.6). 건물 뚫림·문고리: 조사 중(술래 `MonsterController` = ContinuousDynamic + 속도 이동, 건물 Shell/Room = 볼록 아닌 MeshCollider) |
-| 4 | 아몬드·밀 고원 z-fighting | ✅ | 하늘 섬 SubGround 3개를 +0.035 m 올림(바닥 48.050). `HeavenOfBakeryMapBuilder.SubGroundLift = 0.05` |
+| 3 | 술래가 재료 건물 계단 쪽으로 직진하면 건물을 뚫음 / 잼 공장 문고리에 걸림 / 잼 공장만 눈부심 | ✅ (§93.E) | 눈부심: 잼 공장 안 불빛 세기 2.09 → 0.90, 범위 23.3 → 14.0(`HobBakeryBuildings.GlowScale/RangeScale` 0.43/0.6). 건물 뚫림·문고리: 조사 중(술래 `MonsterController` = ContinuousDynamic + 속도 이동, 건물 Shell/Room = 볼록 아닌 MeshCollider) |
+| 4 | 아몬드·밀 고원 z-fighting | ✅ (§93.E 추가) | 하늘 섬 SubGround 3개를 +0.035 m 올림(바닥 48.050). `HeavenOfBakeryMapBuilder.SubGroundLift = 0.05` |
 | 5 | 호박 마차가 1층 안에서만 이동 → 맵 4곳에 무작위 | ✅ | `EscapeManager.TryRandomPointAnyFloor`(본섬 + `SubSlot_` 하늘 섬 3곳 중 고르게, 안 되면 다음 층). Play Mode 200번: 본섬 49 / 하늘 섬 56·53·42 / 실패 0 |
 | 6 | 맞은 자리 효과 | ✅ | `ImpactFx` 새로 만듦. 물풍선 = 고무 조각 + 늘어난 물방울 + 물안개 + 물 고리. 레이저 건(스턴건)·뿅망치 = 효과 없음(`ToolHitReceiver`의 `ToolFx.Play` 주석). 껌 수류탄 = 네모 파편 대신 뾰족한 금속 파편 + 껌 껍질 + 불꽃 + 연기 + 빛(`GumTrapPresenter.Splat` → `ImpactFx.GumShrapnel`). Play Mode 사진 확인 |
 | 7 | 대포 뒷문이 깨진 것처럼 보임 | ✅ | Blender `c93/door.py`: 옛 문을 몸통에 다시 붙이고 새 문(뚜껑·테·안쪽 고리·손잡이·경첩·리벳)과 구멍(검은 원판 + 금빛 테) 메시 따로. 문은 위로 열려 몸통 위로 넘어감(`SkyCannonView.Pose`). 원본은 Blender 저장소 `transfer/P91` |
-| 8 | HeavenOfBakery BGM | ⏸ | 사용자가 들어 보고 고름 |
+| 8 | HeavenOfBakery BGM | ✅ 완료 — HarpFull11(55초) 반영 (§93.F-4) | 사용자 결정: TwinHands로 시작(7~8초) → Cascade(낮은 첫 부분 5~7초로 줄임) → 페르마타로 끝 |
 
 ### §93.A 거대 괴물 NavMesh 분석 — 왜 멍청해지는가
 
@@ -13089,3 +13089,56 @@ A-1 → A-2 → A-4 → A-3 → A-5 → B → A-6 → A-7·B 시험 → Play Mod
 | B | ✅ | `GiantRules.StompBodyTrigger 5.5`·`StompBodyRadius 7.5`·`ShouldStompBody`·`InStompBody`·`BodyOfStomp`. `GiantBrain.TryBodyStomp`(매 프레임, 산 사람 누구든 가장 가까운 사람 쪽). `Judge` = 몸 중심 둘레. 옛 `ShouldStomp`·`InStompRange`·임시 `InStompZone`·`Think` 안 밟기 분기 주석 |
 | 시험 | ✅ | `Request1122Tests` 15개 통과(새 7개: 몸통 밟기 2, `Locate`, `LeadBetween`, 굽기 규칙 하나, 맞은 자리 효과, §93 에셋). `Request1107Tests`의 옛 앞발 원 시험 2개는 주석(몸통 시험으로 바뀜). 같은 묶음의 `Settings_HaveModelClipsAndSlimeCharacter`는 `GiantSettingsSO.SpawnChance`가 1.0(시험 기대 0.3)이라 실패 — 이번 변경과 무관(시험하려고 100%로 둔 값으로 보임) |
 | Play Mode | ✅ | 쿠키가 아몬드 경사로를 오르는 동안 거대 괴물이 경사로 아래 끝(9,0,80) → 가운데 선 → 쿠키 자리로 걸어 올라감 → 고원 → 쿠키가 대포로 밀 쪽으로 가자 되돌아 내려와 본섬을 가로질러 쫓음. 마법진 이동·"Gave up" 없음. 쿠키가 몸 5.5 m 안에 들어오자 바로 찍어 1.3 m에서 죽임. 한 번은 시작 가장자리에서 곧장 달아나 "hit nobody"(설계한 좁은 탈출 폭) |
+
+
+### §93.E 재료 건물 4채 고침 (2026-11-22, `P93BakeryFix`)
+
+| 문제 | 원인(잰 값) | 고친 것 |
+|---|---|---|
+| 술래가 계단 옆으로 직진하면 건물을 뚫음 | 충돌체(`COL_*_Shell`, 줄인 껍데기)에 계단 옆 볼(벽) 안쪽 면이 빠져 땅 높이에 폭 0.5~1 m 틈이 건물 뒤 벽까지 뚫림. 술래 몸 충돌체는 반지름 0.31 m·키 1.1 m(모습은 6.5 m)라 그 틈으로 지나감. Play Mode: 잼 공장 계단 오른쪽 끝(x 3.5)으로 걸으니 땅 높이(y 0)로 z −37 → −57(건물 뒤)까지 통과 | 프리팹마다 `Model/P93_SolidFill` 상자: ① 방 바닥 아래 받침(바닥보다 8 cm 아래까지) ② 네 방향에서 수평으로 쏜 광선이 방 아래까지 들어간 틈마다 높이 층(0.35 m)별 상자(층마다 그 높이의 바깥 면부터 — 앞이 낮은 볼 위로 보이지 않는 벽이 솟지 않게). 잼 27·아몬드 11·초콜릿 15·밀 18개. 다시 재면 새는 광선 0 |
+| 잼 공장 문고리에 걸림 | 문 가운데(방 바닥 위 약 3 m)에 떠 있는 갈색 조각 2개 = 문을 오려낸 뒤 남은 문고리(모습 메시만, 충돌체 없음) | 모습 메시에서 따로 떨어진 작은 덩어리(1.5 m 미만, 문 자리) 삼각형 지움 — 잼 22·아몬드 25·밀 4(같은 조각이 아몬드·밀에도 있었다) |
+| 방 바닥 깜빡임(아몬드·밀 등) | 덧붙인 방(`_Interior`) 바닥 바로 아래·위(−5~+25 cm)의 껍데기 윗면이 비침 | 방 바닥 삼각형 위에 있는 껍데기 윗면 지움(잼 3·아몬드 2). 고친 메시는 `Assets/09. Environment/HeavenOfBakery/Bakery/P93/*_P93.asset`, 원본 FBX 그대로 |
+
+- 쿠키·거대 괴물 NavMesh 다시 구움, 장면 저장.
+- Play Mode(술래): 틈 10곳으로 곧장 걸으니 모두 건물 앞(출발 4.7 m)에서 멈춤(예전 잼 공장은 뒤까지 통과). 계단 가운데로는 그대로 올라가 방에 들어감(잼 바닥 4.95, 초콜릿 2.75).
+- 시험: `Request1122Tests` 17개 통과(새 2개 `MaterialBuildings_HaveSolidFillBoxes_AndNoDoorHandles`, `LeakScan_FindsAGapRayThatReachesUnderTheRoom`). 전체 EditMode 524/526 → 남은 실패 1: `Request1107Tests.Settings_HaveModelClipsAndSlimeCharacter`(거대 괴물 확률 `GiantSettingsSO.SpawnChance` = 1.0, 시험 기대 0.3 — 시험하려고 100%로 둔 값). 다른 1개 `Request1119Tests.AllMaps_EveryDestructibleHasFractureModel`은 §92-7 하우스의 딸기·멜론·포도 줄(`HOB_StrawberryRow`·`HOB_MelonVineRow`·`HOB_GrapeTrellis`, 조각 모델 없음)이 부서지는 소품으로 잡혀 실패 → `DestructionRules.keepUnits`에 넣어 예전처럼 부서지지 않게(7/7 통과).
+- Blender 저장소 `transfer/P93`: 대포 뒷문 스크립트·FBX 6개·확인 사진(커밋, 푸시는 사용자).
+
+
+### §93.F 하늘 섬 가장자리 z-fighting · HeavenOfBakery 하프 곡 (2026-11-22)
+
+| 항목 | 원인·결정 | 한 것 |
+|---|---|---|
+| 경사로 입구 가장자리 갈색 쐐기(사진) | 고원 모델(`HOB_Plateau_Sky68`) 가장자리(가운데에서 60~70 m)에 윗면보다 0~10 cm 솟은 얕은 띠(꼭짓점 1,758개)가 있어 하늘 섬 바닥(+5 cm, 반지름 67 m)과 몇 cm 차이로 겹쳐 톱니처럼 깜빡였다(카메라를 1 mm 옮겨 바뀌는 픽셀 = 빨강으로 확인: `Plateau_N/Model y48.0`) | `P93RampEntryClear.FlattenRimBand`: 그 띠(0~11 cm)를 윗면 높이로 내림 — +18 cm 넘는 가장자리 턱은 그대로. `HOB_Plateau_Sky68_RampClear` 다시 만들고 NavMesh 다시 구움. Play Mode 같은 자리: 가장자리 빨간 줄 없어짐 |
+| BGM | 사용자: TwinHands는 처음부터 끝까지 음정이 같고, Cascade는 22초까지 낮은 부분이 너무 길다 → TwinHands로 시작해 7~8초 뒤 Cascade로, Cascade 첫 부분은 5~7초로, 끝은 페르마타 | 두 곡을 만든 같은 하프 합성기로 새로 연주(`h92/harp6.py`, 조성·빠르기 이음새가 튀지 않게): ① 0~7.3 s TwinHands 1~2마디(낮은 손 묻고 높은 손 대답, F→G장조로 옮겨 Cascade와 같은 조), 66 BPM, 마지막 박 G장조 글리산도로 넘김 ② 7.3~13.0 s Cascade 낮은 오스티나토 2마디(원래 8마디 ≈ 23초), 84 BPM ③ 13.0~79 s Cascade 높은 음이 쏟아지는 부분(원래 22.9초부터) 끝까지 ④ 마지막 마디 점점 느리게(리타르단도) → E단조(add9) 큰 화음을 굴리고 위 성부를 여리게 떨며(비스비글리안도) 약 6초 머문 뒤 사라짐(페르마타). 93.0 s, −18 LUFS, 반복 재생(끝나면 TwinHands 시작으로). `Assets/10. Audio/BGM/BakeryPaint.ogg` 교체(옛 파일: Blender 저장소 `transfer/P93/bgm_backup`), 미리듣기 `sfx_preview/HOB_HarpFull5/HarpFull6_TwinCascade.mp3` |
+
+시험: `Request1122Tests` 19개 통과(새 2개 `PlateauRim_HasNoShallowBandNearTheSkyFloor`, `BakeryPaint_IsTheTwinCascadeHarp_EndingOnAFermata`), `Request1011Tests` 통과(`BakeryPaint_IsAHarpLoop` 포함).
+
+
+#### §93.F-2 BGM 다시 — 60초 두 가지, 게임에는 아직 안 넣음 (2026-11-22)
+
+사용자: 게임에 넣지 말고 들어 보고 정함, 60초로 줄임, TwinHands 뒤 Cascade로 바뀌는 시점이 7~8초인 것과 13~14초인 것 두 가지. 끝은 둘 다 페르마타.
+- `BakeryPaint.ogg` 는 옛 곡(101 s)으로 되돌림, 93초짜리 시험 `BakeryPaint_IsTheTwinCascadeHarp_EndingOnAFermata` 는 주석 처리(고른 뒤 길이 바꿔 다시 켬).
+- `h92/harp7.py` (harp6과 같은 합성기, 전체 60.0 s, −18 LUFS):
+  - `HarpFull7_Twin8_Cascade60`: TwinHands 2마디 66 BPM(0~7.3 s) → Cascade 낮은 부분 2마디(~13.0 s) → 높은 음 11마디(Em C G B Em Am D B | Em Am D) → 느려지는 B7 마디 → 48.4 s E단조 페르마타, 60 s까지 울림.
+  - `HarpFull8_Twin14_Cascade60`: TwinHands 4마디 70 BPM(묻고 답하기 2번, 0~13.7 s) → Cascade 낮은 부분 2마디(~19.4 s) → 높은 음 9마디 → 느려지는 B7 마디 → 49.1 s 페르마타.
+- 미리듣기: Blender 저장소 `sfx_preview/HOB_HarpFull5/*.mp3`, ogg: `transfer/P93/bgm/`.
+
+시험: `Request1122Tests`·`Request1011Tests` 57개 통과.
+
+
+#### §93.F-3 경사로 꼭대기 z-fighting 다시 (2026-11-22, Play Mode 사진 105~107)
+
+- 원인: 경사로(`HOB_SwitchRamp_Wide_48m`, 세 경사로가 같은 메시) 꼭대기 흰 돌 발판이 경사로 바닥에서 정확히 48.000 m이고 고원 윗면도 48.000 m라, 두 면이 겹친 띠(입구 난간 옆)가 깜빡였다. §93.F에서 고원 가장자리 띠(0~11 cm)를 윗면 높이로 내리면서 발판과 높이가 똑같아져 생겼다 — 앞서 확인한 곳은 발판 옆 하늘 섬 바닥 가장자리였다.
+- 고친 것: `P93RampEntryClear.LiftRampLandings` — 원본 FBX는 두고 복사 메시 `HOB_SwitchRamp_Wide_48m_P93.asset`에서 48.000 m 높이의 위를 보는 면(꼭짓점 10개)만 2 cm 올림(하늘 섬 바닥 +5 cm보다 아래). 세 경사로의 MeshFilter·MeshCollider 교체, NavMesh 다시 굽고 씬 저장.
+- 확인: 편집 화면·Play Mode 모두 세 경사로 꼭대기에서 카메라 1 mm 흔들기 비교 → 발판 띠의 빨간 줄 없어짐(남은 점은 먼 무늬의 반짝임). 시험 `RampLandings_AreLiftedOffThePlateauTop_InAllThreeRamps` 추가, `Request1122Tests` 19개 통과.
+- 주의: `HeavenOfBakeryMapBuilder`로 맵을 다시 만들면 원본 메시로 돌아가므로 메뉴 §93 Clear Ramp Entries → §93 Lift Ramp Landings 를 다시 실행.
+
+#### §93.F-4 BGM 확정 — HarpFull11, 55초 (2026-11-22)
+
+사용자 요청 순서: HarpFull7에서 글리산도 뒤 낮은 부분만 나오는 2마디(멈춘 것처럼 들림) 삭제·55초(HarpFull9) → 글리산도도 삭제(HarpFull10) → 그 자리에 2~4초 쉼(HarpFull11) → "게임에 반영".
+- `h92/harp8.py` (harp7 + 환경 변수 `NOB`=낮은 도입 빼기, `NOGL`=글리산도 빼기, `GAP`=쉼 초, `TOTAL`=전체 길이, `REPA`=TwinHands 2마디를 그대로 한 번 더).
+- 반영한 곡 `HarpFull11_Twin_Rest_Cascade55`: TwinHands 2마디 66 BPM(0~7.3 s) → 1마디(2.86 s, Cascade 박자) 쉼 → 10.1 s부터 Cascade 높은 음 11마디 → 느려지는 B7 마디 → 45.5 s E단조 페르마타, 55.0 s까지 울림. 구간 음량: 9.5 s −57 dB(쉼), 10.0 s −28 dB.
+- `Assets/10. Audio/BGM/BakeryPaint.ogg` 교체(55.0 s, 스테레오, 반복). 시험 `BakeryPaint_IsTheChosen55sTwinRestCascadeHarp` 추가(옛 93초 시험은 주석으로 둠). `Request1122Tests`·`Request1011Tests` 59개 통과.
+- Play Mode(HeavenOfBakery, 쿠키 오프라인): Lobby·Prepare 단계에서 MusicB = BakeryPaint 재생 확인(음량 0.40). 준비가 끝나면(추격·타임어택) 배경음이 꺼지는 것은 원래 규칙(MusicRules.Select).
+- 게임에 넣지 않은 후보: `HarpFull12_TwinX2_Rest2_Cascade`(TwinHands 2마디를 두 번 → 2초 쉼 → Cascade → 51.9 s 페르마타, 61.4 s) — 사용자가 들어 보고 정함.

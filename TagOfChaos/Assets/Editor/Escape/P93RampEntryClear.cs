@@ -94,6 +94,7 @@ public static class P93RampEntryClear
             }
             mesh.SetTriangles(keep, s, false);
         }
+        int flattened = FlattenRimBand(mesh, scale);   // §93-9 가장자리 얕은 띠(바닥 위 0~11 cm)가 하늘 섬 바닥(+5 cm)과 깜빡였다
         mesh.RecalculateBounds();
         AssetDatabase.DeleteAsset(MeshPath);
         AssetDatabase.CreateAsset(mesh, MeshPath);
@@ -109,7 +110,92 @@ public static class P93RampEntryClear
         string bake = DecoyNavMeshBaker.BakeScene(scene) + " | " + GiantNavMeshBaker.BakeScene(scene, null);
         EditorSceneManager.MarkSceneDirty(scene);
         if (save) EditorSceneManager.SaveScene(scene);
-        return $"[P93RampEntryClear] entries {entries.Count}, pieces {bounds.Count}, removed {remove.Count} pieces / {removedTris} tris | {bake}";
+        return $"[P93RampEntryClear] entries {entries.Count}, pieces {bounds.Count}, removed {remove.Count} pieces / {removedTris} tris, rim band flattened {flattened} verts | {bake}";
+    }
+
+    // §93-9 고원 윗면(모델 z = 0) 가장자리(가운데에서 RimFrom~RimTo m)에 0~RimBand m 높이로 살짝 솟은 꼭짓점을 윗면 높이로 내린다.
+    // 하늘 섬 바닥(HeavenOfBakeryMapBuilder.SubGroundLift 위)과 몇 cm 차이로 겹쳐 가장자리가 톱니처럼 깜빡였다(사진: 경사로 입구 갈색 쐐기).
+    // 그보다 높은 가장자리 턱(+18 cm 넘게)은 그대로 둔다. 모델은 z가 위(크기 scale), 윗면 = z 0.
+    public const float RimFrom = 60f, RimTo = 70f, RimBand = 0.11f;
+    public static int FlattenRimBand(Mesh mesh, float scale)
+    {
+        Vector3[] v = mesh.vertices;
+        int n = 0;
+        for (int i = 0; i < v.Length; i++)
+        {
+            float h = v[i].z * scale, r = new Vector2(v[i].x, v[i].y).magnitude * scale;
+            if (r < RimFrom || r > RimTo || h <= 0.0005f || h > RimBand) continue;
+            v[i].z = 0f;
+            n++;
+        }
+        mesh.vertices = v;
+        return n;
+    }
+
+    // §93-9b 경사로 꼭대기 발판(흰 돌 타일, 경사로 바닥에서 48.000 m)이 고원 윗면(48.000 m)과 같은 높이로 겹쳐 입구 띠가 깜빡였다
+    // (FlattenRimBand가 가장자리 띠를 윗면 높이로 내린 뒤 생김, Play Mode 사진 105~107). 원본 FBX는 두고 복사한 메시에서
+    // 그 높이의 위를 보는 면 꼭짓점만 LandingLift 올린다 — 하늘 섬 바닥(+5 cm)보다는 아래라 섬 쪽에서는 계속 바닥이 덮는다.
+    public const string RampMeshPath = "Assets/09. Environment/HeavenOfBakery/HQ/Models/HOB_SwitchRamp_Wide_48m_P93.asset";
+    public const float LandingHeight = 48f, LandingTolerance = 0.003f, LandingLift = 0.02f;
+
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/§93 Lift Ramp Landings")]
+    public static void LiftMenu()
+    {
+        if (EditorApplication.isPlaying) { Debug.LogWarning("[P93RampEntryClear] Stop Play Mode first."); return; }
+        Debug.Log(LiftRampLandings(true));
+    }
+
+    public static string LiftRampLandings(bool save)
+    {
+        Transform ramps = GameObject.Find("Map").transform.Find("Ground/Ramps");
+        var models = ramps.Cast<Transform>().Select(r => r.Find("Model")).Where(t => t != null && t.GetComponent<MeshFilter>() != null).ToList();
+        if (models.Count == 0) return "[P93RampEntryClear] no ramps";
+        Transform m0 = models[0];
+        Mesh src = m0.GetComponent<MeshFilter>().sharedMesh;
+        if (src.name.EndsWith("_P93")) src = RampSourceMesh(src);
+        float baseY = m0.parent.position.y;
+        Vector3[] v = src.vertices;
+        var lift = new HashSet<int>();
+        for (int s = 0; s < src.subMeshCount; s++)
+        {
+            int[] t = src.GetTriangles(s);
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                Vector3 a = m0.TransformPoint(v[t[i]]), b = m0.TransformPoint(v[t[i + 1]]), c = m0.TransformPoint(v[t[i + 2]]);
+                bool flat = Mathf.Abs(a.y - baseY - LandingHeight) < LandingTolerance && Mathf.Abs(b.y - baseY - LandingHeight) < LandingTolerance && Mathf.Abs(c.y - baseY - LandingHeight) < LandingTolerance;
+                if (!flat || Vector3.Cross(b - a, c - a).y <= 0f) continue;
+                lift.Add(t[i]); lift.Add(t[i + 1]); lift.Add(t[i + 2]);
+            }
+        }
+        // 월드 위쪽 LandingLift m = 모델 좌표로
+        Vector3 up = m0.InverseTransformVector(Vector3.up * LandingLift);
+        foreach (int i in lift) v[i] += up;
+        var mesh = Object.Instantiate(src);
+        mesh.name = src.name + "_P93";
+        mesh.vertices = v;
+        mesh.RecalculateBounds();
+        AssetDatabase.DeleteAsset(RampMeshPath);
+        AssetDatabase.CreateAsset(mesh, RampMeshPath);
+        AssetDatabase.SaveAssets();
+        mesh = AssetDatabase.LoadAssetAtPath<Mesh>(RampMeshPath);
+        foreach (Transform t in models)
+        {
+            var mf = t.GetComponent<MeshFilter>(); mf.sharedMesh = mesh; EditorUtility.SetDirty(mf);
+            var mc = t.GetComponent<MeshCollider>(); if (mc != null) { mc.sharedMesh = null; mc.sharedMesh = mesh; EditorUtility.SetDirty(mc); }
+        }
+        Physics.SyncTransforms();
+        var scene = m0.gameObject.scene;
+        string bake = DecoyNavMeshBaker.BakeScene(scene) + " | " + GiantNavMeshBaker.BakeScene(scene, null);
+        EditorSceneManager.MarkSceneDirty(scene);
+        if (save) EditorSceneManager.SaveScene(scene);
+        return $"[P93RampEntryClear] ramps {models.Count}, landing verts lifted {lift.Count} by {LandingLift * 100f:F0} cm | {bake}";
+    }
+
+    private static Mesh RampSourceMesh(Mesh lifted)
+    {
+        foreach (Object o in AssetDatabase.LoadAllAssetsAtPath("Assets/09. Environment/HeavenOfBakery/HQ/Models/HOB_SwitchRamp_Wide_48m.fbx"))
+            if (o is Mesh m) return m;
+        return lifted;
     }
 
     // 경사로마다 가장 높은 곳(윗 끝 3 m 안 꼭짓점의 가운데) = 섬에 닿는 입구.

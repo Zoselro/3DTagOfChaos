@@ -52066,6 +52066,14 @@ PrefabInstance:
       propertyPath: m_StaticEditorFlags
       value: 22
       objectReference: {fileID: 0}
+    - target: {fileID: 4845468361734727433, guid: 95e5dae7c99d5d144aa1c6311645103c, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 6bab8c4b0df3f8944af9a625fe99e480, type: 2}
+    - target: {fileID: 5556482551980871220, guid: 95e5dae7c99d5d144aa1c6311645103c, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 6bab8c4b0df3f8944af9a625fe99e480, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
@@ -60683,6 +60691,14 @@ PrefabInstance:
       propertyPath: m_StaticEditorFlags
       value: 22
       objectReference: {fileID: 0}
+    - target: {fileID: 4845468361734727433, guid: 95e5dae7c99d5d144aa1c6311645103c, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 6bab8c4b0df3f8944af9a625fe99e480, type: 2}
+    - target: {fileID: 5556482551980871220, guid: 95e5dae7c99d5d144aa1c6311645103c, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 6bab8c4b0df3f8944af9a625fe99e480, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
@@ -146601,6 +146617,14 @@ PrefabInstance:
       propertyPath: m_StaticEditorFlags
       value: 22
       objectReference: {fileID: 0}
+    - target: {fileID: 4845468361734727433, guid: 95e5dae7c99d5d144aa1c6311645103c, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 6bab8c4b0df3f8944af9a625fe99e480, type: 2}
+    - target: {fileID: 5556482551980871220, guid: 95e5dae7c99d5d144aa1c6311645103c, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 6bab8c4b0df3f8944af9a625fe99e480, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
