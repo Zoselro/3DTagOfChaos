@@ -174,4 +174,112 @@ public class Request1122Tests
         Assert.IsFalse(proj.Split('\n').Any(l => l.Contains("WaterBubbleView.CreateSmall") && !l.TrimStart().StartsWith("//")), "thrown balloon is not the old bubble");
         Assert.Greater(ProjectileSystem.BalloonFlightScale, 1f);
     }
+
+    // ---------------- §93.B 앞발 찍기: 몸통 기준 ----------------
+
+    [Test]
+    public void GiantStomp_UsesTheBody_StartsWhenSomeoneComesNear()
+    {
+        Vector3 body = Vector3.zero;
+        Assert.IsTrue(GiantRules.ShouldStompBody(body, new Vector3(0.5f, 0f, 0.3f)), "right under the body");
+        Assert.IsTrue(GiantRules.ShouldStompBody(body, new Vector3(0f, 0f, -5f)), "behind the body");
+        Assert.IsTrue(GiantRules.ShouldStompBody(body, new Vector3(5.4f, 0f, 0f)), "at the side");
+        Assert.IsFalse(GiantRules.ShouldStompBody(body, new Vector3(5.6f, 0f, 0f)));
+        Assert.IsFalse(GiantRules.ShouldStompBody(body, new Vector3(0f, 4.5f, 0f)), "a floor above");
+        Assert.AreEqual(0.4f, GiantRules.StompImpactSeconds, 1e-4f, "user decision: fast stomp, paws land at 0.4 s");
+    }
+
+    [Test]
+    public void GiantStomp_UsesTheBody_KillsAroundTheBodyNotOnlyThePaws()
+    {
+        Vector3 body = new Vector3(10f, 0f, 10f);
+        float yaw = 90f;
+        Vector3 center = GiantRules.StompCenter(body, yaw);
+        Vector3 back = GiantRules.BodyOfStomp(center, yaw);
+        Assert.Less(Vector3.Distance(body, back), 1e-4f, "body is recovered from the paw point and the facing");
+        Assert.IsTrue(GiantRules.InStompBody(body, body + new Vector3(-6f, 0f, 2f)), "walked under and out behind");
+        Assert.IsTrue(GiantRules.InStompBody(body, body + new Vector3(0f, 0f, 7.4f)));
+        Assert.IsFalse(GiantRules.InStompBody(body, body + new Vector3(0f, 0f, 7.6f)));
+        Assert.IsFalse(GiantRules.InStompBody(body, body + new Vector3(0f, 3.5f, 0f)), "a floor above is safe");
+        // 0.4초 동안 6 m/s로 곧장 달아나도(2.4 m) 시작 거리 안에서는 판정 범위를 거의 못 벗어난다
+        Assert.GreaterOrEqual(GiantRules.StompBodyRadius, GiantRules.StompBodyTrigger + 6f * GiantRules.StompImpactSeconds - 0.5f);
+        string brain = System.IO.File.ReadAllText("Assets/02. Scripts/Escape/Giant/GiantBrain.cs");
+        Assert.IsTrue(brain.Split('\n').Any(l => l.Contains("InStompBody(") && !l.TrimStart().StartsWith("//")), "Judge uses the body rule");
+        Assert.IsTrue(brain.Split('\n').Any(l => l.Contains("TryBodyStomp(now, walkStart)") && !l.TrimStart().StartsWith("//")), "checked every frame");
+    }
+
+    // ---------------- §93.A 경사로 위 자리 ----------------
+
+    [Test]
+    public void Locate_CoversTheEndStubsAndBends_AndSplitsByHeight()
+    {
+        var list = new List<GiantRampLinks.Ramp> { SampleRamp() };
+        GiantRampLinks.Ramp r = list[0];
+        Assert.IsTrue(GiantRampLinks.Locate(new Vector3(0.3f, 0.05f, 1.5f), list, out _, out int seg, out float along), "end stub between the island path and the ramp");
+        Assert.AreEqual(0, seg);
+        Assert.AreEqual(1.5f, along, 0.1f);
+        Assert.IsTrue(GiantRampLinks.Locate(new Vector3(5f, 10f, 29.5f), list, out _, out _, out _), "3.5 m off the simplified line at the landing is still the ramp");
+        Assert.IsFalse(GiantRampLinks.OnRamp(new Vector3(5f, 10f, 29.5f), list, out _, out _), "(the old 3 m rule lost it here)");
+        Assert.IsFalse(GiantRampLinks.Locate(new Vector3(5f, 20f, 26f), list, out _, out _, out _), "10 m above the landing is not on it");
+        Assert.IsFalse(GiantRampLinks.Locate(new Vector3(-30f, 0f, -30f), list, out _, out _, out _));
+        Assert.AreEqual(r.Length, GiantRampLinks.Cumulative(r)[r.Line.Length - 1], 1e-3f);
+        Assert.IsTrue(GiantRampLinks.Locate(new Vector3(30f, 30f, 40f), list, out _, out _, out _) == false);
+    }
+
+    [Test]
+    public void LeadBetween_WalksTheLineBothWays_AndEndsOnTheSpot()
+    {
+        GiantRampLinks.Ramp r = SampleRamp();
+        float[] cum = GiantRampLinks.Cumulative(r);
+        float mid = (cum[2] + cum[3]) * 0.5f;          // 층참 가운데
+        List<Vector3> up = GiantRampLinks.LeadBetween(r, 1f, mid);
+        Assert.AreEqual(r.Line[1], up[0]);
+        Assert.AreEqual(r.Line[2], up[1]);
+        Assert.Less(Vector3.Distance(up[up.Count - 1], GiantRampLinks.PointAt(r, mid)), 1e-4f);
+        Assert.AreEqual(3, up.Count);
+        List<Vector3> down = GiantRampLinks.LeadBetween(r, r.Length, mid);
+        Assert.AreEqual(r.Line[4], down[0], "walks back from the top");
+        Assert.AreEqual(r.Line[3], down[1]);
+        Assert.AreEqual(3, down.Count);
+        Assert.AreEqual(r.Top, GiantRampLinks.PointAt(r, r.Length + 5f));
+        Assert.AreEqual(r.Bottom, GiantRampLinks.PointAt(r, -1f));
+    }
+
+    [Test]
+    public void GiantNavMesh_EditorBakeUsesTheGameRules()
+    {
+        string baker = System.IO.File.ReadAllText("Assets/Editor/Maps/GiantNavMeshBaker.cs");
+        Assert.IsTrue(baker.Split('\n').Any(l => l.Contains("MapNavMeshRules.GiantSources(") && !l.TrimStart().StartsWith("//")),
+            "editor bake = runtime bake (ramps not walkable), so editor checks see the game's path");
+        string brain = System.IO.File.ReadAllText("Assets/02. Scripts/Escape/Giant/GiantBrain.cs");
+        Assert.IsTrue(brain.Split('\n').Any(l => l.Contains("ChaseOnRamp(now, pose, t,") && !l.TrimStart().StartsWith("//")), "targets on a ramp are chased along it");
+        Assert.IsTrue(brain.Split('\n').Any(l => l.Contains("RouteDistance(") && !l.TrimStart().StartsWith("//")), "targets are ranked by walking distance");
+    }
+
+    // ---------------- §93 나머지(효과·맵·대포) ----------------
+
+    [Test]
+    public void ImpactFx_ReplacesTheOldHitSpheres()
+    {
+        string hit = System.IO.File.ReadAllText("Assets/02. Scripts/Escape/ToolHitReceiver.cs");
+        Assert.IsFalse(hit.Split('\n').Any(l => l.Contains("ToolFx.Play") && !l.TrimStart().StartsWith("//")), "stun gun and hammer leave no hit effect");
+        Assert.IsTrue(hit.Contains("ImpactFx.BalloonPop("));
+        string gum = System.IO.File.ReadAllText("Assets/02. Scripts/Escape/GumTrapPresenter.cs");
+        Assert.IsTrue(gum.Contains("ImpactFx.GumShrapnel("), "gum grenade bursts into shrapnel, not cubes");
+        string fx = System.IO.File.ReadAllText("Assets/02. Scripts/Escape/ImpactFx.cs");
+        Assert.IsFalse(fx.Contains("PrimitiveType.Cube"), "no cube shrapnel");
+        Assert.IsTrue(fx.Contains("ShardMeshes()") && fx.Contains("ShredMeshes()"), "jagged metal shards and balloon rubber shreds");
+        // (효과 자체는 Play Mode에서 사진으로 확인 — 에디터 모드에서는 Destroy(지연)를 부를 수 없다)
+    }
+
+    [Test]
+    public void HeavenOfBakery_Section93_AssetsAreInPlace()
+    {
+        Assert.GreaterOrEqual(HeavenOfBakeryMapBuilder.SubGroundLift, 0.05f, "sky island floors lifted off the plateau (z-fighting)");
+        Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Mesh>(P93RampEntryClear.MeshPath), "plateau mesh without the ramp-entry rocks");
+        var jam = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/04. Prefabs/Environment/HeavenOfBakery/Bakery/HOB_BLD_JamFactory.prefab");
+        Assert.IsNotNull(jam);
+        foreach (Light l in jam.GetComponentsInChildren<Light>(true)) Assert.LessOrEqual(l.intensity, 1.0f, "jam factory is not blinding");
+        Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Material>("Assets/09. Environment/HeavenOfBakery/SkyCannons/M_SkyCannon_Door.mat"), "cannon back door material");
+    }
 }

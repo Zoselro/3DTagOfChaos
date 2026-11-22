@@ -664,6 +664,55 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         return false;
     }
 
+    // §93-5 여러 층 맵(Heaven Of Bakery 본섬 + 하늘 섬 3개): 호박 마차 도착지는 바닥 4곳 중 하나를 고르게 뽑고 그 안의 무작위 자리.
+    // 예전 TryRandomMapPoint는 높이 30 m에서 아래로 쏘고 20 m보다 높은 곳은 버려서 하늘 섬(48 m)이 늘 빠졌다(본섬 안에서만 순간이동).
+    // 하늘 섬 = 씬의 "SubSlot_*"(고원 윗면 가운데). 하늘 섬이 없는 맵은 TryRandomMapPoint와 같다.
+    public const string SkyFloorPrefix = "SubSlot_";
+    public const float SkyFloorRadius = 58f;
+    private Vector3[] skyFloors;
+
+    public Vector3[] SkyFloors
+    {
+        get
+        {
+            if (skyFloors != null) return skyFloors;
+            var list = new List<Vector3>();
+            foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+                foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                    if (t.name.StartsWith(SkyFloorPrefix)) list.Add(t.position);
+            list.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.z.CompareTo(b.z));
+            skyFloors = list.ToArray();
+            return skyFloors;
+        }
+    }
+
+    public bool TryRandomPointAnyFloor(System.Random random, out Vector3 point)
+    {
+        Vector3[] floors = SkyFloors;
+        if (floors.Length == 0) return TryRandomMapPoint(random, out point);
+        int count = floors.Length + 1, first = random.Next(count);
+        for (int k = 0; k < count; k++)
+        {
+            int f = (first + k) % count;   // 고른 바닥에서 못 찾으면 다음 바닥
+            if (f == 0 ? TryRandomMapPoint(random, out point) : TryRandomSkyPoint(random, floors[f - 1], out point)) return true;
+        }
+        point = default;
+        return false;
+    }
+
+    private bool TryRandomSkyPoint(System.Random random, Vector3 center, out Vector3 point)
+    {
+        for (int i = 0; i < 30; i++)
+        {
+            double a = random.NextDouble() * System.Math.PI * 2.0, r = SkyFloorRadius * System.Math.Sqrt(random.NextDouble());
+            point = SnapToGround(new Vector3(center.x + (float)(System.Math.Cos(a) * r), center.y + 12f, center.z + (float)(System.Math.Sin(a) * r)));
+            if (Mathf.Abs(point.y - center.y) > 3f || InMonsterRoom(point)) continue;   // 건물 지붕·허공은 버린다
+            if (IsClearForCharacter(point) && IsWalkableFromSpawn(point)) return true;
+        }
+        point = default;
+        return false;
+    }
+
     // 쿠키가 걸어서 갈 수 있는 바닥인지(2026-10-31 — 문 기둥 위 들보 같은 올라갈 수 없는 곳에 AI가 생겼다). 위에서 쏜 광선은 가장 높은 면에
     // 닿으므로, 그 자리가 AI NavMesh 위이고 쿠키 스폰 자리에서 그곳까지 길이 이어지는지 본다. NavMesh가 없는 맵·씬은 막지 않는다.
     private const float WalkableSnapHeight = 0.6f;

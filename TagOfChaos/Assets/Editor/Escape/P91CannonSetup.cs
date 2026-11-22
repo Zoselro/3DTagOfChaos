@@ -56,6 +56,52 @@ public static class P91CannonSetup
         return mat;
     }
 
+    // §93-7 뒷문·입구 재질(6종 공통): 문 = 따뜻한 금빛 캐러멜 금속, 입구 = 거의 검정(안이 깊어 보이게).
+    public const string DoorMatPath = Folder + "/M_SkyCannon_Door.mat", HoleMatPath = Folder + "/M_SkyCannon_Hole.mat";
+
+    public static Material DoorMaterial()
+    {
+        var m = AssetDatabase.LoadAssetAtPath<Material>(DoorMatPath);
+        if (m == null) { m = new Material(Shader.Find("Standard")); AssetDatabase.CreateAsset(m, DoorMatPath); }
+        m.color = new Color(0.82f, 0.56f, 0.28f); m.SetFloat("_Metallic", 0.55f); m.SetFloat("_Glossiness", 0.6f);
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    public static Material HoleMaterial()
+    {
+        var m = AssetDatabase.LoadAssetAtPath<Material>(HoleMatPath);
+        if (m == null) { m = new Material(Shader.Find("Standard")); AssetDatabase.CreateAsset(m, HoleMatPath); }
+        m.color = new Color(0.035f, 0.028f, 0.03f); m.SetFloat("_Metallic", 0f); m.SetFloat("_Glossiness", 0.15f);
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    // §93-7 입구 검은 원은 한 겹 면이라, 면이 포신 안쪽을 보면 Unity가 그리지 않는다(뒤에서 보면 사라짐).
+    // 뒤쪽(포구 반대)을 보도록 — 안쪽을 보면 삼각형 순서를 뒤집은 복사본을 만들어 끼운다(이미 바깥을 보면 그대로).
+    private static void FaceHoleOutward(string n, Renderer r)
+    {
+        var mf = r.GetComponent<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null || mf.sharedMesh.subMeshCount < 1) return;
+        Mesh src = mf.sharedMesh;
+        int[] t = src.GetTriangles(0);
+        Vector3[] v = src.vertices;
+        Vector3 sum = Vector3.zero, centroid = Vector3.zero;
+        for (int i = 0; i < t.Length; i += 3) { sum += Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]); centroid += v[t[i]]; }
+        centroid /= Mathf.Max(1, t.Length / 3);
+        Transform barrelMesh = r.transform.parent;
+        Vector3 outward = barrelMesh != null ? r.transform.TransformPoint(centroid) - barrelMesh.position : -r.transform.forward;   // 핀에서 입구로 = 뒤쪽
+        if (Vector3.Dot(r.transform.TransformDirection(sum), outward) >= 0f) return;
+        var mesh = Object.Instantiate(src); mesh.name = src.name + "_Out";
+        for (int i = 0; i < t.Length; i += 3) { int a = t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = a; }
+        mesh.SetTriangles(t, 0);
+        mesh.RecalculateNormals();
+        string path = $"{Folder}/SkyCannon_{n}_HoleOut.asset";
+        AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(mesh, path);
+        mf.sharedMesh = mesh;
+    }
+
     private static void Texture(string path, bool normal, bool srgb)
     {
         var imp = AssetImporter.GetAtPath(path) as TextureImporter;
@@ -113,7 +159,15 @@ public static class P91CannonSetup
         holder.localPosition = Vector3.up * SkyCannonRules.BaseTop;
         var model = (GameObject)PrefabUtility.InstantiatePrefab(fbx, holder);
         PrefabUtility.UnpackPrefabInstance(model, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-        foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true)) { r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; }
+        // foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true)) { r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; }
+        foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
+        {
+            // §93-7 새 둥근 뒷문(SkyCannon_HatchMesh)은 금빛 문 재질, 문 아래 입구(SkyCannon_HatchHoleMesh)는 검은 입구 + 금빛 테두리
+            if (r.name == "SkyCannon_HatchMesh") r.sharedMaterial = DoorMaterial();
+            else if (r.name == "SkyCannon_HatchHoleMesh") { r.sharedMaterials = new[] { HoleMaterial(), DoorMaterial() }; FaceHoleOutward(n, r); }
+            else r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
         Transform carriage = FindDeep(model.transform, "SkyCannon_CarriageMesh"), barrelMesh = FindDeep(model.transform, "SkyCannon_BarrelMesh"), hatchMesh = FindDeep(model.transform, "SkyCannon_HatchMesh");
         // 포구 방향 확인: 앞(포구)이 뒤보다 길다 → +Z가 아니면 뒤집는다
         Bounds bb = barrelMesh.GetComponent<Renderer>().bounds;

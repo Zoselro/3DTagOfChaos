@@ -170,7 +170,8 @@ public static class HobBakeryBuildings
                 var g = new GameObject("Light_" + lights); g.transform.SetParent(groupLights, false); g.transform.position = t.position;
                 // var l = g.AddComponent<Light>(); l.type = LightType.Point; l.range = 9f; l.intensity = 1.3f; l.shadows = LightShadows.None; l.color = new Color(1f, 0.84f, 0.64f);
                 float bs = info.bscale > 0f ? info.bscale : 1f;   // §89.24 B안: 넓고 높은 방까지 닿게
-                var l = g.AddComponent<Light>(); l.type = LightType.Point; l.range = 9f * bs; l.intensity = 1.3f * Mathf.Sqrt(bs); l.shadows = LightShadows.None; l.color = new Color(1f, 0.84f, 0.64f);
+                // var l = g.AddComponent<Light>(); l.type = LightType.Point; l.range = 9f * bs; l.intensity = 1.3f * Mathf.Sqrt(bs); l.shadows = LightShadows.None; l.color = new Color(1f, 0.84f, 0.64f);
+                var l = g.AddComponent<Light>(); l.type = LightType.Point; l.range = 9f * bs * RangeScale(n); l.intensity = 1.3f * Mathf.Sqrt(bs) * GlowScale(n); l.shadows = LightShadows.None; l.color = new Color(1f, 0.84f, 0.64f);
                 lights++; Object.DestroyImmediate(t.gameObject); continue;
             }
             if (nm.StartsWith("MK_Wheat_"))
@@ -216,6 +217,10 @@ public static class HobBakeryBuildings
         Object.DestroyImmediate(root);
         return $"{n}: props {props} lights {lights} wheat {wheat} spin {spin}";
     }
+
+    // §93-3 잼 공장만 방 안이 하얗게 날아갔다(크림·분홍 벽 + 같은 점광원 3개) → 그 건물만 빛을 약하고 좁게.
+    public static float GlowScale(string n) => n.Contains("JamFactory") ? 0.43f : 1f;
+    public static float RangeScale(string n) => n.Contains("JamFactory") ? 0.6f : 1f;
 
     private static Vector3 Flat(Vector3 v) { v.y = 0f; return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward; }
     private static Vector3 Ref(GameObject root, Transform mt, string name)

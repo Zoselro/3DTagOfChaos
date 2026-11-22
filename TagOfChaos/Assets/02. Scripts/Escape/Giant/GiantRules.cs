@@ -6,6 +6,8 @@ using UnityEngine;
 //         → 복귀 3초 → 걷기(마녀 걷기와 같은 시각)부터 쫓는다. 그만큼(5초) 타임어택 끝이 늦어진다.
 //   속도: 3에서 시작해 (마녀 시간 ÷ 10)마다 1씩 오른다. 오를 때는 RampSeconds 동안 부드럽게 오른다.
 //   밟기: 대상이 앞발 자리에서 StompTriggerRange 안에 들어오면 빠르게 내리찍는다 — StompImpactSeconds에 발이 닿고 그 순간 판정.
+//   §93(사용자 결정 2026-11-22): 몸통 기준 — 산 사람이 몸 중심에서 StompBodyTrigger 안에 들어오면 찍고, 발이 닿는 순간
+//   몸 중심에서 StompBodyRadius 안이면 죽는다(몸통 밑·옆·뒤로 빠져도 피하지 못한다).
 public static class GiantRules
 {
     // 등장 연출
@@ -94,12 +96,42 @@ public static class GiantRules
     public static Vector3 Forward(float yaw) => Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
     public static Vector3 StompCenter(Vector3 body, float yaw) => body + Forward(yaw) * FrontReach;
 
-    public static bool InStompRange(Vector3 center, Vector3 target) =>
-        Mathf.Abs(target.y - center.y) <= StompHeight && FlatDistance(center, target) <= StompRadius;
+    // §93 몸통 기준으로 바꿈(InStompBody) — 앞발 원만 보면 몸통 밑·뒤로 걸어 들어가 피할 수 있었다.
+    // public static bool InStompRange(Vector3 center, Vector3 target) =>
+    //     Mathf.Abs(target.y - center.y) <= StompHeight && FlatDistance(center, target) <= StompRadius;
+
+    // // §93 밟기 판정 구역: 앞발 원(StompRadius)만이 아니라 몸통 밑까지 — 몸 중심에서 앞발 자리까지의 선분 둘레 StompRadius.
+    // // 쫓기다 몸통 쪽(배 밑·다리 사이)으로 걸어 들어가면 앞발 원을 벗어나 살던 것을 막는다(사용자 요청 2026-11-22).
+    // // yaw = 내리찍을 때 바라본 방향(GiantState.Yaw — 밟기 때 Stand가 그 방향으로 둔다).
+    // public static bool InStompZone(Vector3 center, float yaw, Vector3 target)
+    // {
+    //     if (Mathf.Abs(target.y - center.y) > StompHeight) return false;
+    //     Vector3 body = center - Forward(yaw) * FrontReach;
+    //     Vector2 a = new Vector2(body.x, body.z), b = new Vector2(center.x, center.z), p = new Vector2(target.x, target.z);
+    //     Vector2 ab = b - a;
+    //     float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+    //     return (p - (a + ab * t)).magnitude <= StompRadius;
+    // }
 
     // 내리찍기 시작 조건: 대상을 바라봤을 때 앞발 자리에서 StompTriggerRange 안.
-    public static bool ShouldStomp(Vector3 body, Vector3 target) =>
-        Mathf.Abs(target.y - body.y) <= StompHeight + 1f && FlatDistance(StompCenter(body, YawTo(body, target, 0f)), target) <= StompTriggerRange;
+    // public static bool ShouldStomp(Vector3 body, Vector3 target) =>
+    //     Mathf.Abs(target.y - body.y) <= StompHeight + 1f && FlatDistance(StompCenter(body, YawTo(body, target, 0f)), target) <= StompTriggerRange;
+
+    // ---------------- §93 밟기(몸통 기준) ----------------
+    public const float StompBodyTrigger = 5.5f;     // 몸 중심에서 이 거리 안에 산 사람이 들어오면 바로 내리찍는다
+    public const float StompBodyRadius = 7.5f;      // 발이 닿는 순간 몸 중심에서 이 거리 안이면 죽는다
+                                                    // (5.5 m 안에서 시작 → 0.4초 동안 6 m/s로 곧장 달아나도 2.4 m → 7.9 m, 지연 몫 0.5 m)
+
+    // 찍기 시작: 몸 중심에서 StompBodyTrigger 안(높이 ±StompHeight + 1 m).
+    public static bool ShouldStompBody(Vector3 body, Vector3 target) =>
+        Mathf.Abs(target.y - body.y) <= StompHeight + 1f && FlatDistance(body, target) <= StompBodyTrigger;
+
+    // 판정: 몸 중심에서 StompBodyRadius 안(높이 ±StompHeight).
+    public static bool InStompBody(Vector3 body, Vector3 target) =>
+        Mathf.Abs(target.y - body.y) <= StompHeight && FlatDistance(body, target) <= StompBodyRadius;
+
+    // 찍는 동안 몸은 서 있으므로 몸 중심 = 앞발 자리 − 바라보는 쪽 × FrontReach(GiantState에 따로 싣지 않는다).
+    public static Vector3 BodyOfStomp(Vector3 center, float yaw) => center - Forward(yaw) * FrontReach;
 
     public static bool OtherFloor(float giantY, float targetY) => Mathf.Abs(targetY - giantY) > FloorGap;
 

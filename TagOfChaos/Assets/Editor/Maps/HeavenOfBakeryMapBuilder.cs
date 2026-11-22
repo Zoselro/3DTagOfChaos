@@ -970,10 +970,14 @@ public static class HeavenOfBakeryMapBuilder
     }
 
     // 서브 맵 바닥 원판(묶음과 함께 옮겨진다): 충돌체 없음(밑의 고원 메시가 밟힌다), 부서지지 않는 "Floor" 묶음. amp > 0 이면 녹은 초콜릿 물결.
+    // §93-4 고원 윗면(48.000)과 1.5 cm만 떨어져 멀리서 깜빡였다(z-fighting, 아몬드·밀 섬) → 5 cm 위로.
+    public const float SubGroundLift = 0.05f;
+
     private static void SubGround(Transform content, string theme, string material, float amp)
     {
         const int Seg = 96, Rings = 24;
-        var verts = new List<Vector3> { new Vector3(0f, 0.015f + amp, 0f) };
+        // var verts = new List<Vector3> { new Vector3(0f, 0.015f + amp, 0f) };
+        var verts = new List<Vector3> { new Vector3(0f, SubGroundLift + amp, 0f) };
         var tris = new List<int>();
         for (int ring = 1; ring <= Rings; ring++)
         {
@@ -983,7 +987,8 @@ public static class HeavenOfBakeryMapBuilder
             {
                 float a = k * Mathf.PI * 2f / Seg;
                 float h = ring == Rings ? 0f : amp * (Mathf.Sin(r * 1.7f + a * 3f) * 0.6f + (Mathf.PerlinNoise(Mathf.Cos(a) * r * 0.25f + 50f, Mathf.Sin(a) * r * 0.25f + 50f) - 0.5f) * 1.6f);
-                verts.Add(new Vector3(Mathf.Cos(a) * r, 0.015f + Mathf.Max(0f, amp + h), Mathf.Sin(a) * r));
+                // verts.Add(new Vector3(Mathf.Cos(a) * r, 0.015f + Mathf.Max(0f, amp + h), Mathf.Sin(a) * r));
+                verts.Add(new Vector3(Mathf.Cos(a) * r, SubGroundLift + Mathf.Max(0f, amp + h), Mathf.Sin(a) * r));
             }
         }
         for (int k = 0; k < Seg; k++) tris.AddRange(new[] { 0, 1 + (k + 1) % Seg, 1 + k });

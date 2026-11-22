@@ -103,7 +103,9 @@ public static class ToolHitReceiver
         bool balloon = item.Tool.Kind == ToolKind.WaterBalloon;
         // bool glove = item.Tool.Kind == ToolKind.BoxingGlove;
         bool glove = false;   // §90 G6 권투 글러브 폐기
-        if ((!balloon || targets.Length == 0) && item.Tool.Kind != ToolKind.Flashbang && item.Tool.Kind != ToolKind.Bazooka && !(glove && targets.Length == 0)) ToolFx.Play(item.Tool.Kind, point, item.Tint);
+        // if ((!balloon || targets.Length == 0) && item.Tool.Kind != ToolKind.Flashbang && item.Tool.Kind != ToolKind.Bazooka && !(glove && targets.Length == 0)) ToolFx.Play(item.Tool.Kind, point, item.Tint);
+        // §93-6 맞은 자리 효과를 아이템마다: 물풍선 = 고무가 찢어지며 물이 터짐(사람에게 맞으면 갇히는 물방울이 대신), 스턴건·뿅망치 = 효과 없음.
+        if (balloon && targets.Length == 0) ImpactFx.BalloonPop(point);
         // 맞은 곳 소리(모두, 3D): 물풍선은 늘 터지고, 스턴건·뿅망치는 누군가 맞았을 때만(S5)
         switch (item.Tool.Kind)
         {

@@ -1335,7 +1335,8 @@ public sealed class EscapeAuthority
         // 같은 층으로(§78 P3): 진저브레드 지하에서 부르면 지하의 무작위 자리(지하 건물 안 포함·마차 자리에서 걸어서 이어지는 곳), 그 밖은 맵 안 무작위
         bool lower = manager.IsLowerLevel(c.Pos);
         var pick = new System.Random(rng.Next());
-        bool found = lower ? manager.TryRandomPointOnLevel(pick, c.Pos, out Vector3 dest) : manager.TryRandomMapPoint(pick, out dest);
+        // bool found = lower ? manager.TryRandomPointOnLevel(pick, c.Pos, out Vector3 dest) : manager.TryRandomMapPoint(pick, out dest);
+        bool found = lower ? manager.TryRandomPointOnLevel(pick, c.Pos, out Vector3 dest) : manager.TryRandomPointAnyFloor(pick, out dest);   // §93-5 본섬 + 하늘 섬 3개 중 하나
         if (!found)
         {
             Debug.LogWarning($"[EscapeAuthority] Pumpkin carriage {id}: no destination on the {(lower ? "lower" : "main")} level.");

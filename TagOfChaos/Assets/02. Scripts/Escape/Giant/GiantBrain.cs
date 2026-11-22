@@ -11,6 +11,9 @@ using UnityEngine.AI;
 //   대상이 건물 안이면 목표점 = 대상에게 가장 가까운 문 앞(쿠키 길로 잰다) → 문 쪽을 보고 기다린다(사용자 결정 A).
 //   목표점까지 걸어갈 길이 없으면(다른 층·떨어진 구역) 마법진으로 가라앉았다가 목표점 둘레에서 솟아오른다(WarpCooldown마다 한 번).
 // - 밟기: 대상이 앞발 자리에서 StompTriggerRange 안이면 빠르게 내리찍고, 발이 닿는 순간(StompImpactSeconds) 판정 원 안의 사람을 죽인다.
+//   §93.B 몸통 기준: 매 프레임 산 사람 누구든 몸 중심 StompBodyTrigger 안이면 찍고, 발이 닿는 순간 몸 중심 StompBodyRadius 안이면 죽는다.
+// - §93.A 경사로: 경사로에는 거대 괴물 길이 없다(연결만). 대상이 경사로 위면 가운데 선 위 그 자리까지 걸어가고(ChaseOnRamp),
+//   대상 고르기는 수평 거리 대신 걷는 길이(경사로 펼침 포함)로 잰다.
 // - 부수기(§66): 걷는 동안 몸 앞에 닿은 소품은 바로 부서지고, 앞을 막는 텐트·건물은 멈춰 밟아 한 단계씩 부순다(GiantDestruction).
 //   서 있는 텐트·건물 안의 사람은 살고(붕괴 밟기도 판정이 먼저), 대상이 숨은 건물은 남은 단계만큼 쫓는 비용이 붙는다.
 // - 계단(§68 GP6): 대상이 시계탑 계단 구역에 있으면 그 위로 가서 계단을 10번 밟아 부순다(지상·지하가 끊겨도 된다).
@@ -38,6 +41,13 @@ public class GiantBrain : MonoBehaviour
     private float targetSince;
     private readonly List<IGameCharacter> targets = new List<IGameCharacter>();
     private NavMeshPath path;
+    private readonly List<Vector3> rampTail = new List<Vector3>(); // §93.A 경사로 위 대상: 경사로 끝에서 대상 자리까지의 가운데 선(Walk가 뒤에 붙인다)
+    private readonly List<Vector3> scratchTail = new List<Vector3>();
+    private readonly Dictionary<int, RouteMemo> routeMemo = new Dictionary<int, RouteMemo>(); // §93.A-6 대상별 걷는 길이(잠시 기억)
+    private const float RouteMemoSeconds = 0.5f;
+    private const float UnreachableExtra = 1000f;  // 걸어서 못 가는 사람(마법진 이동) — 예전 "다른 층" 비용과 같은 값
+    private const float OnMeshGap = 1.5f;          // 몸이 거대 괴물 길에서 이만큼 안이면 길 위
+    private struct RouteMemo { public float At, Length; }
     private readonly List<Vector3> rampLead = new List<Vector3>(); // §92-2 경사로 위에서 길을 찾으면 끝까지의 가운데 선(Walk가 앞에 붙인다)
     private InteractableDoor[] doors;
     private readonly Collider[] overlap = new Collider[128];
@@ -81,6 +91,8 @@ public class GiantBrain : MonoBehaviour
             SweepProps(now, walkStart);
         }
 
+        if (now >= walkStart && TryBodyStomp(now, walkStart)) return; // §93.B 몸통 둘레에 들어오면 생각 주기를 기다리지 않고 바로 찍는다
+
         if (now < walkStart || Time.time < nextThink) return;
         nextThink = Time.time + ThinkSeconds;
         if (state.WarpAt > 0 && now < state.WarpAt + GiantRules.WarpSeconds) return;
@@ -106,17 +118,19 @@ public class GiantBrain : MonoBehaviour
         Vector3 t = target.gameObject.transform.position;
         targetPos = t;
 
-        // 밟기: 같은 높이(층)에서 앞발 자리 가까이
-        if (GiantRules.ShouldStomp(pose.Position, t))
-        {
-            float yaw = GiantRules.YawTo(pose.Position, t, pose.Yaw);
-            Stand(now, pose, yaw, commit: false);
-            state.StompAt = now;
-            state.StompCenter = GiantRules.StompCenter(pose.Position, yaw); // 높이 = 거대 괴물이 선 바닥(판정 ±StompHeight)
-            stompUnit = GiantDestruction.ShelterOf(t, Units)?.Id ?? -1;    // 대상이 숨은 텐트·건물을 함께 때린다
-            Commit();
-            return;
-        }
+    //     // 밟기: 같은 높이(층)에서 앞발 자리 가까이
+    //     if (GiantRules.ShouldStomp(pose.Position, t))
+    //     {
+    //         float yaw = GiantRules.YawTo(pose.Position, t, pose.Yaw);
+    //         Stand(now, pose, yaw, commit: false);
+    //         state.StompAt = now;
+    //         state.StompCenter = GiantRules.StompCenter(pose.Position, yaw); // 높이 = 거대 괴물이 선 바닥(판정 ±StompHeight)
+    //         stompUnit = GiantDestruction.ShelterOf(t, Units)?.Id ?? -1;    // 대상이 숨은 텐트·건물을 함께 때린다
+    //         Commit();
+    //         return;
+    //     }
+
+        // §93.B 밟기는 Update의 TryBodyStomp(몸통 기준, 매 프레임)로 옮김
 
         // 계단 구역에 숨은 대상: 그 위로 가서 계단을 밟는다
         DestructibleUnit stairs = GiantDestruction.StairsOf(t, Units);
@@ -135,6 +149,9 @@ public class GiantBrain : MonoBehaviour
                 return;
             }
         }
+
+        // §93.A-3 대상이 경사로 위(거대 괴물 길 밖): 가운데 선 위 그 자리까지 걸어간다. 못 가면 아래 예전 길(마법진 이동)로
+        if (TargetOnRamp(t, out GiantRampLinks.Ramp tr, out float tAlong) && ChaseOnRamp(now, pose, t, tr, tAlong)) return;
 
         if (!TryGoal(t, out Vector3 goal, out float faceYaw)) return;
         if (!ReachableOnFoot(pose.Position, goal))
@@ -171,8 +188,10 @@ public class GiantBrain : MonoBehaviour
         {
             Vector3 p = c.gameObject.transform.position;
             if (patience.IsIgnored(c.View.Owner.ActorNumber, p, Time.time)) continue; // 10초 포기한 사람(잠시)
-            float d = GiantRules.FlatDistance(from, p) + (GiantRules.OtherFloor(from.y, p.y) ? 1000f : 0f) // 같은 층 먼저
-                      + GiantDestruction.AggroExtra(p, Units, speed);                                // 숨은 건물을 부수는 시간
+            // float d = GiantRules.FlatDistance(from, p) + (GiantRules.OtherFloor(from.y, p.y) ? 1000f : 0f) // 같은 층 먼저
+            //           + GiantDestruction.AggroExtra(p, Units, speed);                                // 숨은 건물을 부수는 시간
+            // §93.A-6 걷는 길이(경사로 펼침 포함 — 고원 위 사람이 150 m 경사로 너머여도 가깝게 보던 것), 못 가면 +1000
+            float d = RouteDistance(c.View.Owner.ActorNumber, from, p) + GiantDestruction.AggroExtra(p, Units, speed);
             if (d < nearestD) { nearestD = d; nearest = c; }
             if (c.View.Owner.ActorNumber == targetActor) { current = c; currentD = d; }
         }
@@ -267,18 +286,39 @@ public class GiantBrain : MonoBehaviour
     //     if (path == null) path = new NavMeshPath();
     //     return NavMesh.CalculatePath(start, goal, GiantNavMesh.Filter, path) && path.status == NavMeshPathStatus.PathComplete;
     // }
+    // private bool ReachableOnFoot(Vector3 from, Vector3 goal)
+    // {
+    //     rampLead.Clear();
+    //     if (path == null) path = new NavMeshPath();
+    //     // §92-2 경사로(다리) 위: 거대 괴물 길이 없으니 가운데 선을 따라 한쪽 끝까지 가서 거기서 길을 찾는다
+    //     if (GiantRampLinks.OnRamp(from, out GiantRampLinks.Ramp ramp, out int seg)) return LeaveRamp(ramp, seg, goal);
+    //     // if (!GiantNavMesh.Sample(from, 4f, out Vector3 start)) return false;
+    //     if (!GiantNavMesh.Sample(from, 4f, out Vector3 start))
+    //     {
+    //         // §93-1 경사로 양 끝 구간(가운데 선 끝 ↔ 거대 괴물 길): 길에서 4 m 넘게 떨어져 있어 "못 걷는 곳"으로 보고
+    //         // 순간이동(가라앉았다 솟음)하던 자리. 경사로 위와 같이 가까운 끝까지 가운데 선을 따라간 뒤 길을 찾는다.
+    //         if (GiantRampLinks.OnRampEnd(from, out GiantRampLinks.Ramp endRamp, out int endSeg)) return LeaveRamp(endRamp, endSeg, goal);
+    //         return false;
+    //     }
+    //     return NavMesh.CalculatePath(start, goal, GiantNavMesh.Filter, path) && path.status == NavMeshPathStatus.PathComplete;
+    // }
+
+    // §93.A-4 몸이 거대 괴물 길 위(OnMeshGap 안)면 그대로 길 찾기. 아니고 경사로 위(Locate — 끝 구간·층참·U턴 포함)면
+    // 가까운 끝까지 가운데 선을 따라간 뒤 길을 찾는다. 둘 다 아니면 4 m 안 길에서(예전과 같음).
     private bool ReachableOnFoot(Vector3 from, Vector3 goal)
     {
         rampLead.Clear();
         if (path == null) path = new NavMeshPath();
-        // §92-2 경사로(다리) 위: 거대 괴물 길이 없으니 가운데 선을 따라 한쪽 끝까지 가서 거기서 길을 찾는다
-        if (GiantRampLinks.OnRamp(from, out GiantRampLinks.Ramp ramp, out int seg)) return LeaveRamp(ramp, seg, goal);
-        if (!GiantNavMesh.Sample(from, 4f, out Vector3 start)) return false;
+        bool sampled = GiantNavMesh.Sample(from, 4f, out Vector3 start);
+        bool onMesh = sampled && GiantRules.FlatDistance(from, start) <= OnMeshGap && Mathf.Abs(from.y - start.y) <= OnMeshGap;
+        if (!onMesh && GiantRampLinks.Locate(from, out GiantRampLinks.Ramp ramp, out _, out float along)) return LeaveRamp(ramp, along, goal);
+        if (!sampled) return false;
         return NavMesh.CalculatePath(start, goal, GiantNavMesh.Filter, path) && path.status == NavMeshPathStatus.PathComplete;
     }
 
-    // 경사로 위 → 위·아래 끝 중 목표까지 더 짧은 쪽. 성공하면 path = 그 끝에서 목표까지, rampLead = 지금 자리에서 그 끝까지.
-    private bool LeaveRamp(GiantRampLinks.Ramp ramp, int seg, Vector3 goal)
+    // §93.A 경사로 위 along 자리 → 위·아래 끝 중 목표까지 더 짧은 쪽(가운데 선 + 끝에서 목표까지 펼친 길이).
+    // 성공하면 path = 그 끝에서 목표까지, rampLead = 지금 자리에서 그 끝까지(가운데 선).
+    private bool LeaveRamp(GiantRampLinks.Ramp ramp, float along, Vector3 goal)
     {
         float best = float.MaxValue;
         int bestSide = -1;
@@ -286,37 +326,191 @@ public class GiantBrain : MonoBehaviour
         {
             bool toTop = side == 1;
             if (!NavMesh.CalculatePath(toTop ? ramp.Top : ramp.Bottom, goal, GiantNavMesh.Filter, path) || path.status != NavMeshPathStatus.PathComplete) continue;
-            float len = PathLength(path) + GiantRampLinks.PathLength(GiantRampLinks.LeadTo(ramp, seg, toTop));
+            float len = GiantRampLinks.PathLength(GiantRampLinks.Expand(path.corners)) + (toTop ? ramp.Length - along : along);
             if (len < best) { best = len; bestSide = side; }
         }
         if (bestSide < 0) return false;
         bool top = bestSide == 1;
         NavMesh.CalculatePath(top ? ramp.Top : ramp.Bottom, goal, GiantNavMesh.Filter, path);
-        rampLead.AddRange(GiantRampLinks.LeadTo(ramp, seg, top));
+        rampLead.AddRange(GiantRampLinks.LeadBetween(ramp, along, top ? ramp.Length : 0f));
         return true;
     }
 
-    private void Walk(double now, GiantState.Pose pose, Vector3 goal, float faceYaw)
+    // // 경사로 위 → 위·아래 끝 중 목표까지 더 짧은 쪽. 성공하면 path = 그 끝에서 목표까지, rampLead = 지금 자리에서 그 끝까지.
+    // private bool LeaveRamp(GiantRampLinks.Ramp ramp, int seg, Vector3 goal)
+    // {
+    //     float best = float.MaxValue;
+    //     int bestSide = -1;
+    //     for (int side = 0; side < 2; side++)
+    //     {
+    //         bool toTop = side == 1;
+    //         if (!NavMesh.CalculatePath(toTop ? ramp.Top : ramp.Bottom, goal, GiantNavMesh.Filter, path) || path.status != NavMeshPathStatus.PathComplete) continue;
+    //         // float len = PathLength(path) + GiantRampLinks.PathLength(GiantRampLinks.LeadTo(ramp, seg, toTop));
+    //         // §93-1 길이 경사로 연결을 지나면 연결은 두 끝을 곧게 잇는 거리라 실제(굽은 경사로)보다 훨씬 짧다 — 그래서 경사로를
+    //         // 오르던 중 다시 길을 찾으면 "아래로 내려가 연결을 타는 길"이 더 짧아 보여 되돌아 내려가고, 다시 오르기를 되풀이했다.
+    //         // 가운데 선을 끼워 넣은(Expand) 실제 걷는 길이로 잰다.
+    //         float len = GiantRampLinks.PathLength(GiantRampLinks.Expand(path.corners)) + GiantRampLinks.PathLength(GiantRampLinks.LeadTo(ramp, seg, toTop));
+    //         if (len < best) { best = len; bestSide = side; }
+    //     }
+    //     if (bestSide < 0) return false;
+    //     bool top = bestSide == 1;
+    //     NavMesh.CalculatePath(top ? ramp.Top : ramp.Bottom, goal, GiantNavMesh.Filter, path);
+    //     rampLead.AddRange(GiantRampLinks.LeadTo(ramp, seg, top));
+    //     return true;
+    // }
+
+    // private void Walk(double now, GiantState.Pose pose, Vector3 goal, float faceYaw)
+    // {
+    //     // ReachableOnFoot이 방금 계산한 path를 쓴다
+    //     // Vector3[] corners = path.corners;
+    //     // int n = Mathf.Min(corners.Length, GiantState.MaxPoints);
+    //     // var points = new Vector3[Mathf.Max(2, n)];
+    //     // points[0] = pose.Position;
+    //     // for (int i = 1; i < n; i++) points[i] = corners[i];
+    //     // if (n < 2) points[1] = goal;
+    //     // §92-2 경사로 연결을 지나는 길이면 가운데 선 점을 끼워 넣고, 경사로 위에서 출발하면 끝까지의 가운데 선을 앞에 붙인다
+    //     Vector3[] corners = GiantRampLinks.Expand(path.corners);
+    //     var list = new List<Vector3>(corners.Length + rampLead.Count + 1) { pose.Position };
+    //     list.AddRange(rampLead);
+    //     for (int i = 1; i < corners.Length; i++) list.Add(corners[i]);
+    //     if (list.Count < 2) list.Add(goal);
+    //     if (list.Count > GiantState.MaxPoints) list.RemoveRange(GiantState.MaxPoints, list.Count - GiantState.MaxPoints);
+    //     Vector3[] points = list.ToArray();
+    //     state.Points = points;
+    //     state.MoveAt = now;
+    //     state.Yaw = faceYaw;
+    //     Commit();
+    // }
+
+    // §93.A tail: 길 끝 뒤에 붙일 점(경사로 끝 → 경사로 위 대상 자리). 없으면 null.
+    private void Walk(double now, GiantState.Pose pose, Vector3 goal, float faceYaw, List<Vector3> tail = null)
     {
-        // ReachableOnFoot이 방금 계산한 path를 쓴다
-        // Vector3[] corners = path.corners;
-        // int n = Mathf.Min(corners.Length, GiantState.MaxPoints);
-        // var points = new Vector3[Mathf.Max(2, n)];
-        // points[0] = pose.Position;
-        // for (int i = 1; i < n; i++) points[i] = corners[i];
-        // if (n < 2) points[1] = goal;
-        // §92-2 경사로 연결을 지나는 길이면 가운데 선 점을 끼워 넣고, 경사로 위에서 출발하면 끝까지의 가운데 선을 앞에 붙인다
-        Vector3[] corners = GiantRampLinks.Expand(path.corners);
-        var list = new List<Vector3>(corners.Length + rampLead.Count + 1) { pose.Position };
-        list.AddRange(rampLead);
-        for (int i = 1; i < corners.Length; i++) list.Add(corners[i]);
-        if (list.Count < 2) list.Add(goal);
+        // ReachableOnFoot(또는 RouteToRamp)이 방금 계산한 path·rampLead를 쓴다
+        List<Vector3> list = BuildRoute(pose.Position, goal, tail);
         if (list.Count > GiantState.MaxPoints) list.RemoveRange(GiantState.MaxPoints, list.Count - GiantState.MaxPoints);
-        Vector3[] points = list.ToArray();
-        state.Points = points;
+        state.Points = list.ToArray();
         state.MoveAt = now;
         state.Yaw = faceYaw;
         Commit();
+    }
+
+    // 지금 자리 → (경사로 위 출발이면 끝까지 가운데 선) → 길(경사로 연결은 가운데 선으로 펼침) → tail.
+    private List<Vector3> BuildRoute(Vector3 from, Vector3 goal, List<Vector3> tail)
+    {
+        Vector3[] corners = GiantRampLinks.Expand(path.corners);
+        var list = new List<Vector3>(corners.Length + rampLead.Count + (tail?.Count ?? 0) + 1) { from };
+        list.AddRange(rampLead);
+        for (int i = 1; i < corners.Length; i++) list.Add(corners[i]);
+        if (tail != null) list.AddRange(tail);
+        if (list.Count < 2) list.Add(goal);
+        return list;
+    }
+
+    // ---------------- §93.A 경사로 위 대상 ----------------
+
+    // 대상이 거대 괴물 길 밖(IndoorGap 넘게)이고 경사로 위(Locate)면 그 경사로·가운데 선 위 거리.
+    private static bool TargetOnRamp(Vector3 target, out GiantRampLinks.Ramp ramp, out float along)
+    {
+        ramp = null;
+        along = 0f;
+        if (GiantNavMesh.Sample(target, IndoorGap, out Vector3 g) && !GiantRules.OtherFloor(g.y, target.y) && GiantRules.FlatDistance(g, target) <= IndoorGap) return false;
+        return GiantRampLinks.Locate(target, out ramp, out _, out along);
+    }
+
+    // 거대 괴물 → 경사로 ramp 위 tAlong 자리까지 걷는 길. 성공하면 path·rampLead(+ tail)가 그 길이고 len = 길이.
+    // 같은 경사로 위면 가운데 선만, 아니면 위·아래 끝 중 짧은 쪽까지 간 뒤 가운데 선을 따라 그 자리까지.
+    private bool RouteToRamp(Vector3 from, GiantRampLinks.Ramp ramp, float tAlong, List<Vector3> tail, out float len)
+    {
+        tail.Clear();
+        len = 0f;
+        if (path == null) path = new NavMeshPath();
+        bool sampled = GiantNavMesh.Sample(from, 4f, out Vector3 start);
+        bool onMesh = sampled && GiantRules.FlatDistance(from, start) <= OnMeshGap && Mathf.Abs(from.y - start.y) <= OnMeshGap;
+        if (!onMesh && GiantRampLinks.Locate(from, out GiantRampLinks.Ramp fr, out _, out float fAlong) && fr == ramp)
+        {
+            rampLead.Clear();
+            path.ClearCorners();
+            rampLead.AddRange(GiantRampLinks.LeadBetween(ramp, fAlong, tAlong));
+            len = Mathf.Abs(tAlong - fAlong);
+            return true;
+        }
+        float best = float.MaxValue;
+        int bestSide = -1;
+        for (int side = 0; side < 2; side++)
+        {
+            bool toTop = side == 1;
+            if (!ReachableOnFoot(from, toTop ? ramp.Top : ramp.Bottom)) continue;
+            float l = GiantRampLinks.PathLength(BuildRoute(from, toTop ? ramp.Top : ramp.Bottom, null)) + (toTop ? ramp.Length - tAlong : tAlong);
+            if (l < best) { best = l; bestSide = side; }
+        }
+        if (bestSide < 0) return false;
+        bool top = bestSide == 1;
+        ReachableOnFoot(from, top ? ramp.Top : ramp.Bottom);
+        tail.AddRange(GiantRampLinks.LeadBetween(ramp, top ? ramp.Length : 0f, tAlong));
+        len = best;
+        return true;
+    }
+
+    private bool ChaseOnRamp(double now, GiantState.Pose pose, Vector3 target, GiantRampLinks.Ramp ramp, float tAlong)
+    {
+        if (!RouteToRamp(pose.Position, ramp, tAlong, rampTail, out _)) return false;
+        Vector3 goal = GiantRampLinks.PointAt(ramp, tAlong);
+        float faceYaw = GiantRules.YawTo(goal, target, state.Yaw);
+        bool idle = !state.Moves || pose.Speed <= 0f;
+        if (idle && GiantRules.FlatDistance(pose.Position, goal) < 1f)
+        {
+            waitingNow = true;
+            return true;
+        }
+        if (idle || GiantRules.FlatDistance(state.End, goal) > RetargetDistance) Walk(now, pose, goal, faceYaw, rampTail);
+        return true;
+    }
+
+    // §93.A-6 대상 고르기용 걷는 길이(RouteMemoSeconds 동안 기억). path·rampLead를 덮어쓰므로 Think는 고른 뒤 다시 계산한다.
+    private float RouteDistance(int actor, Vector3 from, Vector3 p)
+    {
+        if (routeMemo.TryGetValue(actor, out RouteMemo m) && Time.time - m.At < RouteMemoSeconds) return m.Length;
+        float len = MeasureRoute(from, p);
+        routeMemo[actor] = new RouteMemo { At = Time.time, Length = len };
+        return len;
+    }
+
+    private float MeasureRoute(Vector3 from, Vector3 p)
+    {
+        if (TargetOnRamp(p, out GiantRampLinks.Ramp ramp, out float along) && RouteToRamp(from, ramp, along, scratchTail, out float rl))
+            return rl + GiantRules.FlatDistance(GiantRampLinks.PointAt(ramp, along), p);
+        if (GiantNavMesh.Sample(p, GoalReach * 2f, out Vector3 g) && !GiantRules.OtherFloor(g.y, p.y) && ReachableOnFoot(from, g))
+            return GiantRampLinks.PathLength(BuildRoute(from, g, null)) + GiantRules.FlatDistance(g, p);
+        return GiantRules.FlatDistance(from, p) + UnreachableExtra;
+    }
+
+    // ---------------- §93.B 몸통 기준 밟기 ----------------
+
+    // 산 사람 누구든 몸 중심 StompBodyTrigger 안이면 가장 가까운 사람 쪽으로 바로 내리찍는다(마법진 이동·밟기·쿨타임 중이면 안 함).
+    private bool TryBodyStomp(double now, double walkStart)
+    {
+        if (state.WarpAt > 0 && now < state.WarpAt + GiantRules.WarpSeconds) return false;
+        if (state.StompAt > 0 && now < state.StompAt + GiantRules.StompSeconds + GiantRules.StompCooldown) return false;
+        GiantState.Pose pose = state.Sample(now, walkStart, RoomState.TimeAttackSeconds());
+        CollectTargets(targets);
+        IGameCharacter nearest = null;
+        float nearestD = float.MaxValue;
+        foreach (IGameCharacter c in targets)
+        {
+            Vector3 p = c.gameObject.transform.position;
+            if (!GiantRules.ShouldStompBody(pose.Position, p)) continue;
+            float d = GiantRules.FlatDistance(pose.Position, p);
+            if (d < nearestD) { nearestD = d; nearest = c; }
+        }
+        if (nearest == null) return false;
+        Vector3 at = nearest.gameObject.transform.position;
+        float yaw = nearestD > 0.5f ? GiantRules.YawTo(pose.Position, at, pose.Yaw) : pose.Yaw; // 앞발이 그 사람 쪽으로(모습만)
+        Stand(now, pose, yaw, commit: false);
+        state.StompAt = now;
+        state.StompCenter = GiantRules.StompCenter(pose.Position, yaw); // 높이 = 거대 괴물이 선 바닥(판정 ±StompHeight)
+        stompUnit = GiantDestruction.ShelterOf(at, Units)?.Id ?? -1;    // 그 사람이 숨은 텐트·건물을 함께 때린다
+        Commit();
+        return true;
     }
 
     private void Stand(double now, GiantState.Pose pose, float yaw, bool commit = true)
@@ -368,7 +562,9 @@ public class GiantBrain : MonoBehaviour
         foreach (IGameCharacter c in targets)
         {
             Vector3 p = c.gameObject.transform.position;
-            if (!GiantRules.InStompRange(center, p)) continue;
+            // if (!GiantRules.InStompRange(center, p)) continue;
+            // if (!GiantRules.InStompZone(center, state.Yaw, p)) continue; // §93 몸통 밑으로 들어와도 밟힌다
+            if (!GiantRules.InStompBody(GiantRules.BodyOfStomp(center, state.Yaw), p)) continue; // §93.B 몸 중심 둘레 StompBodyRadius
             if (GiantDestruction.IsProtected(p, Units, out DestructibleUnit shelter))
             {
                 Debug.Log($"[Giant] Actor {c.View.Owner.ActorNumber} survived inside {shelter.Root.name} ({shelter.Level}/{shelter.HitsToBreak}).");

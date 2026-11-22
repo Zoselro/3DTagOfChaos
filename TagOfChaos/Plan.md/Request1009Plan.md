@@ -12971,3 +12971,121 @@ bool show = high && NearDropEdge(transform.position, 3f) && !gliding;
 
 시험: 전체 516개 중 515개 통과. 남은 1개 `Request1107Tests.Settings_HaveModelClipsAndSlimeCharacter`(거대 괴물 확률 1.0 — 사용자 설정, 이전부터).
 
+### §92 추가 (2026-11-21~22)
+
+| # | 요청 | 상태 | 내용 |
+|---|---|---|---|
+| 7-후속 | 하우스 3동 Unity 배치 | ✅ | 사용자가 넣은 FBX로 `§90 Setup Heaven Of Bakery` 실행: 딸기(58,0,0)·수박(−52,0,16)·포도(20,0,56, 90° 돌림). 딸기 두둑은 줄이지 않고 다시 구움(잎이 검은 고리처럼 보이던 것 고침) |
+| 1-후속 | 하프 곡 예시 | 고르기 대기 | 2차(낮은 음 위주 5곡 `HOB_HarpLow5`), 3차(낮은 음 + 높은 음 섞어 5곡 `HOB_HarpFull5`, 참고: 사용자 유튜브 솔로 하프) 미리 듣기 전달. 고른 곡을 `BakeryPaint.ogg`에 넣는 일은 사용자 결정 뒤 |
+| 10 | 본섬 사물을 그림처럼 자연스럽게 배치(구조는 그대로) | ✅ | 배치도 `HOB_props_layout.png`(승인)대로 새 도구 `P92PropLayout`(메뉴 `Heaven Of Bakery/§92 Prop Layout`). 높이·탈출구 4곳·숨는 건물·상자 수·길·경사로·하우스·딸기 집은 그대로, FieldDeco만 옮김(있는 것 먼저 쓰고 모자란 것만 같은 프리팹 복제, 그림에 없는 것은 지움). ① 광장 둘레 과일 정원 6곳(큰 과일 + 작은 과일 2 + 꽃 둘레, 7번째 자리는 잼 공장 땅이라 뺌) ② 탈출구마다 문지기 딸기 2개(0.8배) + 꽃 ③ S·SW 길 사이 작은 장터(노점 3·수레 3·벤치 2) ④ 섬 가장자리 바나나 숲 6곳(그림의 (14,−76)은 잼 공장 땅, (±58,−60)은 섬 밖이라 안쪽으로) ⑤ 울타리 안쪽 꽃·덤불·바위 띠 ⑥ 하우스 입구 옆 같은 과일 바구니 ⑦ 갈림길 덤불. 놓을 때 막는 것: 길 타일·가로등, 상자 3 m, 탈출구 10 m(문지기 5.5 m), 로켓·쿠키·무지개 자리, 경사로 12 m, 폭포, 잼 공장 땅, 하우스·딸기 집, 본섬 바닥 높이 0 아닌 곳, 다른 충돌체. 놓은 뒤 쿠키·거대 괴물 NavMesh 다시 구움 |
+| 11 | 컵케이크 오브젝트 빼기 | ✅ | 본섬 컵케이크 4개 지움(갈림길 컵케이크 자리 → 꽃덤불). `HeavenOfBakeryMapBuilder.BuildFieldDeco` 목록에서도 컵케이크 3종을 주석으로 빼서 맵을 다시 만들어도 안 생김 |
+| 4-후속 | 물풍선 새 모델이 게임에 안 보임 | ✅ | 원인: 손에 든 것(`HeldItemPresenter`)과 날아가는 것(`ProjectileSystem.CreateView`)이 모델 대신 옛 공기 방울(`WaterBubbleView.CreateSmall`)을 그리고 있었다 → 둘 다 아이템 모델(`ITEM_WaterBalloon`) 사용(날아갈 때 1.35배 `BalloonFlightScale`). 맞았을 때 갇히는 물방울(`StunReceiver`)은 그대로. Play Mode: 손(껍질·물·방울·매듭 재질 4개, 방울 없음)·날아가는 중 사진 확인 |
+
+시험: `Request1122Tests` 8개 통과(새 3개: `PropLayout_HasNoCupcakes_AndKeepsTheDrawingGroups`, `PropLayout_LeavesChestsExitsAndPathsClear`, `WaterBalloon_UsesTheWaterFilledModel_InHandAndInFlight`). Console: 오류 없음(Unity 내부 JobTempAlloc 경고만).
+
+
+## §93 Heaven Of Bakery 피드백 (2026-11-22)
+
+| # | 요청 | 상태 | 내용 |
+|---|---|---|---|
+| 1 | 마녀가 부른 거대 괴물이 밀 → 초콜릿·아몬드 고원으로 갈 때 이상해짐 | ✅ (§93.A 적용) | 고친 것: ① 경사로 끝 구간(가운데 선 끝 ↔ 거대 괴물 길)에서 "걸어서 못 감"으로 보고 가라앉았다 솟던 것(`GiantRampLinks.OnRampEnd` + `ReachableOnFoot`) ② 경사로 위에서 길을 다시 찾을 때 연결의 곧은 거리로 재서 되돌아 내려가기를 되풀이하던 것(`LeaveRamp`가 `Expand`한 실제 길이로 잼) ③ 고원→고원 길(약 30점)이 잘리지 않게 `GiantState.MaxPoints` 32 → 48. Play Mode: 밀 → 초콜릿 → 아몬드 → 밀 순서로 왕복 없이 따라감. 남은 것: 대상이 경사로 위에 있을 때 멍청해짐(사진: "Gave up on actor 1 … unreachable at (101.95, 43.03, −45.78)") → §93.A |
+| 1-후속 | 앞발 찍기를 걸어서 피할 수 있음 | ✅ (§93.B 적용) | 임시: 판정을 앞발 원 → 몸 중심~앞발 자리 선분 둘레 3.5 m(`GiantRules.InStompZone`). 사용자 결정(2026-11-22): **몸통 기준** — 몸통 둘레 범위에 들어오면 찍고, 찍는 순간 그 범위 안이면 죽는다 → §93.B |
+| 2 | 하늘 섬 경사로 입구 걸림돌(바위·꽃 조각) | ✅ | `P93RampEntryClear`: 고원 메시를 복사해 경사로 입구 8 m 안의 작은 덩어리(9 m 미만)만 지운 `HOB_Plateau_Sky68_RampClear`를 세 고원 MeshFilter·MeshCollider에 넣음(58조각·3,200삼각형). 원본 FBX는 그대로. 쿠키·거대 괴물 NavMesh 다시 구움 |
+| 3 | 술래가 재료 건물 계단 쪽으로 직진하면 건물을 뚫음 / 잼 공장 문고리에 걸림 / 잼 공장만 눈부심 | 🟡 눈부심만 ✅ | 눈부심: 잼 공장 안 불빛 세기 2.09 → 0.90, 범위 23.3 → 14.0(`HobBakeryBuildings.GlowScale/RangeScale` 0.43/0.6). 건물 뚫림·문고리: 조사 중(술래 `MonsterController` = ContinuousDynamic + 속도 이동, 건물 Shell/Room = 볼록 아닌 MeshCollider) |
+| 4 | 아몬드·밀 고원 z-fighting | ✅ | 하늘 섬 SubGround 3개를 +0.035 m 올림(바닥 48.050). `HeavenOfBakeryMapBuilder.SubGroundLift = 0.05` |
+| 5 | 호박 마차가 1층 안에서만 이동 → 맵 4곳에 무작위 | ✅ | `EscapeManager.TryRandomPointAnyFloor`(본섬 + `SubSlot_` 하늘 섬 3곳 중 고르게, 안 되면 다음 층). Play Mode 200번: 본섬 49 / 하늘 섬 56·53·42 / 실패 0 |
+| 6 | 맞은 자리 효과 | ✅ | `ImpactFx` 새로 만듦. 물풍선 = 고무 조각 + 늘어난 물방울 + 물안개 + 물 고리. 레이저 건(스턴건)·뿅망치 = 효과 없음(`ToolHitReceiver`의 `ToolFx.Play` 주석). 껌 수류탄 = 네모 파편 대신 뾰족한 금속 파편 + 껌 껍질 + 불꽃 + 연기 + 빛(`GumTrapPresenter.Splat` → `ImpactFx.GumShrapnel`). Play Mode 사진 확인 |
+| 7 | 대포 뒷문이 깨진 것처럼 보임 | ✅ | Blender `c93/door.py`: 옛 문을 몸통에 다시 붙이고 새 문(뚜껑·테·안쪽 고리·손잡이·경첩·리벳)과 구멍(검은 원판 + 금빛 테) 메시 따로. 문은 위로 열려 몸통 위로 넘어감(`SkyCannonView.Pose`). 원본은 Blender 저장소 `transfer/P91` |
+| 8 | HeavenOfBakery BGM | ⏸ | 사용자가 들어 보고 고름 |
+
+### §93.A 거대 괴물 NavMesh 분석 — 왜 멍청해지는가
+
+**A0. 확인한 사실(Play Mode·에디터에서 잰 값)**
+
+| 확인 | 결과 |
+|---|---|
+| 판 시작 때 다시 구운 거대 괴물 NavMesh(실제 게임에서 쓰는 것) — 세 경사로 가운데 선 34점 둘레 4 m | **34점 모두 길 없음** |
+| 같은 자리, 에디터에서 구운 에셋(`Assets/Maps/GiantNavMesh/HeavenOfBakery.asset`) | 거의 모든 점이 0~1 m 안에 길 있음 |
+| 사진의 쿠키 자리(초콜릿 경사로 위 (101.95, 43.03, −45.78))에서 `TryGoal` | 목표점 = 고원 위 (110, 48, −62) — 대상에서 **수평 18 m, 5.5 m 위** |
+| 다른 경사로 위 점 3곳((85,27,−51), (9,8,100), (−90,22,−55))에서 `TryGoal` | **3곳 모두 실패** (목표점 없음) |
+| 쿠키 달리기 속도 | 6 m/s (`HideOrSeekPlayer.speed`) |
+
+**A1. 굽는 규칙이 두 벌이다 (에디터 ≠ 게임)**
+- 게임(판 시작 `RuntimeNavMeshBaker`)은 `MapNavMeshRules.GiantSources`로 굽고, 여기서 §89.24 규칙으로 경사로(`Ramps` 아래) 윗면을 못 걷는 곳(Area 1)으로 만든다.
+- 에디터 `GiantNavMeshBaker.BakeScene`은 소스를 따로 모으고 그 경사로 규칙이 없다 → 에디터 에셋에는 경사로 위 길이 있다.
+- 결과: 에디터에서 하는 확인·EditMode 시험·확인 그림은 게임과 다른 길을 본다(§93 앞부분 조사 때 경사로 위에 길이 있는 것처럼 보였다). 실제 게임 길은 판 시작 때 다시 굽는 것 하나뿐이라 에디터 에셋은 그 사이의 "임시 길"이다.
+
+**A2. 경사로에는 거대 괴물 길이 없고, 연결(link) 3개로만 이어져 있다**
+- 경사로 폭(약 5 m) < 거대 괴물 몸 지름(6 m) + 못 걷는 곳 표시 → 경사로 위에는 길(폴리곤)이 하나도 없다.
+- `GiantRampLinks`가 경사로마다 "본섬 끝 ↔ 고원 끝" NavMesh 연결 하나를 걸고, 그 사이를 가운데 선 점(12~15개)으로 채워 걷게 한다.
+- 그래서 **경사로 위의 모든 점은 NavMesh로는 "갈 수 없는 곳"**이고, 경사로 위 일은 전부 예외 처리(`OnRamp` 반경 3 m, `OnRampEnd`, `LeaveRamp`)에 기대고 있다.
+
+**A3. 대상이 경사로 위에 있으면 갈 곳을 못 정한다 (사진의 멍청해짐)**
+- `GiantBrain.TryGoal`은 대상 둘레의 거대 괴물 길 위 점을 찾는다(`GiantNavMesh.Sample` 10 m → 문 앞 → 20 m).
+- 경사로 위 대상 → (a) 20 m 안에 고원·본섬 길이 있으면 그 점(사진: 18 m 떨어진 고원 위)으로 가서 선다 → 거기서 대상에게 더 못 가니 `waitingNow` → **10초 뒤 포기**(`GiantPatience`, 로그 "Gave up … unreachable"). (b) 20 m 안에 길이 없으면(경사로 중간 높이 16 m·31 m 층) `TryGoal` 실패 → `Think`가 그냥 끝남 → **아무 것도 안 하고 서 있음**.
+- 쿠키는 경사로에만 서 있어도 거대 괴물을 따돌릴 수 있다(경사로 3개 × 길이 약 150 m).
+
+**A4. 거대 괴물이 경사로 위에 있을 때도 길 밖이다**
+- `ReachableOnFoot`·`WarpPoint`·`StairsGoal`은 몸이 길 위에 있다고 보고 `Sample(from, 4 m)`부터 한다. 경사로 위에서는 늘 실패 → `OnRamp`(가운데 선 3 m 안)일 때만 살아난다.
+- 가운데 선은 0.5 m 격자를 0.9 m 오차로 줄인 선이라 꺾이는 곳(층참·U턴)에서 실제 몸 자리와 3 m 넘게 벌어질 수 있다 → 그 순간 "걸어서 못 감" → 마법진 이동(가라앉았다 솟음). §93-1에서 고친 끝 구간 문제가 같은 뿌리다.
+- 층 판정(`GiantRules.OtherFloor` 12 m)은 경사로 중간(16 m·31 m)을 본섬·고원 어느 층으로도 안 본다 → 경사로 위 대상은 늘 "다른 층" 비용(+1000)을 받아 다른 사람이 있으면 뒤로 밀린다.
+
+**A5. 경사로 연결 비용**
+- 연결 비용 = 곧은 거리 × (실제 길이 ÷ 곧은 거리) — NavMesh 길 찾기 자체는 맞다. 다만 우리 코드가 길 길이를 잴 때(`PathLength`) 연결을 곧은 거리로 재던 곳이 있었다(§93-1 ② 되풀이 원인, `LeaveRamp`는 고침). 같은 실수가 남은 곳: `TryDoorFront`(쿠키 길이라 영향 없음), `PickTarget`(수평 거리만 씀 — 고원 위 대상이 실제로는 150 m 경사로 너머여도 가깝게 봄).
+
+### §93.A 고치는 계획
+
+| 단계 | 할 일 | 파일 |
+|---|---|---|
+| A-1 | **굽는 규칙 하나로**: `GiantNavMeshBaker.BakeScene`이 `MapNavMeshRules.GiantSources`를 그대로 쓰게 한다(옛 소스 모으기는 주석). 에디터 에셋 = 게임 길. HOB 다시 구움 | `GiantNavMeshBaker.cs` |
+| A-2 | **경사로 위치 판정 하나로**: `GiantRampLinks.Locate(p, out ramp, out float along)` — 경사로 충돌체 둘레(폭 절반 2.5 m + 여유 1.5 m, 높이 ±3 m) 안이면 가운데 선 위 가장 가까운 자리(처음부터 잰 거리 `along`)를 준다. 끝 구간 포함. `OnRamp`/`OnRampEnd`는 이것을 부르게 바꿈(옛 것 주석) | `GiantRampLinks.cs` |
+| A-3 | **경사로 위 대상에게 가는 목표**: `TryGoal` 맨 앞에서 대상이 경사로 위(`Locate`)면 목표점 = 가운데 선 위 그 자리. 길 = (거대 괴물 → 가까운 끝: NavMesh 길 + 연결 펼침) + (끝 → 대상 자리까지 가운데 선 일부). 거대 괴물도 같은 경사로 위면 가운데 선만 따라간다(앞·뒤 어느 쪽이든). `GiantRampLinks.LeadBetween(ramp, fromAlong, toAlong)` 새로 | `GiantBrain.cs`, `GiantRampLinks.cs` |
+| A-4 | **경사로 위 출발**: `ReachableOnFoot`에서 `Sample` 전에 `Locate`부터(지금은 `OnRamp` 3 m) — 층참·U턴에서 벌어져도 경사로로 본다 | `GiantBrain.cs` |
+| A-5 | **층 판정**: 경사로 위 사람·거대 괴물은 "경사로 층"으로 보아 `OtherFloor`(+1000)·`ShouldStomp` 높이 판정을 경사로 높이 기준으로(대상과 같은 경사로면 같은 층) | `GiantRules.cs`, `GiantBrain.cs` |
+| A-6 | **대상 고르기 거리**: `PickTarget`이 수평 거리 대신 걷는 길이(경사로 펼침 포함, 0.5초마다 한 번 계산해 기억)를 쓴다 — 고원 위 쿠키가 실제로는 먼데 가깝게 보던 것 | `GiantBrain.cs` |
+| A-7 | 시험(EditMode, 경사로 예시 선으로): `Locate` 끝 구간·U턴 3.5 m 벗어남, `LeadBetween` 앞·뒤, `TryGoal` 경사로 대상 = 선 위 점. Play Mode: 쿠키를 세 경사로 중간·층참·끝에 두고 거대 괴물이 마법진 없이 걸어와 밟는지, "Gave up" 로그가 없는지 | `Request1122Tests.cs` |
+
+### §93.B 앞발 찍기 — 왜 걸어서 피해지는가, 몸통 기준으로 바꾸기
+
+**B0. 지금 규칙(§64.11)**
+- 시작: 0.25초마다(`ThinkSeconds`) **고른 대상 한 명만** 본다. 대상 쪽을 봤을 때 앞발 자리(몸 중심 앞 2.9 m)에서 3 m 안(= 몸 중심에서 0~5.9 m), 높이 ±4 m면 내리찍기 시작.
+- 판정: 0.4초 뒤(`StompImpactSeconds`) **앞발 자리 둘레 3.5 m 원**만 죽는다. 방향은 시작 때 정해져 바뀌지 않는다.
+
+**B1. 피해지는 이유**
+1. 판정 원이 몸 앞쪽에 치우쳐 있다: 몸 중심 뒤 0.6 m부터는 원 밖. 0.4초 동안 쿠키는 2.4 m(6 m/s) 움직인다 → 몸통 밑으로 들어와 옆·뒤로 빠지면 산다.
+2. 시작 판단이 0.25초마다라 최대 0.25초 늦고, 그 사이 1.5 m 더 움직인다(시작 때 본 자리와 실제 자리가 다름).
+3. 고른 대상만 본다: 대상이 아닌 쿠키는 몸통에 붙어 있어도 찍기가 시작되지 않는다(판정 원에 우연히 있을 때만 죽음).
+4. 방장 화면 위치로 판정한다: 다른 사람의 쿠키는 네트워크 지연(보통 0.1~0.2초)만큼 뒤에 있는 자리로 판정된다 → 실제로는 원 안이어도 살 수 있다.
+
+**B2. 바꿀 규칙(사용자 결정: 몸통 기준)**
+
+| 값 | 지금 | 바꿀 값 | 이유 |
+|---|---|---|---|
+| 시작 조건 | 대상 한 명, 앞발 자리에서 3 m | **산 사람 누구든 몸 중심에서 5.5 m 안**(높이 ±4 m), 매 프레임(방장) | 몸통 쪽으로 들어오면 바로 찍는다 |
+| 판정 범위 | 앞발 자리 둘레 3.5 m | **몸 중심 둘레 7.5 m**(높이 ±3 m) | 5.5 m 안에서 시작 → 0.4초 동안 6 m/s로 곧장 달아나도 2.4 m → 7.9 m. 지연 몫(0.5 m)을 더해 가장자리에서 곧장 달아날 때만 겨우 사는 크기 |
+| 방향 | 대상 쪽 | 가장 가까운 사람 쪽(모습만 — 판정은 방향과 상관없음) | 앞발이 사람 쪽으로 내려가 보이게 |
+| 멈춤 | 0.9초 + 0.3초 | 그대로 | |
+| 건물 안 보호 | `GiantDestruction.IsProtected` | 그대로 | 서 있는 벽 안은 산다(결정 3) |
+
+- `GiantRules`: `StompBodyTrigger = 5.5f`, `StompBodyRadius = 7.5f`, `ShouldStompBody(body, target)`, `InStompBody(body, target)` 새로. 옛 `ShouldStomp`·`InStompRange`·임시 `InStompZone`은 주석.
+- `GiantState`에 찍을 때의 몸 자리를 따로 싣지 않는다: 찍는 동안 몸은 서 있으므로 `StompCenter − Forward(Yaw) × FrontReach` = 몸 중심(지금 데이터 그대로, 형식 번호 안 바뀜).
+- `GiantBrain.Update`: 생각 주기와 따로 매 프레임 "몸 5.5 m 안 산 사람" 검사 → 있으면 바로 `StartStomp`(밟기 중·마법진 이동 중·쿨타임 중이면 안 함). `Think` 안의 옛 `ShouldStomp` 분기는 주석.
+- 화면(`GiantPresenter`)은 그대로(`StompCenter`에 먼지·흔들림 — 앞발 자리).
+- 시험: `InStompBody` 몸 밑·뒤 1 m·옆 7 m 안/밖, 시작 5.5 m. Play Mode: 쿠키를 몸 밑·뒤·옆으로 걷게 해서(자동 조종) 죽는지, 8 m 밖은 사는지.
+
+### §93.C 순서
+A-1 → A-2 → A-4 → A-3 → A-5 → B → A-6 → A-7·B 시험 → Play Mode(경사로 3개 × 중간·층참·끝, 몸통 밑 걷기) → 이 표 갱신.
+
+### §93.D 적용 결과 (2026-11-22)
+
+| 단계 | 상태 | 한 일 |
+|---|---|---|
+| A-1 | ✅ | `GiantNavMeshBaker.BakeScene` → `MapNavMeshRules.GiantSources`(옛 소스 모으기·`InScene` 주석). HOB 다시 구움: 에디터 에셋도 경사로 가운데 선 34점 중 0점(게임과 같음) |
+| A-2 | ✅ | `GiantRampLinks.Locate`(수평 4 m·높이 ±3 m, 끝 구간 포함)·`Cumulative`·`PointAt`·`LeadBetween`. 옛 `OnRamp`·`OnRampEnd`는 남김(시험) |
+| A-3 | ✅ | `GiantBrain.TargetOnRamp` + `ChaseOnRamp` + `RouteToRamp`: 같은 경사로면 가운데 선만, 아니면 위·아래 끝 중 짧은 쪽 → 가운데 선으로 대상 자리. `Walk(…, tail)` + `BuildRoute` |
+| A-4 | ✅ | `ReachableOnFoot`: 길 위(1.5 m 안)가 아니고 `Locate`면 `LeaveRamp(ramp, along, goal)`(가운데 선 거리 기준, 옛 구간 번호판 주석) |
+| A-5 | ✅ | 경사로 위 대상은 A-3이, 밟기 높이는 몸통 기준(±4 m)이 처리 — 대상 고르기의 "다른 층 +1000"은 A-6 걷는 길이로 바뀜(못 가면 +1000) |
+| A-6 | ✅ | `PickTarget` → `RouteDistance`(대상별 0.5초 기억, 경사로 펼침 포함 걷는 길이) |
+| B | ✅ | `GiantRules.StompBodyTrigger 5.5`·`StompBodyRadius 7.5`·`ShouldStompBody`·`InStompBody`·`BodyOfStomp`. `GiantBrain.TryBodyStomp`(매 프레임, 산 사람 누구든 가장 가까운 사람 쪽). `Judge` = 몸 중심 둘레. 옛 `ShouldStomp`·`InStompRange`·임시 `InStompZone`·`Think` 안 밟기 분기 주석 |
+| 시험 | ✅ | `Request1122Tests` 15개 통과(새 7개: 몸통 밟기 2, `Locate`, `LeadBetween`, 굽기 규칙 하나, 맞은 자리 효과, §93 에셋). `Request1107Tests`의 옛 앞발 원 시험 2개는 주석(몸통 시험으로 바뀜). 같은 묶음의 `Settings_HaveModelClipsAndSlimeCharacter`는 `GiantSettingsSO.SpawnChance`가 1.0(시험 기대 0.3)이라 실패 — 이번 변경과 무관(시험하려고 100%로 둔 값으로 보임) |
+| Play Mode | ✅ | 쿠키가 아몬드 경사로를 오르는 동안 거대 괴물이 경사로 아래 끝(9,0,80) → 가운데 선 → 쿠키 자리로 걸어 올라감 → 고원 → 쿠키가 대포로 밀 쪽으로 가자 되돌아 내려와 본섬을 가로질러 쫓음. 마법진 이동·"Gave up" 없음. 쿠키가 몸 5.5 m 안에 들어오자 바로 찍어 1.3 m에서 죽임. 한 번은 시작 가장자리에서 곧장 달아나 "hit nobody"(설계한 좁은 탈출 폭) |

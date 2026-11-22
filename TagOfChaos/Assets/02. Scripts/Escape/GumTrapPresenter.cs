@@ -11,7 +11,7 @@ public class GumTrapPresenter : MonoBehaviour
     private const float PuddleModelDiameter = 2.9f;   // SK_GumPuddle 지름(모델)
     private const float StuckModelDiameter = 0.95f;   // SK_GumStuck 고리 지름(모델)
     private const float StrandBreak = 4f;
-    private static readonly Color GumColor = new Color(0.62f, 0.25f, 0.78f, 1f);
+    internal static readonly Color GumColor = new Color(0.62f, 0.25f, 0.78f, 1f);
 
     private EscapeManager manager;
     private readonly Dictionary<int, Transform> puddles = new Dictionary<int, Transform>();
@@ -216,22 +216,26 @@ public class GumTrapPresenter : MonoBehaviour
 
     // ---------------- 터짐 ----------------
 
-    public static void Splat(Vector3 point, bool hitMonster)
-    {
-        var go = new GameObject("GumSplat");
-        go.transform.position = point;
-        var ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        var main = ps.main;
-        main.duration = 0.3f; main.loop = false; main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 7f); main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.32f);
-        main.gravityModifier = 2.2f; main.startColor = new ParticleSystem.MinMaxGradient(GumColor, new Color(0.85f, 0.45f, 0.95f));
-        main.stopAction = ParticleSystemStopAction.Destroy; main.simulationSpace = ParticleSystemSimulationSpace.World;
-        var em = ps.emission; em.rateOverTime = 0f; em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(hitMonster ? 40 : 28)) });
-        var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Hemisphere; sh.radius = 0.3f;
-        var r = go.GetComponent<ParticleSystemRenderer>();
-        if (strandMat == null) { strandMat = new Material(Shader.Find("Sprites/Default")); strandMat.color = GumColor; }
-        r.sharedMaterial = strandMat;
-        ps.Play();
-    }
+    // §93-6 예전(텍스처 없는 사각 입자 — 네모난 파편처럼 보였다)
+    // public static void Splat(Vector3 point, bool hitMonster)
+    // {
+    //     var go = new GameObject("GumSplat");
+    //     go.transform.position = point;
+    //     var ps = go.AddComponent<ParticleSystem>();
+    //     ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+    //     var main = ps.main;
+    //     main.duration = 0.3f; main.loop = false; main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+    //     main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 7f); main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.32f);
+    //     main.gravityModifier = 2.2f; main.startColor = new ParticleSystem.MinMaxGradient(GumColor, new Color(0.85f, 0.45f, 0.95f));
+    //     main.stopAction = ParticleSystemStopAction.Destroy; main.simulationSpace = ParticleSystemSimulationSpace.World;
+    //     var em = ps.emission; em.rateOverTime = 0f; em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(hitMonster ? 40 : 28)) });
+    //     var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Hemisphere; sh.radius = 0.3f;
+    //     var r = go.GetComponent<ParticleSystemRenderer>();
+    //     if (strandMat == null) { strandMat = new Material(Shader.Find("Sprites/Default")); strandMat.color = GumColor; }
+    //     r.sharedMaterial = strandMat;
+    //     ps.Play();
+    // }
+
+    // §93-6 진짜 수류탄 파편처럼: 각진 쇳조각·분홍 껍데기 조각·불티·둥근 껌 방울·작은 연기(ImpactFx).
+    public static void Splat(Vector3 point, bool hitMonster) => ImpactFx.GumShrapnel(point, hitMonster);
 }

@@ -134,7 +134,7 @@ public static class BazookaFx
     //     Object.Destroy(go, 4f);
     // }
 
-    private sealed class FadeLight : MonoBehaviour
+    internal sealed class FadeLight : MonoBehaviour
     {
         private Light l; private float t;
         private void Awake() => l = GetComponent<Light>();
@@ -156,26 +156,26 @@ public static class BazookaFx
     private const string FxPath = "FX/Bazooka/";
     private static Material softSmoke, softFire, softGlow;
 
-    private static Material SoftSmoke()
+    internal static Material SoftSmoke()
     {
         if (softSmoke == null) softSmoke = Resources.Load<Material>(FxPath + "M_BazookaSmoke") ?? Smoke();
         return softSmoke;
     }
 
-    private static Material SoftFire()
+    internal static Material SoftFire()
     {
         if (softFire == null) softFire = Resources.Load<Material>(FxPath + "M_BazookaFire") ?? Additive();
         return softFire;
     }
 
-    private static Material SoftGlow()
+    internal static Material SoftGlow()
     {
         if (softGlow == null) softGlow = Resources.Load<Material>(FxPath + "M_BazookaGlow") ?? Additive();
         return softGlow;
     }
 
     // 2×2 묶음에서 입자마다 한 장을 골라(평생 같은 장) 돌려 놓는다 — 같은 모양이 되풀이되지 않게.
-    private static void Puffy(ParticleSystem ps, float spin)
+    internal static void Puffy(ParticleSystem ps, float spin)
     {
         var ts = ps.textureSheetAnimation;
         ts.enabled = true; ts.numTilesX = 2; ts.numTilesY = 2;
@@ -194,27 +194,27 @@ public static class BazookaFx
         r.maxParticleSize = 3f;
     }
 
-    private static void Drift(ParticleSystem ps, float strength, float frequency)
+    internal static void Drift(ParticleSystem ps, float strength, float frequency)
     {
         var nz = ps.noise;
         nz.enabled = true; nz.strength = strength; nz.frequency = frequency; nz.scrollSpeed = 0.35f;
         nz.quality = ParticleSystemNoiseQuality.Medium; nz.damping = true;
     }
 
-    private static void Drag(ParticleSystem ps, float drag)
+    internal static void Drag(ParticleSystem ps, float drag)
     {
         var lv = ps.limitVelocityOverLifetime;
         lv.enabled = true; lv.drag = drag; lv.multiplyDragByParticleSize = false; lv.multiplyDragByParticleVelocity = true;
     }
 
-    private static AnimationCurve EaseOut(float from, float to)
+    internal static AnimationCurve EaseOut(float from, float to)
     {
         var c = new AnimationCurve(new Keyframe(0f, from, 0f, (to - from) * 2.2f), new Keyframe(1f, to, 0f, 0f));
         return c;
     }
 
     // 연기: 처음 진하게 → 천천히 옅어짐(뒤쪽이 길다)
-    private static ParticleSystem.MinMaxGradient SmokeFade(Color a, Color b, float peak)
+    internal static ParticleSystem.MinMaxGradient SmokeFade(Color a, Color b, float peak)
     {
         var g = new Gradient();
         g.SetKeys(new[] { new GradientColorKey(a, 0f), new GradientColorKey(b, 1f) },
@@ -419,7 +419,7 @@ public static class BazookaFx
         return chunks;
     }
 
-    private static ParticleSystem NewSystem(string name, Transform parent, Vector3 local, Material mat)
+    internal static ParticleSystem NewSystem(string name, Transform parent, Vector3 local, Material mat)
     {
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
@@ -432,7 +432,7 @@ public static class BazookaFx
         return ps;
     }
 
-    private static ParticleSystem.MinMaxGradient Fade(Color a, Color b)
+    internal static ParticleSystem.MinMaxGradient Fade(Color a, Color b)
     {
         var g = new Gradient();
         g.SetKeys(new[] { new GradientColorKey(a, 0f), new GradientColorKey(b, 1f) }, new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.4f), new GradientAlphaKey(0f, 1f) });

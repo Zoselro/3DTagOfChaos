@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -67,14 +68,21 @@ public static class GiantNavMeshBaker
         if (manager == null) return $"[GiantNavMesh] {scene.name}: no EscapeManager — skipped.";
         MapArea area = DecoyNavMeshBaker.AreaOf(manager, scene);
 
-        var bounds = new Bounds(new Vector3(area.Center.x, -7.5f, area.Center.y), new Vector3(area.Rect.width + 8f, 145f, area.Rect.height + 8f));
-        var sources = new List<NavMeshBuildSource>();
-        NavMeshBuilder.CollectSources(bounds, Physics.DefaultRaycastLayers, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
-        sources.RemoveAll(s => !InScene(s, scene));
-        var destructible = new HashSet<Collider>();
-        foreach (DestructibleUnit u in DestructibleCatalog.Build(DestructibleCatalog.FindMap(scene), DestructionRulesSO.Current).Units)
-            if (u.Grade != DestructibleGrade.Stairs) foreach (Collider c in u.Colliders) destructible.Add(c); // 계단은 거대 괴물을 막는다(위에서 밟아 부숨)
-        int props = sources.RemoveAll(s => IsPassable(s) || (s.component is Collider col && destructible.Contains(col)));
+        // var bounds = new Bounds(new Vector3(area.Center.x, -7.5f, area.Center.y), new Vector3(area.Rect.width + 8f, 145f, area.Rect.height + 8f));
+        // var sources = new List<NavMeshBuildSource>();
+        // NavMeshBuilder.CollectSources(bounds, Physics.DefaultRaycastLayers, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
+        // sources.RemoveAll(s => !InScene(s, scene));
+        // var destructible = new HashSet<Collider>();
+        // foreach (DestructibleUnit u in DestructibleCatalog.Build(DestructibleCatalog.FindMap(scene), DestructionRulesSO.Current).Units)
+        //     if (u.Grade != DestructibleGrade.Stairs) foreach (Collider c in u.Colliders) destructible.Add(c); // 계단은 거대 괴물을 막는다(위에서 밟아 부숨)
+        // int props = sources.RemoveAll(s => IsPassable(s) || (s.component is Collider col && destructible.Contains(col)));
+        // §93.A-1 판 시작 때 다시 굽기(RuntimeNavMeshBaker)와 같은 재료·규칙 — 예전에는 여기만 §89.24 경사로 규칙이 빠져
+        // 에디터 에셋에는 경사로 위 길이 있고 게임에는 없었다(에디터 확인·시험이 게임과 다른 길을 봄).
+        var bounds = MapNavMeshRules.BoundsFor(area);
+        var all = new List<NavMeshBuildSource>();
+        NavMeshBuilder.CollectSources(bounds, Physics.DefaultRaycastLayers, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), all);
+        List<NavMeshBuildSource> sources = MapNavMeshRules.GiantSources(bounds, scene);
+        int props = all.Count(s => s.component == null || s.component.gameObject.scene == scene) - sources.Count;
 
         NavMeshData data = NavMeshBuilder.BuildNavMeshData(Settings(), sources, bounds, Vector3.zero, Quaternion.identity);
         if (data == null) return $"[GiantNavMesh] {scene.name}: build failed.";
@@ -114,7 +122,8 @@ public static class GiantNavMeshBaker
     // 문 잎·트리거·캐릭터 몸, 작은 소품은 거대 괴물을 막지 않는다.
     public static bool IsPassable(NavMeshBuildSource s) => MapNavMeshRules.GiantPassable(s);   // 규칙은 MapNavMeshRules로 옮김(§89)
 
-    private static bool InScene(NavMeshBuildSource s, Scene scene) => s.component == null || s.component.gameObject.scene == scene;
+    // §93.A-1 MapNavMeshRules.GiantSources가 같은 일을 한다
+    // private static bool InScene(NavMeshBuildSource s, Scene scene) => s.component == null || s.component.gameObject.scene == scene;
 
     // 층마다 위에서 본 지도(2 m 칸)와 비율. 층: 쿠키 스폰 높이, 그보다 20 m 넘게 낮은 쿠키 바닥이 있으면 그 층(진저브레드 지하 −36 m).
     private static string Picture(Scene scene, EscapeManager manager, MapArea area, string folder)

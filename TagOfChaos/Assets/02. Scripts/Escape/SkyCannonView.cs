@@ -123,7 +123,8 @@ public class SkyCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabel
     {
         Vector3 right = transform.right;
         if (barrel != null) VehicleSpot.RotateAround(barrel, barrelRest, -pitch + kick, right);
-        if (hatch != null) VehicleSpot.RotateAround(hatch, hatchRest, hatchAngle, right);
+        // if (hatch != null) VehicleSpot.RotateAround(hatch, hatchRest, hatchAngle, right);
+        if (hatch != null) VehicleSpot.RotateAround(hatch, hatchRest, -hatchAngle, right);   // §93-7 새 둥근 뒷문: 위 경첩에서 포신 위쪽(앞)으로 젖혀 연다(뒤로 열리면 오르는 쿠키 쪽으로 매달렸다)
     }
 
     // 탄 사람 화면: 계단 앞 → 해치 → 병 안(겨누는 동안 포신을 따라) → 발사 뒤 포물선.

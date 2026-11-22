@@ -38,25 +38,26 @@ public class Request1107Tests
 
     // ---------------- 밟기 ----------------
 
-    [Test]
-    public void Stomp_HitsInsideTheCircleOnly()
-    {
-        Vector3 center = Vector3.zero;
-        Assert.IsTrue(GiantRules.InStompRange(center, new Vector3(3.4f, 0f, 0f)));
-        Assert.IsFalse(GiantRules.InStompRange(center, new Vector3(3.6f, 0f, 0f)));
-        Assert.IsFalse(GiantRules.InStompRange(center, new Vector3(0f, 3.5f, 0f)), "a floor above is safe");
-        Assert.IsFalse(GiantRules.InStompRange(center, new Vector3(0f, -36f, 0f)), "underground is safe");
-    }
+    // §93.B 앞발 원 규칙 → 몸통 기준(Request1122Tests.GiantStomp_UsesTheBody_*)으로 바꿈
+    // [Test]
+    // public void Stomp_HitsInsideTheCircleOnly()
+    // {
+    //     Vector3 center = Vector3.zero;
+    //     Assert.IsTrue(GiantRules.InStompRange(center, new Vector3(3.4f, 0f, 0f)));
+    //     Assert.IsFalse(GiantRules.InStompRange(center, new Vector3(3.6f, 0f, 0f)));
+    //     Assert.IsFalse(GiantRules.InStompRange(center, new Vector3(0f, 3.5f, 0f)), "a floor above is safe");
+    //     Assert.IsFalse(GiantRules.InStompRange(center, new Vector3(0f, -36f, 0f)), "underground is safe");
+    // }
 
-    [Test]
-    public void Stomp_StartsWhenTheTargetIsNearTheFrontPaws()
-    {
-        Vector3 body = Vector3.zero;
-        Assert.IsTrue(GiantRules.ShouldStomp(body, new Vector3(0f, 0f, GiantRules.FrontReach + 2.5f)));
-        Assert.IsFalse(GiantRules.ShouldStomp(body, new Vector3(0f, 0f, GiantRules.FrontReach + 3.5f)));
-        Assert.IsTrue(GiantRules.ShouldStomp(body, new Vector3(5f, 0f, 0f)), "turns toward a target at the side");
-        Assert.AreEqual(0.4f, GiantRules.StompImpactSeconds, 1e-4f, "user decision: fast stomp, paws land at 0.4 s");
-    }
+    // [Test]
+    // public void Stomp_StartsWhenTheTargetIsNearTheFrontPaws()
+    // {
+    //     Vector3 body = Vector3.zero;
+    //     Assert.IsTrue(GiantRules.ShouldStomp(body, new Vector3(0f, 0f, GiantRules.FrontReach + 2.5f)));
+    //     Assert.IsFalse(GiantRules.ShouldStomp(body, new Vector3(0f, 0f, GiantRules.FrontReach + 3.5f)));
+    //     Assert.IsTrue(GiantRules.ShouldStomp(body, new Vector3(5f, 0f, 0f)), "turns toward a target at the side");
+    //     Assert.AreEqual(0.4f, GiantRules.StompImpactSeconds, 1e-4f, "user decision: fast stomp, paws land at 0.4 s");
+    // }
 
     [Test]
     public void StompClip_MatchesTheImpactTime()

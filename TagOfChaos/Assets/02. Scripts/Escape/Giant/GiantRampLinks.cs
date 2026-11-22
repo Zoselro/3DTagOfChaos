@@ -19,6 +19,10 @@ public static class GiantRampLinks
     public const float EndOut = 3f;        // 끝에서 이만큼 바깥(본섬·고원 쪽)을 찾는다
     public const float MatchRadius = 2f;   // 길의 꺾임이 연결 끝과 이만큼 가까우면 같은 점
     public const float OnRampRadius = 3f;  // 가운데 선에서 이만큼 안이면 경사로 위
+    // §93.A-2 경사로 위치(사람·거대 괴물 공통, 끝 구간 포함): 가운데 선에서 수평 LocateRadius(경사로 폭 절반 2.5 m + 여유 1.5 m),
+    // 가운데 선 높이에서 ±LocateHeight 안. 층참·U턴에서 몸이 줄인 선과 3 m 넘게 벌어져도 경사로로 본다(OnRamp 3 m는 거기서 끊겼다).
+    public const float LocateRadius = 4f;
+    public const float LocateHeight = 3f;
 
     public class Ramp
     {
@@ -28,6 +32,7 @@ public static class GiantRampLinks
         public Vector3 Top => Line[Line.Length - 1];
         public float Length;
         public NavMeshLinkInstance Link;
+        public float[] Cum;       // §93 Line[i]까지 가운데 선 길이(Cumulative 가 채운다)
     }
 
     private static readonly List<Ramp> ramps = new List<Ramp>();
@@ -225,6 +230,107 @@ public static class GiantRampLinks
                 seg = i;
             }
         return ramp != null;
+    }
+
+    // §93-1 경사로 양 끝 구간(Line[0]~Line[1], Line[n-2]~Line[n-1]) 안이면 true. OnRamp가 빼는 구간이다.
+    public static bool OnRampEnd(Vector3 p, out Ramp ramp, out int seg) => OnRampEnd(p, ramps, out ramp, out seg);
+
+    public static bool OnRampEnd(Vector3 p, IReadOnlyList<Ramp> list, out Ramp ramp, out int seg)
+    {
+        ramp = null;
+        seg = -1;
+        float best = OnRampRadius;
+        if (list == null) return false;
+        foreach (Ramp r in list)
+        {
+            int n = r.Line.Length;
+            if (n < 2) continue;
+            int last = n - 2;
+            for (int k = 0; k < 2; k++)
+            {
+                int i = k == 0 ? 0 : last;
+                if (k == 1 && last == 0) break;
+                float d = DistanceToSegment(p, r.Line[i], r.Line[i + 1]);
+                if (d >= best) continue;
+                best = d;
+                ramp = r;
+                seg = i;
+            }
+        }
+        return ramp != null;
+    }
+
+    // ---------------- §93.A 경사로 위 자리(가운데 선 위 거리) ----------------
+
+    // Line[i]까지 가운데 선 길이. 처음 부를 때 채운다.
+    public static float[] Cumulative(Ramp r)
+    {
+        if (r.Cum != null && r.Cum.Length == r.Line.Length) return r.Cum;
+        var c = new float[r.Line.Length];
+        for (int i = 1; i < c.Length; i++) c[i] = c[i - 1] + Vector3.Distance(r.Line[i - 1], r.Line[i]);
+        r.Cum = c;
+        return c;
+    }
+
+    // p가 경사로 위(끝 구간 포함)면 그 경사로·구간·가운데 선 위 거리(along, Bottom = 0 ~ Top = 길이). 겹친 층은 높이로 가른다.
+    public static bool Locate(Vector3 p, out Ramp ramp, out int seg, out float along) => Locate(p, ramps, out ramp, out seg, out along);
+
+    public static bool Locate(Vector3 p, IReadOnlyList<Ramp> list, out Ramp ramp, out int seg, out float along)
+    {
+        ramp = null;
+        seg = -1;
+        along = 0f;
+        if (list == null) return false;
+        float best = LocateRadius;
+        foreach (Ramp r in list)
+        {
+            float[] cum = Cumulative(r);
+            for (int i = 0; i < r.Line.Length - 1; i++)
+            {
+                Vector3 a = r.Line[i], b = r.Line[i + 1];
+                Vector2 fa = new Vector2(a.x, a.z), ab = new Vector2(b.x - a.x, b.z - a.z), fp = new Vector2(p.x, p.z);
+                float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(fp - fa, ab) / ab.sqrMagnitude) : 0f;
+                Vector3 q = Vector3.Lerp(a, b, t);
+                if (Mathf.Abs(p.y - q.y) > LocateHeight) continue;
+                float d = new Vector2(p.x - q.x, p.z - q.z).magnitude;
+                if (d >= best) continue;
+                best = d;
+                ramp = r;
+                seg = i;
+                along = cum[i] + t * (cum[i + 1] - cum[i]);
+            }
+        }
+        return ramp != null;
+    }
+
+    // 가운데 선 위 거리 along의 점.
+    public static Vector3 PointAt(Ramp r, float along)
+    {
+        float[] cum = Cumulative(r);
+        int n = r.Line.Length;
+        if (along <= 0f) return r.Line[0];
+        if (along >= cum[n - 1]) return r.Line[n - 1];
+        for (int i = 0; i < n - 1; i++)
+            if (along <= cum[i + 1])
+            {
+                float len = cum[i + 1] - cum[i];
+                return len > 1e-5f ? Vector3.Lerp(r.Line[i], r.Line[i + 1], (along - cum[i]) / len) : r.Line[i + 1];
+            }
+        return r.Line[n - 1];
+    }
+
+    // 가운데 선을 따라 from → to(거리)로 가는 점들: 지나는 꺾임 + 마지막에 to 자리(from 자리는 넣지 않는다).
+    public static List<Vector3> LeadBetween(Ramp r, float from, float to)
+    {
+        float[] cum = Cumulative(r);
+        float total = cum[cum.Length - 1];
+        from = Mathf.Clamp(from, 0f, total);
+        to = Mathf.Clamp(to, 0f, total);
+        var lead = new List<Vector3>();
+        if (to > from) { for (int i = 0; i < cum.Length; i++) if (cum[i] > from + 0.05f && cum[i] < to - 0.05f) lead.Add(r.Line[i]); }
+        else { for (int i = cum.Length - 1; i >= 0; i--) if (cum[i] < from - 0.05f && cum[i] > to + 0.05f) lead.Add(r.Line[i]); }
+        lead.Add(PointAt(r, to));
+        return lead;
     }
 
     // 경사로 위 p에서 한쪽 끝까지 가운데 선을 따라가는 점들(p 다음 점부터 끝 점까지).
