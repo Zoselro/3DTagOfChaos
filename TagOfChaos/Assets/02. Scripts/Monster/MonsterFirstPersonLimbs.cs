@@ -13,7 +13,6 @@ public static class MonsterFirstPersonLimbs
 
     public static bool IsArmBone(string name) => name.StartsWith("UpperArm_") || name.StartsWith("Forearm_") || name.StartsWith("Hand_");
     public static bool IsTentacleBone(string name) => name.StartsWith("Tentacle_");
-    public static bool IsLimbBone(string name) => IsArmBone(name) || IsTentacleBone(name);
     public static bool IsPartBone(string name, Part part) => part == Part.Arms ? IsArmBone(name) : IsTentacleBone(name);
 
     // body와 같은 자리에 그 부위(팔 또는 촉수)만 그리는 렌더러를 만든다. 메시를 읽을 수 없거나 그 부위가 없으면 null.

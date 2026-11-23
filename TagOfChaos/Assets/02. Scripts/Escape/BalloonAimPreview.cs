@@ -5,7 +5,6 @@ public class BalloonAimPreview : MonoBehaviour
 {
     private const int Segments = 24;
     private static readonly Color HitColor = new Color(0.45f, 0.95f, 1f, 0.9f);
-    private static readonly Color MissColor = new Color(0.7f, 0.85f, 0.9f, 0.35f);
 
     private const int RingSegments = 40;
     private LineRenderer line;

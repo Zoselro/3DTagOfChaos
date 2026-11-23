@@ -22,9 +22,6 @@ public class CharacterInteractor : MonoBehaviour
     private float nextCheckTime;
     private readonly HoldProgress hold = new HoldProgress();
 
-    // 지금 E 아이콘이 떠 있는 사물이 있는지 — 없을 때만 E가 손에 든 헬리콥터 모자를 쓴다(Request1009Plan.md §25.5 H).
-    public static bool HasFocus => instance != null && instance.focused != null;
-
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {

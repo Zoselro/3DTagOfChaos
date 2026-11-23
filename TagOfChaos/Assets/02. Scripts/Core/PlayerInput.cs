@@ -133,7 +133,6 @@ public static class PlayerInput
     private static bool EditorTakeGrabPress() { bool p = EditorGrabPress; EditorGrabPress = false; return p; }
     // public static bool TentacleDashPressed => !IsGameplaySuppressed && Down(KeyAction.MonsterDash);
     public static bool TentacleDashPressed => !IsGameplaySuppressed && !BazookaAiming && Down(KeyAction.MonsterDash);   // §90 바주카 조준 중에는 돌진하지 않는다
-    public static bool SearchBombHeld => !IsGameplaySuppressed && Held(KeyAction.MonsterSearch); // 누르고 있는 동안 궤적, 떼면 던짐(§70.3 Q4)
     public static bool SearchBombPressed => !IsGameplaySuppressed && (Down(KeyAction.MonsterSearch) || EditorTakeSearchPress()); // 술래 수색 폭탄(§68 GP5)
     public static bool EditorSearchPress;
     private static bool EditorTakeSearchPress() { bool p = EditorSearchPress; EditorSearchPress = false; return p; }
@@ -170,7 +169,6 @@ public static class PlayerInput
 
     public static bool CameraRotateHeld => Held(KeyAction.CameraRotate);
     public static bool CameraRotatePressed => !IsMenuOpen && Down(KeyAction.CameraRotate);
-    public static bool CameraRotateReleased => Up(KeyAction.CameraRotate);
     // 마우스 감도(§74 P5, 쿠키·괴물 공용)를 곱한다. 시험용 EditorLook은 감도와 무관하게 그대로 더한다.
     public static Vector2 CameraRotateDelta => IsMenuOpen ? Vector2.zero
         : new Vector2(Input.GetAxis(Bindings.MouseXAxis), Input.GetAxis(Bindings.MouseYAxis)) * MouseSensitivity.Value + EditorLook;

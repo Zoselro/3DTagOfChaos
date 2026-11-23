@@ -25,7 +25,6 @@ public class BazookaSkill : MonoBehaviour
     private float baseFov;
 
     public bool IsAiming => aiming;
-    public bool ModelVisible => model != null && model.activeSelf;
 
     public void Init(MonsterController owner)
     {

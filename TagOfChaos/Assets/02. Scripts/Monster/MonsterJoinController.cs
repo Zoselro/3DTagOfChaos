@@ -25,7 +25,7 @@ public class MonsterJoinController : MonoBehaviour
 
         hasSpawnedLocally = true;
 
-        GameObject spawnPointObj = GameObject.Find(MonsterSpawnPointName);
+        GameObject spawnPointObj = SceneSpawnPoints.Find(MonsterSpawnPointName);
         if (spawnPointObj == null)
         {
             Debug.LogWarning($"[MonsterJoinController] Spawn point \"{MonsterSpawnPointName}\" not found in scene. Monster was not spawned.");

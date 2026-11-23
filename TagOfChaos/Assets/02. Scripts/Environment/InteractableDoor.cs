@@ -2,6 +2,7 @@ using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // 상호작용 문(GameLobbyScene.md §14). 파괴되지 않은 쿠키나 괴물이 가까이에서 상호작용 키를 누르면 여닫는다.
 // 여는 방향은 누른 캐릭터의 반대쪽이다: 밖에서 누르면 안쪽으로, 안에서 누르면 바깥쪽으로(OpenOutward 파라미터).
@@ -30,6 +31,15 @@ public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEve
     // 방장이 보냈지만 아직 서버 응답이 오지 않은 값. 온라인에서는 SetCustomProperties가 응답 전까지 로컬 캐시에
     // 반영되지 않아, 두 문을 연달아 바꾸면 앞 변경을 덮어쓸 수 있다 — 방장은 이 값을 Props 위에 겹쳐 쓴다.
     private static readonly Hashtable masterPendingWrites = new Hashtable();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void ClearPendingOnSceneLoad()
+    {
+        SceneManager.sceneLoaded -= OnAnySceneLoaded;
+        SceneManager.sceneLoaded += OnAnySceneLoaded;
+    }
+
+    private static void OnAnySceneLoaded(Scene scene, LoadSceneMode mode) => masterPendingWrites.Clear(); // 씬이 바뀌면 이전 맵의 대기 쓰기를 버린다(research.md V-12)
 
     [Tooltip("Room Prop에서 이 문을 가리키는 ID. 비어 있으면 오브젝트 이름을 쓴다(한 씬 안에서 겹치면 안 된다).")]
     [SerializeField] private string doorId;

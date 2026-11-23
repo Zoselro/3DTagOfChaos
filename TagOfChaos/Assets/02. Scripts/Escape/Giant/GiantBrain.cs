@@ -71,6 +71,7 @@ public class GiantBrain : MonoBehaviour
         {
             if (!GiantState.TryGetCurrent(out state)) return;
             hasState = true;
+            judgedStompAt = GiantRules.AdoptJudgedStomp(state.StompAt, judgedStompAt, PhotonNetwork.Time); // V-01 이전 방장이 판정한 밟기
         }
         if (!WitchTimeline.TryGetAppearAt(out double appearAt) || RoomState.TryGetInt(NetKeys.GameResult, out _)) return;
 
@@ -79,7 +80,7 @@ public class GiantBrain : MonoBehaviour
         if (now >= WitchTimeline.WalkEnd(appearAt)) return; // 마녀가 도착했다 — 거대 괴물은 사라진다(GiantPresenter)
 
         // 발이 닿는 순간 판정(매 프레임 — 생각 주기에 묶이지 않게)
-        if (state.StompAt > 0 && state.StompAt != judgedStompAt && now >= state.StompAt + GiantRules.StompImpactSeconds)
+        if (GiantRules.ShouldJudgeStomp(state.StompAt, judgedStompAt, now))
         {
             judgedStompAt = state.StompAt;
             Judge(state.StompCenter);
@@ -498,7 +499,7 @@ public class GiantBrain : MonoBehaviour
         foreach (IGameCharacter c in targets)
         {
             Vector3 p = c.gameObject.transform.position;
-            if (!GiantRules.ShouldStompBody(pose.Position, p)) continue;
+            if (!GiantRules.ShouldStompBody(pose.Position, p) || KillRules.IsShielded(c)) continue; // 보호 중인 사람 앞에서 헛밟기를 반복하지 않는다(V-04)
             float d = GiantRules.FlatDistance(pose.Position, p);
             if (d < nearestD) { nearestD = d; nearest = c; }
         }
@@ -565,6 +566,11 @@ public class GiantBrain : MonoBehaviour
             // if (!GiantRules.InStompRange(center, p)) continue;
             // if (!GiantRules.InStompZone(center, state.Yaw, p)) continue; // §93 몸통 밑으로 들어와도 밟힌다
             if (!GiantRules.InStompBody(GiantRules.BodyOfStomp(center, state.Yaw), p)) continue; // §93.B 몸 중심 둘레 StompBodyRadius
+            if (KillRules.IsShielded(c)) // 호박 마차 안·대포 비행·회피 중은 밟혀도 산다(V-04, Q1)
+            {
+                Debug.Log($"[Giant] Actor {c.View.Owner.ActorNumber} was shielded (vehicle or dodge).");
+                continue;
+            }
             if (GiantDestruction.IsProtected(p, Units, out DestructibleUnit shelter))
             {
                 Debug.Log($"[Giant] Actor {c.View.Owner.ActorNumber} survived inside {shelter.Root.name} ({shelter.Level}/{shelter.HitsToBreak}).");
@@ -647,7 +653,7 @@ public class GiantBrain : MonoBehaviour
             s = new GiantState { Spawn = at, SpawnYaw = roomYaw, Points = new[] { at }, Yaw = roomYaw };
             return true;
         }
-        GameObject spawn = GameObject.Find(SceneSpawnPoints.Cookie);
+        GameObject spawn = SceneSpawnPoints.Find(SceneSpawnPoints.Cookie);
         float groundY = spawn != null ? spawn.transform.position.y : 0f;
         var people = new List<IGameCharacter>();
         CollectTargets(people);

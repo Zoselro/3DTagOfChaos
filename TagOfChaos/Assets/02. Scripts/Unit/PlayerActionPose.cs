@@ -59,7 +59,6 @@ public class PlayerActionPose : MonoBehaviour
     private string actionState;
 
     public bool IsAiming => aiming;
-    public bool IsSwinging => Time.time < oneShotUntil && actionState == SwingState;
     public bool IsHoldingHammer => hold == Hold.Hammer;
     // public bool IsHoldingGlove => hold == Hold.Glove;
 
@@ -70,12 +69,9 @@ public class PlayerActionPose : MonoBehaviour
     // 들고 있는 것이 던지는 도구(물풍선·섬광탄)면 true — 조준 자세가 던지기 준비가 된다(HeldItemPresenter가 모든 화면에서 정한다).
     public void SetThrowAim(bool on) => throwAim = on;
 
-    public bool IsThrowReady => aiming && throwAim && actionState == ThrowReadyState;
-
     // 본인 1인칭 조준 화면인지(CookieAimCamera가 정한다). 던지는 도구는 1인칭에서도 던지기 준비 자세를 그대로 유지한다
     // (§77.1 — 사용자: 1인칭으로 바뀌며 스턴건 자세로 바뀌면 안 되고 던지는 동작이 계속돼야 한다).
     public bool FirstPersonView { get; set; }
-    public bool HoldsThrowAim => aiming && throwAim;
 
     // 스턴건 반동(본인은 ToolUser.Use, 다른 화면은 ToolHit).
     public void Kick() => kickAt = Time.time;
@@ -91,9 +87,6 @@ public class PlayerActionPose : MonoBehaviour
 
     // 뿅망치·글러브를 든 동안의 상체 자세(HeldItemPresenter가 모든 화면에서 정한다). 한 번 동작·조준이 우선이다.
     public void SetHold(Hold kind) => hold = kind;
-
-    // 뿅망치를 든 동안 true(옛 호출부 호환).
-    public void SetHammerHold(bool on) => hold = on ? Hold.Hammer : hold == Hold.Hammer ? Hold.None : hold;
 
     // 한 손 아이템을 든 동안 true — 오른팔만 가슴 옆 앞으로(§75 D1).
     public void SetOneHandHold(bool on) => oneHandHold = on;

@@ -83,8 +83,6 @@ public static class TwoHandGrip
         };
     }
 
-    public static Result Solve(in Input g) => SolveWith(g, FitParams.Normal, g.BodyFrontZ);
-
     // 옆면(아이템 z ± 깊이 − 여유) 안에서: 팔이 닿으면 아이템 가운데 깊이(닿는 끝이 더 뒤면 그 끝), 안 닿으면 옆면 뒤쪽 끝.
     public static float HandZ(Vector3 shoulder, float arm, float x, float y, float itemZ, float halfDepth, out bool reachable) =>
         HandZ(shoulder, arm, x, y, itemZ, halfDepth, SideMargin, MaxStretch, out reachable);

@@ -122,16 +122,21 @@ public class ToolUser : MonoBehaviour
     }
 
     // 화면 가운데에 가장 가까운(각도) 내 AI — RecorderAimRange 안, 녹음기가 아직 없고, 잡히지 않은 것.
+    private DecoyPresenter decoyViews; // AI 화면 목록(V-14)
+
     private DecoyView PickOwnDecoy(Camera cam)
     {
         EscapeState s = manager != null ? manager.State : null;
         if (s == null || cam == null || Photon.Pun.PhotonNetwork.LocalPlayer == null) return null;
         int me = Photon.Pun.PhotonNetwork.LocalPlayer.ActorNumber;
         Vector3 eye = cam.transform.position, fwd = cam.transform.forward;
+        if (decoyViews == null) decoyViews = manager.GetComponent<DecoyPresenter>();
+        if (decoyViews == null) return null;
         DecoyView best = null;
         float bestAngle = RecorderAimAngle;
-        foreach (DecoyView v in FindObjectsByType<DecoyView>(FindObjectsSortMode.None))
+        foreach (DecoyView v in decoyViews.Views)
         {
+            if (v == null) continue;
             int i = s.DecoyIndex(v.Id);
             if (i < 0 || s.Decoys[i].Owner != me || s.Decoys[i].Caught || s.Decoys[i].VoiceAt > 0) continue;
             Vector3 body = v.transform.position + Vector3.up * 1f;

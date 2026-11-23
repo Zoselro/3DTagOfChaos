@@ -46,7 +46,7 @@ public class GameManager : MonoBehaviour
     private void Start()
     {
         Time.timeScale = 1.0f; // 일시정지 풀어주기
-        PhotonNetwork.IsMessageQueueRunning = true; // 포톤 메시지 큐를 활성화하여 RPC 호출을 받을 수 있도록 설정
+        // 메시지 큐는 PUN(씬 로드가 끝나면 켬)과 RoomSceneFollower(되살린 로드 동안 잡아 두기·멈춤 복구)가 관리한다 — 여기서 켜지 않는다(research.md V-05).
 
         // Start()가 실행됐다고 해서 PhotonNetwork.InRoom이 true라는 보장은 없다(Bug-fix-plan.md §12).
         // 그 상태에서 RPC를 보내면 로컬에서는 아무 에러 없이 지나가지만 실제 전송(RaiseEvent)은

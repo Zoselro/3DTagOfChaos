@@ -10,6 +10,7 @@ using UnityEngine.SceneManagement;
 // 함께: 끊긴 로드로 메시지 큐가 멈춘 채 남으면 되살리고, 지금 들어와 있는 씬을 Player Prop(NetKeys.LoadedScene)으로 알린다
 // (시작 조건 — 모두 대기실에 있음, 맵 도착 감시가 쓴다).
 // 씬과 무관하게 방 안이면 늘 동작해야 하므로 RoomPropertyGuard처럼 씬 로드 뒤 스스로 만들어 남는다.
+[DefaultExecutionOrder(-1000)] // 매 프레임 큐 잡기(V-05): 씬의 Start보다는 늦고 PUN의 LateUpdate 메시지 처리보다는 먼저
 public class RoomSceneFollower : MonoBehaviourPunCallbacks
 {
     // PUN 내부 키(PhotonNetwork.CurrentSceneProperty는 internal).
@@ -70,6 +71,7 @@ public class RoomSceneFollower : MonoBehaviourPunCallbacks
 
     private void Update()
     {
+        PunSceneLoad.HoldQueueForNewestLoad(); // V-05 — 0.25초 주기 앞에서 매 프레임
         float now = Time.realtimeSinceStartup;
         if (now < nextTick) return;
         nextTick = now + TickInterval;
@@ -144,6 +146,8 @@ public class RoomSceneFollower : MonoBehaviourPunCallbacks
         publishedScene = null;
         mismatchSince = -1f;
     }
+
+    public override void OnLeftRoom() => PunSceneLoad.Reset(); // V-05 — 방을 나가면 로드 추적을 버린다
 
     public override void OnMasterClientSwitched(Player newMasterClient) =>
         RoomSyncLog.Note("Master switched to " + (newMasterClient != null ? newMasterClient.ActorNumber : -1));

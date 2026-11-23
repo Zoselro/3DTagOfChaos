@@ -228,21 +228,4 @@ public static class EscapeVisuals
     private static ParticleSystem.MinMaxCurve Range(Vector2 v) =>
         Mathf.Approximately(v.x, v.y) ? new ParticleSystem.MinMaxCurve(v.x) : new ParticleSystem.MinMaxCurve(v.x, v.y);
 
-    // 탈것·탑승 연출의 승객 인형(카탈로그 모델, 없으면 캡슐). seatedScale이 있으면 좌석 자리에 맞춰 앉힌다.
-    public static GameObject CreatePassenger(Transform parent, float? seatedScale)
-    {
-        EscapeCatalogSO catalog = EscapeCatalogSO.Current;
-        GameObject model = catalog != null && catalog.PassengerModel != null
-            ? Object.Instantiate(catalog.PassengerModel, parent, false)
-            : GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        if (model.transform.parent != parent) model.transform.SetParent(parent, false);
-        if (seatedScale.HasValue)
-        {
-            model.transform.localPosition = Vector3.zero;
-            model.transform.localRotation = Quaternion.identity;
-            model.transform.localScale = Vector3.one * seatedScale.Value;
-        }
-        foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
-        return model;
-    }
 }

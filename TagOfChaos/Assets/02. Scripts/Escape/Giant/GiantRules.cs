@@ -36,6 +36,19 @@ public static class GiantRules
     public const float StompHeight = 3f;            // 판정 높이(바닥 ±)
     public const float StompCooldown = 0.3f;        // 내리찍은 뒤 다음 밟기까지
 
+    // 밟기 판정 창(research.md V-01): 발이 닿은 뒤 이 시간 안에만 판정한다 — 방장이 늦게 알게 된 지난 밟기는 다시 판정하지 않는다.
+    public const float StompJudgeWindow = 2f;
+
+    // 지금 이 밟기를 판정해야 하는가.
+    public static bool ShouldJudgeStomp(double stompAt, double judgedAt, double now) =>
+        stompAt > 0 && stompAt != judgedAt
+        && now >= stompAt + StompImpactSeconds
+        && now < stompAt + StompImpactSeconds + StompJudgeWindow;
+
+    // 방장이 상태를 이어받을 때: 발이 이미 닿은 밟기는 이전 방장이 판정했다고 본다. 아직 닿지 않았으면 새 방장이 판정한다.
+    public static double AdoptJudgedStomp(double stompAt, double judgedAt, double now) =>
+        stompAt > 0 && now >= stompAt + StompImpactSeconds ? stompAt : judgedAt;
+
     // 층 이동(마법진으로 가라앉았다가 다른 층에서 솟아오름)
     public const float FloorGap = 12f;              // 높이 차이가 이보다 크면 다른 층
     public const float WarpSinkSeconds = 2.5f;      // 마법진 1초 + 가라앉기 1.5초

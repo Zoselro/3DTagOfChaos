@@ -17,8 +17,6 @@ public class SkyCannonSkin : MonoBehaviour
     private int shown = -1;
     private float nextCheck;
 
-    public int ShownVariant => shown;
-
     public static int VariantIndex(Theme from, Theme to)
     {
         if (from == to) return -1;

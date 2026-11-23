@@ -73,5 +73,4 @@ public class RoomSettingsMenu : MonoBehaviour
         }
     }
 
-    private static int CurrentMinutes(string key, int fallback) => RoomState.TryGetInt(key, out int seconds) ? seconds / 60 : fallback;
 }

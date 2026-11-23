@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using Photon.Pun;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // 방장이 승인한 도구 명중(NetEventCodes.ToolHit) 처리. 모든 클라이언트가 효과를 보여주고(물풍선 물방울·터짐, 기절 별),
 // 맞은 사람 본인만 자기 상태를 바꾼다: 기절, 손에 든 아이템 하나 떨어뜨리기(D20).
@@ -9,6 +11,20 @@ using UnityEngine;
 // 멈칫(0.2초) 또는 쓰러짐(3초)을 정해 보낸다(d[6]). 술래 수색 폭탄(§68 GP5)은 기절 없이 대상(진짜 사람)만 기침한다.
 public static class ToolHitReceiver
 {
+    // 이번 씬에서 끝난 투척 번호 — 방장 교체 때 같은 투척이 두 번 끝나도 효과는 한 번만(research.md V-15).
+    private static readonly HashSet<int> finishedProjectiles = new HashSet<int>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void ClearOnSceneLoad()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => finishedProjectiles.Clear(); // ProjectileSystem 번호는 씬마다 1부터
+
+    public static bool IsFinishedProjectile(int projectileId) => finishedProjectiles.Contains(projectileId);
+
     public static void Handle(object data)
     {
         if (!(data is object[] d) || d.Length < 5 || !(d[0] is string itemId) || !(d[2] is int[] targets) || !(d[3] is Vector3 point)) return;
@@ -30,6 +46,7 @@ public static class ToolHitReceiver
         // 던진 물체가 끝났다(§70.3): 날아가는 모습·던지는 동작·소리는 ProjectileSystem이 이미 보였다. 그 자리로 옮겨 지우고 효과만.
         if (d.Length > 7 && d[7] is int projectileId)
         {
+            if (!finishedProjectiles.Add(projectileId)) return;
             if (ProjectileSystem.Instance != null) ProjectileSystem.Instance.OnFinished(projectileId, point);
             Apply(item, targets, point, color, hitAt, knock);
             return;

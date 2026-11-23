@@ -91,15 +91,6 @@ public static class RoomState
     public static int TimeAttackSeconds() =>
         PhotonNetwork.OfflineMode && TryGetInt(NetKeys.TimeAttackDuration, out int seconds) && seconds > 0 ? seconds : WitchTimerMinutes * 60;
 
-    // 방 설정 창의 한 줄(Row_…)을 숨긴다 — 줄 이름이 없으면 그 칸만.
-    public static void HideSettingRow(Component field)
-    {
-        if (field == null) return;
-        Transform t = field.transform;
-        while (t != null && !t.name.StartsWith("Row_")) t = t.parent;
-        (t != null ? t.gameObject : field.gameObject).SetActive(false);
-    }
-
     public static int MonsterCount() => TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters) ? monsters.Length : 0;
 
     // 방에 실제로 남아 있는 괴물 수 — 이미 나간 번호가 목록에 남아 있어도 세지 않는다(Request1009Plan.md §43).

@@ -15,6 +15,9 @@ public class DecoyPresenter : MonoBehaviour
     private readonly Dictionary<int, DecoyView> views = new Dictionary<int, DecoyView>();
     private readonly List<int> stale = new List<int>();
 
+    // 지금 그려진 AI 화면들 — 할당 없이 순회한다(research.md V-14: 녹음기 조준이 매 프레임 FindObjectsByType을 쓰던 것).
+    public Dictionary<int, DecoyView>.ValueCollection Views => views.Values;
+
     public void Init(EscapeManager owner)
     {
         manager = owner;

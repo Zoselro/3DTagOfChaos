@@ -104,7 +104,6 @@ public class DecoyBrain : MonoBehaviour
     private bool wasMaster;
 
     public static DecoyBrain Instance { get; private set; }
-    public int AgentCount => agents.Count;
 
     public void Init(EscapeManager owner)
     {

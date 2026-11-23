@@ -23,7 +23,6 @@ public sealed class EscapeAuthority
     public const int BombMaxCharges = 3;               // 사이렌 함정은 세 개까지(§69 F5 — 예전 하나) — 하나씩 치우거나 풀린 뒤 BombCooldown
     public const float BombCooldown = 20f;
     public const float BombBuildingRadius = 12f;       // 폭탄이 이 거리 안 건물에 붙는다(수리 시작 때 터짐)
-    public const float BombBlastRadius = 4f;
     public const float SearchCooldown = 3f;            // 술래 수색 폭탄(§68 GP5, §69 F6 — 예전 25초)
     public const float SearchThrowRange = 10f;
     public const float HatRiseSeconds = HatFlight.CruiseHeight / HatFlight.RiseSpeed; // 모자: 40 m까지 떠오르는 시간(§25.3.1 R6, §69 B7 — 속도와 같은 값에서)
@@ -99,7 +98,6 @@ public sealed class EscapeAuthority
         // 스파이 로켓(§26.3.3): 칸마다 맵별로 정한 재료(레시피 rocketSlots). 수리키트는 칸을 50%씩 채운다. 자리는 후보 중 무작위.
         var activeIds = new HashSet<string>();
         foreach (EscapeState.Building b in s.Buildings) if (b.Active) activeIds.Add(b.MaterialId);
-        var spyExtras = new List<ItemSO>(); // 이번 판 수리 대상이 아니라 상자에 없는 로켓 재료 → 스파이 상자에 1개씩(Q5·Q20)
         // §74 P3: 칸마다 재료 하나로 확정한다 — 예전에는 칸이 레시피의 후보(사탕 숲·진저브레드 4색)를 모두 받아 다른 색이 끼워졌다.
         var takenRocket = new HashSet<string>();
         foreach (EscapeRecipeSO.RocketSlot r in recipe.RocketSlots)
@@ -112,65 +110,9 @@ public sealed class EscapeAuthority
             string pick = EscapeRules.PickRocketMaterial(options, takenRocket, activeIds, rng.Next());
             takenRocket.Add(pick);
             s.RocketSlots.Add(new EscapeState.Slot { Label = string.Empty, Accepts = new[] { pick }, ItemIndex = -1, Anchor = s.RocketSlots.Count });
-            if (!activeIds.Contains(pick) && spies > 0) spyExtras.Add(catalog.Find(pick)); // 상자에 없는 로켓 재료 → 스파이 상자에 1개
         }
-        int kitCount = spies > 0 ? Mathf.Max(1, recipe.RepairKitCount > 0 ? recipe.RepairKitCount : s.RocketSlots.Count) : 0; // 키트 수 = 로켓 칸 수(§26)
         s.RocketAnchor = manager.RocketAnchorCount > 0 ? rng.Next(manager.RocketAnchorCount) : -1;
 
-        // // 상자: 일반 = 쿠키 × 8, 스파이 = 스파이 × 5(§25 요청). 상자 자리 중에서 무작위.
-        // var anchors = new List<int>();
-        // for (int i = 0; i < chestAnchorCount; i++) anchors.Add(i);
-        // Shuffle(anchors);
-        // int spyChests = Mathf.Min(spies * 5 + spyExtras.Count, anchors.Count);
-        // int normalChests = Mathf.Min(cookies * 8, anchors.Count - spyChests);
-        // for (int i = 0; i < normalChests; i++) s.Chests.Add(new EscapeState.Chest { Anchor = anchors[i], Spy = false });
-        // for (int i = 0; i < spyChests; i++) s.Chests.Add(new EscapeState.Chest { Anchor = anchors[normalChests + i], Spy = true });
-        //
-        // // 일반 상자: 활성 건물 재료 각 2개 + (스파이가 있으면) 수리키트(칸 수 − 1개) + 남은 상자는 쿠키 아이템(비율 5:3:5, §25.3.2 S1)
-        // var normalItems = new List<string>();
-        // foreach (EscapeState.Building b in s.Buildings)
-        //     if (b.Active) { normalItems.Add(b.MaterialId); normalItems.Add(b.MaterialId); }
-        // if (catalog.RepairKit != null) for (int k = 1; k < kitCount; k++) normalItems.Add(catalog.RepairKit.ItemId);
-        // while (normalItems.Count < normalChests)
-        // {
-        //     // ItemSO extra = PickWeighted(catalog.CookieItems, catalog.CookieItemWeights);
-        //     ItemSO extra = PickWeighted(catalog.CookieItems, catalog.CookieItemWeights, recipe);   // §89.25 이 맵에서 뺀 아이템(Heaven Of Bakery의 콜라 대포)은 고르지 않는다
-        //     if (extra == null) break;
-        //     normalItems.Add(extra.ItemId);
-        // }
-        // var normalIndices = new List<int>();
-        // for (int i = 0; i < s.Chests.Count; i++) if (!s.Chests[i].Spy) normalIndices.Add(i);
-        // Shuffle(normalIndices);
-        // for (int i = 0; i < normalItems.Count; i++)
-        // {
-        //     ItemSO item = catalog.Find(normalItems[i]);
-        //     if (item == null) continue;
-        //     var entry = NewItem(item);
-        //     if (i < normalIndices.Count) { entry.Loc = ItemLocation.Chest; entry.A = normalIndices[i]; }
-        //     else { entry.Loc = ItemLocation.Ground; entry.Pos = manager.DropPointNear(manager.BuildingRepairPoint(i % EscapeState.BuildingCount), rng.Next()); } // 상자가 모자라면 건물 옆 바닥
-        //     s.Items.Add(entry);
-        // }
-        //
-        // // 스파이 상자: 스파이 1명당 수리키트 1 + 해체 도구 1 + 나머지 3개는 겹치지 않게 무작위(§25.3.2 R8)
-        // var spyIndices = new List<int>();
-        // for (int i = 0; i < s.Chests.Count; i++) if (s.Chests[i].Spy) spyIndices.Add(i);
-        // for (int spy = 0; spy < spies; spy++)
-        // {
-        //     var kit = new List<ItemSO> { catalog.RepairKit, catalog.DismantleTool };
-        //     var pool = new List<ItemSO>(catalog.SpyRandomTools);
-        //     Shuffle(pool);
-        //     for (int k = 0; k < 3 && k < pool.Count; k++) kit.Add(pool[k]);
-        //     if (spy == 0) kit.AddRange(spyExtras); // 상자에 없는 로켓 재료(스파이 한 명 몫)
-        //     int first = spy * 5 + (spy > 0 ? spyExtras.Count : 0);
-        //     for (int k = 0; k < kit.Count && first + k < spyIndices.Count; k++)
-        //     {
-        //         if (kit[k] == null) continue;
-        //         var entry = NewItem(kit[k]);
-        //         entry.Loc = ItemLocation.Chest;
-        //         entry.A = spyIndices[first + k];
-        //         s.Items.Add(entry);
-        //     }
-        // }
         // §90 C8: 상자는 비어서 시작하고 여는 순간 내용을 정한다(ChestRules). 일반 = 쿠키 × 8, 스파이 = 스파이 × 8(하나에 하나씩).
         // 수리키트·해체 도구는 스파이 상자 차례로 옮겼고, 로켓 재료도 스파이 상자에서 필요한 만큼 나온다(§90.13 Q8·§90.14).
         var anchors = new List<int>();
@@ -180,7 +122,6 @@ public sealed class EscapeAuthority
         int normalChests = Mathf.Min(cookies * ChestRules.NormalChestsPerCookie, anchors.Count - spyChests);
         for (int i = 0; i < normalChests; i++) s.Chests.Add(new EscapeState.Chest { Anchor = anchors[i], Spy = false });
         for (int i = 0; i < spyChests; i++) s.Chests.Add(new EscapeState.Chest { Anchor = anchors[normalChests + i], Spy = true });
-        _ = kitCount; _ = spyExtras;
 
         // AI: 쿠키·스파이 1인당 10마리를 맵에 흩어 놓는다(§25.5 L)
         foreach (Player p in RoomState.Players)
@@ -778,7 +719,7 @@ public sealed class EscapeAuthority
         int kills = 0;
         foreach (IGameCharacter c in blastPeople)
         {
-            if (c.Role == CharacterRole.Monster) continue;
+            if (c.Role == CharacterRole.Monster || KillRules.IsShielded(c)) continue; // 보호 중이면 처치도 기절도 없음(V-04)
             Vector3 body = c.gameObject.transform.position + Vector3.up * 0.9f;
             BazookaRules.Effect e = BazookaRules.EffectAt(Vector3.Distance(at, body), Blocked(at, body));
             if (e == BazookaRules.Effect.Kill)
@@ -792,7 +733,7 @@ public sealed class EscapeAuthority
         for (int i = State.Decoys.Count - 1; i >= 0; i--)
         {
             EscapeState.Decoy d = State.Decoys[i];
-            if (d.Caught) continue;
+            if (d.Caught || KillRules.IsDecoyShielded(manager, d.Id, now)) continue; // 하늘 대포 비행 중인 AI도 보호(V-04)
             Vector3 body = manager.Routes.PositionOf(d, now) + Vector3.up * 0.9f;
             BazookaRules.Effect e = BazookaRules.EffectAt(Vector3.Distance(at, body), Blocked(at, body));
             if (e == BazookaRules.Effect.Kill) { d.CaughtBy = monster; d.CaughtAt = now - DecoyCatchSeconds; State.Decoys[i] = d; decoys++; }   // 잡힌 AI처럼 바로 사라진다(다음 Tick)
@@ -1506,27 +1447,6 @@ public sealed class EscapeAuthority
         return false;
     }
 
-    // 술래 수색 폭탄(§68 GP5): 던진 자리 둘레의 진짜 사람(쿠키·스파이 — AI는 캐릭터가 아니라 빠진다)만 기침한다. 상태는 바꾸지 않는다.
-    private bool SearchBomb(int actor, Vector3 pos)
-    {
-        ItemSO def = catalog.SearchBomb;
-        if (def == null || !def.IsTool || !RoomState.IsMonster(actor) || !IsNear(actor, pos, SearchThrowRange + 4f)) return false;
-        if (searchReadyAt.TryGetValue(actor, out float ready) && Time.time < ready) return false;
-        searchReadyAt[actor] = Time.time + SearchCooldown;
-        var targets = new List<int>();
-        foreach (IGameCharacter c in CharacterRegistry.All)
-        {
-            if (c.Role == CharacterRole.Monster || !CharacterRegistry.IsAlive(c) || c.View == null || c.View.Owner == null) continue;
-            int owner = c.View.Owner.ActorNumber;
-            if (EscapeManager.HasLeftMap(owner) || RoomState.IsBroken(c.View.Owner)) continue;
-            if (Vector3.Distance(c.gameObject.transform.position, pos) <= def.Tool.HitRadius) targets.Add(c.View.ViewID);
-        }
-        PhotonNetwork.RaiseEvent(NetEventCodes.ToolHit, new object[] { def.ItemId, actor, targets.ToArray(), pos, 0, PhotonNetwork.Time },
-            new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
-        Debug.Log($"[EscapeAuthority] Search bomb by actor {actor} at {pos}: {targets.Count} real player(s) cough.");
-        return false;
-    }
-
     // seen·seenStamp: 괴물 화면이 잡은 순간의 AI 위치와 PhotonNetwork.ServerTimestamp(§46.2 GK4, 0이면 옛 클라이언트).
     private bool DecoyCatch(int actor, int id, Vector3 seen, int seenStamp)
     {
@@ -1853,7 +1773,7 @@ public sealed class EscapeAuthority
     public void ApplyDecoyHits(int sender, ToolSO tool, int[] targets)
     {
         if (targets == null || tool == null || !DecoyHit.CanHit(tool.Kind)) return;
-        DecoyBrain brain = manager.GetComponent<DecoyBrain>();
+        DecoyBrain brain = DecoyBrain.Instance; // 씬마다 하나(EscapeManager에 붙음) — 매번 GetComponent하지 않는다(V-14)
         Vector3 from = lastPositions.TryGetValue(sender, out Vector3 p) ? p : Vector3.zero;
         IGameCharacter user = CharacterRegistry.FindByOwner(sender);
         if (user != null) from = user.gameObject.transform.position;

@@ -75,10 +75,7 @@ public class WitchPresenter : MonoBehaviour
     public float Height => height;
     public Vector3 FeetPosition => model != null ? model.position : transform.position;
     public Vector3 TowardMap => -outward;                          // 맵 쪽(수평)
-    public Vector3 GroundContact => groundContact;                 // 발끝이 닿을 Ground 경계 위의 점
-    public Vector3 MapCenter => mapCenter;
     public Vector3 StrikePoint => strikePoint;                     // 내리칠 자리(발)
-    public Vector3 StartPoint => startPoint;                       // 나타나는 자리(발)
     public Vector3 StagePoint => EnsureStage();                    // 대역(쿠키·괴물)을 세우는 곳(땅)
     public Vector3 StompTarget => EnsureStage() + TowardMap * StompInset; // 왼발이 밟는 곳(땅)
     public Vector3 ImpactPoint => StompTarget;                     // 박살이 시작되는 곳

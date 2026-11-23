@@ -26,6 +26,26 @@ public static class GameStartAuthority
     private static int pendingRequester = -1;
     private static float pendingUntil = float.NegativeInfinity;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void WatchRoomLeave() => PhotonNetwork.AddCallbackTarget(new RoomLeaveWatcher());
+
+    // 방을 나가면 이 방의 시작 기록을 버린다(research.md V-19). 같은 맵 피하기(lastMap)는 그대로 둔다(V11FixPlan.md Q3).
+    private sealed class RoomLeaveWatcher : IMatchmakingCallbacks
+    {
+        public void OnLeftRoom()
+        {
+            lastStartTime = float.NegativeInfinity;
+            pendingRequester = -1;
+            pendingUntil = float.NegativeInfinity;
+        }
+        public void OnFriendListUpdate(System.Collections.Generic.List<FriendInfo> friendList) { }
+        public void OnCreatedRoom() { }
+        public void OnCreateRoomFailed(short returnCode, string message) { }
+        public void OnJoinedRoom() { }
+        public void OnJoinRoomFailed(short returnCode, string message) { }
+        public void OnJoinRandomFailed(short returnCode, string message) { }
+    }
+
     // 시작 조건: 정원이 모두 찼고(사용자 결정 D1), 이번 판에 필요한 괴물이 모두 정해졌고(괴물 선정은 GameLobbyScene에만
     // 있으므로, 괴물 없이 시작하면 GameScene에서 괴물이 영영 정해지지 않는다), 모두 대기실에 들어와 있다(§43 — 막 재입장해
     // 대기실을 불러오는 중인 사람이 있으면 기다린다).

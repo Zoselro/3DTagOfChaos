@@ -7,8 +7,6 @@ public class SubMapTheme : MonoBehaviour
 {
     [SerializeField] private Material[] plateauMaterials = new Material[0];
 
-    public Material[] PlateauMaterials => plateauMaterials;
-
     public void ApplyTo(Transform plateauModel)
     {
         if (plateauModel == null || plateauMaterials == null || plateauMaterials.Length == 0) return;

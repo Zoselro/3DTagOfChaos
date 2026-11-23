@@ -192,7 +192,24 @@ public class ResultScreenController : MonoBehaviourPunCallbacks
     public void OnLobbyButtonClicked()
     {
         StopAllCoroutines();
-        if (PhotonNetwork.IsMasterClient)
-            RoomSceneTransition.LoadLevelForRoom(SceneNames.GameLobby); // 방 재개방은 대기실의 RoundStateResetter가 한다(§26.3)
+        returnDue = true;
+        TryReturnToLobby();
+    }
+
+    private bool returnDue;       // 이 화면의 카운트다운이 끝났거나 버튼을 눌렀다
+    private bool returnRequested; // 방장으로서 대기실 이동을 이미 요청했다
+
+    // 결과 화면을 본 사람 중 "복귀할 때가 된" 사람이 방장이면 옮긴다. 방장이 나가면 새 방장이 이어서 옮긴다(research.md V-02).
+    private void TryReturnToLobby()
+    {
+        if (!returnDue || returnRequested || !PhotonNetwork.IsMasterClient) return;
+        returnRequested = true;
+        RoomSceneTransition.LoadLevelForRoom(SceneNames.GameLobby); // 방 재개방은 대기실의 RoundStateResetter가 한다(§26.3)
+    }
+
+    public override void OnMasterClientSwitched(Player newMasterClient)
+    {
+        returnRequested = false; // 이전 방장의 요청이 끝나지 않았을 수 있다 — 아직 이 씬이면 다시 요청한다
+        TryReturnToLobby();
     }
 }

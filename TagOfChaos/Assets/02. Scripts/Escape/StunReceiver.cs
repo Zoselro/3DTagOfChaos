@@ -59,9 +59,6 @@ public class StunReceiver : MonoBehaviour
         trappedAnimator = null;
     }
 
-    // 예전 감옥 풍선 호출(아이템 목록에서는 뺐다) — 지금 맞은 것으로 같은 갇힘.
-    public void Jail(float seconds) => Trap(Photon.Pun.PhotonNetwork.Time, seconds);
-
     public void Init(float characterHeight)
     {
         headHeight = characterHeight;

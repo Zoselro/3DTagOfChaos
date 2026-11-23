@@ -48,7 +48,7 @@ public class PlayerSpawner : MonoBehaviour
         int order = 0;
         foreach (int actor in PhotonNetwork.CurrentRoom.Players.Keys)
             if (actor < PhotonNetwork.LocalPlayer.ActorNumber && !RoomState.IsMonster(actor)) order++;
-        return GameObject.Find($"{QuadrantSpawnPrefix}{order % 4 + 1}");
+        return SceneSpawnPoints.Find($"{QuadrantSpawnPrefix}{order % 4 + 1}");
     }
 
     public const string QuadrantSpawnPrefix = "Spawn_Cookie_Q";
@@ -66,16 +66,14 @@ public class PlayerSpawner : MonoBehaviour
     
     private void SpawnLocalPlayer()
     {
-        GameObject spawnPointObj = QuadrantSpawnPoint() ?? GameObject.Find(SpawnPointName);
+        GameObject spawnPointObj = QuadrantSpawnPoint() ?? SceneSpawnPoints.Find(SpawnPointName);
         if (spawnPointObj == null)
         {
             Debug.LogWarning($"[PlayerSpawner] Spawn point \"{SpawnPointName}\" not found in scene. Cookie was not spawned.");
             return;
         }
 
-        // SpawnWhenInRoom()이 InRoom==true를 확인한 뒤에만 호출하므로 이 시점엔 이미 정상 상태이지만,
-        // 혹시 모를 추후 다른 호출경로를 대비해 방어적으로 한 번 더 명시한다.
-        PhotonNetwork.IsMessageQueueRunning = true;
+        // 메시지 큐는 여기서 켜지 않는다 — 되살린 씬 로드 동안 RoomSceneFollower가 일부러 멈춰 둘 수 있다(research.md V-05).
 
         Vector3 spawnPos = SpawnPositionFinder.FindClearPosition(spawnPointObj.transform.position, GameSettings.Current.CookieSpawnRange);
 

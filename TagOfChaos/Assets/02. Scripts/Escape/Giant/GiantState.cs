@@ -43,9 +43,6 @@ public struct GiantState
     public Vector3 WarpFrom, WarpTo;
     public float WarpYaw;
 
-    public bool Stomping(double now) => StompAt > 0 && now >= StompAt && now < StompAt + GiantRules.StompSeconds;
-    public bool Warping(double now) => WarpAt > 0 && now >= WarpAt && now < WarpAt + GiantRules.WarpSeconds;
-
     public struct Pose
     {
         public Vector3 Position;

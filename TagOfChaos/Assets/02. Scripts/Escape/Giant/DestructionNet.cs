@@ -36,8 +36,6 @@ public class DestructionNet : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
-    public int LevelOf(int id) => Catalog.Get(id)?.Level ?? 0;
-
     // 방장만: 물체 id를 hits번 맞힌다. 이미 부서졌으면 false.
     public bool Hit(int id, int hits = 1)
     {

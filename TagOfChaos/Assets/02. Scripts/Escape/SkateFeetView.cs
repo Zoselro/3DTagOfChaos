@@ -36,7 +36,6 @@ public class SkateFeetView : MonoBehaviour
         animator = owner.GetComponent<Animator>();
     }
 
-    public bool IsShowing => skates[0] != null || skates[1] != null;
     public float Lift => lift;
 
     private void Update()

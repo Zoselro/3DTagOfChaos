@@ -12,6 +12,7 @@ public static class GrabKillAuthority
 {
     private static readonly Dictionary<int, float> lastConfirmAt = new Dictionary<int, float>();
     private static readonly Dictionary<int, int> catches = new Dictionary<int, int>();
+    private static readonly HashSet<int> confirmedVictims = new HashSet<int>(); // 이번 씬에서 확정한 피해자 — 캐시 반영 전 이중 확정 방지(research.md V-11)
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Init()
@@ -24,6 +25,7 @@ public static class GrabKillAuthority
     {
         lastConfirmAt.Clear();
         catches.Clear();
+        confirmedVictims.Clear();
     }
 
     // 괴물 화면이 본 순간(§46.2 GK1): 괴물·쿠키 위치와 그때의 PhotonNetwork.ServerTimestamp. Valid가 false면 옛 규칙(방장 화면 지금 위치).
@@ -52,7 +54,7 @@ public static class GrabKillAuthority
         int monsterActor = sender.ActorNumber;
         GamePhase phase = GamePhaseState.Current;
         bool hunt = phase == GamePhase.Hunt || phase == GamePhase.TimeAttack;
-        bool alive = !RoomState.IsBroken(victim) && !RoomState.IsMonster(victim.ActorNumber);
+        bool alive = !RoomState.IsBroken(victim) && !confirmedVictims.Contains(victim.ActorNumber) && !RoomState.IsMonster(victim.ActorNumber);
         bool onMap = !EscapeManager.HasLeftMap(victim.ActorNumber) && !EscapeManager.IsVehicleProtected(victim.ActorNumber); // 문 닫힌 호박 마차 안·해치 닫힌 콜라 대포 안·비행 중은 잡히지 않는다(§68.7·§68.9)
         if (onMap && cookie.IsDodgeInvulnerable) // 구르는 중에는 잡히지 않는다(§69 C3) — 방장 화면에서 본 회피 상태
         {
@@ -85,6 +87,7 @@ public static class GrabKillAuthority
         Debug.Log($"[GrabKill] Confirmed: monster actor {monsterActor} -> actor {victim.ActorNumber} ({detail}).");
 
         lastConfirmAt[monsterActor] = Time.time;
+        confirmedVictims.Add(victim.ActorNumber);
         AuthorityProps.SetPlayer(victim, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Monster } });
 
         // 잡은 횟수(결과 화면): 방장이 센다. 방장이 바뀌었으면 지금까지 기록된 값에서 이어 센다.

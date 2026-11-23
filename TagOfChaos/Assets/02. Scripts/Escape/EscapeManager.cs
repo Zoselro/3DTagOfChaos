@@ -133,7 +133,6 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     public Transform BuildingTransform(int b) => b >= 0 && b < buildings.Length && buildings[b] != null ? buildings[b].transform : null;
     // 재료 건물 둘레인지(사이렌 함정 설치 자리, §69 F5): 수리 지점에서 수평 radius 안이고 같은 층(높이 차 FloorGap 안).
     public const float FloorGap = 8f;
-    public bool IsNearMaterialBuilding(Vector3 pos, float radius) => NearestMaterialBuilding(pos, out _) <= radius;
 
     // 둘레(radius) 안의 가장 가까운 재료 건물 번호(같은 층), 없으면 -1(§74 P12).
     public int MaterialBuildingAt(Vector3 pos, float radius)
@@ -767,7 +766,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     {
         if (!reachAnchorSet)
         {
-            GameObject spawn = GameObject.Find(SceneSpawnPoints.Cookie);
+            GameObject spawn = SceneSpawnPoints.Find(SceneSpawnPoints.Cookie);
             if (spawn != null && NavMesh.SamplePosition(spawn.transform.position, out NavMeshHit hit, 6f, DecoyNavMesh.Filter))
             {
                 reachAnchor = hit.position;
@@ -812,14 +811,14 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     // 위치를 모를 때 아이템을 둘 곳: 쿠키 스폰 근처(원점은 술래방 한가운데라 쓰지 않는다).
     public Vector3 FallbackDropPoint(int roll)
     {
-        GameObject spawn = GameObject.Find(SceneSpawnPoints.Cookie);
+        GameObject spawn = SceneSpawnPoints.Find(SceneSpawnPoints.Cookie);
         return DropPointNear(spawn != null ? spawn.transform.position : BuildingRepairPoint(0), roll);
     }
 
     // 맵 밖으로 떨어져 쿠키 스폰 자리로 돌아온 위치인지(이동 검사 예외).
     public bool IsNearCookieSpawn(Vector3 p)
     {
-        GameObject spawn = GameObject.Find(SceneSpawnPoints.Cookie);
+        GameObject spawn = SceneSpawnPoints.Find(SceneSpawnPoints.Cookie);
         return spawn != null && Vector3.Distance(spawn.transform.position, p) <= GameSettings.Current.CookieSpawnRange + 2f;
     }
 

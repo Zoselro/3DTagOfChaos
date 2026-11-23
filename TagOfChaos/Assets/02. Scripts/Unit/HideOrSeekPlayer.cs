@@ -69,17 +69,6 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         transform.position = position;
     }
 
-    public void TeleportAfter(Vector3 position, float delay)
-    {
-        if (IsMine) StartCoroutine(TeleportRoutine(position, delay));
-    }
-
-    private System.Collections.IEnumerator TeleportRoutine(Vector3 position, float delay)
-    {
-        yield return new WaitForSeconds(delay);
-        if (!IsMovementLocked) TeleportTo(position);
-    }
-
     private HatFlight hatFlight;
     public bool IsFlying => hatFlight != null && hatFlight.IsFlying;
     private GliderFlight glider;   // §90 P5
@@ -646,7 +635,6 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
     private bool runningNow;
     // 대기실(GameLobbyScene 등 탈출 모드가 아닌 씬)에서는 무한 — 스태미나를 쓰지 않는다(2026-10-31 사용자 요청).
     public StaminaModel Stamina => EscapeManager.IsActive ? stamina : null;
-    public bool IsRunning => runningNow;
 
     private bool TickStamina(bool wantsRun, bool moving)
     {

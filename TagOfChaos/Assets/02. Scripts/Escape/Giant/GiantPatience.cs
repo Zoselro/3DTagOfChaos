@@ -41,5 +41,4 @@ public sealed class GiantPatience
         return false;
     }
 
-    public float WaitedSeconds(float now) => since < 0f ? 0f : now - since;
 }

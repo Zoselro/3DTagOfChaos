@@ -13,7 +13,17 @@ public static class PunSceneLoad
 
     private static AsyncOperation watched;
 
+    // 되살린 옛 로드가 먼저 열리면 PUN(NewSceneLoaded)이 메시지 큐를 켜고 새 로드 참조를 버린다(research.md V-05).
+    // 그래서 새 로드를 우리가 들고 있다가, 끝날 때까지 큐를 멈춰 둔다.
+    private static AsyncOperation newest;   // 되살리기와 함께 시작된 새 로드
+    private static AsyncOperation rescued;  // 되살린 옛 로드
+    private static bool holdingQueue;
+    private static float holdingSince;
+    private const float MaxHoldSeconds = 30f; // 새 로드가 끝나지 않는 예외 경로의 안전 해제
+
     public static int RescueCount { get; private set; } // 시험·로그용
+    public static int QueueHoldCount { get; private set; } // 시험·로그용
+    public static bool HoldingQueue => holdingQueue;
 
     // PUN이 지금 들고 있는 로드(없으면 null).
     public static AsyncOperation Current => OperationField != null ? OperationField.GetValue(null) as AsyncOperation : null;
@@ -23,6 +33,7 @@ public static class PunSceneLoad
     {
         get
         {
+            if (newest != null && !newest.isDone) return true; // PUN이 참조를 버린 새 로드도 진행 중이면 바쁘다(V-05)
             if (OperationField == null)
             {
                 float p = PhotonNetwork.LevelLoadingProgress;
@@ -42,6 +53,7 @@ public static class PunSceneLoad
         if (before != null && !before.isDone && !before.allowSceneActivation)
         {
             before.allowSceneActivation = true;
+            Track(before, Current);
             RescueCount++;
             Debug.LogWarning($"[RoomSync] PUN cancelled an unfinished scene load while loading '{sceneName}' — let it finish so later loads are not blocked.");
         }
@@ -52,14 +64,56 @@ public static class PunSceneLoad
     public static bool RescueCancelled(bool inRoom)
     {
         AsyncOperation op = Current;
-        bool rescued = false;
+        bool didRescue = false;
         if (inRoom && watched != null && !ReferenceEquals(watched, op) && !watched.isDone && !watched.allowSceneActivation)
         {
             watched.allowSceneActivation = true;
+            Track(watched, op);
             RescueCount++;
-            rescued = true;
+            didRescue = true;
         }
         watched = inRoom ? op : null;
-        return rescued;
+        return didRescue;
+    }
+
+    private static void Track(AsyncOperation old, AsyncOperation next)
+    {
+        rescued = old;
+        newest = next;
+    }
+
+    // 매 프레임(RoomSceneFollower, 씬의 Start 뒤·PUN이 메시지를 처리하는 LateUpdate 전): 되살린 옛 씬이 먼저 열렸는데 새 로드가
+    // 아직이면 큐를 다시 멈춘다. 새 로드가 끝나면 켠다 — 그때는 PUN이 스스로 켜지 않는다(옛 씬이 열릴 때 플래그를 이미 썼다).
+    public static void HoldQueueForNewestLoad()
+    {
+        if (newest == null) return;
+        bool timedOut = holdingQueue && Time.realtimeSinceStartup - holdingSince > MaxHoldSeconds;
+        if (newest.isDone || timedOut)
+        {
+            if (timedOut) Debug.LogWarning("[RoomSync] The newest scene load did not finish in time — message queue resumed anyway.");
+            bool wasHolding = holdingQueue;
+            Reset();
+            if (wasHolding)
+            {
+                PhotonNetwork.IsMessageQueueRunning = true;
+                RoomSyncLog.Note("Newest scene load finished — message queue resumed.");
+            }
+            return;
+        }
+        if (rescued == null || !rescued.isDone || !PhotonNetwork.IsMessageQueueRunning) return;
+        PhotonNetwork.IsMessageQueueRunning = false;
+        if (holdingQueue) return;
+        holdingQueue = true;
+        holdingSince = Time.realtimeSinceStartup;
+        QueueHoldCount++;
+        RoomSyncLog.Note("A rescued old scene opened first — holding the message queue until the newest load finishes.");
+    }
+
+    // 방을 나가면 추적을 버린다(큐는 나가는 쪽이 켠다 — RoomExitController).
+    public static void Reset()
+    {
+        newest = null;
+        rescued = null;
+        holdingQueue = false;
     }
 }

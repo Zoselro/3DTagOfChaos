@@ -63,7 +63,7 @@ public class NetJumpProbe : MonoBehaviour
             IGameCharacter c = all[i];
             if (c == null || c.View == null || c.View.IsMine || !CharacterRegistry.IsAlive(c)) continue;
             if (EscapeManager.IsRidingVehicle(c.View.OwnerActorNr)) { last[c.gameObject.transform] = c.gameObject.transform.position; continue; } // §89.24 대포 비행(초속 50 m 안팎)은 순간이동이 아니다
-            Check(c.gameObject.transform, $"{c.Role} actor {c.View.OwnerActorNr}", Describe(c));
+            Check(c.gameObject.transform, c, null); // 문자열은 경고할 때만 만든다(research.md V-03)
         }
         if (Time.unscaledTime >= nextDecoyRefresh)
         {
@@ -74,7 +74,7 @@ public class NetJumpProbe : MonoBehaviour
         foreach (DecoyView v in decoys)
             if (v != null && v.isActiveAndEnabled && m != null && m.Routes.TryActive(v.Id, PhotonNetwork.Time, out DecoyRoute fly) && fly.Gait == DecoyGait.Fly && PhotonNetwork.Time < fly.EndsAt + 0.5)
                 last[v.transform] = v.transform.position; // §89.24 하늘 대포 비행 중인 AI
-            else if (v != null && v.isActiveAndEnabled) Check(v.transform, $"AI {v.Id}", m != null ? $"route rev {m.Routes.Revision}" : "-");
+            else if (v != null && v.isActiveAndEnabled) Check(v.transform, null, v);
 
         // 사라진 대상 정리
         drop.Clear();
@@ -91,7 +91,7 @@ public class NetJumpProbe : MonoBehaviour
         return "-";
     }
 
-    private void Check(Transform t, string who, string why)
+    private void Check(Transform t, IGameCharacter character, DecoyView decoy)
     {
         if (!firstSeen.TryGetValue(t, out float born)) firstSeen[t] = born = Time.unscaledTime;
         if (last.TryGetValue(t, out Vector3 p) && Time.unscaledTime - born >= SpawnGrace)
@@ -100,10 +100,19 @@ public class NetJumpProbe : MonoBehaviour
             if (moved > JumpMeters + MaxLegitSpeed * Time.unscaledDeltaTime)
             {
                 JumpCount++;
-                Debug.LogWarning($"[NetJump] {who} jumped {moved:F1} m in one frame ({why}, frame {Time.unscaledDeltaTime * 1000f:F0} ms, " +
+                Debug.LogWarning($"[NetJump] {Who(character, decoy)} jumped {moved:F1} m in one frame ({Why(character)}, frame {Time.unscaledDeltaTime * 1000f:F0} ms, " +
                                  $"master {PhotonNetwork.MasterClient?.ActorNumber}, ping {PhotonNetwork.GetPing()} ms)");
             }
         }
         last[t] = t.position;
+    }
+
+    private static string Who(IGameCharacter c, DecoyView d) => c != null ? $"{c.Role} actor {c.View.OwnerActorNr}" : $"AI {d.Id}";
+
+    private static string Why(IGameCharacter c)
+    {
+        if (c != null) return Describe(c);
+        EscapeManager m = EscapeManager.Instance;
+        return m != null ? $"route rev {m.Routes.Revision}" : "-";
     }
 }

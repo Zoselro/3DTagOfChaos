@@ -34,8 +34,6 @@ public static class VoiceStore
         clips[actor] = clip;
     }
 
-    public static void ClearRemote() => clips.Clear();
-
     public static void RemoveRemote(int actor) => clips.Remove(actor);
 
     // 방을 나가면(강퇴 포함) 내 녹음을 지운다(Request1009Plan.md §69 A1) — 새 방에서는 다시 녹음해야 한다.

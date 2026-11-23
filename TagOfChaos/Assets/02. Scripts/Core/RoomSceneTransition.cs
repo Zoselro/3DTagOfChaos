@@ -13,7 +13,6 @@ public static class RoomSceneTransition
     // 씬을 불러오는 중에 받은 이동(§46 후속): 지금 로드가 끝난 뒤 RoomSceneFollower가 이어서 부른다. 로드 중에 다른 씬을 부르면 PUN이
     // 진행 중이던 로드를 취소해 그 뒤의 모든 로드가 막혔다(방장만 대기실에 남음).
     private static string deferredScene;
-    public static string DeferredScene => deferredScene;
 
     public static void LoadLevelForRoom(string sceneName)
     {

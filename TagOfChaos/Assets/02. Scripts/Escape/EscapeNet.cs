@@ -1,10 +1,4 @@
 // 탈출 모드 요청 종류(EscapePlan.md §5.2). 누른 클라이언트가 방장에게 보내고, 방장(EscapeAuthority)만 상태를 바꾼다.
-// 요청 값 보조(설치할 칸 번호: 0은 "아무 빈 칸", 칸 i는 i + 1 — 예전 요청과 섞여도 뜻이 같게).
-public static class EscapeNet
-{
-    public static int EncodeSlot(int slot) => slot + 1;
-}
-
 // 5·6·11(예전 장치 설치·훔치기)은 Request1009Plan.md §25에서 없앴다 — 옛 빌드와 섞이지 않게 번호를 다시 쓰지 않는다.
 public enum EscapeOp : byte
 {
