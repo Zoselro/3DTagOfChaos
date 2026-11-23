@@ -26,6 +26,7 @@ public class HatFlight : MonoBehaviour
     private float startY;
     private float nextRequest;
     private Vector3 cruiseDirection;
+    private AudioHandle rotor; // 비행 중 프로펠러 소리(반복)
 
     public bool IsFlying => flying;
 
@@ -48,6 +49,8 @@ public class HatFlight : MonoBehaviour
             flying = nowFlying;
             SetHat(flying);
             if (flying) { startY = transform.position.y; cruiseDirection = Vector3.zero; }
+            if (flying) rotor = GameAudio.StartLoop(SoundId.HeliHatRotor, cookie.IsMine ? null : transform); // 본인은 2D, 다른 사람은 그 몸을 따라가는 3D
+            else { rotor.Stop(); rotor = default; }
             if (cookie.IsMine) SetPhysics(!flying);
         }
         if (propeller != null && flying) propeller.Rotate(spinAxis, 900f * Time.deltaTime, Space.Self);
@@ -151,4 +154,7 @@ public class HatFlight : MonoBehaviour
         spinAxis = propeller.InverseTransformDirection(hat.up).normalized;
         return true;
     }
+
+    // 본인 프로펠러 소리는 따라갈 몸이 없는 2D라 캐릭터가 사라질 때 직접 멈춘다.
+    private void OnDestroy() => rotor.Stop();
 }

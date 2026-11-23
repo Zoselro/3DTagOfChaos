@@ -155,6 +155,12 @@ public static class SoundDefaults
                     e.cooldown = 0f;
                     e.importance = SoundImportance.High;
                 }
+                else if (id == SoundId.GiantStep || id == SoundId.GiantAttack)
+                {
+                    e.cooldown = 0f;
+                    e.maxInstances = id == SoundId.GiantAttack ? 2 : 6; // 발소리는 네 발이 번갈아 겹친다
+                    e.importance = id == SoundId.GiantAttack ? SoundImportance.Critical : SoundImportance.High; // 거대 괴물 — 멀리서도 경고(SfxReplacePlan.md)
+                }
                 else if (id == SoundId.MonsterAimLock)
                 {
                     Flat(e, SoundBus.Sfx);
@@ -183,6 +189,8 @@ public static class SoundDefaults
                     e.maxInstances = 1;
                     e.importance = SoundImportance.Critical;
                 }
+                else if (id == SoundId.HeliHatRotor) { e.pitchRange = Vector2.one; e.cooldown = 0f; } // 반복음(헬리콥터 모자)
+                else if (id == SoundId.ColaCannonFire || id == SoundId.SkyCannonFire) { e.maxInstances = 2; e.importance = SoundImportance.High; }
                 else if (id == SoundId.WitchStep) { Flat(e, SoundBus.Sfx); e.maxInstances = 2; e.importance = SoundImportance.High; } // 거인의 발걸음 — 맵 어디서나 들린다
                 break;
             case 6: // 도구
@@ -273,6 +281,12 @@ public static class SoundDefaults
             case SoundId.HammerSwing: falloff = SoundFalloff.Action; min = 1.5f; max = 12f; return;
             case SoundId.HammerBonk: falloff = SoundFalloff.Action; min = 2f; max = 20f; return;
             case SoundId.FlashBang: falloff = SoundFalloff.Heavy; min = 3f; max = 35f; return;
+            case SoundId.GiantStep: falloff = SoundFalloff.Heavy; min = 6f; max = 80f; return;      // 거인 — 술래 발소리(30 m)보다 멀리
+            case SoundId.GiantAttack: falloff = SoundFalloff.Heavy; min = 8f; max = 120f; return;   // 밟기 — 거리에 따라 작아지게(SfxReplacePlan.md Q3)
+            case SoundId.HeliHatRotor: falloff = SoundFalloff.Action; min = 2f; max = 30f; return;
+            case SoundId.ColaCannonFire: falloff = SoundFalloff.Heavy; min = 3f; max = 40f; return;
+            case SoundId.SkyCannonFire: falloff = SoundFalloff.Heavy; min = 3f; max = 45f; return;
+            case SoundId.GumBurst: falloff = SoundFalloff.Action; min = 2f; max = 22f; return;       // 예전 GumSplat과 같게
             case SoundId.BreakWood: case SoundId.BreakMetal: case SoundId.BreakCandy: case SoundId.BreakTent:
                 falloff = SoundFalloff.Landmark; min = 4f; max = 45f; return;        // 부서짐(§82) — 거대 괴물이 지나가는 길이 들린다
             case SoundId.CollapseBuilding: falloff = SoundFalloff.Landmark; min = 8f; max = 80f; return;

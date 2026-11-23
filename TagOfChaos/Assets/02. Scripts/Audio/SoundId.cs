@@ -39,6 +39,8 @@ public enum SoundId
     DoorClose = 217,
     CookieBreath = 218, // 스태미나가 바닥났을 때 숨차는 소리(Request1009Plan.md §46.3)
     Cough = 219,        // 수색 폭탄 연기에 걸린 사람의 콜록콜록(§68 GP5)
+    GiantStep = 220,    // 거대 괴물(마녀가 소환한 괴물) 발걸음 — 술래 MonsterStep과 분리(Plan.md/SfxReplacePlan.md)
+    GiantAttack = 221,  // 거대 괴물 밟기: 공격 소리 + 발이 닿는 순간의 쿵(SfxReplacePlan.md Q1 ②)
 
     // 색칠(2D, 본인)
     PaintReset = 304,
@@ -68,6 +70,9 @@ public enum SoundId
     ChestRefill = 519,   // §90 C8 상자가 다시 채워짐(쿠키·스파이 2D 짧은 차임)
     ClosetRattle = 520,  // §90 T2 술래 벽장 문 덜컹덜컹(나무 문 2초, 3D — 방 안에서 들림)
     GliderOpen = 521,    // §90 P5 패러글라이더 펼침(천 펄럭)
+    HeliHatRotor = 522,  // 헬리콥터 모자 비행 중 프로펠러(반복 — 본인 2D, 다른 사람 3D, SfxReplacePlan.md)
+    ColaCannonFire = 523,// 콜라 대포 발사(예전 FlashBang + BalloonSplash 대신)
+    SkyCannonFire = 524, // Heaven Of Bakery 하늘 대포 발사(예전 FlashBang + BalloonSplash 대신)
 
     // 도구
     StunAimHum = 600,
@@ -84,6 +89,7 @@ public enum SoundId
     BazookaExplode = 611, // §90 B3 로켓 폭발(멀리까지 3D)
     GumSplat = 612,       // §90 G6 껌 수류탄 터짐 '철퍽'
     GumStick = 613,       // §90 G6 술래 발에 껌이 붙음 '쩍'
+    GumBurst = 614,       // 껌 수류탄 터짐(슬라임 캐릭터 '철퍽' GumSplat과 분리 — SfxReplacePlan.md)
 
     // 맵 연출(3D)
     CakeCrack = 701,

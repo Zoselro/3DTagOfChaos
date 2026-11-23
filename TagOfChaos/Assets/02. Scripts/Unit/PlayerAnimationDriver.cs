@@ -18,6 +18,7 @@ public class PlayerAnimationDriver
     private bool suppressHoldCheckOnce;
 
     public PlayerMoveState CurrentState => currentState;
+    public Animator Animator => animator; // 발소리(FootstepClock)가 상태 진행도를 읽는다
 
     // 상태가 바뀔 때(이전, 새) — 캐릭터 소리(CookieAudio). 점프는 같은 상태로 다시 들어가도(ReplayJump) 알린다.
     public event System.Action<PlayerMoveState, PlayerMoveState> StateChanged;

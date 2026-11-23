@@ -172,8 +172,7 @@ public class SkyCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabel
         Vector3 dir = ColaCannonRules.BarrelDirection(Yaw, SkyCannonRules.FirePitch);
         Vector3 mouth = SkyCannonRules.Mouth(Pos, Yaw, SkyCannonRules.FirePitch);
         ColaCannonPresenter.Fizz(mouth, dir);
-        GameAudio.PlayAt(SoundId.FlashBang, mouth);
-        GameAudio.PlayAt(SoundId.BalloonSplash, mouth);
+        GameAudio.PlayAt(SoundId.SkyCannonFire, mouth);   // 발사(예전: 섬광탄 '펑' + 물풍선 소리)
     }
 
     private void Land(HideOrSeekPlayer mine, EscapeState.Cannon ride)

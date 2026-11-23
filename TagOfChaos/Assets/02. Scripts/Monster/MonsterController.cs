@@ -669,6 +669,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     // 상태가 바뀔 때(이전, 새) — 괴물 소리(MonsterAudio). 본인·원격 모두 이 경로로 상태가 바뀐다.
     public event System.Action<MonsterMoveState, MonsterMoveState> StateChanged;
     public MonsterMoveState CurrentMoveState => currentState;
+    public Animator Animator => animator; // 발소리(MonsterAudio → FootstepClock)
 
     private void ChangeState(MonsterMoveState newState)
     {

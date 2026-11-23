@@ -114,7 +114,7 @@ public static class ToolHitReceiver
         if (item.Tool.Kind == ToolKind.GumTrap)   // §90 G6 껌: 터지는 모습·소리만 — 느려짐·웅덩이는 상태(Slows·Puddles)로 GumTrapPresenter가 그린다
         {
             GumTrapPresenter.Splat(point, targets.Length > 0);
-            GameAudio.PlayAt(SoundId.GumSplat, point);
+            GameAudio.PlayAt(SoundId.GumBurst, point);
             return;
         }
         bool balloon = item.Tool.Kind == ToolKind.WaterBalloon;

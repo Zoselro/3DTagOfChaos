@@ -267,7 +267,6 @@ MonoBehaviour:
     clips:
     - {fileID: 8300000, guid: 2f7efa46cfbf0d442a95b5c6ad376acf, type: 3}
     - {fileID: 8300000, guid: 05cd3720167a12d47b40656bcdc2535d, type: 3}
-    - {fileID: 8300000, guid: 2770e07ebf053a846a93b41d58d68dd0, type: 3}
     volume: 1
     pitchRange: {x: 0.95, y: 1.05}
     space: 1
@@ -421,6 +420,34 @@ MonoBehaviour:
     cooldown: 0.05
     maxInstances: 4
     importance: 1
+  - id: 220
+    clips:
+    - {fileID: 8300000, guid: 64c9bce8b53222b49accf7f9b03a8d6d, type: 3}
+    - {fileID: 8300000, guid: 888508702b144614d88767a95647fefa, type: 3}
+    - {fileID: 8300000, guid: 923fa600f48c6f648b31cdec8f1e9f77, type: 3}
+    volume: 1
+    pitchRange: {x: 0.95, y: 1.05}
+    space: 1
+    bus: 1
+    maxDistance: 80
+    minDistance: 6
+    falloff: 1
+    cooldown: 0
+    maxInstances: 4
+    importance: 2
+  - id: 221
+    clips:
+    - {fileID: 8300000, guid: ae16bbc3161206b40b91c4ad182342b1, type: 3}
+    volume: 1
+    pitchRange: {x: 0.95, y: 1.05}
+    space: 1
+    bus: 1
+    maxDistance: 120
+    minDistance: 8
+    falloff: 1
+    cooldown: 0
+    maxInstances: 2
+    importance: 3
   - id: 304
     clips:
     - {fileID: 8300000, guid: 30ba2cb69553e05478dc62a2d8bfff5e, type: 3}
@@ -722,6 +749,45 @@ MonoBehaviour:
     cooldown: 0.05
     maxInstances: 4
     importance: 1
+  - id: 522
+    clips:
+    - {fileID: 8300000, guid: de5eb349f7b6dea43a81a44848bc6c71, type: 3}
+    volume: 1
+    pitchRange: {x: 1, y: 1}
+    space: 1
+    bus: 1
+    maxDistance: 30
+    minDistance: 2
+    falloff: 2
+    cooldown: 0
+    maxInstances: 4
+    importance: 1
+  - id: 523
+    clips:
+    - {fileID: 8300000, guid: 281c20a06a4939445967ab5db0c844e2, type: 3}
+    volume: 1
+    pitchRange: {x: 0.95, y: 1.05}
+    space: 1
+    bus: 1
+    maxDistance: 40
+    minDistance: 3
+    falloff: 1
+    cooldown: 0.05
+    maxInstances: 2
+    importance: 2
+  - id: 524
+    clips:
+    - {fileID: 8300000, guid: e13c0b871f154414a9e3ccbd7dca9773, type: 3}
+    volume: 1
+    pitchRange: {x: 0.95, y: 1.05}
+    space: 1
+    bus: 1
+    maxDistance: 45
+    minDistance: 3
+    falloff: 1
+    cooldown: 0.05
+    maxInstances: 2
+    importance: 2
   - id: 600
     clips:
     - {fileID: 8300000, guid: 7345af597a2e14d4b917ce2615447c68, type: 3}
@@ -886,6 +952,19 @@ MonoBehaviour:
     space: 1
     bus: 1
     maxDistance: 18
+    minDistance: 2
+    falloff: 2
+    cooldown: 0.05
+    maxInstances: 4
+    importance: 1
+  - id: 614
+    clips:
+    - {fileID: 8300000, guid: b12d392cc3e465043819e8ce08c2e09f, type: 3}
+    volume: 1
+    pitchRange: {x: 0.95, y: 1.05}
+    space: 1
+    bus: 1
+    maxDistance: 22
     minDistance: 2
     falloff: 2
     cooldown: 0.05

@@ -8,7 +8,7 @@ using UnityEngine.Playables;
 // 거대 괴물 연출(모든 화면, Request1009Plan.md §64.5·64.7). EscapeManager.Start가 붙인다. 위치·동작·마법진은 모두
 // 방 속성(NetKeys.Giant = GiantState, 마녀 시각)과 공통 시계로 계산해 모든 화면이 같다.
 // - 등장: 마법진(원 → 별, GiantRules.CircleSeconds) → 괴물이 마법진에서 솟아오르며 서서히 나타남(RevealSeconds) → 마법진 사라짐.
-// - 걷기: GiantState 길. Walk 동작은 이동 속도에 맞춰 빨라진다(GiantRules.WalkAnimRate — 발이 미끄러지지 않게). 걸음마다 쿵 소리·흔들림,
+// - 걷기: GiantState 길. Walk 동작은 이동 속도에 맞춰 빨라진다(GiantRules.WalkAnimRate — 발이 미끄러지지 않게). 발 넷(Foot_FL·FR·BL·BR)이 땅에 닿을 때마다(FootstepClock — 동작 박자 FootGaits.GiantWalk) 그 발에서 쿵 소리(앞발은 흔들림도),
 //   걸어간 자리에 시럽 웅덩이. 모델의 제자리걸음용 Puddle 뼈는 숨긴다(실제로 움직이면 발밑에서 미끄러져 보였다).
 // - 밟기: StompAt부터 Monster_Stomp(0.9초)을 그 시각에 맞춰 재생, 발이 닿는 순간 쿵·흔들림·먼지.
 // - 층 이동: 마법진에서 가라앉고 다른 곳 마법진에서 솟아오른다. 마녀가 도착하면(걷기 끝) 0.5초 동안 사라진다.
@@ -18,7 +18,6 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     private const float VanishSeconds = 0.5f;
     private const float WeightSpeed = 6f;        // 동작 섞기(초당)
     private const float TurnSpeed = 220f;        // 몸 돌리기(도/초)
-    private const float StepInterval = 0.5f;     // Walk 동작 시간 기준 쿵 간격(초)
     private const float StepShakeNear = 0.12f, StepShakeRange = 30f, StepShakeSeconds = 0.25f;
     private const float StompShakeNear = 0.45f, StompShakeRange = 45f, StompShakeSeconds = 0.5f;
     private const float DripInterval = 0.7f;
@@ -35,6 +34,10 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     private bool fading;
     private readonly List<Transform> puddleBones = new List<Transform>();
     private Transform head;
+    private readonly Transform[] feet = new Transform[4];               // FootGaits.GiantWalk.Feet 순서
+    private readonly FootstepClock steps = new FootstepClock(FootGaits.GiantWalk);
+    private System.Action<int> onFootDown;
+    private bool stepping;
 
     private PlayableGraph graph;
     private AnimationMixerPlayable mixer;
@@ -47,7 +50,6 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     private float yaw;
     private bool placed;
     private double impactPlayedFor = -1;
-    private float nextStepAt = StepInterval;
     private float nextDrip;
 
     public bool IsShown => root != null && root.gameObject.activeSelf;
@@ -79,6 +81,7 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
 
     private void Update()
     {
+        stepping = false;
         if (!hasState || !WitchTimeline.TryGetAppearAt(out double appearAt) || RoomState.TryGetInt(NetKeys.GameResult, out _))
         {
             HideAll();
@@ -108,6 +111,8 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
         SetAlpha(Mathf.Min(reveal, 1f - vanish, 1f - pose.Sink * 0.85f));
 
         Animate(now, pose);
+        double stompT = state.StompAt > 0 ? now - state.StompAt : -1;
+        stepping = pose.Speed > 0f && pose.Sink <= 0f && !(stompT >= 0 && stompT < GiantRules.StompSeconds); // 밟기·가라앉기 중에는 발소리 없음
         if (pose.Speed > 0f) Footsteps(pose);
         StompImpact(now);
     }
@@ -145,16 +150,24 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     private void LateUpdate()
     {
         foreach (Transform b in puddleBones) if (b != null) b.localScale = Vector3.zero; // 동작이 쓴 뒤에 숨긴다
+        // 걷기 동작 시간(walkTime)은 걸을 때만 흐른다. 밟기·가라앉기 중에는 박자만 넘기고 소리는 내지 않는다.
+        if (root != null && settings.WalkClip != null && settings.WalkClip.length > 0f)
+        {
+            if (onFootDown == null) onFootDown = FootDown;
+            steps.Advance(walkTime / settings.WalkClip.length, stepping ? onFootDown : null);
+        }
+    }
+
+    // 발 하나가 땅에 닿음: 그 발 자리에서 쿵. 앞발(0·1번)만 흔들림(너무 잦지 않게).
+    private void FootDown(int foot)
+    {
+        Vector3 at = feet[foot] != null ? feet[foot].position : root.position;
+        GameAudio.PlayAt(SoundId.GiantStep, at);
+        if (foot < 2) Shake(at, StepShakeNear, StepShakeRange, StepShakeSeconds);
     }
 
     private void Footsteps(GiantState.Pose pose)
     {
-        if (walkTime >= nextStepAt)
-        {
-            nextStepAt = walkTime + StepInterval;
-            GameAudio.PlayAt(SoundId.MonsterStep, root.position);
-            Shake(root.position, StepShakeNear, StepShakeRange, StepShakeSeconds);
-        }
         if (Time.time >= nextDrip && settings.SyrupColors != null && settings.SyrupColors.Length > 0)
         {
             nextDrip = Time.time + DripInterval;
@@ -170,7 +183,7 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
         if (t < GiantRules.StompImpactSeconds) return;
         impactPlayedFor = state.StompAt;
         if (t > GiantRules.StompImpactSeconds + 0.5) return; // 늦게 들어온 화면은 지난 밟기를 다시 보이지 않는다
-        GameAudio.PlayAt(SoundId.WitchStep, state.StompCenter);
+        GameAudio.PlayAt(SoundId.GiantAttack, state.StompCenter); // 공격 소리 끝(0.4 s)의 쿵이 발이 닿는 순간과 맞도록 만든 클립
         Shake(state.StompCenter, StompShakeNear, StompShakeRange, StompShakeSeconds);
         ParticleSystem dust = EscapeVisuals.CreateParticles("GiantStompDust", null, new EscapeVisuals.ParticleStyle
         {
@@ -244,6 +257,7 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
         {
             if (t.name.StartsWith("Puddle_")) puddleBones.Add(t);
             else if (t.name == "Head") head = t;
+            else { int foot = System.Array.IndexOf(FootGaits.GiantWalk.Feet, t.name); if (foot >= 0) feet[foot] = t; }
         }
 
         renderers = model.GetComponentsInChildren<Renderer>(true);

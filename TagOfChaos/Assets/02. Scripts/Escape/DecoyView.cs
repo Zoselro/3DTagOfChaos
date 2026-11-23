@@ -15,7 +15,6 @@ public class DecoyView : MonoBehaviour
     private const float GroundCheckSeconds = 0.2f;
     private const float GroundProbeUp = 1f, GroundProbeDown = 2.5f, MaxGroundOffset = 0.6f;
     private const float TurnSpeed = 540f;
-    private const float StepInterval = 0.3f;   // CookieAudio.RunStepInterval과 같다
     private const float StepAudibleDistance = 25f;
 
     private static CookieLifeStatePresenter cookieLook; // 진짜 쿠키 프리팹의 가루 설정(VFX·개수·색)
@@ -38,7 +37,8 @@ public class DecoyView : MonoBehaviour
     private float groundOffset;
     private float targetGroundOffset;
     private float nextGroundCheck;
-    private float nextStep;
+    private readonly FootstepClock runSteps = new FootstepClock(FootGaits.CookieRun); // 쿠키와 같은 달리기 박자
+    private bool footDown; // 이번 프레임에 발이 닿음
     private float yaw;
     private bool yawSet;
 
@@ -118,6 +118,7 @@ public class DecoyView : MonoBehaviour
 
     public void Tick(EscapeState.Decoy d, double now)
     {
+        footDown = driver != null && runSteps.Tick(driver.Animator) > 0; // 매 프레임 읽어야 박자를 놓치지 않는다
         if (d.Caught) { TickCaught(d); return; }
         Follow(d, now);
         if (d.VoiceAt <= 0 || Time.unscaledTime < nextVoiceCheck) return;
@@ -174,11 +175,7 @@ public class DecoyView : MonoBehaviour
         {
             bool run = pose.Running; // 지친 AI는 경로의 달리기 끝 지점부터 걷는다(§46.4)
             SetMotion(run ? PlayerMoveState.Run : PlayerMoveState.Walk, 0);
-            if (run && Time.time >= nextStep)
-            {
-                nextStep = Time.time + StepInterval;
-                if (NearListener(transform.position)) GameAudio.PlayAt(SoundId.CookieStep, transform.position);
-            }
+            if (run && footDown && NearListener(transform.position)) GameAudio.PlayAt(SoundId.CookieStep, transform.position);
         }
         else if (route.Gait == DecoyGait.Dance && now < route.StartAt + route.HoldUntil) SetMotion(PlayerMoveState.Dance, route.DanceId);
         else SetMotion(PlayerMoveState.Idle, 0);

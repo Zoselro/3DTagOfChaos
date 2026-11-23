@@ -135,8 +135,7 @@ public class ColaCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabe
         Vector3 dir = ColaCannonRules.BarrelDirection(worldYaw, ColaCannonRules.FirePitch);
         Vector3 mouth = ColaCannonRules.Mouth(data.Pos, worldYaw, ColaCannonRules.FirePitch);
         ColaCannonPresenter.Fizz(mouth, dir);
-        GameAudio.PlayAt(SoundId.FlashBang, mouth);       // 펑
-        GameAudio.PlayAt(SoundId.BalloonSplash, mouth);   // 콜라가 뿜어지는 소리
+        GameAudio.PlayAt(SoundId.ColaCannonFire, mouth);  // 발사(예전: 섬광탄 '펑' + 물풍선 소리)
         if (registered) { InteractableRegistry.Unregister(this); registered = false; }
     }
 
