@@ -299,8 +299,31 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         awaitingDeathUntil = -1f;
         if (grabController != null) grabController.Release();
         ReleaseFromCarrierLocally();
+        if (FallsUntilImpact) return;   // §99.2 떨어져 부서짐: 땅(또는 허공 끝)에 닿을 때 FallBreak가 FreezeBrokenBody를 부른다
+        FreezeBrokenBody();
+    }
+
+    // §99.2 낙하로 부서지는 중(DeathCause.Fall) — 닿기 전까지는 물리를 멈추지 않는다(예전: 공중에서 멈춰 8초 뒤 부서짐).
+    private bool FallsUntilImpact => RoomState.TryGetPlayerInt(pv.Owner, NetKeys.DeathCause, out int cause) && cause == (int)DeathCause.Fall;
+
+    // 부서진 몸의 물리를 멈춘다(콜라이더가 꺼진 채 떨어지지 않게) — 낙하 연출이 닿는 순간에도 부른다.
+    public void FreezeBrokenBody()
+    {
         if (!rb.isKinematic) rb.linearVelocity = Vector3.zero;
         rb.isKinematic = true;
+        heldForFall = false;
+    }
+
+    // §99.2 허공(FallGuard): 순간이동되던 높이에 붙잡아 둔다. 방장이 확정하면 FallBreak가 멈춘 몸을 보고 거기서 부순다.
+    private bool heldForFall;
+    public void HoldForFallBreak(Vector3 at)
+    {
+        if (pv == null || !pv.IsMine) return;
+        if (!rb.isKinematic) rb.linearVelocity = Vector3.zero;
+        rb.isKinematic = true;
+        rb.position = at;
+        transform.position = at;
+        heldForFall = true;
     }
 
     // 방장이 잡기를 거절했다(§46.2 GK3): 모든 화면이 붙잡힘 연출을 끝내고, 쿠키 본인은 바로 움직이고, 괴물 본인은 잡는 동작과 쿨다운을 되돌린다.
@@ -732,6 +755,7 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         if (!SceneSpawnPoints.TryFindClearPosition(SceneSpawnPoints.Cookie, GameSettings.Current.CookieSpawnRange, out Vector3 respawnPos))
             return;
 
+        if (heldForFall) { heldForFall = false; rb.isKinematic = false; } // §99.2 붙잡혀 있다가 확정이 오지 않아 되돌아감
         rb.linearVelocity = Vector3.zero; // 낙하 속도가 남아있으면 스폰 직후 바닥을 뚫고 지나갈 수 있음
         // Non-kinematic Rigidbody에서는 transform.position을 직접 대입해도 다음 물리 스텝에서
         // Rigidbody가 자신이 마지막으로 시뮬레이션한 위치로 되돌려버린다 — 반드시 rb.position으로

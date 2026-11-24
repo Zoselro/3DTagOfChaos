@@ -38,6 +38,10 @@ public class EscapeTextsSO : ScriptableObject
     public string wrongMaterial = "Wrong material";   // 스파이가 맞지 않는 재료로 건물을 누름
     public string buildingRepaired = "A building is running!";
     public string exitsOpened = "Two exits are open!";
+    [Header("Request1009Plan.md §99.5")]
+    public string monsterRage = "Last material! The monster grew stronger";
+    [Tooltip("{0} = 넣은 재료, {1} = 필요한 재료")]
+    public string materialsProgress = "Materials {0} / {1}";
     public string rainbowAppeared = "A rainbow chest appeared!";
     public string rainbowChest = "Rainbow Chest";
     public string rainbowBroken = "The rainbow chest was destroyed";

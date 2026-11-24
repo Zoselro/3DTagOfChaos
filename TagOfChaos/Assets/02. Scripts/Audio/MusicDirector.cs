@@ -35,6 +35,7 @@ public class MusicDirector
             Scene = MusicRules.SceneFromName(sceneName),
             Phase = RoomState.IsInRoom() ? GamePhaseState.Current : GamePhase.Lobby,
             LocalIsMonster = RoomState.IsInRoom() && RoomState.IsLocalMonster(),
+            Hell = HellShiftPresenter.Shown,   // §99.3
         };
 
         if (!sceneChanged) PlayStingers(context);

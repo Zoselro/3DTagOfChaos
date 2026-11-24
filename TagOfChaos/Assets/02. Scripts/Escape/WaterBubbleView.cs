@@ -116,7 +116,7 @@ public class WaterBubbleView : MonoBehaviour
         ps.transform.position = c;
         ps.Emit(70);
         Destroy(ps.gameObject, 2f);
-        ToolFx.Play(ToolKind.WaterBalloon, c, new Color(0.45f, 0.88f, 1f));
+        // ToolFx.Play(ToolKind.WaterBalloon, c, new Color(0.45f, 0.88f, 1f));   // §99.11 흰색으로 보이던 빛나는 구 삭제(물 조각·소리는 그대로)
         Destroy(gameObject);
     }
 }

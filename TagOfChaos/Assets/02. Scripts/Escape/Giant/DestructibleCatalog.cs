@@ -29,6 +29,7 @@ public sealed class DestructibleUnit
     public Collider[] Colliders;         // 무너질 때 끔(남기는 부분 제외)
     public Light[] Lights;
     public int Level;                    // 이 화면에 적용된 맞은 횟수
+    public IDestructionSound Sound = LocalDestructionSound.Instance;   // §99.7 부서질 때 소리 내는 방법(술래방만 맵 전체)
 
     public int HitsToBreak => (int)Grade;
     public bool Broken => Level >= HitsToBreak;
@@ -106,6 +107,7 @@ public sealed class DestructibleCatalog
 
         Transform modelRoot = FindModel(root, models, out string model);
         if (model == null && Mathf.Max(b.size.x, b.size.z) > rules.LumpFootprint) return; // 땅·숲 덩어리
+        if (model == null && buildingGroup) return; // §100.4 조각 모델이 없는 재료 건물(5번째 Meshy 건물)은 부수지 않는다 — 조각이 생기면 저절로 부서진다
 
         DestructibleGrade grade = StartsWithAny(root.name, rules.StairsPrefixes) ? DestructibleGrade.Stairs
             : model != null || buildingGroup ? DestructibleGrade.Building

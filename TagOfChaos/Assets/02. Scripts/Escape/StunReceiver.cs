@@ -64,6 +64,15 @@ public class StunReceiver : MonoBehaviour
         headHeight = characterHeight;
     }
 
+    // §99.8 스턴건 감전: 별 대신 몸에 번개 + (쿠키·AI) 쓰러졌다 일어남. 움직임 잠금은 Stun과 같다(본인 캐릭터 코드가 IsStunned를 본다).
+    public void Shock(float seconds, bool knockdown)
+    {
+        if (seconds <= 0f) return;
+        stunnedUntil = Mathf.Max(stunnedUntil, Time.time + seconds);
+        if (starRoot != null) starRoot.gameObject.SetActive(false);
+        ShockFx.On(gameObject, headHeight).Begin(seconds, knockdown);
+    }
+
     // stars = false: 별 없이 잠깐 멈칫만(권투 글러브 한 대, §68 GP3).
     public void Stun(float seconds, bool stars = true)
     {

@@ -59,7 +59,7 @@ public static class AudioCatalogBuilder
         foreach (MusicId id in MusicIds())
         {
             if (!existing.TryGetValue(id, out MusicCatalogSO.Entry entry))
-                entry = new MusicCatalogSO.Entry { id = id, loop = MusicCatalogSO.IsLoopById(id) };
+                entry = new MusicCatalogSO.Entry { id = id, loop = MusicCatalogSO.IsLoopById(id), volume = id == MusicId.BakeryHellRock ? 0.25f : 1f }; // §99.18 지옥 락은 작게(0.25)
             entry.clip = clips.TryGetValue(id.ToString(), out List<AudioClip> list) ? list[0] : null;
             if (entry.clip != null) withClips++;
             entries.Add(entry);
@@ -203,6 +203,7 @@ public static class SoundDefaults
                 World(e, 60f, 2);
                 e.importance = SoundImportance.High;
                 if (id >= SoundId.BreakWood && id <= SoundId.CrumbleBody) e.maxInstances = 4; // 마녀가 내리치면 여럿이 한꺼번에 부서진다(§82)
+                if (id == SoundId.MonsterRoomCollapse) { Flat(e, SoundBus.Sfx); e.volume = 0.8f; e.maxInstances = 1; e.cooldown = 0f; e.importance = SoundImportance.Critical; } // §99.7 맵 전체 2D
                 if (id == SoundId.CoasterRoll || id == SoundId.CoasterChain)
                 {
                     e.pitchRange = Vector2.one; // 반복음 — 열차가 판 내내 돌므로 배경음보다 작게
@@ -286,7 +287,8 @@ public static class SoundDefaults
             case SoundId.HeliHatRotor: falloff = SoundFalloff.Action; min = 2f; max = 30f; return;
             case SoundId.ColaCannonFire: falloff = SoundFalloff.Heavy; min = 3f; max = 40f; return;
             case SoundId.SkyCannonFire: falloff = SoundFalloff.Heavy; min = 3f; max = 45f; return;
-            case SoundId.GumBurst: falloff = SoundFalloff.Action; min = 2f; max = 22f; return;       // 예전 GumSplat과 같게
+            case SoundId.GumBurst: falloff = SoundFalloff.Action; min = 2f; max = 22f; return;
+            case SoundId.StunShock: falloff = SoundFalloff.Action; min = 2f; max = 22f; return;      // §99.8 감전(3초)       // 예전 GumSplat과 같게
             case SoundId.BreakWood: case SoundId.BreakMetal: case SoundId.BreakCandy: case SoundId.BreakTent:
                 falloff = SoundFalloff.Landmark; min = 4f; max = 45f; return;        // 부서짐(§82) — 거대 괴물이 지나가는 길이 들린다
             case SoundId.CollapseBuilding: falloff = SoundFalloff.Landmark; min = 8f; max = 80f; return;

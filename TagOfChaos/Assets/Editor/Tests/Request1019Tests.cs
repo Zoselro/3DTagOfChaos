@@ -69,7 +69,7 @@ public class Request1019Tests
     {
         EscapeRecipeSO recipe = EscapeCatalogSO.Current.RecipeFor("CandyForest");
         string[] ids = recipe.BuildingMaterials.Select(i => i.ItemId).OrderBy(x => x).ToArray();
-        CollectionAssert.AreEqual(new[] { "CandyCell_Blue", "CandyCell_Green", "CandyCell_Red", "CandyCell_Yellow" }, ids);
+        CollectionAssert.AreEqual(new[] { "CandyCell_Blue", "CandyCell_Green", "CandyCell_Purple", "CandyCell_Red", "CandyCell_Yellow" }, ids); // 5번째 보라(§99 P6b)
         foreach (ItemSO item in recipe.BuildingMaterials)
         {
             Assert.NotNull(item.ModelPrefab, item.ItemId);

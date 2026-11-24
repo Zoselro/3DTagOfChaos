@@ -36,7 +36,7 @@ public class NoiseBombPresenter : MonoBehaviour
     public static int LocalChargesLeft(EscapeManager m)
     {
         if (m == null || m.State == null || PhotonNetwork.LocalPlayer == null) return 0;
-        return m.State.BombChargesLeft(PhotonNetwork.LocalPlayer.ActorNumber, EscapeAuthority.BombMaxCharges, PhotonNetwork.Time, EscapeAuthority.BombCooldown);
+        return m.State.BombChargesLeft(PhotonNetwork.LocalPlayer.ActorNumber, EscapeAuthority.BombMaxCharges, PhotonNetwork.Time, EscapeAuthority.BombCooldownFor(m.State));
     }
 
     // 내 수색 폭탄을 다시 쓸 수 있는 시각(Time.time, HUD — 방장도 같은 쿨타임으로 막는다).

@@ -36,7 +36,7 @@ public class MonsterTentacleDash
         dashDirection = horizontal.normalized;
         dashSpeed = settings.TentacleDashDistance / settings.TentacleDashDuration;
         dashTimer = settings.TentacleDashDuration;
-        cooldownTimer = settings.TentacleDashCooldown;
+        cooldownTimer = MonsterModifiers.Cooldown(settings.TentacleDashCooldown);   // §99.5
         blockedSteps = 0;
         isDashing = true;
         return true;

@@ -93,6 +93,7 @@ public class MonsterRoomBreak : MonoBehaviour
             FractureName = FractureNameFor(room), // §82: Blender로 미리 조각낸 술래방(바닥·엘리베이터 뺀 부분) + 바깥으로 무너지는 애니메이션
             Bounds = b, Zone = b, Level = (int)DestructibleGrade.Building,
             Renderers = renderers.ToArray(), Colliders = colliders.ToArray(), Lights = lights.ToArray(),
+            Sound = MapWideDestructionSound.Instance,   // §99.7 거대 괴물이 나올 때 술래방이 무너지는 소리는 맵 어디서나 들린다
         };
     }
 

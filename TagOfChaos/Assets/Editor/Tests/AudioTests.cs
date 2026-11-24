@@ -409,8 +409,8 @@ public class AudioTests
     {
         var catalog = Resources.Load<SoundCatalogSO>(SoundCatalogSO.ResourcePath);
         var world = new List<SoundId> { SoundId.RocketIgnite, SoundId.RocketLiftoff };
-        foreach (SoundId id in Enum.GetValues(typeof(SoundId))) if ((int)id / 100 == 7) world.Add(id);
-        SoundId[] flat = { SoundId.WitchAppear, SoundId.WitchSlam };
+        foreach (SoundId id in Enum.GetValues(typeof(SoundId))) if ((int)id / 100 == 7 && id != SoundId.MonsterRoomCollapse) world.Add(id);
+        SoundId[] flat = { SoundId.WitchAppear, SoundId.WitchSlam, SoundId.MonsterRoomCollapse };   // 술래방 붕괴는 맵 전체 2D(Request1009Plan §99.7)
         foreach (SoundId id in world.Concat(flat))
         {
             Assert.IsTrue(catalog.TryGet(id, out SoundCatalogSO.Entry e), id.ToString());

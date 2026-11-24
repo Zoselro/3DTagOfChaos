@@ -38,6 +38,7 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     private readonly FootstepClock steps = new FootstepClock(FootGaits.GiantWalk);
     private System.Action<int> onFootDown;
     private bool stepping;
+    private readonly GiantGroundSnap snap = new GiantGroundSnap(1 << 0);   // §99.1 그리는 몸만 발밑 땅에(Default 레이어 — 캐릭터 레이어 제외)
 
     private PlayableGraph graph;
     private AnimationMixerPlayable mixer;
@@ -104,7 +105,8 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
         GiantState.Pose pose = state.Sample(now, walkStart, RoomState.TimeAttackSeconds());
         float rise = (1f - Mathf.SmoothStep(0f, 1f, reveal)) * GiantRules.Height * 0.9f;
         float sink = pose.Sink * GiantRules.Height * 1.05f;
-        root.position = pose.Position - Vector3.up * (rise + sink);
+        if (pose.Sink > 0f || reveal < 1f) snap.Reset();   // 솟거나 가라앉는 동안은 새 자리에서 바로 맞춘다
+        root.position = snap.Apply(pose.Position, Time.deltaTime) - Vector3.up * (rise + sink);   // §99.1
         yaw = placed ? Mathf.MoveTowardsAngle(yaw, pose.Yaw, TurnSpeed * Time.deltaTime) : pose.Yaw;
         placed = true;
         root.rotation = Quaternion.Euler(0f, yaw, 0f);

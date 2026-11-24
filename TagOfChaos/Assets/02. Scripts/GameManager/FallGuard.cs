@@ -11,6 +11,7 @@ public class FallGuard : MonoBehaviour
     private IRespawnable respawnable;
     private float nextAllowedTime;
     private float fellAt = -1f;
+    private Vector3 holdAt;   // §99.2 붙잡아 둔 자리(순간이동되던 높이)
     public const float FellConfirmSeconds = 3f;
 
     private bool ShouldBreakInsteadOfRespawn(IRespawnable target)
@@ -33,6 +34,7 @@ public class FallGuard : MonoBehaviour
     {
         if (respawnable == null || !respawnable.IsLocallyControlled) return;
         if (transform.position.y < GameSettings.Current.FallRespawnHeight) TryRespawn(respawnable);
+        else if (fellAt >= 0f && Time.time - fellAt >= FellConfirmSeconds && !(respawnable is HideOrSeekPlayer c && c.IsBroken)) TryRespawn(respawnable); // 붙잡힌 채 확정이 오지 않으면 되돌림(VoidKillZone이 더 높이 있을 때)
     }
 
     // VoidKillZone도 이 경로를 쓴다 — 쿨다운을 캐릭터 단위로 공유한다.
@@ -47,12 +49,19 @@ public class FallGuard : MonoBehaviour
             if (Time.time < guard.nextAllowedTime) return;
             guard.nextAllowedTime = Time.time + RespawnCooldown;
         }
+        // §99.2 이미 부서진 쿠키(떨어지는 도중 방장이 확정)는 되돌리지 않는다 — 순간이동되던 높이에 붙잡아 거기서 부서진다(FallBreak).
+        if (target is HideOrSeekPlayer brokenCookie && brokenCookie.IsBroken)
+        {
+            if (guard != null && guard.fellAt < 0f) { guard.fellAt = Time.time; guard.holdAt = component.transform.position; }
+            target.HoldForFallBreak(guard != null ? guard.holdAt : component.transform.position);
+            return;
+        }
         // §91 Heaven Of Bakery: 쿠키·스파이가 허공으로 떨어지면 되돌리지 않고 부서진다(방장에게 알리고, 방장이 확정).
         // 방장이 끝내 확정하지 않으면(예: 판 밖·이미 나감) 잠시 뒤 예전처럼 되돌린다.
         if (guard != null && guard.ShouldBreakInsteadOfRespawn(target))
         {
-            if (guard.fellAt < 0f) { guard.fellAt = Time.time; EscapeManager.Instance.Request(EscapeOp.FellFromSky); }
-            if (Time.time - guard.fellAt < FellConfirmSeconds) return;
+            if (guard.fellAt < 0f) { guard.fellAt = Time.time; guard.holdAt = component.transform.position; EscapeManager.Instance.Request(EscapeOp.FellFromSky); }
+            if (Time.time - guard.fellAt < FellConfirmSeconds) { target.HoldForFallBreak(guard.holdAt); return; }   // §99.2 순간이동되던 높이에서 멈춰 부서짐을 기다린다
         }
         if (guard != null) guard.fellAt = -1f;
         target.RespawnToSpawnPoint();

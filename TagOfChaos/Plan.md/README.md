@@ -12,12 +12,12 @@
 | **`AuditFixPlan.md`** | 감사(research.md 6차) F-01~F-25 + 클라이언트 조작 보안 S-01~S-15 수정 — 단계 P0~P9 결과, **16장 멀티 시험 절차(PC 4대)** | ✅ P1~P9 (2026-10-12) · F-08 보류(Q6) · 16장 멀티 시험 대기 |
 | `GameRule.md` | 게임 규칙 명세(숨바꼭질·괴물·라운드) | 기준 문서 |
 | `EscapePlan.md` | 탈출 모드 명세(장치·재료·스파이·마녀) | 기준 문서 |
-| `SoundPlan.md` | 소리 시스템 구조와 작업 기록(S0~S9 ✅) | 기준 문서 |
-| `SoundReplacementList.md` | 음원 110개 명세(ID·시점·길이·반복·2D/3D) | 기준 문서 — 개편 때도 그대로 |
-| **`SfxReplacePlan.md`** | 2026-11-23 효과음 13개 교체(스턴건·던지기·물풍선·섬광탄·술래 발소리·돌진·공격) + 새 ID 6개(거대 괴물 발소리·공격 쿵, 헬리콥터 모자, 콜라·하늘 대포, 껌 수류탄) — 결정 Q1~Q5, 결과 §7 | ✅ P0~P5·P7 · P6 듣기 확인 대기 |
-| **`FootstepPlan.md`** | 2026-11-23 발이 땅에 닿을 때마다 발소리 — 쿠키·AI 미끼·술래·거대 괴물을 `FootstepClock`(동작 진행도) 하나로. 박자 표 `FootGaits`, 측정 메뉴, `FootstepTests` | ✅ P0~P6 |
-| `research.md` | **11차(2026-11-23)** 아키텍처·코드 품질·Unity·Photon PUN2 종합 감사 — 문제 19건(High 1·Medium 9·Low 9) + Info 6, 번호 `V-xx`·`W-xx`. 9·10차 본문은 같은 파일 끝 「부록 Z」에 원문 보존(9차 번호 `N-xx`·`K-xx`) | 조사 완료 · 조치는 `V11FixPlan.md` |
-| **`V11FixPlan.md`** | research.md 11차 수정 계획·결과 — P0~P9: 거대 괴물 재판정(V-01)·결과 화면 복귀(V-02)·되살린 로드 동안 메시지 큐(V-05)·진단 도구 할당(V-03)·작은 정합성 4건·스폰 지점 캐시·바주카/밟기 보호(V-04)·죽은 코드·상태 크기 측정(V-07), 결정 Q1~Q5 | ✅ P0~P9·P11 (2026-11-23) · V-01·V-02·V-05·V-11 멀티 확인 대기 · V-07 줄이기·P10 구조 정리는 별도 계획 |
+| `Request1009Plan.md` §94 | 소리 시스템 구조와 작업 기록(S0~S9 ✅) — 옛 `SoundPlan.md` | 기준 문서 |
+| `Request1009Plan.md` §95 | 음원 110개 명세(ID·시점·길이·반복·2D/3D) + 2026-11-23 교체 기록 — 옛 `SoundReplacementList.md` | 기준 문서 |
+| `Request1009Plan.md` §97 (옛 `SfxReplacePlan.md`) | 2026-11-23 효과음 13개 교체(스턴건·던지기·물풍선·섬광탄·술래 발소리·돌진·공격) + 새 ID 6개(거대 괴물 발소리·공격 쿵, 헬리콥터 모자, 콜라·하늘 대포, 껌 수류탄) — 결정 Q1~Q5, 결과 §7 | ✅ P0~P5·P7 · P6 듣기 확인 대기 |
+| `Request1009Plan.md` §98 (옛 `FootstepPlan.md`) | 2026-11-23 발이 땅에 닿을 때마다 발소리 — 쿠키·AI 미끼·술래·거대 괴물을 `FootstepClock`(동작 진행도) 하나로. 박자 표 `FootGaits`, 측정 메뉴, `FootstepTests` | ✅ P0~P6 |
+| `research.md` | **11차(2026-11-23)** 아키텍처·코드 품질·Unity·Photon PUN2 종합 감사 — 문제 19건(High 1·Medium 9·Low 9) + Info 6, 번호 `V-xx`·`W-xx`. 9·10차 본문은 같은 파일 끝 「부록 Z」에 원문 보존(9차 번호 `N-xx`·`K-xx`) | 조사 완료 · 조치는 `Request1009Plan.md` §96 |
+| `Request1009Plan.md` §96 (옛 `V11FixPlan.md`) | research.md 11차 수정 계획·결과 — P0~P9: 거대 괴물 재판정(V-01)·결과 화면 복귀(V-02)·되살린 로드 동안 메시지 큐(V-05)·진단 도구 할당(V-03)·작은 정합성 4건·스폰 지점 캐시·바주카/밟기 보호(V-04)·죽은 코드·상태 크기 측정(V-07), 결정 Q1~Q5 | ✅ P0~P9·P11 (2026-11-23) · V-01·V-02·V-05·V-11 멀티 확인 대기 · V-07 줄이기·P10 구조 정리는 별도 계획 |
 | `images/` | 계획서에 쓰는 그림(`images/twisted/` — 개편 목업) | |
 
 ## 남은 확인(옛 문서에서 옮김)
@@ -25,7 +25,7 @@
 |---|---|
 | 멀티 4인: 보안·경합 시험(`AuditFixPlan.md` 16장 M-1~M-15, 에디터 1대는 `Tools/TagOfChaos/Net Tamper Test` 메뉴) | AuditFixPlan P9 |
 | `PlayerTestScene.unity`는 디스크에 없고 빌드 목록에서도 뺐다(2026-10-12). 맵 씬을 새로 만드는 도구(`MapSceneBuilder`)는 이 씬을 틀로 쓰므로, 맵을 다시 만들려면 씬을 되살려야 한다 | AuditFixPlan P9 |
-| 빌드에서 소리·음량 설정 저장을 직접 들어 보고 확인, 멀티에서 다른 사람 소리 확인 | SoundPlan S9 |
+| 빌드에서 소리·음량 설정 저장을 직접 들어 보고 확인, 멀티에서 다른 사람 소리 확인 | Request1009Plan §94 S9 |
 | `Builds/S9Check/`·`Builds/V6Check/`·`Builds/R1009Check/`·`Builds/R1011Check/`·`Builds/AuditFixCheck/`·`Builds/Reform25Check/`·`Builds/Reform26Check/` — 확인용 빌드, 필요 없으면 삭제 | SoundPlan S9, TwistedCandyPlan V6, Request1009 R6 |
 | 두 사람 멀티에서 숨을 곳·실내 소리·새 소리 확인, 새 소리 크기를 실제 스피커로 조정 | TwistedCandyPlan V6 |
 | 대기실 점광원 14개 프레임 확인(프로파일링 미실시) — Request1009 R3에서 마녀 집 스포트 4개 추가 | archive/GameLobbyScene.md, Request1009 R3 |

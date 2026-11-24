@@ -11,7 +11,8 @@ public static class P91CannonSetup
     public const string Folder = "Assets/09. Environment/HeavenOfBakery/SkyCannons";
     public const string PrefabFolder = "Assets/04. Prefabs/Environment/HeavenOfBakery/SkyCannons";
     public const string BasePrefab = "Assets/04. Prefabs/Environment/HeavenOfBakery/HOB_SkyCannon.prefab";
-    public static readonly string[] Names = { "WheatToAlmond", "WheatToChoco", "AlmondToWheat", "AlmondToChoco", "ChocoToWheat", "ChocoToAlmond" };
+    // §100.16 버터 섬이 더해져 12종 — 순서는 SkyCannonSkin.VariantIndex와 같다(밀→아몬드·초콜릿·버터, 아몬드→…, 초콜릿→…, 버터→…)
+    public static readonly string[] Names = Enumerable.Range(0, SkyCannonSkin.VariantCount).Select(SkyCannonSkin.VariantName).ToArray();
     public const float StepsBack = 1.0f, StepsTall = 2.0f;
     public static readonly Vector3 BoxCenter = new Vector3(0f, 2.8f, 0.2f), BoxSize = new Vector3(3.8f, 5.6f, 5.6f);
 
@@ -36,21 +37,32 @@ public static class P91CannonSetup
         return "[P91Cannon] " + string.Join(" | ", log);
     }
 
-    private static Material SetupMaterial(string n)
+    private static Material SetupMaterial(string n) =>
+        TexturedStandard($"{Folder}/M_SkyCannon_{n}.mat", $"{Folder}/SkyCannon_{n}_color.jpg", $"{Folder}/SkyCannon_{n}_normal.jpg", $"{Folder}/SkyCannon_{n}_ms.png");
+
+    // Standard 재질 하나: 색(sRGB)·노멀(노멀맵)·금속+매끈함(선형, A = 매끈함). normal·ms는 없어도 된다. §100 5번째 건물도 같이 쓴다.
+    internal static Material TexturedStandard(string path, string color, string normal, string ms)
     {
-        string color = $"{Folder}/SkyCannon_{n}_color.jpg", normal = $"{Folder}/SkyCannon_{n}_normal.jpg", ms = $"{Folder}/SkyCannon_{n}_ms.png";
-        Texture(color, false, true); Texture(normal, true, false); Texture(ms, false, false);
-        string path = $"{Folder}/M_SkyCannon_{n}.mat";
+        Texture(color, false, true);
+        if (normal != null) Texture(normal, true, false);
+        if (ms != null) Texture(ms, false, false);
         var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (mat == null) { mat = new Material(Shader.Find("Standard")); AssetDatabase.CreateAsset(mat, path); }
         mat.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(color));
-        mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(normal));
-        mat.SetFloat("_BumpScale", 1f);
-        mat.EnableKeyword("_NORMALMAP");
-        mat.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>(ms));
-        mat.EnableKeyword("_METALLICGLOSSMAP");
-        mat.SetFloat("_GlossMapScale", 1f);
-        mat.SetFloat("_SmoothnessTextureChannel", 0f);
+        if (normal != null)
+        {
+            mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(normal));
+            mat.SetFloat("_BumpScale", 1f);
+            mat.EnableKeyword("_NORMALMAP");
+        }
+        if (ms != null)
+        {
+            mat.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>(ms));
+            mat.EnableKeyword("_METALLICGLOSSMAP");
+            mat.SetFloat("_GlossMapScale", 1f);
+            mat.SetFloat("_SmoothnessTextureChannel", 0f);
+        }
+        else { mat.SetFloat("_Metallic", 0f); mat.SetFloat("_Glossiness", 0.3f); }
         mat.color = Color.white;
         EditorUtility.SetDirty(mat);
         return mat;
@@ -102,7 +114,7 @@ public static class P91CannonSetup
         mf.sharedMesh = mesh;
     }
 
-    private static void Texture(string path, bool normal, bool srgb)
+    internal static void Texture(string path, bool normal, bool srgb)
     {
         var imp = AssetImporter.GetAtPath(path) as TextureImporter;
         if (imp == null) return;

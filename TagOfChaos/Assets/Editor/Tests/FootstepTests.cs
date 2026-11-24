@@ -43,7 +43,7 @@ public class FootstepTests
     [Test]
     public void Gaits_MatchAnimationClips()
     {
-        foreach (FootGait gait in new[] { FootGaits.CookieRun, FootGaits.MonsterWalk, FootGaits.GiantWalk })
+        foreach (FootGait gait in new[] { FootGaits.CookieRun, FootGaits.MonsterWalk, FootGaits.WitchWalk, FootGaits.GiantWalk })
         {
             Assert.IsTrue(FootContactMeasure.TrySource(gait, out GameObject source, out AnimationClip clip), "model and clip for " + gait.Feet[0]);
             List<float>[] contacts = FootContactMeasure.Measure(source, clip, gait.Feet);
@@ -81,11 +81,11 @@ public class FootstepTests
     public void FootstepSources_UseTheClock()
     {
         string root = Path.Combine(Application.dataPath, "02. Scripts");
-        foreach (string rel in new[] { "Audio/CookieAudio.cs", "Audio/MonsterAudio.cs", "Escape/DecoyView.cs", "Escape/Giant/GiantPresenter.cs" })
+        foreach (string rel in new[] { "Audio/CookieAudio.cs", "Audio/MonsterAudio.cs", "Escape/DecoyView.cs", "Escape/Giant/GiantPresenter.cs", "Escape/WitchPresenter.cs" })
         {
             string src = File.ReadAllText(Path.Combine(root, rel));
             StringAssert.Contains("FootstepClock", src, rel);
-            StringAssert.DoesNotContain("StepInterval", src, rel + " no longer plays steps on a fixed timer");
+            if (!rel.Contains("Witch")) StringAssert.DoesNotContain("StepInterval", src, rel + " no longer plays steps on a fixed timer");
         }
         StringAssert.DoesNotContain("FootUpHeight", File.ReadAllText(Path.Combine(root, "Escape/Giant/GiantPresenter.cs")), "giant no longer reads foot heights");
     }

@@ -22,6 +22,8 @@ public sealed class EscapeAuthority
     public const int DecoysPerPlayer = 10;             // 쿠키·스파이 1인당 맵에 깔리는 AI(§25.5 L)
     public const int BombMaxCharges = 3;               // 사이렌 함정은 세 개까지(§69 F5 — 예전 하나) — 하나씩 치우거나 풀린 뒤 BombCooldown
     public const float BombCooldown = 20f;
+    public float BombCooldownNow => MonsterModifiers.Cooldown(BombCooldown, State);   // §99.5 마지막 재료 강화 −30%
+    public static float BombCooldownFor(EscapeState s) => MonsterModifiers.Cooldown(BombCooldown, s);
     public const float BombBuildingRadius = 12f;       // 폭탄이 이 거리 안 건물에 붙는다(수리 시작 때 터짐)
     public const float SearchCooldown = 3f;            // 술래 수색 폭탄(§68 GP5, §69 F6 — 예전 25초)
     public const float SearchThrowRange = 10f;
@@ -84,12 +86,13 @@ public sealed class EscapeAuthority
         var materials = new List<ItemSO>();
         foreach (ItemSO m in recipe.BuildingMaterials) if (m != null) materials.Add(m);
         if (!recipe.FixedBuildingOrder) Shuffle(materials); // 간판이 재료를 말하는 건물(놀이공원)은 순서 그대로(§36)
-        int activeCount = ActiveBuildingsFor(cookies, Mathf.Min(EscapeState.BuildingCount, materials.Count));
-        var activeOrder = new List<int>();
-        for (int i = 0; i < materials.Count && i < EscapeState.BuildingCount; i++) activeOrder.Add(i);
-        Shuffle(activeOrder);
-        var active = new HashSet<int>(activeOrder.GetRange(0, Mathf.Min(activeCount, activeOrder.Count)));
-        for (int i = 0; i < EscapeState.BuildingCount; i++)
+        // §99.5 필요 = 쿠키 + 1, 재료를 받는 건물 = 필요 + 1(앞에서부터 — 맵의 5번째 건물은 4명 판에서 쉰다)
+        int buildingSlots = Mathf.Min(EscapeState.BuildingCount, Mathf.Min(materials.Count, manager.BuildingCount));   // 씬에 있는 건물만
+        s.RequiredBuildings = BuildingRules.Required(cookies, buildingSlots);
+        int activeCount = BuildingRules.ActiveCount(s.RequiredBuildings, buildingSlots);
+        var active = new HashSet<int>();
+        for (int i = 0; i < activeCount; i++) active.Add(i);
+        for (int i = 0; i < buildingSlots; i++)
         {
             string id = i < materials.Count ? materials[i].ItemId : string.Empty;
             s.Buildings.Add(new EscapeState.Building { MaterialId = id, Active = active.Contains(i) && id.Length > 0, ItemIndex = -1 });
@@ -370,7 +373,7 @@ public sealed class EscapeAuthority
                 changed = true;
                 continue;
             }
-            if (bomb.Spent && now >= bomb.SpentAt + BombCooldown) { State.Bombs.RemoveAt(i); changed = true; }
+            if (bomb.Spent && now >= bomb.SpentAt + BombCooldownNow) { State.Bombs.RemoveAt(i); changed = true; }
         }
 
         // 호박 마차(§68.7): 타지 않고 IdleSeconds가 지났거나, 탄 뒤 도착이 끝났거나, 주인이 더는 뛰지 않으면 지운다
@@ -492,7 +495,7 @@ public sealed class EscapeAuthority
             int b = BuildingOf(itemId);
             EscapeState.Item it = State.Items[item];
             it.Loc = ItemLocation.Ground;
-            it.Pos = manager.DropPointNear(manager.BuildingRepairPoint(b >= 0 ? b : rng.Next(EscapeState.BuildingCount)), rng.Next());
+            it.Pos = manager.DropPointNear(manager.BuildingRepairPoint(b >= 0 ? b : rng.Next(Mathf.Max(1, State.Buildings.Count))), rng.Next());
             State.Items[item] = it;
         }
         else
@@ -688,7 +691,7 @@ public sealed class EscapeAuthority
     {
         float ready = warpReadyAt.TryGetValue(actor, out float r) ? r - CooldownSlack : 0f;
         if (!MonsterWarpRules.Allows(State, actor, building, RoomState.IsMonster(actor), MonsterElevator.PhaseAllows(GamePhaseState.Current), Time.time, ready)) return false;
-        warpReadyAt[actor] = Time.time + MonsterWarpRules.Cooldown;
+        warpReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown, State);   // §99.5
         State.Warps.Add(new EscapeState.Warp { Actor = actor, Building = (byte)building, At = PhotonNetwork.Time + MonsterWarpRules.Lead });
         Debug.Log($"[EscapeAuthority] Monster {actor} warps to building {building}.");
         return true;
@@ -957,7 +960,13 @@ public sealed class EscapeAuthority
         State.Buildings[b] = building;
         if (item < 0) { StopRepair(b, now); return; }
         Notice(EscapeNoticeKind.BuildingRepaired, building.MaterialId);
-        if (State.AllBuildingsRepaired && !State.AnyExitOpen) OpenExits(now);
+        State.MaxRepairedCount = Mathf.Max(State.MaxRepairedCount, State.RepairedCount);   // §99.3 지옥 정도(내려가지 않음)
+        if (State.RageSince <= 0 && BuildingRules.ReachedLastOne(State))                     // §99.5 마지막 재료 하나 남음 — 술래 강화(그 판 끝까지)
+        {
+            State.RageSince = now;
+            Notice(EscapeNoticeKind.MonsterRage, null);
+        }
+        if (BuildingRules.ExitsShouldOpen(State) && !State.AnyExitOpen) OpenExits(now);   // §99.5 필요한 수만 넣으면 열림
     }
 
     // 모든 건물이 가동됐다: 탈출구 4개 중 2개를 무작위로 연다. 맵의 AI는 이 순간 모두 사라진다(§25.3 Q1).
@@ -1192,7 +1201,7 @@ public sealed class EscapeAuthority
     private bool PlaceBomb(int actor, Vector3 pos)
     {
         if (!RoomState.IsMonster(actor) || !IsNear(actor, pos, 4f)) return false;
-        if (State.BombChargesLeft(actor, BombMaxCharges, PhotonNetwork.Time, BombCooldown) <= 0) return false;
+        if (State.BombChargesLeft(actor, BombMaxCharges, PhotonNetwork.Time, BombCooldownNow) <= 0) return false;
         // 재료 건물 둘레에서만(§69 F5), 이번 판에 쓰는 건물에, 재료가 꽂히지 않은 건물에, 건물당 하나(§74 P12)
         int site = manager.MaterialBuildingAt(pos, BombBuildingRadius);
         EscapeRules.BombPlace verdict = EscapeRules.CanPlaceBomb(State, site);
@@ -1647,7 +1656,7 @@ public sealed class EscapeAuthority
             State.Items[item] = it;
         }
         // else searchReadyAt[r.Sender] = Time.time + SearchCooldown;
-        else if (bazooka) bazookaReadyAt[r.Sender] = Time.time + BazookaRules.Cooldown;
+        else if (bazooka) bazookaReadyAt[r.Sender] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, State);   // §99.5
         else searchReadyAt[r.Sender] = Time.time + SearchCooldown;
 
         int localKey = r.Targets != null && r.Targets.Length > 0 ? r.Targets[0] : 0;
@@ -1979,7 +1988,7 @@ public sealed class EscapeAuthority
         if (chest < 0)
         {
             it.Loc = ItemLocation.Ground;
-            it.Pos = manager.DropPointNear(manager.BuildingRepairPoint(rng.Next(EscapeState.BuildingCount)), rng.Next());
+            it.Pos = manager.DropPointNear(manager.BuildingRepairPoint(rng.Next(Mathf.Max(1, State.Buildings.Count))), rng.Next());
             State.Items[item] = it;
             return true;
         }
@@ -2047,7 +2056,7 @@ public sealed class EscapeAuthority
     {
         if (PhotonNetwork.IsMasterClient || def == null || !def.IsTool || actor <= 0) return;
         if (def == catalog.SearchBomb) searchReadyAt[actor] = Time.time + SearchCooldown;
-        else if (def == catalog.Bazooka) bazookaReadyAt[actor] = Time.time + BazookaRules.Cooldown;   // §90 B3
+        else if (def == catalog.Bazooka) bazookaReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, State);   // §90 B3
         else toolReadyAt[actor] = Time.time + def.Tool.CooldownSeconds;
     }
 

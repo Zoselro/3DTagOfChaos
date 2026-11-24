@@ -55,6 +55,8 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
         }
     }
     public Vector3 InteractionPoint => RepairPoint;
+    // 재료를 넣어 가동됐는지(겉모습 연출용 — 전구 빛 등, §100.13)
+    public bool IsRepaired => TryGetState(out EscapeState.Building b) && b.Active && b.Repaired;
     public float InteractionRange => interactionRange;
 
     public void Bind(EscapeManager owner, int buildingIndex)

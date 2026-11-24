@@ -3300,6 +3300,10 @@ v1 §S1~S8 그대로:
 | C1 | 원본 11개 가져오기(`Source~`) · 조각 나누기 · 이름(폴더 기준) | ✅ 11개 → 32조각(§28.13) |
 | C2 | 삼각형 줄이기 · 기준점 · 조각별 FBX(Blender) | ✅ `cf_build.py` 32개(§28.13) |
 | C3 | 재료 건물: 겉 건물 입구 구멍 + 내부 맞추기 + 충돌체 + 수리 자리 이름 | ✅ 건물 4 · 괴물집 · 천막(§28.13) |
+| S2 | Blender 건물 3채(`bl_b5m_build.py`): 40만 → 15만 삼각형, 폭 30 m, 문 자리(그림 문 실측: 버터 바닥 2.7 m·전구 3.6·캐러멜 3.1)에 5.2 × 5.0 m 통로(Boolean, 자른 면 INT_Wall, UV 한 층), 바깥 껍데기 안에 들어가는 방(버터 12 × 14.8 × 12.5 m 복층, 전구 8.2 × 7.4 × 7, 캐러멜 8.1 × 10.3 × 7), 문짝 두 장(원점 = 경첩, **원래 그림 문을 Cycles로 구워** `B5_<맵>_door.png`), 충돌(겉 6천 삼각형 + 상자 + 앞 계단 경사), 빈 자리(Repair_Point·Socket_Pos·LIGHT_*·STAIRS_Pos·FX_BulbGlow). 텍스처: 색·노멀 PNG + 메탈릭/매끈함 PNG | ✅ 2026-11-24 |
+| S3 | 버터 건물: 원래 바람개비(몸통과 한 덩어리)를 지우고 **새 풍차**(나무 살 + 크림 돛 + 틀 4장, 금빛 축, 꼬리 날개, 기둥) — 돌아가는 부분 `Spin_Pinwheel`만 따로. 2층 바닥(+6.43 m, HOB_Stairs_6m 폭에 맞춘 계단 구멍·난간) | ✅ 2026-11-24 |
+| S4 | Unity `MeshyBuildingSetup`: `P91CannonSetup.TexturedStandard`(빼서 같이 씀)·`GingerbreadBuildingSetup.MakeDoorPair`(E 문)·`SpinPart`(풍차 40°/s)·`ParticleFxKit` 전구 빛(빛무리 + 빛 알갱이 + Point Light, 새 `BulbGlowFx` — 항상 숨 쉬듯, 가동되면 더 밝게, `QuadrantBuilding.IsRepaired`)·`HOB_Stairs_6m`. 실내 재질 = 그 맵 재료 건물 실내 재질(HQ_Cream/Plank/Wood/Gold, CHO_RoomWall/FloorBasic/RedWoodPanel/Gold, MB_WallWood/FloorTiles/Canvas/Gold). Unity 사진에서 겉 텍스처 정상(깨짐 없음) | ✅ 2026-11-24 |
+| S5 | 실내 배치표(`FifthInteriorLayout`, 맵마다 `WallLayout` 데이터) — 사용자 확인 "배치 괜찮아" | ✅ 2026-11-24 |
 | C4 | 재질 · 크기 · 충돌체 · 소품 프리팹 | ✅ `CandyForestAssets` 프리팹 32개(§28.13) |
 | C5 | 재료 4색(빨강·파랑·초록·노랑) 아이템 모양 · 아이콘 · 레시피 | ✅ 막대사탕 4색, 주황 → 파랑(§28.13) |
 | C6 | 둥근 맵: 울타리 · 걷는 판 · 코드(맵 밖·모자 방향·대체 위치)를 원으로 | ✅ `MapArea`(§28.13) |
@@ -13142,3 +13146,4078 @@ A-1 → A-2 → A-4 → A-3 → A-5 → B → A-6 → A-7·B 시험 → Play Mod
 - `Assets/10. Audio/BGM/BakeryPaint.ogg` 교체(55.0 s, 스테레오, 반복). 시험 `BakeryPaint_IsTheChosen55sTwinRestCascadeHarp` 추가(옛 93초 시험은 주석으로 둠). `Request1122Tests`·`Request1011Tests` 59개 통과.
 - Play Mode(HeavenOfBakery, 쿠키 오프라인): Lobby·Prepare 단계에서 MusicB = BakeryPaint 재생 확인(음량 0.40). 준비가 끝나면(추격·타임어택) 배경음이 꺼지는 것은 원래 규칙(MusicRules.Select).
 - 게임에 넣지 않은 후보: `HarpFull12_TwinX2_Rest2_Cascade`(TwinHands 2마디를 두 번 → 2초 쉼 → Cascade → 51.9 s 페르마타, 61.4 s) — 사용자가 들어 보고 정함.
+
+---
+
+## §94 소리 시스템 구조와 작업 기록(옛 `SoundPlan.md`)
+
+> 2026-11-23 사용자 요청으로 `Plan.md/SoundPlan.md`를 이 절로 옮겼다(원본 사본: `_CleanupBackup/2026-11-23-docs/Plan.md/SoundPlan.md`). 코드 주석의 `SoundPlan.md Sx`·`§2.x`는 이 절의 같은 번호다. 아래 제목은 두 단계씩 내렸다.
+
+### 사운드 계획: 배경음(BGM)·효과음(SFX) 도입 (SoundPlan)
+
+- 상태 표시: ⬜ 대기 · 🔄 진행 중 · ✅ 완료
+- 근거 조사: `Plan.md/research.md` **R8**(현재 오디오 자산 0개, 소리가 필요한 지점 목록과 코드 위치)
+- 규칙: 코드에 한글 금지(소리 ID는 영문 enum, 화면 문구는 씬·SO), OOP, 최적화, **승인 후 작업**
+- ✅ 승인됨(2026-10-02, “추천대로 진행”): §1 D1~D6 모두 추천안. S1부터 진행 중.
+- **2026-11-23: 효과음 13개 교체 + 새 ID 6개(`GiantStep`·`GiantAttack`·`HeliHatRotor`·`ColaCannonFire`·`SkyCannonFire`·`GumBurst`)** → `Plan.md/SfxReplacePlan.md` §7.
+- **2026-10-07: S0~S9 모두 ✅.** 이어서 "뒤틀린 과자 동화" 개편으로 음원 53개를 같은 ID로 다시 만들어 교체했다(`TwistedCandyPlan.md` §10 V5, S8 판은 `Assets/10. Audio/Source~/s8_backup/`). 실내 소리(`IndoorZone` — 벽 너머 먹먹함)도 더했다(§10 V4). S8 음원 방향 문서(`AudioProductionPlan.md`)는 `archive/`로 옮겼다.
+
+---
+
+#### 0. 목표와 범위
+
+| 목표 | 기준 |
+|---|---|
+| 로비·대기실·맵 5개마다 분위기가 맞는 배경음 | 씬과 게임 단계(변장·추격·타임어택·결과)에 따라 자연스럽게 바뀐다(교차 전환 1.5~3초) |
+| 모든 버튼·창·카운트다운에 UI 소리 | 씬·프리팹의 모든 `Button`에 빠짐없이(테스트로 보장) |
+| 게임 동작 효과음 | 캐릭터·색칠·대기실·탈출 모드·도구·맵 연출 5종·환경음(R8.4) |
+| 네트워크 비용 0 | **새 RPC·이벤트·Props를 만들지 않는다.** 모든 클라이언트에서 이미 실행되는 지점(상태 변화·상태 동기화·공통 시계)에서 소리를 낸다 |
+| 성능 | `AudioSource` 미리 만든 풀(재생마다 생성·파괴 없음), 배경음은 스트리밍, 같은 소리 동시 재생 수 제한 |
+| 음량 설정 | 전체·배경음·효과음·UI 4개 막대, 기기에 저장 |
+
+범위 밖: 음성(대사), 실시간 음성 채팅, 3D 오디오 플러그인(HRTF).
+
+---
+
+#### 1. 결정 사항(승인 필요)
+
+| # | 질문 | 선택지 | 추천 |
+|---|---|---|---|
+| D1 | 음원 출처 | A) 제가 만든다 — 효과음은 파이썬 합성, 배경음은 MIDI 작곡 → FluidSynth + 무료 GM 사운드폰트로 녹음 / B) 무료 CC0 팩(예: Kenney 오디오 팩) / C) 사용자가 준 음원 | **효과음 A(+필요하면 B로 교체), 배경음 A** — 저작권 걱정 없음, MIDI 원본을 함께 남겨 나중에 MuseScore 등에서 고칠 수 있음 |
+| D2 | 전체 분위기 | A) 귀여운 과자 동화(오르골·마림바·피치카토·셀레스타) + 맵마다 색 / B) 신나는 아케이드(신스·칩튠) | **A** — 마녀·과자집·쿠키 세계관과 맞음 |
+| D3 | 소리로 드러나는 정보(숨바꼭질 규칙) | 쿠키 발소리 / 상자 열기 / 스파이 훔치기를 다른 사람이 들을 수 있는가 | **쿠키: 걷기는 거의 무음, 달리기·점프·착지만 작게(반경 12 m)** · **괴물 발소리는 크게(30 m, 쿠키에게 경고)** · **상자 열기 15 m** · **훔치기 = 설치와 같은 소리**(스파이를 소리로 구분할 수 없게) |
+| D4 | 음량 설정 위치 | A) ESC 메뉴에 “소리” 버튼(모든 사람) + 로비에 같은 창 / B) 로비에만 | **A** |
+| D5 | 괴물 화면의 배경음 | A) 쿠키와 같은 추격 곡 / B) 괴물 전용 곡 | **A**(곡 수를 줄이고, 괴물 대기 중에만 전용 곡) |
+| D6 | 괴물이 가까울 때 긴장 층(쿠키 화면에서 괴물과의 거리로 음악 층 추가) | 지금 / 나중(P2) | **나중** — 1차는 단계 전환만 |
+
+---
+
+#### 2. 구조 설계
+
+##### 2.1 원칙
+
+1. **소리는 표시(view) 쪽에서 낸다.** 권위 코드(`EscapeAuthority` 등 방장 전용)·규칙 코드는 소리를 모른다. 방장 전용 코드에서 내면 방장만 듣기 때문이다.
+2. **도메인마다 소리 담당 클래스 하나.** 소리 호출을 게임 클래스 수십 곳에 흩지 않는다. 예: 탈출 모드는 `EscapeAudioPresenter` 하나가 `EscapeManager.StateChanged`의 **이전 상태와 현재 상태의 차이**를 보고 낸다.
+3. **게임 코드에는 “일어났다”는 이벤트만 더한다.** 소리 담당이 그 이벤트를 구독한다(예: `PlayerAnimationDriver.StateChanged`, `PlayerInventory.Changed`(있음), `StunReceiver.Stunned`).
+   이미 이벤트가 있으면 새로 만들지 않는다.
+4. **Core에 계약, 구현은 Audio 도메인.** 다른 도메인은 `GameAudio`(정적 창구 — `PlayerInput`과 같은 방식)와 `SoundId` enum만 안다. 재생기·풀·믹서는 Audio 도메인 안에 숨긴다.
+5. **프리팹에 미리 붙인다.** 캐릭터·UI의 소리 컴포넌트는 에디터 도구로 프리팹·씬에 붙인다(런타임 `AddComponent` 금지 — research.md R4.3-13 지적과 같은 이유).
+6. **숨겨진·파괴된 캐릭터는 조용하다.** 몸이 숨겨진 쿠키(탑승·탈출·파괴)는 캐릭터 소리를 내지 않는다(같은 조건 `IsSpectatable`/렌더러 상태 재사용).
+
+##### 2.2 파일 구성(폴더 규칙 준수)
+
+| 분류 | 경로 | 내용 |
+|---|---|---|
+| 스크립트 | `Assets/02. Scripts/Audio/` | 아래 클래스 |
+| 전역 SO(Resources) | `Assets/Resources/Audio/SoundCatalog.asset`, `MusicCatalog.asset` | 카탈로그(`GameSettings`와 같은 전역 로드 방식). ~~`GameAudioMixer.mixer`~~ — S1에서 코드 묶음 음량으로 대체(아래 S1) |
+| 음원 | `Assets/10. Audio/BGM/`, `Assets/10. Audio/SFX/{UI,Character,Paint,Lobby,Escape,Tool,Device,Ambience}/` | WAV(원본) — 임포트 설정은 폴더별 자동 |
+| 음원 원본 | `Assets/10. Audio/Source~/`(Unity가 무시) | MIDI·합성 스크립트·사운드폰트 정보(다시 만들 수 있게) |
+| 에디터 | `Assets/Editor/Audio/` | 카탈로그 빌더, UI 소리 연결 도구, 임포트 후처리 |
+| 테스트 | `Assets/Editor/Tests/AudioTests.cs` | §6 |
+
+##### 2.3 클래스
+
+| 클래스 | 종류 | 책임 |
+|---|---|---|
+| `SoundId`, `MusicId` | enum | 소리·곡 ID(영문). 새 소리 = 항목 추가 + 카탈로그 한 줄(테스트가 빠짐을 잡음 — `NetKeys.Scopes`와 같은 방식) |
+| `SoundCatalogSO` | SO | ID별 클립 목록(무작위 1개)·음량·피치 범위·공간(UI/2D/3D)·거리·쿨다운·동시 재생 수·믹서 그룹 |
+| `MusicCatalogSO` | SO | 곡별 클립·음량·루프 여부 + **곡 고르기 표**(씬 × 단계 × 상황 → `MusicId`) |
+| `GameAudio` | 정적 창구 | `Play(id)`, `PlayAt(id, position)`, `PlayOn(id, transform)`, `StartLoop(id, transform) → AudioLoopHandle`, `Stinger(id)` |
+| `AudioRuntime` | MonoBehaviour(DDOL, 앱 시작 때 1개) | 효과음 풀(`AudioVoicePool` — 3D 24개 + 2D 8개 미리 생성, 꽉 차면 가장 오래되고 덜 중요한 것을 뺏음), 음악 재생기, 믹서 연결 |
+| `MusicPlayer` | 순수 C#(AudioRuntime 소유) | 음원 2채널 교차 전환, 스팅어 채널, 스팅어 중 배경음 낮추기(믹서 스냅샷) |
+| `MusicDirector` | 순수 C# | 0.25초마다 “지금 들어야 할 곡”을 계산(`MusicRules.Select(scene, phase, context)` 순수 함수 — 테스트) |
+| `AudioVolumeSettings` | 정적 | 4개 음량(0~1 ↔ dB) 저장(PlayerPrefs)·믹서 반영 |
+| `UiSound` | MonoBehaviour(버튼마다) | 호버·클릭 소리(종류: 일반·확인·취소·시작·경고). 에디터 도구가 모든 버튼에 붙임 |
+| `UiSoundCues` | MonoBehaviour(창마다) | 창 열기·닫기·저장·카운트다운 째깍(마지막 N초) |
+| `CharacterAudio` | MonoBehaviour(쿠키·괴물 프리팹) | 발소리(속도·접지·지면 종류), 점프·착지·회피·들기, 괴물 돌진·잡기. 본인·원격 모두 **상태 전환**으로 판단 |
+| `PaintAudio` | MonoBehaviour(쿠키 프리팹, 본인만 동작) | 붓질 반복음·색 고르기·슬롯 등록·지우개·리셋·강제 도포 |
+| `EscapeAudioPresenter` | MonoBehaviour(맵 EscapeSetup) | 탈출 상태 차이 → 상자·아이템·설치·완성·탑승·출발·로켓 칸·해치 소리, 알림 종류별 소리 |
+| `SequenceCue` | 구조체 + `EscapeSequence` 보조 함수 | 맵 연출 시간표의 경계를 지나는 순간 한 번 재생(`CueAt(id, at, since, where)`) — 늦게 들어온 사람은 지난 소리를 안 들음 |
+| `AmbientEmitter` | MonoBehaviour(맵 랜드마크) | 환경음 반복(3D) — `EscapeMapSetup`이 배치 |
+| `ToolAudio` | 정적 보조 | 도구 조준·발사·명중·물풍선 비행·터짐(`ToolUser`·`ToolHitReceiver`·`ToolShotFx`의 기존 지점) |
+
+##### 2.4 게임 코드에 더하는 것(최소)
+
+| 클래스 | 추가 | 이유 |
+|---|---|---|
+| `PlayerAnimationDriver` | `event Action<PlayerMoveState, PlayerMoveState> StateChanged`(이전, 새) — `ChangeState`·`ReplayJump`에서 발생 | 본인·원격 모두 같은 지점(원격은 `ChangeState(RemoteState)`) |
+| `MonsterController` | 같은 이벤트(`MonsterMoveState`) | 돌진·처형 소리 |
+| `StunReceiver` | `event Action<float> Stunned` | 기절 소리(전원) |
+| `CookieLifeStatePresenter` | `GrabKillStarted`, `CrumbsSpawned`, `Crushed` 이벤트 | 처형 3단계 소리 |
+| `EscapeSequence` | `protected void CueAt(SoundId id, float at, float since, Transform where)` | 시퀀스 5종이 시간표에 소리를 얹음 |
+| `PhaseCountdownDisplay`·`EscapeHud` | 초가 바뀔 때 `UiSoundCues.Tick(seconds)` | 마지막 10초 째깍 |
+| `WitchPresenter` | 내리치는 순간 `GameAudio.Stinger` + **카메라 흔들림 수정(research.md R4.7-9)** | 흔들림이 지금 보이지 않음 — 같은 지점이라 함께 고친다 |
+
+##### 2.5 공간·믹스 기준
+
+| 그룹(믹서) | 기본 | 내용 |
+|---|---|---|
+| Master | 0 dB | |
+| Music | −8 dB | 배경음, 스팅어·마녀 내리치기 때 −6 dB 더 낮춤(스냅샷 0.3초) |
+| Sfx | 0 dB | 캐릭터·탈출·도구·연출 |
+| Ui | −4 dB | 버튼·창·카운트다운 |
+| Ambience | −12 dB | 맵 환경음 |
+
+| 소리 종류 | 공간 | 최대 거리 | 동시 재생 |
+|---|---|---|---|
+| 쿠키 발소리(달리기) | 3D | 12 m | 캐릭터당 1 |
+| 괴물 발소리·돌진 | 3D | 30 m | 캐릭터당 1 |
+| 상자·아이템·설치 | 3D | 15 m | 소리당 4 |
+| 맵 연출(장치·로켓·기차 등) | 3D | 60 m | 소리당 2 |
+| 마녀 등장·내리치기, 스팅어 | 2D | — | 1 |
+| UI | 2D | — | 소리당 2, 쿨다운 0.05초 |
+
+- 3D 감쇠: 로그 곡선(가까이서는 또렷, 멀리 가면 빨리 작아짐), 도플러 0, 스프레드 0.
+- 음량 기준: 배경음 약 −18 LUFS(통합), 효과음 피크 −3 dBFS 이하.
+- 임포트: 효과음 = WAV 원본, 압축 해제 상태로 로드(짧은 것)·Vorbis(긴 것), 3D용은 모노 / 배경음 = 스트리밍, Vorbis 품질 70%, 미리 로드 안 함, 정확한 마디 길이로 잘라 이음매 없는 루프.
+
+---
+
+#### 3. 음원 목록
+
+##### 3.1 배경음(루프 14 + 스팅어·징글 8)
+
+| ID | 상황 | 분위기·악기(D2=A 기준) | 박자·길이 |
+|---|---|---|---|
+| `Lobby` | 로비 | 쿠키 마을 아침 — 오르골·마림바·피치카토 현, 다장조 | 100 BPM, 32마디 |
+| `GameLobby` | 대기실(마녀 과자집 앞) | 살짝 수상한 3/4 왈츠 — 셀레스타·바순·피치카토, 가마솥 부글거림과 어울리게 | 92 BPM, 32마디 |
+| `MonsterWait` | 괴물 대기(괴물 본인만) | 낮은 현 트레몰로·팀파니, 점점 다가오는 느낌 | 80 BPM, 16마디 |
+| `CandyForest_Paint` / `_Hunt` | 캔디숲 | 플루트·하프·마림바 / 같은 주제 + 현 스타카토·스네어 | 104 BPM |
+| `Gingerbread_Paint` / `_Hunt` | 진저브레드 마을 | 아코디언·글로켄슈필(시계 째깍 리듬) / + 금관·탐탐 | 96 BPM |
+| `Factory_Paint` / `_Hunt` | 초콜릿 공장 | 우드블록·클라리넷 기계 리듬 / + 베이스·팀파니 오스티나토 | 112 BPM |
+| `Carnival_Paint` / `_Hunt` | 저주받은 놀이공원 | 단조 오르골 왈츠(뮤직박스·칼리오페) / + 오르간·현 | 3/4, 96 BPM |
+| `Bakery_Paint` / `_Hunt` | 유령 베이커리 | 하프시코드·셀레스타 단조 / + 합창 패드·저음 현 | 88 BPM |
+| `TimeAttack` | 마녀 타임어택(공통) | 빠른 6/8 — 오르간·현 트레몰로·팀파니, 마지막 10초 심장 박동(효과음) | 140 BPM |
+| `St_MonsterReveal` | 괴물 공개(대기실) | 낮은 금관 + 심벌 2초 | |
+| `St_MonsterArrive` | 괴물 합류(변장 → 추격) | 오르간 화음 + 북 3초 | |
+| `St_DeviceComplete` | 탈출 장치 완성 | 밝은 상승 아르페지오 2초 | |
+| `St_SpyLaunch` | 스파이 로켓 발사(타임어택 시작) | 긴장 상승 3초 | |
+| `St_WitchAppear` | 마녀 등장 | 낮은 합창 + 바람 3초 | |
+| `Jg_EscapeSuccess` / `Jg_EscapeFail` / `Jg_MonsterWin` | 결과(내 결과에 따라) | 축하 / 아쉬움 / 괴물 웃음 같은 금관 4~6초, 이어서 `Lobby` 곡 조용히 | |
+
+같은 맵의 `_Paint`와 `_Hunt`는 **같은 조성·템포**로 만들어 교차 전환이 매끄럽게 한다.
+
+##### 3.2 효과음(약 75종, P1 = 1차 필수, P2 = 다듬기)
+
+**UI(2D) — 15**: `UiHover`, `UiClick`, `UiConfirm`, `UiCancel`, `UiStart`(시작 버튼), `UiError`(범위 밖·입장 실패), `UiOpen`, `UiClose`, `UiSaved`, `UiTick`(카운트다운),
+`UiTickFinal`(마지막 3초), `UiSlotSelect`(인벤토리 칸), `UiToastInfo`, `UiToastAlert`(스파이 잡힘·마녀), `UiChat`(채팅 수신, P2).
+
+**캐릭터(3D) — 18**: `CookieStep`(달리기만, 지면 3종: 풀·돌·나무 P2), `CookieJump`, `CookieLand`, `CookieDodge`, `CookieGrab`, `CookieRelease`, `CookieCarried`(들림, P2),
+`MonsterStep`, `MonsterDash`, `MonsterGrab`(붙잡음), `MonsterSquash`(눌림), `CookieCrumble`(부서짐 가루), `MonsterAimLock`(조준 포착, 본인 2D),
+`StunStars`(기절 반복 짧게), `Respawn`(낙하 복귀), `SpectateSwitch`(관전 전환, 2D P2), `DoorOpen`, `DoorClose`.
+
+**색칠(2D·본인) — 6**: `PaintStroke`(누르는 동안 반복), `PaintPickColor`, `PaintSlotRegistered`, `PaintErase`, `PaintReset`, `PaintForceFill`.
+
+**대기실 — 4**: `CauldronBubble`(반복 3D), `CauldronSplash`, `MonsterWaitTick`(괴물 대기 마지막 5초 — UiTick 재사용 가능), `MonsterDeparted`(알림).
+
+**탈출 모드(3D) — 16**: `ChestOpen`, `ChestRespawn`, `ItemPickup`(본인 2D·남 3D), `ItemDrop`, `DeviceInsert`(설치·훔치기 공용 — D3), `DeviceComplete`(장치 쪽 3D),
+`Board_Hop`, `Board_Suck`, `RocketInsert`, `RocketHatch`, `RocketIgnite`, `RocketLiftoff`, `WitchAppear`(2D 바람·웃음), `WitchSlam`(2D 충격 + 흔들림), `HeartBeat`(타임어택 마지막 10초, 2D),
+`EscapeSuccessSelf`(내가 탈출, 2D).
+
+**도구 — 7**: `StunAimHum`(조준 중 반복, 본인), `StunFire`, `StunHit`, `BalloonThrow`, `BalloonSplash`, `HammerSwing`, `HammerBonk`.
+
+**맵 연출(3D) — 25**
+- 캔디숲: `Cake_Rumble`, `Cake_Crack`, `Cake_Burst`, `Cake_RocketRise`, `Cake_Ignite`, `Cake_Launch`
+- 놀이공원: `Coaster_BulbOn`, `Coaster_Sparks`, `Coaster_Startup`, `Coaster_LapBar`, `Coaster_Depart`
+- 베이커리: `Oven_Gears`(반복), `Oven_Piston`, `Oven_DoorRoll`, `Oven_Flash`
+- 공장: `Train_Puff`, `Train_Whistle`, `Train_Chug`(출발 가속), `Train_Tunnel`
+- 진저브레드: `Altar_Hum`(반복), `Altar_Glow`, `Portal_Open`, `Portal_Flash`, `Portal_Close`, `Lantern_Flicker`(P2)
+
+**환경음(반복) — 5**: `Amb_CandyForest`(새·바람·풍경), `Amb_Gingerbread`(시계 째깍·바람, 지하 유적은 동굴 울림 P2), `Amb_Factory`(기계 웅웅·증기), `Amb_Carnival`(멀리 오르골·바람), `Amb_Bakery`(오븐 타닥·유령 바람).
+
+##### 3.3 소리 → 코드 지점(요약 — 전체는 research.md R8.3·R8.4)
+
+| 소리 묶음 | 내는 곳 | 판단 근거 |
+|---|---|---|
+| 배경음 전체 | `MusicDirector` | 씬 이름 + `GamePhaseState.Current` + 괴물 대기 여부(`MonsterLobbyWaitController`) + 내 결과(`RoomState.HasEscaped`·`IsBroken`·괴물 여부) |
+| 스팅어 | `MusicDirector`(단계 전환 감지) + `EscapeAudioPresenter`(장치 완성) + `WitchPresenter`(등장·내리치기) + `MonsterRevealController.Refresh` | |
+| UI | `UiSound`(버튼), `UiSoundCues`(창·카운트다운), `RoomSettingField.Apply`(경고), `LobbyController` 실패 콜백, `EscapeHud.ShowToast` | |
+| 캐릭터 | `CharacterAudio` ← `PlayerAnimationDriver.StateChanged`·`MonsterController` 상태·`StunReceiver.Stunned`·`CookieLifeStatePresenter` 이벤트 | 원격도 상태 동기화로 같은 이벤트 |
+| 색칠 | `PaintAudio` ← `PlayerPaintCanvas`(본인) | 본인만 |
+| 대기실 | `CauldronSplash.OnTriggerEnter`, 가마솥 `AmbientEmitter`, `InteractableDoor.ApplyState` | 이미 전원 실행 |
+| 탈출 모드 | `EscapeAudioPresenter` ← `EscapeManager.StateChanged`(이전/현재 비교), `EscapeHud.Notice` | 방장 코드에서 내지 않음 |
+| 도구 | `ToolUser.Update/Use`(본인), `ToolHitReceiver.Handle`·`ToolShotFx`(전원) | |
+| 맵 연출 | 각 `EscapeSequence.Tick`의 `CueAt`, `SpyRocket.AnimateLaunch` | 공통 시계 기준 |
+| 환경음 | `AmbientEmitter`(EscapeMapSetup이 랜드마크에 배치) | 로컬 |
+
+---
+
+#### 4. 단계
+
+##### S0 — 결정과 준비 🔄(결정 ✅, 시험음은 S1에서 표준 라이브러리로 만듦. FluidSynth·사운드폰트·numpy 설치는 S3·S8 전에)
+- §1 D1~D6 결정.
+- (D1=A) 작업 환경에 FluidSynth·GM 사운드폰트·`mido`·`numpy`·`soundfile`·`pyloudnorm` 설치(확인됨: FluidSynth 설치 가능, `mido` 받아짐).
+- 검증: 시험 효과음 3개·시험 곡 1개(30초)를 만들어 들려 드리고 방향 확인.
+
+##### S1 — 오디오 기반 ✅ 완료(2026-10-02)
+- `SoundId`·`MusicId`, `SoundCatalogSO`·`MusicCatalogSO`, `GameAudio`, `AudioRuntime`(풀·음악 재생기·믹서), `AudioVolumeSettings`, `GameAudioMixer`(그룹 5개 + 낮춤 스냅샷).
+- 임포트 후처리(폴더별 설정), 카탈로그 빌더(파일 이름 = ID로 자동 연결).
+- EditMode 테스트: 모든 ID에 카탈로그 항목·클립, 풀이 꽉 찼을 때 뺏는 규칙, 음량 0~1 ↔ dB, 같은 소리 쿨다운.
+- 검증: 컴파일·콘솔 0, 테스트 통과, Play Mode에서 시험음 재생.
+
+**한 일** (`Assets/02. Scripts/Audio/` 8개, `Assets/Editor/Audio/` 2개, `Editor/Tests/AudioTests.cs`)
+- `SoundId`(96개)·`MusicId`(22개): 값은 묶음마다 백 단위 구간(UI 100~, 캐릭터 200~ … 환경음 800~)으로 고정 — SO에 숫자로 저장되므로 새 ID는 구간 끝에 덧붙인다.
+  ID 이름은 밑줄 없이 바꿨다(`Board_Hop` → `BoardHop`, `CandyForest_Paint` → `CandyForestPaint`, `St_MonsterReveal` → `StMonsterReveal`, `Jg_…` → `Jg…`). 음원 파일 이름 = ID.
+- `SoundCatalogSO`(클립 여러 개 중 무작위·음량·피치 범위·2D/3D·묶음·최대 거리·쿨다운·동시 재생 수·중요도), `MusicCatalogSO`(클립·음량·반복). `Resources/Audio/`에서 처음 쓸 때 한 번 읽는다.
+- `AudioRuntime`(앱 시작 때 1개, DontDestroyOnLoad): 3D 24칸 + 2D 8칸 + 배경음 3칸(교차 전환 2 + 스팅어 1)을 미리 만든다. 3D는 사용자 감쇠 곡선(최대 거리에서 0), 도플러 0.
+  따라가는 소리는 대상 위치를 따라가고, 대상이 사라지면 반복음은 멈춘다. 종료 중에는 다시 만들지 않는다.
+- `AudioVoicePool`(순수 계산): 빈 칸 먼저, 꽉 차면 중요도가 같거나 낮은 것 중 가장 오래된 것을 뺏고, 모두 더 중요하면 버린다. 칸마다 세대 번호 — 옛 핸들(`AudioHandle`)이 새 소리를 멈추지 못한다. `SoundCooldowns`(소리별 쿨다운).
+- `MusicPlayer`: 같은 곡이면 그대로, 다른 곡이면 교차 전환. 스팅어 동안 배경음 −6 dB(0.3초).
+- `GameAudio`(유일한 창구): `Play`(2D)·`PlayAt`·`PlayOn`(따라감)·`StartLoop`→핸들·`PlayMusic`·`StopMusic`·`Stinger`. 클립이 없거나 재생 중이 아니면 조용히 아무것도 안 한다.
+- **계획 변경 — 믹서 대신 코드 묶음 음량**: Unity는 AudioMixer 에셋을 코드로 만드는 공개 API가 없어(내부 클래스뿐) 에디터 도구로 다시 만들 수 없다. 지금 필요한 것은 묶음별 음량과 배경음 낮춤뿐이라
+  `AudioVolumeSettings`가 최종 음량 = 전체 막대 × 묶음 막대(배경음·효과음·UI, 환경음은 효과음 막대) × 묶음 기본 이득(§2.5 dB)을 계산하고, 막대가 바뀌면 재생 중인 소리에 바로 반영한다(기기에 저장).
+  리버브 같은 믹서 효과가 필요해지면 그때 믹서를 손으로 만들어 연결한다.
+- `AudioImportPostprocessor`: `10. Audio/BGM` 스트리밍·Vorbis 70%·미리 로드 안 함 / `SFX/Ambience` 압축 상태·모노 / 그 밖의 `SFX` 로드 때 압축 해제·모노.
+- `AudioCatalogBuilder`(Tools/TagOfChaos/Audio/Build Catalogs): ID마다 항목(새 항목은 `SoundDefaults` — D3·§2.5 기본값, 기존 조정값은 유지), 클립은 파일 이름(`ID`, 변형 `ID_1`…)으로 매번 다시 연결.
+- 시험음(S0 일부, 표준 라이브러리 합성): `UiClick`·`ChestOpen`·`CookieJump`·`Lobby`(100 BPM 4마디 이음매 없는 반복)·`StMonsterReveal`. S8에서 같은 이름으로 교체.
+
+**검증**
+- 컴파일 오류·경고 0. AudioTests 10/10(카탈로그 ID당 항목 1개·반복 여부, 쿠키 발소리 < 괴물 발소리 거리, 칸 배정 3종, 세대, 쿨다운, dB 변환, 음량 곱·저장·복원·0~1 제한).
+  `AllIds_HaveClips`는 S8 전까지 “결정 불가(빠진 수 안내)” — 지금 113/118개 클립 없음.
+- Play Mode(대기실, 오프라인): AudioSource 35개·DontDestroyOnLoad·리스너 1개. 같은 프레임 UiClick 2번 → 1번(쿨다운), 클립 없는 소리 → 무음·경고 없음,
+  ChestOpen 지정 위치·15 m, CookieJump 쿠키를 따라감·12 m, UI 음량 0.631(−4 dB). 반복음 핸들로 시작·정지. Lobby 배경음 0.398(−8 dB), 스팅어 중 ×0.50(−6 dB),
+  전체 0.5 → 0.199(계산값과 같음), StopMusic 뒤 칸 0개. ChestOpen 8번 연달아 → 동시 최대 4개(상한), 끝나면 칸 모두 반납. 콘솔 오류 0(폰트 에셋 임포트 경고 1건은 에셋 새로고침에서 나온 것으로 소리와 무관).
+
+##### S2 — UI 소리 ✅ 완료(2026-10-02)
+- `UiSound`·`UiSoundCues`, 에디터 도구로 빌드 씬 8개 + UI 프리팹의 모든 `Button`에 연결(종류는 버튼 이름·용도 표로).
+- 카운트다운 째깍(색칠·생존·타임어택·괴물 대기·괴물 선정), 창 열기/닫기, 경고, 토스트.
+- EditMode 테스트: 빌드 씬·UI 프리팹의 모든 `Button`에 `UiSound`가 있다.
+- 검증: 로비 → 방 만들기 → 대기실 → ESC 메뉴 → 방 설정 → 맵 → 결과까지 클릭해 보며 소리 확인.
+
+**한 일**
+- `Audio/UiSound`(버튼마다): 호버(상호작용 가능할 때만)·클릭 소리. 클릭 소리는 `onClick`에 더하므로 씬을 넘기는 버튼도 끝까지 난다(AudioRuntime이 DDOL).
+- `Audio/UiSoundCues`(정적 — 계획의 “창마다 MonoBehaviour” 대신): `WindowOpened`·`WindowClosed`·`Saved`·`Error`·`Toast(alert)`·`CountdownTick(초)`
+  (마지막 10초 `UiTick`, 3초부터 `UiTickFinal`). 화면 코드가 “일어난 일” 이름으로 부르고 소리 ID는 여기서만 정한다.
+- `Editor/Audio/UiSoundInstaller`(Tools/TagOfChaos/Audio/Attach UI Sounds): UI 프리팹(Resources → 04. Prefabs 순) 다음 빌드 씬. 이미 붙은 버튼은 그대로 둔다.
+  44개 부착 — 프리팹 5개 22개(맵 씬 5개는 `GameSceneCore` 하나에서 물려받음), LobbyScene 7개, GameLobbyScene 15개.
+  클릭 소리 표(버튼 이름): `StartGameButton` 시작 / `Yes`·`Apply`·`MakeRoom`·`RandomJoin`·`Join` 확인 / `No`·`Back`·`Resume` 취소 / `Swatch*` `PaintPickColor`·`EraseButton` `PaintErase`·`ResetButton` `PaintReset`(색칠 버튼은 S4의 `PaintAudio`가 다시 내지 않는다) / 나머지 일반 클릭.
+- 연결한 곳: 카운트다운 — `PhaseCountdownDisplay`(변장·생존), `ColorSelectionPanel`(변장), `GameLobbyController`(괴물 선정), `MonsterLobbyWaitController`(괴물 대기, 큐가 멈춰도 로컬 재생), `EscapeHud`(타임어택).
+  창 — `EscMenu`(ESC 키로 여닫을 때만, 버튼으로 여닫으면 버튼 소리), `ConfirmDialog.Show`, `RoomSettingsMenu.Open`. 저장·경고 — `RoomSettingsMenu` 적용 결과, `RoomSettingField` 범위 밖(사용자 입력일 때만 — 창을 열며 코드가 값을 채울 때는 문구만),
+  `LobbyController` 실패 안내 5곳(`ShowError`로 묶음). 토스트 — `EscapeHud.Toast(message, alert)`: 스파이 잡힘·마녀 등장은 경고, 나머지 안내.
+- 시험음(표준 라이브러리 합성, S8에서 교체): UI 15종 + `PaintPickColor`·`PaintErase`·`PaintReset`. 합성 스크립트는 `Assets/10. Audio/Source~/sfx/`.
+
+**검증**
+- 컴파일 오류·경고 0. AudioTests 23/23(+S1 10개에 카운트다운 표 6, 버튼 이름 표 5, UI 프리팹·빌드 씬의 모든 Button에 UiSound 2). 회귀: RuleTests 16/16·EscapeTests 42/42·BuildSceneTests 8/8.
+- Play Mode(재생 기록 = AudioRuntime의 소리별 마지막 재생 시각 변화):
+  - 로비(온라인): 새로고침 호버+클릭, 이름 없이 방 만들기 → 확인+경고, 인원 버튼 클릭·범위 끝에서 경고.
+  - 대기실(오프라인): 설정 → 클릭+창 열림(경고 없음), 적용 → 확인+저장, 뒤로·아니오·계속 → 취소, 나가기 → 클릭+확인창 열림, 인원 최대에서 + → 경고(코드로 값 채울 때는 경고음 없음),
+    괴물 선정 12초 → 10~4초 `UiTick` 7번, 3~1초 `UiTickFinal` 3번.
+  - 진저브레드(오프라인): 색 고르기·지우개 소리, 변장 카운트다운(화면 두 곳이 같은 초를 보여도 한 번씩), 토스트 안내·스파이 잡힘 경고·마녀 경고, 타임어택 10~1초. 콘솔 오류·경고 0.
+  - ESC 키 경로는 키 입력을 흉내 낼 수 없어 코드로 확인(같은 `Open`/`Close` + 소리 한 줄). 결과 화면에는 버튼이 없다(자동 복귀 카운트다운만 — 째깍 대상에서 뺐다).
+
+##### S3 — 배경음 ✅ 완료(2026-10-02, 곡은 시험곡 — 정식 곡은 S8)
+- `MusicDirector`·`MusicRules`(순수 함수 — 테스트), 교차 전환, 스팅어, 결과 징글.
+- 괴물 대기(메시지 큐가 멈춘 상태에서도 로컬로 재생), 씬 전환 중 끊기지 않음(DDOL).
+- EditMode 테스트: `MusicRules.Select`가 씬 8개 × 단계 6개 × 상황 조합에서 기대한 곡을 고름.
+- 검증: 맵 5개를 오프라인으로 돌며 변장 → 추격 → 결과 전환, 대기실 ↔ 맵 왕복에서 끊김·겹침 없음.
+
+**한 일**
+- `Audio/MusicRules`(순수 함수): `SceneFromName`(씬 이름 → 로비·대기실·맵 5·그 밖), `Select`(씬 × 단계 × 괴물 대기 × 내가 괴물인지 → 곡),
+  `StingerFor`(변장·합류 대기 → 추격 = `StMonsterArrive`, 추격 → 타임어택 = `StSpyLaunch`), `JingleFor`(내 결과 → 성공·실패·괴물 승리 징글).
+  - 로비 `Lobby` / 대기실 `GameLobby`, 괴물 본인이 대기 중이거나 판이 진행 중이면 `MonsterWait`(대기가 끝나 맵으로 넘어가는 동안에도 이어 감) /
+    맵: 판 시작 전·변장·합류 대기 = 맵 `…Paint`, 추격 = 맵 `…Hunt`, 타임어택 = `TimeAttack`, 결과 = 징글 뒤 `Lobby`(4초에 걸쳐) / 시험 씬 = 없음.
+  - 징글: 쿠키·스파이는 살아남았거나(생존 모드) 탈출했으면(탈출 모드) 성공, 아니면 실패. 괴물은 생존 모드 괴물 승리이거나 탈출 모드에서 쿠키(스파이 제외)가 아무도 못 나갔으면 괴물 승리, 아니면 실패 — 결과 화면과 같은 기준.
+- `Audio/MusicDirector`(AudioRuntime 소유, 0.25초마다): 씬 이름·Room Props 단계·`MonsterLobbyWaitController.IsLocalWaiting`(새로 추가한 정적 조회)·내 괴물 여부를 모아 규칙에 묻고,
+  같은 씬에서 단계가 바뀐 순간에만 스팅어·징글을 낸다(씬이 막 바뀐 판단에서는 내지 않는다 — 늦게 들어온 사람은 지난 소리를 듣지 않음). 대기실에서 괴물이 정해진 순간 `StMonsterReveal`.
+  전환 시간: 씬이 바뀌면 1.5초, 단계가 바뀌면 2.5초, 결과는 4초. 새 RPC·Props 없음. AudioRuntime이 DDOL이라 씬 전환 중에도 끊기지 않는다.
+- 남은 스팅어: `StDeviceComplete`는 S5(탈출 상태 차이), `StWitchAppear`는 S6(마녀 등장)에서 연결한다.
+- 시험곡(표준 라이브러리 합성, `Source~/sfx/synth_music.py`): 반복 곡 14개(맵마다 조성·템포가 다르고 `Paint`/`Hunt`는 같은 조성·템포, `Hunt`는 저음 박동 추가, 정확한 마디 길이로 잘라 이음매 없음) + 스팅어·징글 8개. 카탈로그 22/22 연결.
+
+**검증**
+- 컴파일 오류·경고 0. AudioTests 49/49(+26: 씬 이름 8, 빌드 맵마다 곡 규칙, `Select` 전체 표 8×6×2×2, 맵 Paint/Hunt 짝, 스팅어 6, 징글 9).
+- Play Mode:
+  - 대기실(괴물 본인 흐름): `GameLobby` → 괴물 지정 순간 `StMonsterReveal` → 변장 시작 → `MonsterWait` → 맵 이동 → (혼자라 바로 결과) `Lobby` → 대기실 복귀 `GameLobby`. 씬 전환 중 끊김 없음.
+    수정 1건: 대기가 끝나 맵으로 넘어가기 직전에 `GameLobby`로 잠깐 되돌아가던 것을 괴물이면 `MonsterWait`를 이어 가게 했다.
+  - 진저브레드(쿠키 흐름): `GingerbreadPaint` 0.40(−8 dB) → 괴물 합류 `StMonsterArrive` + `GingerbreadHunt`로 2.5초 교차 전환(스팅어 동안 배경음 −6 dB) →
+    타임어택 `StSpyLaunch` + `TimeAttack` → 결과(쿠키 승리, 나는 살아 있음) `JgEscapeSuccess` + `Lobby` 4초 전환. 콘솔 오류·경고 0.
+  - 로비(온라인): `Lobby` 0.40.
+  - 혼자 하는 오프라인 시험에서는 맵에 들어오자마자 결과가 나 징글이 생략된다(씬 전환과 같은 판단 — 설계대로). 실제 판에서는 결과가 맵 안에서 나므로 해당 없음.
+- 회귀: RuleTests 16/16·EscapeTests 42/42 통과. BuildSceneTests는 6/8 — 소리 작업과 무관하게 `Game_CandyForest`(10-03 00:22 저장, 활성)·`Game_HauntedBakery`(10-02 23:38 저장, 비활성)에
+  `GameObject`라는 이름의 오브젝트로 `OfflineModeBootstrap`(spawnAsSpy 켬)이 새로 저장돼 있다. 에디터에서 직접 넣은 시험용으로 보여 지우지 않았다 — 출시 전에 빼야 한다(research.md R4.4-9).
+
+##### S3+ — 2026-10-03 사용자 요청 반영
+| 요청 | 상태 | 내용 |
+|---|---|---|
+| 방 이름 없이 방 만들기를 누르면 소리 두 개가 겹침 | ✅ | 저장·오류음은 버튼을 누른 결과라 같은 프레임의 버튼 클릭음을 대신한다(`UiSoundCues.PlayResult`, `ButtonClick`). Play Mode: 오류음만 1번, 일반 버튼은 클릭음만 |
+| 게임 중 배경음 | ✅ | 쿠키는 변장 시간에만 맵 곡, 변장이 끝나면(합류 대기·추격·타임어택) 끈다. 괴물은 맵 곡 없음. 결과는 징글 뒤 로비 곡. 스팅어는 유지. `…Hunt`·`TimeAttack` 곡 ID는 번호 보존을 위해 남김 |
+| 로비 배경음이 중간에 끊기는 느낌 → 후보 4곡 | ✅ A 선택(2026-10-03, `BGM/Lobby.ogg`) | FluidSynth(FluidR3_GM)로 작곡·렌더: A 쿠키 마을 아침, B 캔디 왈츠, C 과자 행진, D 포근한 오후. 32마디, 두 바퀴 렌더 후 둘째 바퀴만 잘라 이음매 없음(`Source~/sfx/compose_lobby.py`) |
+| 진저브레드 네온 줄이기 | ✅ | 진저브레드 전용 재질 7종(창문·분홍·노랑·주황·흰·보라 유리·청록 발광, 발광 45%)으로 71칸 교체(`Assets/Maps/GingerbreadVillage/Materials/*_GingerDim.mat` — 다른 맵은 원본), 블룸 1.2→0.6·문턱 1.2→1.6. 룬·보석·마녀 눈·탈출 장치 발광은 그대로 |
+| 공장 기계 소리 | ✅ | `AmbFactory`(모터 웅웅·1초 금속 쿵·2초 증기·기어 틱, 8초 반복) — 기계실 동·서, 북쪽 프레스 줄, 가운데 파이프 4곳(28 m) |
+| 놀이공원 회전목마 소리 | ✅ | 새 ID `CarouselSpin`(805) — 단조 칼리오페 왈츠 + 도는 기계 굴림·덜컹·삐걱, 22초 반복, 회전목마 중심(40 m, 효과음 묶음 −6 dB) |
+
+- 새 코드: `Audio/AmbientEmitter`(켜져 있는 동안 3D 반복, 칸이 모자라면 2초 뒤 재시도), `Editor/Audio/AmbientPlacer`(Tools/TagOfChaos/Audio/Place Ambient Emitters — 맵별 위치 표), 반복음은 무작위 지점에서 시작(같은 소리 여러 곳이 똑같이 겹치지 않게).
+- 테스트: AudioTests에 환경음 배치 표 검사 추가. 회귀 — AudioTests 49/49·RuleTests 16/16·EscapeTests 42/42·MapCompactTests 25/25(진저브레드 조명 포함)·BuildSceneTests 8/8(앞서 걸리던 맵 씬 시험 오브젝트는 정리됨).
+- ✅ 뒤로가기 제거(대기실·게임 화면 왼쪽 위 화살표, 방 설정 창 '뒤로' — 적용하면 저장 후 ESC 메뉴로, ESC로 닫힘). Play Mode 확인, 콘솔 0.
+- 남은 요청: 국가 설정, 진저브레드 지하 유적·룬 받침대, 지하 동굴 소리 → `Plan.md/Request1003Plan.md`(승인 대기).
+
+##### S3.5 — 거리 기반 음량 감쇠 + 술래 접근 추격음 ✅ 완료(2026-10-03) → `Plan.md/DistanceFadePlan.md` §10
+- 듣는 위치를 캐릭터 머리로, 소리 종류별 감쇠 곡선 + 최소 거리, 층 감쇠, 들리지 않는 소리는 칸을 쓰지 않기, 내 소리는 2D. S4·S5는 이 위에서 값만 정한다.
+
+##### S4 — 캐릭터·색칠·대기실 소리 ✅ 완료(2026-10-03)
+- 연결: `PlayerAnimationDriver.StateChanged`(본인·원격 공통) → `Audio/CookieAudio`(점프·착지·회피·달리기 발소리 0.3초·다른 쿠키에게 들림/내려짐, 숨겨진·부서진 쿠키는 조용, 본인 색칠 중 붓 소리 반복) /
+  `MonsterController.StateChanged` → `Audio/MonsterAudio`(걷기 발소리 0.5초·촉수 돌진·잡기) / `CookieLifeStatePresenter`(눌림·바스러짐) / `StunReceiver.Stun`(별) / `FallGuard`(복귀, 본인) /
+  `GrabAimReticle`(조준 포착, 괴물 본인 2D) / `InteractableDoor`(열림·닫힘) / `CauldronSplash`(풍덩 + 끓는 소리 `AmbientEmitter`) / `MonsterLobbyWaitController`(괴물 출발) / `PlayerPaintCanvas`(슬롯 등록·강제 도포).
+  캐릭터 소리는 `GameAudio.PlayCharacter`(내 것 2D, 남의 것 3D) → DistanceFadePlan의 거리 감쇠가 그대로 적용.
+- 시험음 24종(`Source~/sfx/synth_s4.py`, numpy 합성 — S8에서 교체): 쿠키 발소리 3종·괴물 발소리 2종 변형 포함, 붓질·가마솥은 이음매 없는 반복.
+- 검증(Play Mode, 재생 기록): 달리기 0.3초 간격 발소리, 점프·착지·회피·들림·내려짐·기절 별·복귀·바스러짐, 괴물 걷기 0.5초 간격·돌진·잡기, 붓 소리(칠하는 동안만), 강제 도포,
+  대기실 풍덩·문 열림/닫힘·가마솥 끓는 소리(가까이 갈 때만 — 80 m 떨어져서는 재생 안 함). 콘솔 0. 회귀 전체 통과.
+- 원래 계획 메모:
+- `PlayerAnimationDriver`·`MonsterController`·`StunReceiver`·`CookieLifeStatePresenter`에 이벤트 추가, `CharacterAudio`·`PaintAudio`를 프리팹에 연결(에디터 도구).
+- 발소리: 속도·접지로 간격 계산(달리기만 — D3), 숨겨진·파괴된 쿠키는 조용.
+- 가마솥·문 소리.
+- 검증: 오프라인 2캐릭터(쿠키·괴물)로 점프·회피·들기·돌진·처형·기절·낙하 복귀, 원격 복사본 쪽에서도 들리는지(두 클라이언트 빌드 또는 에디터 + 빌드).
+
+##### S5 — 탈출 모드·도구 소리 ✅ 완료(2026-10-03)
+- `Audio/EscapeAudioPresenter`(EscapeManager가 붙임): 상태가 바뀔 때마다 직전 상태와 비교 — 상자 열림·다시 채워짐, 줍기(본인 2D·남 3D)·떨어뜨리기, 장치 끼우기·빼기(`DeviceInsert`, 칸 자리 위치 `EscapeDevice.SlotPosition`),
+  장치 완성(`DeviceComplete` + 스팅어 `StDeviceComplete`), 로켓 끼우기, 쿠키 탑승(`BoardHop`)·스파이 로켓 해치(`RocketHatch`), 내 탈출 성공(2D), 타임어택 마지막 10초 심장 박동(1초마다 2D).
+  방장 화면은 같은 상태가 두 번 들어와도 두 번째는 차이가 없어 소리가 겹치지 않는다(R4.10-10 판 번호 없이 해결). 처음 받은 상태는 소리 없이 기억만(늦게 들어온 경우).
+- 도구: 쓴 사람은 누르는 순간 2D(`ToolUser.Use` → `UseSound`: 휘두르기·발사·던지기), 다른 사람은 승인된 `ToolHit`에서 그 손 위치 3D. 맞은 곳(모두 3D) — 물풍선 터짐(늘), 스턴 명중·뿅망치 쿵(맞았을 때만).
+  스턴건 조준 중 윙 소리 반복(본인 2D, `UpdateAimHum`).
+- 시험음 17종(`Source~/sfx/synth_s5.py` — S8에서 교체). 알림 소리는 S2의 토스트 소리(안내·경고)를 그대로 쓴다.
+- 검증(Play Mode, 놀이공원 오프라인, 재생 기록): 쿠키 — 상자 열기·줍기 → 떨어뜨리기 → 줍기 → 끼우기 2번 → 완성(+안내 토스트) → 탑승 → 탈출 성공.
+  스파이 — 장치에서 빼기 → 5초 뒤 훔침 경고 → 로켓 끼우기 2번 → 해치 → 탈출 성공 → 결과 징글. 도구 — 내 뿅망치·물풍선(터짐은 날아간 뒤), 남의 스턴건(발사·명중·별·떨어뜨리기),
+  남의 뿅망치(휘두르기·별·쿵), 타임어택 마지막 초 심장 박동, 조준 윙(켜짐 1개 유지·꺼짐). 콘솔 오류·경고 0(에디터 내부 할당 경고만). AudioTests 52/52 등 회귀 전체 통과.
+- 원래 계획 메모:
+- `EscapeAudioPresenter`(상태 차이), 알림 종류별 소리, 도구 소리(조준 반복·발사·명중·물풍선 비행·터짐·뿅망치).
+- 이 단계에서 research.md R4.10-10(상태 판 번호)을 함께 넣으면 방장 화면에서 같은 소리가 두 번 나는 일을 막을 수 있다(넣지 않으면 차이 계산이 같은 변화를 두 번 볼 수 있음 — 소리별 0.1초 중복 방지로 대신).
+- 검증: 쿠키·스파이 흐름(상자 → 설치 → 완성 → 탑승 → 출발, 훔치기 → 로켓 → 발사) 맵 1개 이상에서 소리 순서 확인.
+
+##### S6 — 맵 연출·마녀 ✅ 완료(2026-10-03)
+- `EscapeSequence`에 소리 시간표: 하위 클래스가 Awake에서 `AddCue(id, 완성/출발 기준, 몇 초, 위치)`·`AddLoop(id, 울릴 조건, 위치)`를 등록하고,
+  `EscapeDevice`가 매 프레임 `Step`(모습 `Tick` → 소리)을 부른다. 경계를 지나는 프레임에 한 번(`ShouldCue` 순수 함수), 지난 지 1.5초가 넘은 경계는 내지 않는다
+  (늦게 들어온 사람 — 몇십 초 지난 상태를 받음). 처음엔 0.5초였으나 Play Mode에서 완성 순간 프레임이 1초 끊기자 0초 소리가 빠져 1.5초로 늘렸다(네트워크 지연도 흡수).
+  반복음은 칸이 모자라면 1초 뒤 재시도, 꺼지면 멈춘다. 새 RPC·Props 없음(공통 시계).
+- 시간표(완성 c초 / 출발 d초, 움직이는 것은 따라감):
+  - 캔디숲: c0 `CakeRumble` · c1.2 `CakeCrack` · c2 `CakeBurst` · c3 `CakeRocketRise`(로켓) / d0 `CakeIgnite` · d2 `CakeLaunch`(로켓)
+  - 놀이공원: c0 `CoasterBulbOn`(아치)·`CoasterStartup`(앞 차) · c0.3 `CoasterSparks` / d0 `CoasterLapBar` · d1 `CoasterDepart`(앞 차)
+  - 베이커리: 반복 `OvenGears`(완성 ~ 출발 끝) · c0 `OvenPiston` · c3 `OvenDoorRoll`(열림) / d0 `OvenDoorRoll`(닫힘) · d1.8 `OvenFlash`
+  - 공장: c0 `TrainPuff` / d0 `TrainWhistle` · d0.8 `TrainChug`(기관차) · 기관차가 터널에 닿는 순간(경로로 계산, 약 d2.8) `TrainTunnel`
+  - 진저브레드: 반복 `AltarHum`(완성 ~ 출발 끝) · c0 `AltarGlow` · c2 `PortalOpen` / d0 `PortalFlash` · d1.2 `PortalClose`.
+    낡은 등불이 꺼질 듯 어두워지는 순간 `LanternFlicker`(10 m, 등불마다 최소 3초 간격)
+- 탑승 소리는 맵 연출이 정한다(`BoardSound`): 오븐·포탈은 `BoardSuck`, 나머지 `BoardHop`. 탄 쿠키를 못 찾으면 탑승 위치에서.
+- 스파이 로켓(`SpyRocket.AnimateLaunch`): 출발 시각 t0 `RocketIgnite` · t2 `RocketLiftoff`(로켓을 따라감, 같은 경계 규칙).
+- 마녀(`WitchPresenter`, 모두 2D): 나타나기 시작 `WitchAppear`(바람·웃음), 다 나타남(5초) 스팅어 `StWitchAppear` — 타임어택 시작 스팅어 `StSpyLaunch`와 겹치지 않게 늦춤,
+  내리침 `WitchSlam`(처음 보인 프레임에 이미 내리친 상태면 내지 않음). 늦게 들어와 지난 순간이면 내지 않는다.
+- 카메라 흔들림(research.md R4.7-9)은 이미 고쳐져 있음(`CameraShake.Add`가 카메라 LateUpdate에서 더함) — 같은 지점에 소리만 더했다.
+- 시험음 31종(`Source~/sfx/synth_s6.py`, numpy — S8에서 교체): 맵 연출 25 + `BoardSuck`·`RocketIgnite`·`RocketLiftoff`·`WitchAppear`·`WitchSlam`. 반복음 2개는 이음매 없음.
+  카탈로그: 연출 3D 60 m(Landmark), 등불 10 m·작게, 반복음은 피치 고정.
+
+**검증**
+- 컴파일 오류·경고 0. AudioTests 54/54(+ `SequenceCue_FiresOnceAtBoundary_NotWhenLate` — 경계 1번·이미 지남·아직·늦게 들어옴·긴 끊김·30fps 한 바퀴 1번, `S6Sounds_HaveClips_AndRightSpace`). EscapeTests 52/52·RuleTests 27/27.
+- Play Mode(맵 5개 오프라인, 상태의 완성·출발 시각을 바꿔 재생, 재생 기록): 맵마다 위 시간표 순서대로 모두 남(캔디숲 6·놀이공원 5·베이커리 4+반복·공장 4·진저브레드 4+반복).
+  반복음은 완성 뒤 재생 중(`OvenGears` 8 m, `AltarHum` 4 m), 출발 연출이 끝나면 멈춤. **늦게 들어온 경우(30초 전 완성)** 연출 소리 0개(반복음만 지금 상태대로 켜짐).
+  탑승: 베이커리 `BoardSuck`, 공장 `BoardHop`. 진저브레드 등불 지직(간격 적용 후 7초에 5번 — 8개 등불 합계, 가까운 것만 들림).
+  스파이 출발 → `RocketIgnite`·`WitchAppear`·경고 토스트 → `RocketLiftoff` → 마녀 다 나타남 `StWitchAppear` → 내리침 `WitchSlam` → 결과 징글. 콘솔 오류·경고 0.
+
+##### S7 — 환경음 ✅ 완료(2026-10-04)
+- 세 종류로 정리(`Editor/Audio/AmbientPlacer` 표 → 맵 씬 `Ambience` 루트에 배치, Tools/TagOfChaos/Audio/Place Ambient Emitters):
+  - **맵 바탕(새로 추가)** — `AmbientZone`(2D, 맵 전체 땅 위 상자, 배경음은 건드리지 않음): 캔디숲 `AmbCandyForest`(바람·새·풍경), 진저브레드 `AmbGingerbread`(바람·시계탑 똑딱·삐걱),
+    놀이공원 `AmbCarnival`(바람·멀리 단조 오르골·깃발 펄럭), 베이커리 `AmbBakery`(오븐 장작 타닥·유령 바람). 공장은 기계 소리 4곳이 바탕을 대신한다.
+    처음 계획한 "맵 중심 3D"는 걷는 곳에 따라 크기가 달라져 바탕음에 맞지 않아 2D 영역으로 바꿨다.
+  - **랜드마크 3D**(S3+에서 넣음) — `AmbientEmitter`: 공장 기계 4곳(28 m), 회전목마(40 m). 가까이 갈 때만 재생, 멀어지면 칸 반납.
+  - **영역 + 배경음 낮춤**(Request1003) — 진저브레드 지하 동굴 `AmbCave`. 바탕 상자는 지하(y < −1)를 빼 동굴과 겹치지 않는다.
+- `AmbientZone`: 배경음 배율은 1보다 작을 때만 바꾼다(바탕 영역과 동굴 영역이 전환 중에 서로 덮어쓰지 않게). 카탈로그: 바탕 4종 2D·환경음 묶음(−12 dB)·동시 1개.
+- 시험음 4종(`Source~/sfx/synth_s7.py`, numpy — S8에서 교체): 20초 이음매 없는 반복(순환 잡음·정수 주기 흔들림·순환 배치, 끝↔처음 차이가 보통 샘플 간격 이내).
+- 랜드마크 위치는 원래 계획(장치·시계탑·오븐·굴뚝·입구) 중 장치는 S6 연출 소리(오븐 톱니·제단 웅웅 반복음)가, 시계탑·오븐은 바탕음(똑딱·장작)이 맡는다.
+
+**검증**
+- 컴파일 오류·경고 0. AudioTests 55/55(+ `AmbientBeds_CoverMaps_AndStayOffTheCave` — 실제 맵·클립·2D·맵 구석까지 덮음·동굴과 안 겹침·맵 4개), MapCompactTests 25/25.
+- Play Mode(맵 5개 오프라인, 재생 중인 반복음·음량·듣는 위치 기록): 캔디숲·베이커리 바탕 0.25(2D), 놀이공원 바탕 + 회전목마(35 m 0.04 → 8 m 0.48),
+  공장 기계(7 m 0.21, 멀리 가면 정지), 진저브레드 땅 위 바탕 → 지하 동굴로 바뀌고 배경음 0.15배 → 다시 땅 위로 원래대로. 콘솔 오류·경고 0.
+- BuildSceneTests 7/9: `Game_CandyForest`·`Game_CursedCandyCarnival`에 `GameObject`(OfflineModeBootstrap만 붙음)가 저장돼 있다 — 에디터에서 직접 넣은 시험용으로 보여 지우지 않았다(S3 때와 같은 경우).
+  출시 전에 빼야 한다.
+
+##### S8 — 음원 제작·교체 ✅ 완료(2026-10-06) → `Plan.md/AudioProductionPlan.md`
+- 기준: `Plan.md/SoundReplacementList.md`(110개 명세 + 사용자 Audio Direction) → `AudioProductionPlan.md`(정체성·팔레트·모티프 3·음량 계층·ID별 방향, 사용자 승인 — 추천안).
+- P1 정체성 견본(37개) 후 사용자 요청("일단 전체적으로 만들어주고 인게임에 넣어줘")으로 후보·청취 관문 없이 110개를 한 번에 제작·교체했다.
+- **배경음 15**(`Source~/final/scripts/final_music.py`): 반복 곡 7개는 A → B → A' 72~109초(GameLobby 94·MonsterWait 72·CandyForest 92·Gingerbread 100·Factory 103·Carnival 90·Bakery 109초), 세 바퀴 렌더 후 가운데만 잘라 이음매 없음,
+  −18 LUFS, OGG 스테레오. 스팅어 5(−15 LUFS)·징글 3(−16 LUFS). 확정곡 `Lobby`와 재생되지 않는 `…Hunt`·`TimeAttack`은 그대로.
+- **효과음 95(파일 100)**(`final_sfx.py`): 쿠키(바삭·나무 톡·마림바)/괴물(저역 쿵·질척·카툰 목소리 흉내)/마법(역재생 종 → 셀레스타 4음) 팔레트, 변형 `CookieStep` 4·`MonsterStep` 3.
+  반복음(붓질·가마솥·조준 윙·오븐 톱니·제단·환경음 7)은 같은 세기 교차로 이음매 없음. 환경음은 LUFS로 아주 조용하게(−24~−30), 회전목마는 CarnivalPaint와 같은 주제의 30초 왈츠.
+- **교체**: 기존 시험음은 `Assets/10. Audio/Source~/placeholder_backup/`(원래 폴더 구조 그대로, .meta 포함)으로 옮겼고, 최종 음원 원본은 `Source~/final/S8/`, 제작 스크립트는 `Source~/final/scripts/`, P1 견본은 `Source~/final/P1/`에 따로 보관.
+  게임 폴더(`BGM/`, `SFX/<묶음>/`)에 같은 이름으로 넣고 카탈로그를 다시 연결(조정값 유지). 코드 변경 없음.
+- 전송: Unity 코드 실행 한 번에 5만 자 제한이 있어, 큰 파일은 `manage_ui`로 USS 주석에 실어 보낸 뒤 한 번에 해독(약 15배 빠름 — 115개 22MB를 5분).
+
+**검증**
+- 카탈로그: 효과음 98항목 중 95개 새 파일(빈 3개 = 재생 지점 없는 `CookieCarried`·`SpectateSwitch`·`MonsterWaitTick`), 배경음 15개 새 OGG. 컴파일·콘솔 오류·경고 0.
+- 테스트: AudioTests 55/55 · EscapeTests 52/52 · RuleTests 27/27 · DistanceFadeTests 12/12.
+- Play Mode(오프라인, 재생 기록): 맵 5개 연출 시간표 소리 전부(캔디숲 6·놀이공원 5·베이커리 5+반복·공장 4·진저브레드 4+반복), 늦게 들어온 경우 0개,
+  스파이 로켓 점화·떠오름, 마녀 등장·스팅어·내리침, 등불, 탑승(오븐 빨려 듦·기차 폴짝), 탈출 흐름(상자 → 줍기 → 떨어뜨리기 → 끼우기 → 완성 → 탑승 → 탈출 성공 → 징글),
+  대기실(GameLobby 곡·가마솥 끓음·풍덩·문), 맵 배경음·바탕 환경음·회전목마 거리 감쇠·공장 기계·진저브레드 지하 전환. 콘솔 0.
+- 시험 방법 메모: 상태를 바꾸는 시험 명령이 에디터를 약 1.5초 멈춰 0초 지점 소리가 허용 시간(1.5초)에 걸린 적이 있어, 완성·출발 시각을 2초 뒤로 잡아 시험했다(실제 게임과 무관 — 음원 로드로 인한 멈춤은 없음을 프레임 간격으로 확인).
+- 남은 것: 실제 귀로 듣고 마음에 안 드는 소리 다시 만들기(스크립트에서 값만 바꿔 다시 뽑기), 멀티 환경에서 들어 보기.
+
+##### S9 — 음량 설정·마무리 ✅ 완료(2026-10-06)
+- **소리 설정 창**(`Audio/SoundSettingsPanel`, 프리팹 `04. Prefabs/UI/SoundSettingsPanel.prefab`): 전체·배경음·효과음·UI 막대 4개 + 퍼센트, 닫기. 움직이는 대로 저장(`AudioVolumeSettings` — PlayerPrefs)하고
+  재생 중인 소리에 바로 반영, 효과음·UI 막대는 짧은 미리 듣기 소리. 환경음은 효과음 막대를 따른다.
+  - 맵 5개(GameSceneCore)·대기실: ESC 메뉴에 **"소리" 버튼(모든 사람)** — 계속하기 · 소리 · (방장: 설정) · 나가기, 상자는 버튼 수만큼 커짐. 창을 닫으면 메뉴로, ESC는 전부 닫음(`EscMenu` 수정).
+  - 로비: 오른쪽 위 "소리" 버튼 → 같은 창(ESC로도 닫힘).
+  - 설치 도구 `Editor/Audio/SoundSettingsInstaller`(Tools/TagOfChaos/Audio/Install Sound Settings — 다시 실행해도 중복 없음). 문구(소리·전체·배경음·효과음·UI·닫기)는 프리팹·씬에 입력. 버튼 소리: 소리 버튼 클릭, 닫기 취소.
+  - 창 상자는 불투명(로비에서 뒤 글자가 비치던 것 수정).
+- **믹스 점검**(게임 안 실제 크기 = 음원 LUFS + 카탈로그 음량 + 묶음 이득): 배경음 −26 / 공장 기계·가마솥 −36 / **맵 바탕 환경음 −42 → −36으로 6 dB 올림**(음원 −24 LUFS로 교체) /
+  지하 동굴 −31(배경음 0.15배) / 회전목마 가까이 −30 / **오븐 톱니·제단 웅웅 −22~−24 → 카탈로그 음량 0.5(−6 dB)** — 출발까지 계속 나는 반복음이 배경음보다 크지 않게.
+- **동시 재생 점검**(8인 판 가정): 한 순간 64개 재생 요청 → 3D 칸 24개 꽉 참, 괴물 발소리·잡기(중요도 높음)는 칸을 받고 회전목마 반복음은 유지, 같은 소리 동시 요청은 쿨다운으로 1번. 콘솔 0.
+- **빌드 확인**: Windows 64 빌드 성공(오류 0, 경고 2 — Photon 재컴파일 안내·ProBuilder 셰이더(Unity 기본 셰이더 파일), 소리와 무관). 별도 폴더 `Builds/S9Check/`(기존 빌드 폴더는 건드리지 않음).
+  실행 시험: 엔진·그래픽 초기화 → 로비 → 서버(kr) 연결까지 로그에 오류·예외 0, 20초 이상 정상 실행. 빌드에서 소리를 귀로 듣는 것과 설정 저장은 사람이 해 봐야 한다(남은 확인).
+
+**검증**
+- 컴파일 오류·경고 0. AudioTests 58/58(+ 창 프리팹 막대 4개·연결, ESC 메뉴 2곳·로비 설치, 퍼센트·미리 듣기) · EscapeTests 52/52 · RuleTests 27/27 · DistanceFadeTests 12/12.
+- Play Mode: 진저브레드 — ESC 메뉴(소리 버튼) → 소리 창 → 배경음 25%에 맵 배경음 0.398 → 0.100, 기기 저장·퍼센트 표시, 전체 0 → 소리 0, 효과음 막대 미리 듣기, 닫기 → 메뉴.
+  대기실 — 방장 메뉴 4버튼·상자 410, 대기실 곡 0.398 → 0.100. 로비 — 오른쪽 위 버튼 → 창 열림·닫힘. 시험 후 음량은 100%로 되돌림. 콘솔 0.
+- BuildSceneTests: 캔디숲·공장·놀이공원·대기실 씬에 사용자 시험용 `GameObject`(OfflineModeBootstrap) — 지우지 않음, 출시 전에 빼야 한다.
+
+예상 합계: 코드 약 12시간 + 음원 제작(배경음 14곡 + 스팅어 8개 + 효과음 75종).
+
+---
+
+#### 5. 성능·안전
+
+- 재생마다 `AudioSource`를 만들거나 지우지 않는다(풀). 반복음(`StartLoop`)은 핸들로 멈추고 풀에 돌려준다.
+- 같은 소리 동시 재생 수·쿨다운으로 폭주를 막는다(예: 8명이 동시에 칸을 바꿔도 `UiSlotSelect`는 본인만).
+- 배경음은 스트리밍 + 미리 로드 안 함 → 카탈로그(Resources)가 로드돼도 음원 데이터가 한꺼번에 메모리에 올라가지 않는다. 효과음은 짧아서 압축 해제 상태로 둔다.
+- 게임이 멈추지 않으므로(온라인) ESC 메뉴에서 소리를 멈추지 않는다. 결과 화면에서 효과음 그룹만 낮춘다.
+- 괴물이 대기실에서 메시지 큐를 멈춘 동안에도 로컬 재생은 문제없다(네트워크와 무관).
+
+#### 6. 검증 계획(테스트)
+
+| 테스트 | 종류 |
+|---|---|
+| 모든 `SoundId`·`MusicId`에 카탈로그 항목과 클립이 있다 | EditMode |
+| 빌드 씬·UI 프리팹의 모든 `Button`에 `UiSound`가 있다 | EditMode(YAML/프리팹 검사) |
+| `MusicRules.Select` 표(씬 × 단계 × 상황) | EditMode(순수 함수) |
+| 풀이 꽉 찼을 때 중요도 낮은 소리를 뺏는다, 쿨다운 | EditMode(순수 C#) |
+| 시퀀스 소리 신호가 경계를 지날 때 한 번만 난다(늦게 들어온 경우 0번) | EditMode(`CueAt` 순수 계산) |
+| 음량 설정 저장·복원, dB 변환 | EditMode |
+| 맵 5개 연출·탈출 흐름 소리 순서 | Play Mode(오프라인, 로그) |
+| 빌드에서 소리·설정 저장 | 빌드 |
+
+#### 7. 위험
+
+| 위험 | 대응 |
+|---|---|
+| 합성·MIDI 음원의 품질 한계(특히 배경음) | 효과음은 CC0 팩으로 교체 가능하게 ID·카탈로그로 분리. 배경음은 MIDI 원본을 남겨 MuseScore(무료)에서 다듬거나 다른 음원으로 교체 |
+| 소리가 숨바꼭질 정보를 너무 많이 줌 | D3 결정 + 거리·음량을 카탈로그 값으로 두어 코드 수정 없이 조정 |
+| 방장 화면에서 같은 변화 소리가 두 번(로컬 즉시 적용 + 서버 응답) | research.md R4.10-10(상태 판 번호) 또는 소리별 짧은 중복 방지 |
+| 빌드에서만 생기는 문제 | S9 빌드 확인을 완료 조건에 포함 |
+| 카메라가 멀리 있을 때(관전 13 m, 1인칭) 거리감이 어색 | 리스너는 Main Camera에 두되, 필요하면 리스너를 “보는 캐릭터” 위치로 옮기는 옵션(P2) |
+
+
+---
+
+## §95 음원 110개 명세 + 2026-11-23 교체 기록(옛 `SoundReplacementList.md`)
+
+> 2026-11-23 사용자 요청으로 `Plan.md/SoundReplacementList.md`를 이 절로 옮겼다(원본 사본: `_CleanupBackup/2026-11-23-docs/Plan.md/SoundReplacementList.md`). 다른 절의 `SoundReplacementList.md 1.4` 등은 이 절의 같은 번호다. 아래 제목은 두 단계씩 내렸다.
+
+### 사운드 교체 목록 (BGM / SFX)
+
+- 기준일: 2026-10-06 (SoundPlan.md S1~S7 완료 시점)
+- **✅ 교체 완료(2026-10-06, S8)** — 110개 모두 최종 음원으로 바뀜. 기존 시험음은 `Assets/10. Audio/Source~/placeholder_backup/`, 제작 계획·기록은 `Plan.md/AudioProductionPlan.md`.
+- 지금 게임에 들어간 소리 중 **확정된 것은 로비 배경음 `Lobby`와 추격 소리 `Chase_Base`·`Chase_Far`·`Chase_Near` 뿐**이고, 나머지는 모두 임시 합성 시험음이다.
+- **2026-11-23 교체·추가**: 효과음 13개를 받은 음원으로 교체하고 새 ID 6개를 더했다(아래 「7. 2026-11-23 교체 기록」, 자세한 내용 `SfxReplacePlan.md`).
+- 교체 대상: **배경음 15개 + 효과음 95개 = 110개** (변형 파일 포함 시 효과음 파일 98개)
+- 이 문서의 표 하나가 곧 음원 명세서다. 각 소리의 "언제 나나 / 누가 듣나 / 길이 / 반복 / 지금 시험음 / 원하는 느낌"을 적었다.
+
+---
+
+#### 1. 교체 방법 (공통 규칙)
+
+##### 1.1 파일 이름 = 소리 ID
+- 파일 이름을 표의 **ID와 똑같이** 한다. 예: `CakeBurst.wav`, `GameLobby.ogg`
+- 같은 소리를 여러 개 두고 무작위로 쓰려면 `_1`, `_2` … 를 붙인다. 예: `CookieStep_1.wav`, `CookieStep_2.wav`, `CookieStep_3.wav`
+- 대소문자까지 같아야 한다. 확장자는 `.wav` 또는 `.ogg`.
+
+##### 1.2 넣는 폴더
+| 종류 | 폴더 |
+|---|---|
+| 배경음·스팅어·징글 | `Assets/10. Audio/BGM/` |
+| 효과음 | `Assets/10. Audio/SFX/{UI, Character, Paint, Lobby, Escape, Tool, Device, Ambience}/` |
+
+- 하위 폴더는 정리용일 뿐 연결에는 영향이 없다(이름으로만 찾는다). 다만 `SFX/Ambience`는 압축 상태로 로드하는 임포트 설정이 붙으므로 **긴 환경음은 이 폴더에** 둔다.
+- 같은 이름의 기존 시험음 파일은 **지우고** 넣는다(같은 ID에 파일이 둘이면 변형으로 함께 쓰인다).
+
+##### 1.3 넣은 뒤
+1. Unity 메뉴 `Tools/TagOfChaos/Audio/Build Catalogs` 실행 → 클립 연결(음량·거리 등 조정값은 유지됨)
+2. 테스트 `AudioTests.AllIds_HaveClips` 확인
+3. 게임에서 들어 보고 필요하면 `Assets/Resources/Audio/SoundCatalog.asset`에서 소리별 **음량(volume)·최소/최대 거리·피치 범위**만 조정 (코드 수정 없음)
+
+##### 1.4 음원 형식
+| 항목 | 효과음 | 배경음 |
+|---|---|---|
+| 형식 | WAV 44.1 kHz 16-bit (OGG도 가능) | OGG(Vorbis) 권장, WAV 가능 |
+| 채널 | **모노**(3D 소리는 반드시 모노 권장, 스테레오면 거리감이 부정확) | 스테레오 |
+| 음량 | 피크 −3 dBFS 이하, 앞뒤 무음 최소화(누르는 순간 바로 소리) | 약 −18 LUFS(통합) |
+| 끝 처리 | 끝이 0으로 페이드(딸깍 소리 방지) | 반복 곡은 정확한 마디 길이로 잘라 이음매 없게 |
+
+##### 1.5 반복음(Loop) 규칙
+- 표에서 **반복 = O** 인 소리는 끝 → 처음이 이음매 없이 이어져야 한다(파형이 끊기지 않게, 리듬 주기도 길이의 약수로).
+- 재생 시작 위치는 무작위다(여러 곳에서 같은 소리가 똑같이 겹치지 않게) → 곡 중간 어디서 시작해도 자연스러워야 한다.
+
+##### 1.6 공간(2D/3D)과 거리
+- **2D**: 위치 없이 귀에 바로(UI, 내 캐릭터 소리, 마녀 등).
+- **3D**: 위치에서 나며 거리에 따라 작아진다. 표의 "거리"는 **최대 거리**(이보다 멀면 안 들림).
+- **내 것 2D / 남 것 3D**: 같은 소리가 내 캐릭터면 2D, 다른 사람 캐릭터면 3D로 난다(발소리·점프 등).
+- 음량 묶음: 배경음 −8 dB, 효과음 0 dB, UI −4 dB, 환경음 −12 dB (설정 창 막대와 곱해짐). 스팅어가 나는 동안 배경음은 −6 dB 더 낮아진다.
+
+---
+
+#### 2. 배경음 (BGM) — 15개
+
+분위기 기준(결정 D2): **귀여운 과자 동화** — 오르골·마림바·피치카토 현·셀레스타 중심, 맵마다 색을 다르게.
+
+##### 2.1 반복 곡 — 7개
+
+| ID | 언제 나나 | 누가 듣나 | 지금 시험음 | 원하는 느낌(계획 §3.1) | 권장 길이 |
+|---|---|---|---|---|---|
+| `GameLobby` | 대기실(마녀 과자집 앞) 전체 | 대기실의 모두(괴물 대기 중인 괴물 본인 제외) | 7.8초 반복 | 살짝 수상한 3/4 왈츠 — 셀레스타·바순·피치카토, 가마솥 부글거림과 어울리게, 92 BPM | 32마디(약 60~80초) |
+| `MonsterWait` | 괴물이 정해진 뒤 맵으로 가기 전까지 대기 공간 | 괴물 본인만 | 12초 반복 | 낮은 현 트레몰로·팀파니, 점점 다가오는 긴장, 80 BPM | 16마디(약 45초) |
+| `CandyForestPaint` | 캔디숲 맵 변장(색칠) 시간 | 쿠키(괴물은 맵 곡 없음) | 9.2초 반복 | 플루트·하프·마림바, 밝고 상쾌, 104 BPM | 32마디 |
+| `GingerbreadPaint` | 진저브레드 마을 변장 시간 | 쿠키 | 10초 반복 | 아코디언·글로켄슈필, 시계 째깍 리듬, 96 BPM | 32마디 |
+| `FactoryPaint` | 초콜릿 공장 변장 시간 | 쿠키 | 8.6초 반복 | 우드블록·클라리넷 기계 리듬, 112 BPM | 32마디 |
+| `CarnivalPaint` | 저주받은 놀이공원 변장 시간 | 쿠키 | 7.5초 반복 | 단조 오르골 왈츠(뮤직박스·칼리오페), 3/4 96 BPM | 32마디 |
+| `BakeryPaint` | 유령 베이커리 변장 시간 | 쿠키 | 10.9초 반복 | 하프시코드·셀레스타 단조, 으스스하지만 귀엽게, 88 BPM | 32마디 |
+
+- 변장 시간이 끝나면(괴물 합류 → 추격) 쿠키 배경음은 꺼지고 추격 소리(`Chase_*`, 확정)와 환경음만 남는다.
+- 진저브레드 지하에 들어가면 배경음이 0.15배로 줄어든다(동굴 소리 우선).
+
+##### 2.2 스팅어 (한 번, 짧게) — 5개
+
+| ID | 언제 나나 | 누가 듣나 | 지금 시험음 | 원하는 느낌 | 권장 길이 |
+|---|---|---|---|---|---|
+| `StMonsterReveal` | 대기실에서 괴물이 정해진 순간 | 대기실의 모두 | 2.0초 | 낮은 금관 + 심벌, "누군가 괴물이 됐다" | 2초 |
+| `StMonsterArrive` | 괴물이 맵에 합류해 추격이 시작되는 순간 | 맵의 모두 | 2.4초 | 오르간 화음 + 북, 위협적 | 3초 |
+| `StDeviceComplete` | 탈출 장치가 완성된 순간 | 맵의 모두 | 1.2초 | 밝은 상승 아르페지오, 희망 | 2초 |
+| `StSpyLaunch` | 스파이 로켓 출발(타임어택 시작) | 맵의 모두 | 1.5초 | 긴장되는 상승 | 3초 |
+| `StWitchAppear` | 마녀가 완전히 나타난 순간(출발 5초 뒤) | 맵의 모두 | 3.6초 | 낮은 합창 + 바람, 압도감 | 3초 |
+
+##### 2.3 결과 징글 — 3개
+
+| ID | 언제 나나 | 누가 듣나 | 지금 시험음 | 원하는 느낌 | 권장 길이 |
+|---|---|---|---|---|---|
+| `JgEscapeSuccess` | 결과 화면 — 내가 살아남음/탈출함 | 해당 플레이어 | 1.8초 | 축하 팡파르 | 4~6초 |
+| `JgEscapeFail` | 결과 화면 — 내가 잡힘/탈출 실패 | 해당 플레이어 | 2.1초 | 아쉬움(귀엽게) | 4~6초 |
+| `JgMonsterWin` | 결과 화면 — 괴물이 이김(괴물 본인) | 괴물 | 2.5초 | 괴물 웃음 같은 금관 | 4~6초 |
+
+- 징글이 끝나면 로비 곡 `Lobby`(확정)가 4초에 걸쳐 들어온다.
+
+##### 2.4 교체하지 않아도 되는 배경음
+| ID | 이유 |
+|---|---|
+| `Lobby` | 확정(후보 A "쿠키 마을 아침", `BGM/Lobby.ogg`) |
+| `CandyForestHunt`, `GingerbreadHunt`, `FactoryHunt`, `CarnivalHunt`, `BakeryHunt`, `TimeAttack` | 지금 게임에서 재생되지 않음(변장이 끝나면 배경음을 끄도록 변경). ID만 남겨 둠 |
+| 추격 소리 `Chase_Base`·`Chase_Far`·`Chase_Near` | 확정(후보 D, 괴물과의 거리에 따라 층이 섞임) |
+
+---
+
+#### 3. 효과음 (SFX) — 95개
+
+열 설명: **공간** = 2D/3D, **거리** = 최대 거리(3D만), **반복** = O면 이음매 없는 반복음, **길이** = 지금 시험음 길이 → 권장 길이
+
+##### 3.1 UI — 15개 (폴더 `SFX/UI`, 모두 2D, UI 묶음 −4 dB)
+
+| ID | 언제 나나 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|
+| `UiHover` | 버튼 위에 마우스를 올릴 때(누를 수 있는 버튼만) | 0.03초 → 0.03~0.06초 | 아주 짧은 틱 | 아주 작고 가벼운 톡 |
+| `UiClick` | 일반 버튼 클릭 | 0.06초 → 0.05~0.1초 | 짧은 클릭 | 말랑한 과자 톡 |
+| `UiConfirm` | 확인·적용·방 만들기·입장 버튼 | 0.32초 → 0.2~0.4초 | 올라가는 두 음 | 긍정적인 딩동 |
+| `UiCancel` | 아니오·뒤로·계속 버튼 | 0.32초 → 0.2~0.4초 | 내려가는 두 음 | 부드럽게 내려가는 소리 |
+| `UiStart` | 게임 시작 버튼 | 0.84초 → 0.6~1초 | 짧은 팡파르 | 신나는 출발 |
+| `UiError` | 범위 밖 입력·입장 실패·방 이름 없음 | 0.26초 → 0.2~0.3초 | 낮은 부저 | 귀엽게 "삐빅" |
+| `UiOpen` | 창 열림(ESC 메뉴·방 설정·확인창) | 0.12초 → 0.1~0.2초 | 휙 올라감 | 종이/과자 상자 열리는 느낌 |
+| `UiClose` | 창 닫힘 | 0.12초 → 0.1~0.2초 | 휙 내려감 | `UiOpen`의 반대 |
+| `UiSaved` | 방 설정 저장 성공 | 0.66초 → 0.4~0.7초 | 반짝 화음 | 반짝 완료 |
+| `UiTick` | 카운트다운 마지막 10~4초(변장·생존·타임어택·괴물 대기·괴물 선정) | 0.05초 → 0.05~0.1초 | 짧은 째깍 | 시계 째깍 |
+| `UiTickFinal` | 카운트다운 마지막 3~1초 | 0.3초 → 0.2~0.3초 | 높은 띵 | 더 긴박한 띵 |
+| `UiSlotSelect` | 인벤토리 칸 선택(본인만) | 0.1초 → 0.05~0.15초 | 짧은 톡 | 가벼운 선택음 |
+| `UiToastInfo` | 안내 알림(장치 완성 등) | 0.6초 → 0.4~0.7초 | 부드러운 알림 | 부드러운 띵 |
+| `UiToastAlert` | 경고 알림(스파이 잡힘·마녀 등장·훔침) | 0.84초 → 0.5~0.9초 | 경고 두 음 | 경고지만 귀엽게 |
+| `UiChat` | 채팅 수신 | 0.07초 → 0.05~0.15초 | 짧은 뾰롱 | 작은 메시지 알림 |
+
+- 색칠 버튼(`Swatch*`·지우개·리셋)은 `UiClick` 대신 아래 색칠 소리가 난다.
+- 저장·오류처럼 "버튼을 누른 결과" 소리가 나면 같은 순간의 클릭음은 나지 않는다(겹침 방지).
+
+##### 3.2 색칠 — 6개 (폴더 `SFX/Paint`, 모두 2D, 본인만)
+
+| ID | 언제 나나 | 반복 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|---|
+| `PaintPickColor` | 색 견본 버튼 클릭 | | 0.09초 → 0.1~0.2초 | 짧은 톡 | 물감 톡 |
+| `PaintErase` | 지우개 버튼 | | 0.22초 → 0.2~0.3초 | 쓱 | 고무 지우개 쓱 |
+| `PaintReset` | 리셋 버튼 | | 0.37초 → 0.3~0.5초 | 휙 지워짐 | 한 번에 싹 지워지는 소리 |
+| `PaintStroke` | 칠하는 동안 계속 | **O** | 1.0초 → 1~2초 | 부드러운 쓱쓱 | 붓질 쓱쓱(거슬리지 않게 작게) |
+| `PaintSlotRegistered` | 색칠한 모양을 슬롯에 등록 | | 0.42초 → 0.3~0.5초 | 마림바 두 음 | 저장된 느낌의 띵 |
+| `PaintForceFill` | 시간이 끝나 강제로 색이 칠해질 때 | | 0.6초 → 0.5~0.8초 | 철퍽 + 내려가는 음 | 물감이 확 뒤덮이는 소리 |
+
+##### 3.3 캐릭터 — 16개 (폴더 `SFX/Character`, 내 것 2D / 남 것 3D)
+
+숨바꼭질 규칙(결정 D3): **쿠키는 작게(걷기는 무음, 12 m)**, **괴물은 크게(30~35 m, 쿠키에게 경고)**.
+
+| ID | 언제 나나 | 거리 | 길이(지금 → 권장) | 변형 | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|---|---|
+| `CookieStep` | 쿠키가 **달릴 때만**, 발이 땅에 닿을 때마다(약 0.27초 — `FootstepPlan.md`) | 12 m | 0.07초 → 0.05~0.15초 | **3개 이상**(`_1`~`_3`) | 바삭 + 톡 | 작은 과자 발걸음(바삭) |
+| `CookieJump` | 쿠키 점프 | 12 m | 0.18초 → 0.15~0.3초 | | 올라가는 뿅 | 귀여운 점프 뿅 |
+| `CookieLand` | 쿠키 착지 | 12 m | 0.18초 → 0.15~0.3초 | | 톡 + 바삭 | 가볍게 착지 |
+| `CookieDodge` | 쿠키 회피(구르기) | 12 m | 0.28초 → 0.2~0.4초 | | 휙 바람 | 빠른 휙 |
+| `CookieGrab` | 다른 쿠키를 들어 올림 | 15 m | 0.19초 → 0.15~0.3초 | | 올라가는 두 음 | 영차 |
+| `CookieRelease` | 들고 있던 쿠키를 내려놓음 | 15 m | 0.21초 → 0.15~0.3초 | | 내려가는 두 음 | 내려놓기 |
+| `CookieCrumble` | 괴물에게 처형돼 쿠키가 바스러짐 | 15 m | 0.8초 → 0.6~1초 | | 바삭 조각이 흩어짐 | 과자가 부서지는 소리 |
+| `MonsterStep` | 괴물이 걸을 때, 발이 땅에 닿을 때마다(0.8초 — `FootstepPlan.md`) | **30 m** | 0.4초 → 0.3~0.5초 | **2개 이상** | 낮은 쿵 | 무겁고 낮은 발소리(멀리서도 경고) |
+| `MonsterDash` | 괴물 촉수 돌진 | 35 m | 0.5초 → 0.4~0.6초 | | 휙 + 쿵 | 빠르고 위협적인 돌진 |
+| `MonsterGrab` | 괴물이 쿠키를 붙잡음 | 35 m | 1.1초 → 0.8~1.2초 | | 으르렁 | 괴물 으르렁 + 잡기 |
+| `MonsterSquash` | 괴물이 쿠키를 누름(처형) | 35 m | 0.35초 → 0.3~0.5초 | | 쿵 + 찌그러짐 | 꾹 눌리는 소리(잔인하지 않게) |
+| `MonsterAimLock` | 괴물 조준 십자선이 대상을 잡음(괴물 본인, 2D) | — | 0.18초 → 0.1~0.2초 | | 높은 두 음 | 조준 고정 띵 |
+| `StunStars` | 기절했을 때(스턴건·뿅망치에 맞음) | 15 m | 0.9초 → 0.8~1.2초 | | 별 반짝이 돌아감 | 머리 위 별이 빙글빙글 |
+| `Respawn` | 맵 밖으로 떨어져 복귀(본인) | — | 0.66초 → 0.5~0.8초 | | 올라가는 세 음 | 뿅 하고 돌아옴 |
+| `DoorOpen` | 대기실 문 열림 | 15 m | 0.57초 → 0.4~0.8초 | | 삐걱 + 딸깍 | 과자집 문 삐걱 |
+| `DoorClose` | 대기실 문 닫힘 | 15 m | 0.25초 → 0.2~0.4초 | | 쿵 + 딸깍 | 문 닫힘 |
+
+##### 3.4 대기실 — 3개 (폴더 `SFX/Lobby`)
+
+| ID | 언제 나나 | 공간·거리 | 반복 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|---|---|
+| `CauldronBubble` | 마녀 가마솥이 계속 끓음(가까이 갈 때만 재생) | 3D 15 m, 환경음 묶음 | **O** | 4초 → 4~8초 | 낮은 끓음 + 거품 톡톡 | 부글부글 마녀 솥 |
+| `CauldronSplash` | 가마솥에 뛰어들 때(술래 지원) | 3D 15 m | | 0.9초 → 0.6~1초 | 풍덩 + 내려가는 음 | 풍덩 |
+| `MonsterDeparted` | 괴물이 맵으로 떠남 알림 | 2D | | 1.4초 → 1~2초 | 낮은 두 음 | 불길한 출발 알림 |
+
+##### 3.5 탈출 모드 — 16개 (폴더 `SFX/Escape`)
+
+결정 D3: **장치에서 빼기(스파이 훔치기) = 끼우기와 같은 소리** — 소리로 스파이를 구분할 수 없게.
+
+| ID | 언제 나나 | 공간·거리 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|---|
+| `ChestOpen` | 재료 상자 열림 | 3D 15 m | 0.64초 → 0.4~0.8초 | 열리는 딸깍 + 반짝 | 보물 상자 열림 |
+| `ChestRespawn` | 상자가 다시 채워져 닫힘 | 3D 15 m | 0.5초 → 0.4~0.6초 | 반짝 두 음 | 다시 생김 |
+| `ItemPickup` | 아이템 줍기 | 내 것 2D / 남 것 3D 15 m | 0.24초 → 0.2~0.3초 | 올라가는 두 음 | 쏙 줍기 |
+| `ItemDrop` | 아이템 떨어뜨리기 | 3D 15 m | 0.2초 → 0.15~0.3초 | 툭 | 바닥에 툭 |
+| `DeviceInsert` | 장치에 재료 끼우기 **및 빼기(훔치기)** | 3D 15 m(그 칸 위치) | 0.36초 → 0.3~0.5초 | 딸깍 + 띵 | 부품 철컥 끼움 |
+| `DeviceComplete` | 탈출 장치 완성(스팅어와 함께) | 3D **60 m** | 1.4초 → 1~2초 | 반짝 화음 | 장치 작동 시작 |
+| `BoardHop` | 쿠키가 탈것에 탐(캔디숲·놀이공원·공장) | 내 것 2D / 남 것 3D 15 m | 0.37초 → 0.3~0.5초 | 폴짝 | 폴짝 올라탐 |
+| `BoardSuck` | 쿠키가 빨려 들어감(베이커리 오븐·진저브레드 포탈) | 내 것 2D / 남 것 3D 15 m | 0.7초 → 0.5~0.8초 | 휘익 빨려 듦 | 빛 속으로 쏙 |
+| `RocketInsert` | 스파이 로켓에 재료 끼우기 | 3D 15 m | 0.4초 → 0.3~0.5초 | 철컥 | 기계 부품 끼움 |
+| `RocketHatch` | 스파이가 로켓에 탐(해치 열림) | 3D 15 m | 0.7초 → 0.5~0.8초 | 해치 여닫힘 | 금속 해치 |
+| `RocketIgnite` | 스파이 로켓 점화(출발 0초, 불꽃이 2초간 커짐) | 3D **60 m**, 로켓을 따라감 | 2.2초 → **약 2초** | 점점 커지는 우르릉 + 타닥 | 엔진 점화 |
+| `RocketLiftoff` | 스파이 로켓이 떠오름(출발 2초) | 3D **60 m**, 로켓을 따라감 | 4.5초 → **약 4~5초** | 굉음 + 올라가는 음 | 하늘로 슈웅 |
+| `WitchAppear` | 마녀가 나타나기 시작(5초 동안 서서히) | **2D** | 4.5초 → **약 5초** | 바람이 커짐 + 낮은 웃음 | 으스스한 바람 + 마녀 웃음 |
+| `WitchSlam` | 타이머 0, 마녀가 손으로 맵을 내리침(화면 흔들림) | **2D** | 1.6초 → 1~2초 | 큰 쿵 + 부서짐 | 거대한 충격 |
+| `HeartBeat` | 타임어택 마지막 10초, 1초마다(본인) | 2D | 0.43초 → 0.3~0.6초 | 두근 | 심장 두근 |
+| `EscapeSuccessSelf` | 내가 탈출에 성공한 순간 | 2D | 1.46초 → 1~2초 | 밝은 상승 | 성공의 반짝 |
+
+##### 3.6 도구 — 7개 (폴더 `SFX/Tool`)
+
+쓴 사람은 누르는 순간 2D, 다른 사람에게는 그 사람 손 위치에서 3D.
+
+| ID | 언제 나나 | 공간·거리 | 반복 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|---|---|
+| `StunAimHum` | 스턴건 조준하는 동안(본인) | 2D | **O** | 1.0초 → 1~2초 | 윙 | 충전되는 전기 윙 |
+| `StunFire` | 스턴건 발사 | 3D 25 m | | 0.3초 → 0.2~0.4초 | 지직 발사 | 전기 빔 |
+| `StunHit` | 스턴건 명중(맞았을 때만) | 3D 20 m | | 0.5초 → 0.3~0.6초 | 지지직 | 감전 |
+| `BalloonThrow` | 물풍선 던짐 | 3D 15 m | | 0.35초 → 0.2~0.4초 | 휙 | 던지는 휙 |
+| `BalloonSplash` | 물풍선 터짐(항상) | 3D 22 m | | 0.8초 → 0.5~0.9초 | 철퍽 | 물풍선 팡 + 물 튐 |
+| `HammerSwing` | 뿅망치 휘두름 | 3D 12 m | | 0.25초 → 0.2~0.3초 | 휙 | 휘두르는 휙 |
+| `HammerBonk` | 뿅망치 명중(맞았을 때만) | 3D 20 m | | 0.35초 → 0.2~0.4초 | 뿅 | 장난감 뿅망치 "뿅!" |
+
+##### 3.7 맵 연출 — 25개 (폴더 `SFX/Device`, 모두 3D 60 m, 등불만 10 m)
+
+탈출 장치가 완성된 순간(**완성 c초**)과 쿠키가 출발한 순간(**출발 d초**)부터 정해진 시각에 한 번씩 난다. **소리 길이가 연출 길이와 맞아야 자연스럽다.** 움직이는 것(로켓·차·기차)은 소리가 따라간다.
+
+###### 캔디숲 — 케이크가 부서지고 사탕 로켓이 솟아 발사 (6)
+| ID | 언제 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|
+| `CakeRumble` | c0 — 케이크가 2초간 떨림 | 2초 → **약 2초** | 떨리는 우르릉 | 땅이 울리는 진동 |
+| `CakeCrack` | c1.2 — 금이 빛남 | 0.8초 → 0.6~1초 | 바삭 금 가는 소리 | 크래커에 금 가는 소리 |
+| `CakeBurst` | c2 — 케이크 조각이 터져 날아감 | 1.05초 → 1~1.6초 | 펑 + 조각 | 케이크가 펑 터짐 |
+| `CakeRocketRise` | c3 — 로켓이 받침 아래에서 3초간 솟아오름 | 3초 → **약 3초** | 올라가는 기계음 + 반짝 | 웅장하게 솟아오름 |
+| `CakeIgnite` | d0 — 로켓 불꽃이 2초간 커짐 | 2초 → **약 2초** | 점화 + 휘파람 | 사탕 로켓 점화 |
+| `CakeLaunch` | d2 — 가속하며 하늘로 | 5초 → **약 5초** | 슈웅 + 반짝 | 발사 |
+
+###### 놀이공원 — 롤러코스터 (5)
+| ID | 언제 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|
+| `CoasterBulbOn` | c0 — 아치 전구가 2.4초간 차례로 켜짐 | 2.6초 → **약 2.5초** | 딸깍 + 올라가는 음 12번 | 전구 켜지는 딸깍딸깍 |
+| `CoasterStartup` | c0 — 모터 시동, 차가 3초간 부르르 | 3초 → **약 3초** | 모터 회전 상승 | 낡은 놀이기구 시동 |
+| `CoasterSparks` | c0.3 — 바퀴 불꽃 2.7초 | 2.7초 → **약 2.7초** | 타닥 불꽃 | 전기 불꽃 |
+| `CoasterLapBar` | d0 — 안전바 내려옴 | 0.43초 → 0.4~0.8초 | 철컥 두 번 | 안전바 철컥 |
+| `CoasterDepart` | d1 — 레일을 따라 가속하며 맵 밖으로(약 6초) | 6초 → **약 6초** | 덜컹덜컹 가속 | 롤러코스터 출발 |
+
+###### 베이커리 — 마법 오븐 (4)
+| ID | 언제 | 반복 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|---|
+| `OvenGears` | 완성 ~ 출발 연출 끝까지 계속(톱니·피스톤 약 1.1회/초) | **O** | 3.6초 → 3~8초 | 피스톤 쿵 4번 + 톱니 딸각 | 마법 기계가 돌아가는 소리 |
+| `OvenPiston` | c0 — 기계 시동 | | 0.95초 → 0.8~1.2초 | 쿵 + 증기 | 증기 칙 + 첫 쿵 |
+| `OvenDoorRoll` | c3 — 둥근 문이 3초간 굴러 열림 / d0 — 1.6초간 굴러 닫힘 | | 3초 → **약 3초** | 돌 구르는 우르릉 + 쿵 | 큰 문이 구르는 소리 |
+| `OvenFlash` | d1.8 — 오븐 안이 크게 번쩍 | | 1.25초 → 1~1.5초 | 휘익 + 반짝 | 마법 빛 번쩍 |
+
+###### 공장 — 초콜릿 증기 기차 (4)
+| ID | 언제 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|
+| `TrainPuff` | c0 — 3초간 굴뚝 연기가 점점 빨라짐 | 3.2초 → **약 3초** | 칙칙 점점 빨라짐 | 증기 퍼프 |
+| `TrainWhistle` | d0 — 기적 불빛 번쩍 | 1.3초 → 1~1.5초 | 세 음 기적 | 칙칙폭폭 기적 "뿌우" |
+| `TrainChug` | d0.8 — 천천히 가속하며 출발(약 6.5초) | 6.5초 → **약 6.5초** | 칙칙폭폭 가속 | 증기 기차 출발 |
+| `TrainTunnel` | 약 d2.8 — 기관차가 터널에 들어가는 순간 | 2.5초 → 2~3초 | 울리는 휘익 | 터널 울림 |
+
+###### 진저브레드 — 룬 제단 → 포탈 (6)
+| ID | 언제 | 반복 | 거리 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|---|---|
+| `AltarHum` | 완성 ~ 출발 연출 끝까지 계속 | **O** | 60 m | 4초 → 4~8초 | 화음 웅웅 | 신비한 제단 공명 |
+| `AltarGlow` | c0 — 제단이 2초간 무지개빛으로 밝아짐 | | 60 m | 2초 → **약 2초** | 올라가는 반짝 | 마법이 차오름 |
+| `PortalOpen` | c2 — 포탈이 2초간 열림 | | 60 m | 2초 → **약 2초** | 소용돌이 + 상승 | 포탈 열림 |
+| `PortalFlash` | d0 — 포탈이 크게 번쩍 | | 60 m | 1.2초 → 약 1.2초 | 반짝 폭발 | 무지개 번쩍 |
+| `PortalClose` | d1.2 — 포탈이 1.2초간 닫힘 | | 60 m | 1.15초 → 약 1.2초 | 내려가는 소용돌이 + 뿅 | 포탈 닫힘 |
+| `LanternFlicker` | 지하 유적의 낡은 등불이 꺼질 듯 어두워질 때(등불마다 최소 3초 간격) | | **10 m** | 0.35초 → 0.2~0.5초 | 지직 | 낡은 등불 지직 |
+
+##### 3.8 환경음 — 7개 (폴더 `SFX/Ambience`, 모두 **반복 O**, 환경음 묶음 −12 dB)
+
+| ID | 어디서 | 공간·거리 | 길이(지금 → 권장) | 지금 시험음 | 원하는 느낌 |
+|---|---|---|---|---|---|
+| `AmbCandyForest` | 캔디숲 맵 전체(땅 위) | 2D | 20초 → 30~60초 | 바람 + 새 + 풍경 | 상쾌한 과자 숲 |
+| `AmbGingerbread` | 진저브레드 맵 전체(땅 위, 지하 제외) | 2D | 20초 → 30~60초 | 바람 + 시계탑 똑딱 + 삐걱 | 고요한 마을 + 시계탑 |
+| `AmbCarnival` | 놀이공원 맵 전체 | 2D | 20초 → 30~60초 | 바람 + 먼 단조 오르골 + 깃발 | 버려진 놀이공원 |
+| `AmbBakery` | 베이커리 맵 전체 | 2D | 20초 → 30~60초 | 장작 타닥 + 유령 바람 | 유령 빵집 |
+| `AmbFactory` | 공장 기계 4곳(기계실 동·서, 프레스 줄, 가운데 파이프) — 공장은 바탕음 없이 이것이 바탕 | 3D 28 m | 8초 → 8~16초 | 모터 웅웅 + 금속 쿵 + 증기 + 기어 | 초콜릿 공장 기계 |
+| `CarouselSpin` | 놀이공원 회전목마 중심 | 3D 40 m | 21.8초 → 20~40초 | 단조 칼리오페 왈츠 + 도는 기계 | 저주받은 회전목마 음악 |
+| `AmbCave` | 진저브레드 지하(나선 통로·터널·유적 홀) — 들어가면 배경음이 0.15배로 줄어듦 | 2D | 24초 → 30~60초 | 바람 + 가끔 물방울 | 동굴 울림 |
+
+---
+
+#### 4. 아직 재생 지점이 없는 ID (교체 전에 코드 연결 필요) — 3개
+
+음원을 넣어도 지금은 재생되지 않는다. 쓰려면 먼저 재생 지점을 연결해야 한다(계획에서 P2로 미룸).
+
+| ID | 용도(계획) | 현재 |
+|---|---|---|
+| `CookieCarried` | 쿠키가 다른 쿠키에게 들려 있는 동안 | 연결 없음 |
+| `SpectateSwitch` | 관전 대상 바꾸기(2D) | 연결 없음 |
+| `MonsterWaitTick` | 괴물 대기 마지막 5초 째깍 | `UiTick`이 대신 남 |
+
+---
+
+#### 5. 우선순위 제안
+
+| 순위 | 묶음 | 이유 |
+|---|---|---|
+| 1 | 배경음 반복 곡 7개 (`GameLobby`, `MonsterWait`, `…Paint` 5) | 지금 7~12초짜리라 반복이 가장 크게 티 남 |
+| 2 | 캐릭터 발소리·점프(`CookieStep`·`CookieJump`·`CookieLand`·`MonsterStep`), UI 15개 | 가장 자주 들림 |
+| 3 | 환경음 7개 | 계속 깔리는 소리 — 20초 반복이 길게 들으면 티 남 |
+| 4 | 탈출 모드·도구 23개 | 게임 핵심 동작 |
+| 5 | 맵 연출 25개 + 스팅어·징글 8개 | 한 판에 한두 번 — 길이 맞춤이 중요 |
+
+---
+
+#### 6. 합계
+
+| 구분 | 개수 |
+|---|---|
+| 배경음 반복 곡 | 7 |
+| 스팅어 | 5 |
+| 결과 징글 | 3 |
+| UI | 15 |
+| 색칠 | 6 |
+| 캐릭터 | 16 (+ 변형: `CookieStep` 3, `MonsterStep` 2) |
+| 대기실 | 3 |
+| 탈출 모드 | 16 |
+| 도구 | 7 |
+| 맵 연출 | 25 |
+| 환경음 | 7 |
+| **교체 합계** | **110 (배경음 15 + 효과음 95)** |
+| 확정(교체 안 함) | `Lobby`, `Chase_Base`, `Chase_Far`, `Chase_Near` |
+| 미사용(교체 불필요) | `…Hunt` 5, `TimeAttack` |
+| 코드 연결 필요 | `CookieCarried`, `SpectateSwitch`, `MonsterWaitTick` |
+
+
+---------------------
+
+현재 들어가 있는 사운드는 대부분 임시 합성 시험음이고,
+이제 실제 게임에 사용할 최종적인 BGM과 SFX를 제작하려고 한다.
+
+중요한 것은 단순히 "좋은 음악/좋은 효과음"을 만드는 것이 아니다.
+
+게임의 아트 스타일, 맵의 디자인, 캐릭터의 특징,
+게임 플레이 상황과 사운드의 역할을 분석해서
+
+"이 게임에서만 느낄 수 있는 사운드 디자인"
+
+을 만드는 것을 목표로 한다.
+
+첨부된 Sound Replacement List를 기준으로 작업한다.
+파일에 정의된 Sound ID, 재생 시점, 길이, Loop 여부,
+2D/3D, 거리, 변형 파일 등의 기술적 조건은 유지한다.
+
+현재 문서에 있는 110개의 교체 대상 사운드를
+하나의 통일된 Audio Direction 아래에서 제작한다.
+
+
+==================================================
+1. GAME AUDIO IDENTITY
+==================================================
+
+이 게임의 전체적인 오디오 정체성은 다음과 같다.
+
+Cute Dark Fantasy
+Magical Candy World
+Playful Horror
+Cartoon Tension
+Cookie vs Monster
+
+귀엽기만 한 사운드를 만들지 않는다.
+
+처음 들었을 때는 귀엽고 재미있지만,
+오래 플레이하면 세계관 안에 실제로 들어와 있는 듯한
+신비롭고 약간 불안한 느낌이 느껴져야 한다.
+
+공포 게임처럼 현실적인 공포음이나 고어한 사운드는 사용하지 않는다.
+
+대신 다음과 같은 대비를 적극적으로 사용한다.
+
+귀여운 소리
++
+이상하게 낮은 저음
+
+밝은 마림바
++
+불길한 드론
+
+장난스러운 쿠키 소리
++
+멀리서 들리는 괴물의 저음
+
+귀여운 마법 효과
++
+긴장감을 만드는 저주파
+
+이러한 대비를 통해 "Cute Dark Fantasy"를 만든다.
+
+
+==================================================
+2. WORLD SOUND
+==================================================
+
+이 게임의 세계는 일반적인 판타지 숲이 아니다.
+
+쿠키, 사탕, 초콜릿, 케이크, 진저브레드,
+마법, 괴물이라는 요소가 공존하는 세계다.
+
+따라서 일반적인 판타지 게임의
+바람, 새소리, 금속음, 마법음만 사용하는 것을 피한다.
+
+가능하면 각각의 소리에 다음과 같은 세계관 요소를 섞는다.
+
+Cookie
+Candy
+Chocolate
+Sugar
+Wood
+Magic
+Glass
+Bell
+Paper
+Soft fabric
+Toy-like percussion
+
+예를 들어 단순한 "나무 숲의 바람"보다는
+
+Candy Forest =
+부드러운 바람 + 작은 종소리 + 나뭇잎 + 마법적인 반짝임
+
+Gingerbread Village =
+나무 + 오래된 시계 + 쿠키/과자 질감 + 바람
+
+Chocolate Factory =
+증기 + 금속 + 기계 + 초콜릿이 끓는 소리
+
+Cursed Carnival =
+낡은 놀이기구 + 오르골 + 바람 + 희미한 웃음
+
+Haunted Bakery =
+오븐 + 장작 + 밀가루 + 오래된 기계 + 유령 같은 바람
+
+처럼 각각의 맵을 하나의 "소리 나는 장소"로 만든다.
+
+
+==================================================
+3. MAP별 AUDIO IDENTITY
+==================================================
+
+각 맵에는 고유한 Audio Palette를 만든다.
+
+##### Candy Forest
+
+키워드:
+Bright / Magical / Fresh / Sweet / Slightly Mysterious
+
+주요 음색:
+Marimba
+Flute
+Celesta
+Harp
+Small Bells
+Soft Wood Percussion
+
+환경음:
+부드러운 바람
+사탕처럼 가벼운 작은 종소리
+나뭇잎
+멀리서 들리는 마법 소리
+
+전체적으로 가장 밝은 맵으로 만든다.
+
+하지만 완전히 평화롭지는 않게,
+멀리서 아주 약한 저음이나 신비한 ambience를 유지한다.
+
+
+##### Gingerbread Village
+
+키워드:
+Cozy / Old / Magical / Mysterious
+
+주요 음색:
+Accordion
+Glockenspiel
+Music Box
+Pizzicato Strings
+Old Clock
+
+시계탑과 오래된 과자집의 느낌을 적극적으로 사용한다.
+
+지하로 들어가면 소리가 변화해야 한다.
+
+지상:
+따뜻하고 아기자기함
+
+지하:
+저음
+동굴 반향
+물방울
+먼 곳의 울림
+마법적인 resonance
+
+지상과 지하가 소리만 들어도 구분되도록 한다.
+
+
+##### Chocolate Factory
+
+키워드:
+Industrial / Chocolate / Mechanical / Heavy
+
+주요 음색:
+Wood Block
+Metal
+Steam
+Gears
+Pipes
+Chocolate bubbling
+
+일반적인 공장음이 아니라
+"초콜릿으로 만들어진 마법 공장"처럼 들려야 한다.
+
+금속음도 너무 현실적인 공장처럼 만들지 말고
+약간 카툰적인 과장감을 넣는다.
+
+
+##### Cursed Candy Carnival
+
+키워드:
+Cute / Unsettling / Broken / Haunted
+
+주요 음색:
+Music Box
+Calliope
+Detuned Piano
+Bell
+Toy Percussion
+Old Mechanical Sounds
+
+이 맵은 가장 불안한 느낌을 담당한다.
+
+하지만 공포 영화처럼 만들지 않는다.
+
+"어린이 놀이공원이 오래 방치되어 이상하게 변한 느낌"
+
+을 목표로 한다.
+
+회전목마 소리는 특히 이 맵의 대표적인 Audio Landmark로 만든다.
+
+
+##### Haunted Bakery
+
+키워드:
+Warm / Cozy / Haunted / Magical
+
+주요 음색:
+Oven
+Fire
+Wood
+Flour
+Metal
+Old Machinery
+Celesta
+Low Strings
+
+따뜻한 빵집의 느낌과 유령 같은 느낌이 동시에 존재해야 한다.
+
+따뜻한 장작 소리
++
+오래된 오븐
++
+희미한 바람
++
+마법적인 저음
+
+의 대비를 사용한다.
+
+
+==================================================
+4. MONSTER AUDIO IDENTITY
+==================================================
+
+괴물은 이 게임의 가장 중요한 사운드 아이덴티티다.
+
+괴물의 소리를 단순히
+
+"무서운 괴물 소리"
+
+로 만들지 않는다.
+
+이 게임의 괴물은
+귀여운 과자 세계에 존재하는 이질적인 존재라는 느낌을 만든다.
+
+따라서
+
+Low
+Heavy
+Wet
+Magical
+Organic
+Cartoon
+
+을 조합한다.
+
+괴물이 멀리 있을 때는
+낮고 둔한 발걸음과 아주 약한 저주파를 느끼게 한다.
+
+가까워질수록
+호흡
+촉수 움직임
+낮은 울음
+불안정한 마법음
+등이 조금씩 추가된다.
+
+괴물이 가까워질수록 사운드의 밀도가 높아지는 구조를 만든다.
+
+현재 확정된 Chase_Base / Chase_Far / Chase_Near의 역할과 충돌하지 않도록 한다.
+
+
+==================================================
+5. MONSTER FOOTSTEP
+==================================================
+
+MonsterStep은 단순한 "쿵" 소리가 아니다.
+
+플레이어가 괴물을 보지 못해도
+
+"괴물이 근처에 있다"
+
+라는 정보를 소리만으로 얻을 수 있어야 한다.
+
+멀리:
+낮고 둔한 충격
+잔향이 약간 존재
+
+중간:
+발걸음이 명확해짐
+
+가까이:
+더 큰 저음
+지면 진동 느낌
+약한 monster texture 추가
+
+CookieStep과 명확하게 대비한다.
+
+CookieStep =
+작고 가볍고 바삭하고 귀여움
+
+MonsterStep =
+무겁고 낮고 위협적이고 공간감 있음
+
+
+==================================================
+6. COOKIE AUDIO
+==================================================
+
+쿠키의 사운드는 게임의 귀여움을 담당한다.
+
+CookieStep
+CookieJump
+CookieLand
+CookieDodge
+CookieGrab
+CookieRelease
+CookieCrumble
+
+등은 모두 같은 세계에서 나온 것처럼
+공통된 "Cookie Sound Palette"를 사용한다.
+
+단순히 실제 과자를 녹음한 소리만 사용하지 말고
+
+Cookie crunch
+Soft wood
+Small pop
+Marimba
+Toy percussion
+
+등을 조합한다.
+
+쿠키가 움직일 때마다 지나치게 시끄럽지 않도록 한다.
+
+
+==================================================
+7. MAGIC AUDIO
+==================================================
+
+게임에 등장하는 마법 효과는
+모두 완전히 다른 소리로 만들지 않는다.
+
+공통적인 Magic Audio Signature를 만든다.
+
+예:
+
+Celesta
+Reverse Bell
+Soft Chime
+Sparkle
+Subtle Synth
+Airy Whoosh
+
+이 조합을 기반으로
+
+Cauldron
+Portal
+Altar
+Witch
+Painting
+Clone
+Magic Device
+
+등에서 변형해서 사용한다.
+
+그래야 플레이어가 무의식적으로
+
+"이 소리는 이 세계의 마법이다"
+
+라고 느낄 수 있다.
+
+
+==================================================
+8. SOUND LAYERING
+==================================================
+
+중요한 이벤트는 하나의 효과음으로 끝내지 않는다.
+
+예:
+
+MonsterAppear
+
+Low Impact
++
+Reverse Whoosh
++
+Magic Resonance
++
+Monster Vocal
++
+Short Stinger
+
+처럼 3~5개의 레이어를 조합할 수 있다.
+
+단, 최종 출력에서는 과도하게 복잡하지 않도록 한다.
+
+특히 다음 이벤트는 Layered Sound Design을 적용한다.
+
+Monster Reveal
+Monster Arrive
+Monster Attack
+Monster Grab
+Monster Squash
+Cake Burst
+Cake Rocket
+Portal Open
+Portal Flash
+Rocket Liftoff
+Witch Appear
+Witch Slam
+Device Complete
+
+
+==================================================
+9. SPATIAL AUDIO
+==================================================
+
+이 게임은 술래잡기 게임이기 때문에
+사운드가 단순한 장식이 아니라
+게임플레이 정보가 되어야 한다.
+
+특히 다음 소리는 공간 정보를 명확하게 전달해야 한다.
+
+MonsterStep
+MonsterDash
+MonsterGrab
+MonsterAttack
+CookieStep
+CookieJump
+CookieLand
+BalloonSplash
+HammerBonk
+StunFire
+StunHit
+Map Device Sounds
+
+플레이어가 소리를 듣고
+
+"어디에서 소리가 났는지"
+"얼마나 가까운지"
+"괴물이 나에게 접근하고 있는지"
+
+를 판단할 수 있어야 한다.
+
+따라서 3D 사운드는 모노를 기본으로 하고,
+거리에 따른 감쇠를 자연스럽게 유지한다.
+
+
+==================================================
+10. BGM DESIGN
+==================================================
+
+현재 BGM은 7~12초 정도의 임시 반복음이기 때문에
+반복이 매우 쉽게 느껴진다.
+
+최종 BGM은 최소 30~60초 이상의
+자연스러운 Loop를 목표로 한다.
+
+단순히 길게 만드는 것이 아니라
+A → B → A'
+같은 구조를 사용해서
+반복을 인지하기 어렵게 만든다.
+
+각 맵의 Paint BGM은
+맵의 Audio Identity를 대표해야 한다.
+
+CandyForest =
+밝고 마법적
+
+Gingerbread =
+따뜻하고 오래된 동화
+
+Factory =
+기계적이고 리듬감 있음
+
+Carnival =
+귀엽지만 불안함
+
+Bakery =
+따뜻하지만 유령 같은 느낌
+
+
+==================================================
+11. IMPORTANT: DON'T MAKE EVERYTHING LOUD
+==================================================
+
+몰입감은 모든 소리를 크게 만드는 것으로 만들지 않는다.
+
+오히려
+
+조용한 ambience
++
+작은 environmental sounds
++
+중요한 순간의 강한 sound
+
+로 Dynamic Range를 만든다.
+
+플레이어가 평소에는 조용한 세계에 있다고 느끼다가
+
+Monster Reveal
+Monster Arrive
+Chase
+Device Complete
+Witch Appear
+Witch Slam
+
+같은 순간에 사운드가 크게 느껴져야 한다.
+
+
+==================================================
+12. 제작 순서
+==================================================
+
+110개를 한 번에 무작정 제작하지 않는다.
+
+먼저 다음 순서로 제작한다.
+
+PHASE 1
+Audio Identity
+
+- Cookie Sound Palette
+- Monster Sound Palette
+- Magic Sound Palette
+- Environment Sound Palette
+- Map별 Audio Palette
+
+PHASE 2
+핵심 사운드
+
+- MonsterStep
+- MonsterDash
+- MonsterGrab
+- MonsterSquash
+- CookieStep
+- CookieJump
+- CookieLand
+- Monster Reveal
+- Monster Arrive
+- Chase 관련 사운드
+
+PHASE 3
+맵 환경음
+
+- AmbCandyForest
+- AmbGingerbread
+- AmbFactory
+- AmbCarnival
+- AmbBakery
+- AmbCave
+- CarouselSpin
+
+PHASE 4
+맵별 주요 연출음
+
+Cake
+Coaster
+Oven
+Train
+Portal
+Altar
+Witch
+
+PHASE 5
+BGM
+
+각 맵의 Paint BGM과 MonsterWait 등을 제작한다.
+
+PHASE 6
+UI / 기타 SFX
+
+마지막으로 UI와 자주 사용되지 않는 효과음을 제작한다.
+
+
+==================================================
+13. VERY IMPORTANT
+==================================================
+
+각 사운드를 만들기 전에
+
+"이 소리가 왜 이 게임에 필요한가?"
+
+를 먼저 판단한다.
+
+임시 시험음의 음색을 그대로 유지하면서
+음질만 개선하는 방식으로 제작하지 않는다.
+
+기존 시험음은 재생 타이밍과 기능을 확인하기 위한
+Placeholder일 뿐이다.
+
+최종 사운드는 게임의
+
+ART STYLE
+MAP
+CHARACTER
+GAMEPLAY
+WORLD
+EMOTIONAL FLOW
+
+를 종합해서 새롭게 디자인한다.
+
+최종 목표는
+
+"사운드만 들어도 이 게임의 세계관이 떠오르는 것"
+
+이다.
+
+
+먼저 실제 파일을 제작하지 말고,
+위 원칙을 기준으로 현재 110개 Sound ID를 분석해서
+
+1. Audio Identity
+2. Sound Palette
+3. Map별 Audio Palette
+4. Monster Audio Palette
+5. Cookie Audio Palette
+6. Magic Audio Palette
+7. 각 Sound ID별 제작 방향
+8. 어떤 소리를 레이어링할지
+9. 어떤 소리는 단순하게 유지할지
+10. 제작 우선순위
+
+를 정리한 AudioProductionPlan을 먼저 작성해줘.
+
+그 계획을 검토한 후 실제 음원 제작을 진행한다.
+
+---
+
+#### 7. 2026-11-23 교체 기록
+
+##### 7.1 새 ID 6개
+
+| ID | 폴더 | 언제 나나 | 공간·거리 | 변형 |
+|---|---|---|---|---|
+| `GiantStep` (220) | `SFX/Character` | 마녀가 소환한 거대 괴물이 걸을 때 0.5초마다(네 발 "다닥" 0.72초) | 3D 6–80 m | 3개(`_1`~`_3`) |
+| `GiantAttack` (221) | `SFX/Escape` | 거대 괴물 밟기 — 착지 0.4초에 쿵 | 3D 8–120 m | |
+| `HeliHatRotor` (522) | `SFX/Escape` | 헬리콥터 모자 비행 중 반복 | 본인 2D · 남 3D 2–30 m | 반복 O |
+| `ColaCannonFire` (523) | `SFX/Escape` | 콜라 대포 발사 | 3D 3–40 m | |
+| `SkyCannonFire` (524) | `SFX/Escape` | HeavenOfBakery 하늘 대포 발사 | 3D 3–45 m | |
+| `GumBurst` (614) | `SFX/Tool` | 껌 수류탄 터짐(슬라임 `GumSplat`과 분리) | 3D 2–22 m | |
+
+##### 7.2 같은 ID에 음원만 바꾼 것
+
+`StunFire`, `BalloonThrow`, `BalloonSplash`, `FlashBang`, `MonsterStep`(변형 3 → 2), `MonsterDash`, `MonsterGrab`, `MonsterSquash`.
+- 공유 풀기: 대포는 이제 `FlashBang`·`BalloonSplash`를 쓰지 않고, 거대 괴물은 `MonsterStep`을 쓰지 않는다.
+- 원래 파일: `_CleanupBackup/2026-11-23/`.
+
+
+
+---
+
+## §96 research.md 11차 수정 계획·결과(옛 `V11FixPlan.md`)
+
+> 2026-11-23 사용자 요청으로 `Plan.md/V11FixPlan.md`를 이 절로 옮겼다(원본 사본: `_CleanupBackup/2026-11-23-docs/Plan.md/V11FixPlan.md`). `research.md`의 `V11FixPlan.md` 언급은 이 절이다. 아래 제목은 두 단계씩 내렸다.
+
+### 수정 계획: research.md 11차 V-01 ~ V-19 (2026-11-23)
+
+> 근거: `Plan.md/research.md` 11차와 **2026-11-23 작업 트리 원문**(Unity MCP로 받은 사본)을 다시 읽은 결과다. 경로는 따로 적지 않으면 `Assets/02. Scripts/`, 줄 번호는 이 사본 기준이다.
+> 진행: 2026-11-23 사용자 승인(Q1 바주카+밟기 보호·기절도 막음, Q2 진단 도구 유지, Q3 맵 피하기 그대로, Q4 시험 도구·마녀 설정 그대로, Q5 P10 나중에). 2대 이상 멀티 확인은 사용자가 하며, 그전까지 해당 항목은 "멀티 확인 대기"로 둔다.
+> **진행 결과(2026-11-23)**: P0~P9·P11 ✅ 모두 완료(P6 뒤 한 번 멈췄다가 사용자 요청으로 P7부터 이어 함). 남은 것: 2대 이상 멀티 확인(V-01·V-02·V-05·V-11 — 사용자), V-07 상태 줄이기 별도 계획, P10 구조 정리 별도 계획(Q5), `SkyFallRules.GliderCatchHeight` 규칙 미구현 여부 확인.
+> 전체 EditMode(P6 뒤, P8 뒤 두 번): 실패는 이번 수정과 무관한 에셋 값 시험 2개뿐(P6 뒤 534/536). 실패 2개는 이번 수정과 무관한 에셋 값 시험 — `Request1107Tests.Settings_HaveModelClipsAndSlimeCharacter`(거대 괴물 `SpawnChance` 에셋이 1.0, 시험은 0.3 — §76부터 알려진 실패), `Request1122Tests.BakeryPaint_IsTheChosen55sTwinRestCascadeHarp`(음악 길이 56.16초, 시험은 55초).
+> 상태: ⬜ 대기 · 🔄 진행 · ✅ 완료 · ⏸ 결정 대기. **이 문서는 계획이다. 승인 전에는 코드를 고치지 않는다**(`Claude.md` 규칙).
+> 진행 규칙: 단계마다 C# 컴파일 오류·Console 예외/경고를 확인하고, EditMode 시험과 Play Mode(오프라인)로 확인한다. 코드에는 한글을 쓰지 않는다(주석만 한글). 단계를 마치면 이 문서에 ✅로 표시한다.
+
+---
+
+#### 0. 원문을 다시 읽고 바로잡은 것 (research.md 정정)
+
+| ID | 보고서 판정 | 다시 읽은 결과 | 조치 |
+|---|---|---|---|
+| **V-06** | Medium · FOV를 4곳이 저장·복원 | **결함 아님 → Info로 내림.** `MonsterJarStage.cs:51`은 자기 전용 카메라(`JarCamera`, RenderTexture)라 메인 카메라와 무관하다. `ToolUser.cs:83-85`는 매 프레임 `cam.fieldOfView = baseFov * zoom`을 다시 쓰고, `BazookaSkill.cs:166-174`도 매 프레임 `MoveTowards`로 다시 쓴다. 그래서 `WitchRevealCamera`(실행 순서 1000, 매 프레임 덮어씀)가 연출을 끝내고 `ownFov`로 되돌리면 다음 프레임에 각자 원래 값으로 돌아온다. 고착 경로를 찾지 못했다 | 수정 없음. research.md 표에서 V-06을 Info로 고친다 |
+| **V-05** | Medium · 메시지 큐 강제 켜기 6곳 | **원인이 더 구체적이다.** PUN 원문 `PhotonNetworkPart.NewSceneLoaded`(1468-1475)는 `loadingLevelAndPausedNetwork`이면 `_AsyncLevelLoadingOperation = null`로 만들고 큐를 켠다. `PunSceneLoad`가 취소된 옛 로드를 되살리면(§46 후속) **옛 씬이 먼저 열리는 순간 PUN이 스스로 큐를 켜고 새 로드 참조를 버린다.** 그러면 새 씬이 열릴 때까지 메시지가 옛 씬에서 처리되고, `PunSceneLoad.IsBusy`도 새 로드가 진행 중인데 `false`가 된다. `GameManager`·`PlayerSpawner`의 강제 켜기는 이것을 거든다 | 4장 P3에서 원인부터 고친다. 확신 "추가 확인 필요" → "가능성 높음" |
+| **V-03** | Medium | 비용 대부분은 `NetJumpProbe`의 매 프레임 문자열이다. `StallWatch`(단계당 델리게이트 1번·250 ms 쉬는 스레드)와 `LoadTiming`(씬 전환 때만 로그)은 가볍다. 게다가 §73에서는 **실제 플레이어 빌드 로그(`[LoadTiming]`·`[Stall]`)로 원인을 찾았다** — 빌드에서 끄면 현장 진단을 잃는다 | 할당만 없앤다(P4). 빌드에서 끌지는 Q2로 묻는다 |
+
+---
+
+#### 1. 단계 개요
+
+| 단계 | 대상 | 내용 | 위험 | 확인 | 상태 |
+|---|---|---|---|---|---|
+| P0 | — | 사전 확인: 원문이 계획 작성 시점과 같은지, Console 0건 | — | `get_sha`·`read_console` | ✅ 2026-11-23 — 대상 18파일 원문 동일(끝 빈 줄 차이만), Console 0 |
+| P1 | **V-01** | 방장 교체 뒤 거대 괴물이 지난 밟기를 다시 판정하지 않게 | 낮음 | EditMode 새 시험 + 2대 | ✅ 2026-11-23 구현·EditMode 1/1·Play Mode 확인 — 멀티 확인 대기 |
+| P2 | **V-02** | 결과 화면 자동 복귀를 방장 교체에 맞게 | 낮음 | 2~3대 | ✅ 2026-11-23 구현·Play Mode 확인 — 멀티 확인 대기 |
+| P3 | **V-05** | 되살린 로드 동안 큐를 잡아 두기 + 강제 켜기 2곳 삭제 | 중간 | EditMode + 2대 씬 이동 | ✅ 2026-11-23 구현·EditMode 24/24·Play Mode 재현 확인 — 멀티 확인 대기 |
+| P4 | **V-03** | `NetJumpProbe` 할당 없애기(경고할 때만 문자열) | 매우 낮음 | Play Mode·프로파일러 | ✅ 2026-11-23 구현·Play Mode 측정 |
+| P5 | V-11·V-12·V-15·V-19 | 작은 정합성 고침 4건 | 낮음 | EditMode | ✅ 2026-11-23 구현·EditMode·Play Mode 확인 (V-11 멀티 확인 대기) |
+| P6 | V-13·V-14 | 스폰 지점 캐시·녹음기 조준의 매 프레임 검색 제거 | 매우 낮음 | Play Mode | ✅ 2026-11-23 구현·EditMode·Play Mode 확인 |
+| P7 | **V-04** | 바주카·거대 괴물 밟기 보호 규칙(처치·기절 모두) | 중간 | Play Mode | ✅ 2026-11-23 구현·EditMode·Play Mode 확인 |
+| P8 | V-16 | 죽은 코드 정리 | 매우 낮음 | 컴파일·EditMode | ✅ 2026-11-23 정리·컴파일·EditMode·Play Mode 확인 |
+| P9 | V-07 | 상태 크기 측정 → 결과에 따라 결정 | — | Play Mode 측정 | ✅ 2026-11-23 측정 — 4 KB 넘음, 줄이기는 별도 계획 |
+| P10 | V-08·V-09·V-10·V-17·V-18 | 구조 정리(동작 변경 없음) — **이번 범위 밖, 나중에 별도 계획·승인** | 중간 | 넓은 회귀 | ⏸ 보류(Q5) |
+| P11 | 문서 | research.md 정정(0장)·결과 기록·`Plan.md/README.md` 갱신 | — | — | ✅ 2026-11-23 — research.md 11차 표·상세 정정(V-03·V-05·V-06)·조치 현황, 부록 Z 원문 그대로, README 목록 갱신 |
+
+새 시험은 한 파일에 모은다: `Assets/Editor/Tests/Audit11Tests.cs`.
+
+---
+
+#### 2. P1 — V-01 거대 괴물 지난 밟기 재판정
+
+##### 2.1 현재 코드 (`Escape/Giant/GiantBrain.cs`)
+
+```csharp
+// 38
+private double judgedStompAt = -1;
+
+// 63-86
+private void Update()
+{
+    if (!PhotonNetwork.IsMasterClient || manager == null)
+    {
+        hasState = false; // 방장이 되면 방 속성에서 다시 읽는다
+        return;
+    }
+    if (!hasState)
+    {
+        if (!GiantState.TryGetCurrent(out state)) return;
+        hasState = true;
+    }
+    ...
+    // 발이 닿는 순간 판정(매 프레임 — 생각 주기에 묶이지 않게)
+    if (state.StompAt > 0 && state.StompAt != judgedStompAt && now >= state.StompAt + GiantRules.StompImpactSeconds)
+    {
+        judgedStompAt = state.StompAt;
+        Judge(state.StompCenter);
+    }
+```
+
+`state.StompAt`은 다음 밟기 전까지 지워지지 않는다. 방장이 아니던 클라이언트의 `judgedStompAt`은 −1이다. 그래서 방장이 되는 첫 프레임에 위 조건이 참이 되어, 지난 밟기 자리(`StompCenter`)에서 `Judge`가 다시 돈다.
+
+##### 2.2 수정
+
+판단을 순수 함수로 `GiantRules`에 둔다(시험 가능). `Escape/Giant/GiantRules.cs`의 밟기 상수 묶음(32-37) 아래에 추가한다.
+
+```csharp
+    // 밟기 판정 창(research.md V-01): 발이 닿은 뒤 이 시간 안에만 판정한다 — 방장이 늦게 알게 된 지난 밟기는 다시 판정하지 않는다.
+    public const float StompJudgeWindow = 2f;
+
+    // 지금 이 밟기를 판정해야 하는가.
+    public static bool ShouldJudgeStomp(double stompAt, double judgedAt, double now) =>
+        stompAt > 0 && stompAt != judgedAt
+        && now >= stompAt + StompImpactSeconds
+        && now < stompAt + StompImpactSeconds + StompJudgeWindow;
+
+    // 방장이 상태를 이어받을 때: 발이 이미 닿은 밟기는 이전 방장이 판정했다고 본다. 아직 닿지 않았으면 새 방장이 판정한다.
+    public static double AdoptJudgedStomp(double stompAt, double judgedAt, double now) =>
+        stompAt > 0 && now >= stompAt + StompImpactSeconds ? stompAt : judgedAt;
+```
+
+`GiantBrain.Update`를 고친다.
+
+```csharp
+        if (!hasState)
+        {
+            if (!GiantState.TryGetCurrent(out state)) return;
+            hasState = true;
+            judgedStompAt = GiantRules.AdoptJudgedStomp(state.StompAt, judgedStompAt, PhotonNetwork.Time); // V-01
+        }
+        ...
+        if (GiantRules.ShouldJudgeStomp(state.StompAt, judgedStompAt, now))
+        {
+            judgedStompAt = state.StompAt;
+            Judge(state.StompCenter);
+        }
+```
+
+- `StompJudgeWindow`(2초)는 두 번째 안전장치다. 저사양 방장의 프레임이 잠깐 멈춰도 정상 밟기를 놓치지 않을 만큼 넉넉하다(다음 밟기는 `StompSeconds + StompCooldown` = 1.2초 뒤부터라, 창이 겹쳐도 `StompAt`이 바뀌어 각각 판정된다).
+- 교체 순간 발이 아직 닿지 않은 밟기(0.4초 창)는 새 방장이 판정한다. 다만 이전 방장이 들고 있던 `stompUnit`(내리찍을 텐트·건물, 지역 필드)은 넘어오지 않는다. 그 한 번은 둘레 소품(`PropsAround`)만 맞는다 — 받아들인다(텐트·건물 한 단계가 덜 깎일 뿐).
+
+##### 2.3 시험 (`Audit11Tests.cs`)
+
+```csharp
+[Test]
+public void GiantStomp_NotJudgedAgainAfterMasterSwitch()
+{
+    double stomp = 100.0;
+    double afterImpact = stomp + GiantRules.StompImpactSeconds + 0.1;
+    // 새 방장은 발이 이미 닿은 밟기를 판정된 것으로 이어받는다
+    double judged = GiantRules.AdoptJudgedStomp(stomp, -1, afterImpact + 30.0);
+    Assert.AreEqual(stomp, judged);
+    Assert.IsFalse(GiantRules.ShouldJudgeStomp(stomp, judged, afterImpact + 30.0));
+    // 발이 닿기 전에 이어받으면 새 방장이 판정한다
+    double early = GiantRules.AdoptJudgedStomp(stomp, -1, stomp + 0.1);
+    Assert.AreEqual(-1, early);
+    Assert.IsTrue(GiantRules.ShouldJudgeStomp(stomp, early, afterImpact));
+    // 판정 창이 지난 밟기는 판정하지 않는다
+    Assert.IsFalse(GiantRules.ShouldJudgeStomp(stomp, -1, stomp + GiantRules.StompImpactSeconds + GiantRules.StompJudgeWindow + 0.01));
+}
+```
+
+##### 2.4 결과 ✅ (2026-11-23)
+- `GiantRules.StompJudgeWindow`·`ShouldJudgeStomp`·`AdoptJudgedStomp` 추가, `GiantBrain.Update`가 이어받을 때 `AdoptJudgedStomp`, 판정은 `ShouldJudgeStomp`.
+- 컴파일 오류 0, Console 오류·경고 0. EditMode `Audit11Tests.GiantStomp_NotJudgedAgainAfterMasterSwitch` 통과.
+- Play Mode(CandyForest, 오프라인 거대 괴물): 밟기 판정 정상(`[Giant] Stomped actor 1 … 2.6 m`). 밟은 뒤 `hasState=false`·`judgedStompAt=-1`로 새 방장을 흉내 내자 `judgedStompAt`이 지난 밟기 시각(49.924)으로 복원되고 다시 판정하지 않았다.
+- 남은 것: 2대 멀티(방장 창 닫기) — 사용자.
+
+##### 2.5 확인·영향
+- Play Mode(오프라인, `OfflineModeBootstrap` 거대 괴물 켬): 밟기가 평소처럼 사람을 판정하는지 본다(`[Giant] Stomped` 로그).
+- 2대: 밟은 뒤 그 자리에 다른 쿠키를 세우고 방장 창을 닫는다. 새 방장 로그에 같은 `StompAt`의 판정이 다시 나오지 않아야 한다.
+- 영향: `GiantBrain`·`GiantRules`만. `GiantPresenter`·`DestructionPresenter`는 `StompAt`을 연출에 그대로 쓰므로 건드리지 않는다. `GiantState` 형식은 바꾸지 않는다.
+
+---
+
+#### 3. P2 — V-02 결과 화면 자동 복귀
+
+##### 3.1 현재 코드 (`Monster/ResultScreenController.cs`)
+
+```csharp
+// 177-197
+private IEnumerator AutoReturnCountdown()
+{
+    float remaining = autoReturnDelay;
+    while (remaining > 0f)
+    {
+        if (lobbyButtonCountdownText != null)
+            lobbyButtonCountdownText.text = string.Format(lobbyCountdownFormat, Mathf.CeilToInt(remaining));
+        remaining -= Time.deltaTime;
+        yield return null;
+    }
+    OnLobbyButtonClicked();
+}
+
+public void OnLobbyButtonClicked()
+{
+    StopAllCoroutines();
+    if (PhotonNetwork.IsMasterClient)
+        RoomSceneTransition.LoadLevelForRoom(SceneNames.GameLobby); // 방 재개방은 대기실의 RoundStateResetter가 한다(§26.3)
+}
+```
+
+카운트다운이 끝났을 때 방장이 아니면 아무것도 하지 않고 끝난다. 나중에 방장이 되어도 다시 시도하지 않는다.
+
+##### 3.2 수정
+
+"복귀할 때가 됐다"를 상태로 남기고, 방장이 되는 순간에도 시도한다. 새 Room Prop 없이 이 클래스 안에서 끝난다.
+
+```csharp
+    private bool returnDue;       // 이 화면의 카운트다운이 끝났거나 버튼을 눌렀다
+    private bool returnRequested; // 방장으로서 대기실 이동을 이미 요청했다
+
+    private IEnumerator AutoReturnCountdown()
+    {
+        float remaining = autoReturnDelay;
+        while (remaining > 0f)
+        {
+            if (lobbyButtonCountdownText != null)
+                lobbyButtonCountdownText.text = string.Format(lobbyCountdownFormat, Mathf.CeilToInt(remaining));
+            remaining -= Time.deltaTime;
+            yield return null;
+        }
+        OnLobbyButtonClicked();
+    }
+
+    public void OnLobbyButtonClicked()
+    {
+        StopAllCoroutines();
+        returnDue = true;
+        TryReturnToLobby();
+    }
+
+    // 결과 화면을 본 사람 중 "복귀할 때가 된" 사람이 방장이면 옮긴다. 방장이 나가면 새 방장이 이어서 옮긴다(research.md V-02).
+    private void TryReturnToLobby()
+    {
+        if (!returnDue || returnRequested || !PhotonNetwork.IsMasterClient) return;
+        returnRequested = true;
+        RoomSceneTransition.LoadLevelForRoom(SceneNames.GameLobby); // 방 재개방은 대기실의 RoundStateResetter가 한다(§26.3)
+    }
+
+    public override void OnMasterClientSwitched(Player newMasterClient)
+    {
+        returnRequested = false; // 이전 방장의 요청이 끝나지 않았을 수 있다 — 아직 이 씬이면 다시 요청한다
+        TryReturnToLobby();
+    }
+```
+
+- `RoomSceneTransition.LoadLevelForRoom`은 로드 중이면 미뤘다가 이어 간다(`TickDeferred`). 이전 방장이 이미 이동을 시작했다면 방 씬(`curScn`)이 바뀌어 `RoomSceneFollower`가 따라가고, 이 컴포넌트는 씬과 함께 사라진다. 두 번 부르는 일은 `IsBusy`가 막는다.
+- `using Photon.Realtime;`은 이미 있다(`Player` 사용 중).
+
+##### 3.3 결과 ✅ (2026-11-23)
+- `ResultScreenController`에 `returnDue`·`returnRequested`·`TryReturnToLobby`·`OnMasterClientSwitched` 추가(버튼 `OnLobbyButtonClicked` 이름·공개 유지).
+- 컴파일 오류 0, Console 오류·경고 0(재컴파일 때 PUN 안내 1건은 무관).
+- Play Mode(CandyForest, 오프라인): (A) 결과(`EscapeEnded`)를 쓰자 약 13초 뒤 `GameLobbyScene`으로 자동 복귀. (B) 카운트다운이 끝난 상태(`returnDue=true`)에서 `OnMasterClientSwitched`를 부르자 즉시 대기실로 이동.
+- 남은 것: 2~3대 멀티(카운트다운 끝난 뒤 방장 나가기) — 사용자.
+
+##### 3.4 확인·영향
+- 2~3대: (1) 평소처럼 12초 뒤 모두 대기실로 간다. (2) 방장 아닌 쪽 카운트다운이 끝난 뒤 방장이 나간다 → 남은 사람이 곧바로 대기실로 간다. (3) 결과 화면 중 방장이 바뀌기만 한다(나가지 않음) → 두 번 로드되지 않는다.
+- 영향: 이 파일만. 버튼(`OnLobbyButtonClicked`)은 프리팹에 연결돼 있으므로 이름·공개 범위를 바꾸지 않는다.
+
+---
+
+#### 4. P3 — V-05 되살린 로드 동안 메시지 큐
+
+##### 4.1 원인 (PUN 원문)
+
+```csharp
+// Photon/PhotonUnityNetworking/Code/PhotonNetwork.cs 3057-3072
+public static void LoadLevel(string levelName)
+{
+    ...
+    PhotonNetwork.IsMessageQueueRunning = false;
+    loadingLevelAndPausedNetwork = true;
+    _AsyncLevelLoadingOperation = SceneManager.LoadSceneAsync(levelName, LoadSceneMode.Single);
+}
+
+// PhotonNetworkPart.cs 1468-1475 (씬이 열릴 때)
+internal static void NewSceneLoaded()
+{
+    if (loadingLevelAndPausedNetwork)
+    {
+        _AsyncLevelLoadingOperation = null;
+        loadingLevelAndPausedNetwork = false;
+        PhotonNetwork.IsMessageQueueRunning = true;
+    }
+    ...
+```
+
+`PunSceneLoad.Load`·`RescueCancelled`가 취소된 옛 로드 A를 되살리면, A가 새 로드 B보다 먼저 열린다. 그 순간 PUN은 큐를 켜고 `_AsyncLevelLoadingOperation`(B)을 null로 만든다. 결과는 둘이다.
+1. B가 열릴 때까지 들어오는 메시지(새 씬용 `Instantiate`·RPC)를 A에서 처리한다.
+2. `PunSceneLoad.IsBusy`(`Current != null && !isDone`)가 B 로드 중인데 `false`가 되어, `RoomSceneTransition`의 미루기와 `GameStartAuthority`의 "씬 이동 중" 거절이 뚫린다.
+
+`GameManager.Start:49`·`PlayerSpawner.SpawnLocalPlayer:78`의 무조건 켜기는 A의 `Start`에서 이것을 한 번 더 한다.
+
+##### 4.2 수정
+
+**(1) `Core/PunSceneLoad.cs` — 마지막으로 부른 로드를 우리가 들고 있는다.**
+
+```csharp
+    private static AsyncOperation newest;   // 마지막 LoadLevel의 로드 — PUN이 참조를 버려도(NewSceneLoaded) 끝날 때까지 들고 있다
+    private static bool holdingQueue;       // 되살린 옛 씬이 먼저 열려 큐를 우리가 멈춰 두었다
+
+    public static int QueueHoldCount { get; private set; } // 시험·로그용
+
+    public static bool IsBusy
+    {
+        get
+        {
+            if (newest != null && !newest.isDone) return true; // PUN이 참조를 버린 새 로드도 진행 중이면 바쁘다(V-05)
+            if (OperationField == null)
+            {
+                float p = PhotonNetwork.LevelLoadingProgress;
+                return p > 0f && p < 1f;
+            }
+            AsyncOperation op = Current;
+            return op != null && !op.isDone;
+        }
+    }
+
+    public static void Load(string sceneName)
+    {
+        AsyncOperation before = Current;
+        Application.backgroundLoadingPriority = ThreadPriority.High;
+        PhotonNetwork.LoadLevel(sceneName);
+        newest = Current;
+        if (before != null && !before.isDone && !before.allowSceneActivation)
+        {
+            before.allowSceneActivation = true;
+            RescueCount++;
+            Debug.LogWarning($"[RoomSync] PUN cancelled an unfinished scene load while loading '{sceneName}' — let it finish so later loads are not blocked.");
+        }
+    }
+
+    // 매 프레임(RoomSceneFollower, PUN이 메시지를 처리하는 LateUpdate보다 먼저): 새 로드가 끝나지 않았는데 PUN이 그 참조를 버렸으면
+    // (되살린 옛 씬이 먼저 열림) 큐를 다시 멈춘다. 새 로드가 끝나면 켠다 — 그때는 PUN이 스스로 켜지 않는다(이미 플래그를 썼다).
+    public static void HoldQueueForNewestLoad()
+    {
+        if (newest == null) return;
+        if (newest.isDone)
+        {
+            newest = null;
+            if (!holdingQueue) return;
+            holdingQueue = false;
+            PhotonNetwork.IsMessageQueueRunning = true;
+            RoomSyncLog.Note("Newest scene load finished — message queue resumed.");
+            return;
+        }
+        if (ReferenceEquals(newest, Current)) return; // 평소: PUN이 로드를 들고 큐를 멈춰 두었다
+        if (!PhotonNetwork.IsMessageQueueRunning) return;
+        PhotonNetwork.IsMessageQueueRunning = false;
+        if (!holdingQueue) { holdingQueue = true; QueueHoldCount++; RoomSyncLog.Note("A rescued old scene opened first — holding the message queue until the newest load finishes."); }
+    }
+```
+
+`RescueCancelled`에서 `watched`를 새 로드로 바꾸는 곳도 같은 원리로 `newest`를 갱신한다(`watched = inRoom ? op : null;` 다음 줄에 `if (inRoom && op != null) newest = op;`). 방을 나가면 `newest`·`holdingQueue`를 비운다(`RoomSceneFollower`의 방 상태 검사에서 `PunSceneLoad.Reset()` 호출).
+
+**(2) `Core/RoomSceneFollower.cs` — 매 프레임 먼저 부른다.**
+
+```csharp
+[DefaultExecutionOrder(-1000)] // 씬의 Start(큐를 켜던 코드)보다는 늦고, PUN의 LateUpdate 메시지 처리보다 먼저
+public class RoomSceneFollower : MonoBehaviourPunCallbacks
+{
+    ...
+    private void Update()
+    {
+        PunSceneLoad.HoldQueueForNewestLoad(); // V-05 — 0.25초 주기 앞에서 매 프레임
+        float now = Time.realtimeSinceStartup;
+        if (now < nextTick) return;
+        ...
+```
+
+`RestoreQueueIfStuck`는 `loading`(`IsBusy`)일 때 손대지 않으므로, 잡아 둔 큐를 3초 뒤에 풀어 버리지 않는다.
+
+**(3) 강제 켜기 2곳 삭제.**
+
+```csharp
+// GameManager/GameManager.cs 46-54
+private void Start()
+{
+    Time.timeScale = 1.0f; // 일시정지 풀어주기
+    // (삭제) PhotonNetwork.IsMessageQueueRunning = true; — 큐는 PUN(NewSceneLoaded)과 RoomSceneFollower가 관리한다(V-05)
+    StartCoroutine(SendConnectedMessageWhenInRoom());
+}
+
+// GameManager/PlayerSpawner.cs 76-78
+// (삭제) PhotonNetwork.IsMessageQueueRunning = true;
+```
+
+`RoomExitController.cs:32,50`(방을 떠날 때)·`RegionMove.cs:52`(지역 이동)·`RoomSceneFollower.cs:124`(멈춤 복구)는 남긴다 — 방을 떠나거나 복구하는 경로라 씬 사이 메시지 문제가 없다.
+
+##### 4.3 결과 ✅ (2026-11-23)
+- 계획과 다르게 한 점: 평소 로드에서도 씬이 열린 직후 한 프레임은 `isDone`이 false일 수 있어, **"취소된 로드를 실제로 되살렸고 그 옛 로드가 먼저 끝났을 때"만** 큐를 잡도록 좁혔다(`rescued`·`newest` 쌍, `Track`). PUN 자동 동기화가 새 로드를 시작한 경우(`RescueCancelled`)도 추적한다. `MaxHoldSeconds` 30초 안전 해제, `RoomSceneFollower.OnLeftRoom` → `PunSceneLoad.Reset`.
+- `GameManager.Start`·`PlayerSpawner.SpawnLocalPlayer`의 강제 켜기 삭제. `RoomSceneFollower`에 `[DefaultExecutionOrder(-1000)]` + 매 프레임 `HoldQueueForNewestLoad`.
+- 컴파일 오류 0. EditMode: `Audit11Tests`(새 `MessageQueue_OnlyResumedByAllowedFiles` 포함)·`RoomSyncTests`·`Request1031Tests` 24/24.
+- Play Mode(오프라인): (1) 맵 → 대기실 평소 이동: 큐 잡기 0회, 큐 켜짐. (2) 같은 프레임에 맵 → 대기실 두 번 로드(`AutomaticallySyncScene` 실행 중만 켬): 되살리기 1회 → 로그 순서 "옛 씬(CandyForest) 먼저 열림 — 큐 잡음" → "새 로드 끝남 — 큐 다시 켬", 최종 씬 대기실, 큐 켜짐·잡기 해제.
+- 관찰(이번 범위 밖): 되살린 옛 씬이 맵이면 그 짧은 동안 맵 씬의 `PlayerSpawner`가 캐릭터를 만들 수 있다(큐와 무관한 `PhotonNetwork.Instantiate`). 씬과 함께 사라지지만 다른 화면에 생성 이벤트가 갈 수 있어, 멀티 확인 때 함께 본다.
+- 남은 것: 2대 멀티(§46 후속 재현 — 대기실 로드 중 시작) — 사용자.
+
+##### 4.4 시험·확인
+- EditMode: `PunSceneLoad.IsBusy`가 리플렉션 필드를 쓰는지 확인하는 기존 시험(`Sources_AllSceneLoadsGoThroughPunSceneLoad`)을 돌린다. 새 시험으로 "모든 `IsMessageQueueRunning = true`가 허용 목록 파일 안에만 있다"를 소스 검사로 강제한다(기존 `BuildSceneTests`와 같은 방식).
+- Play Mode(오프라인): 대기실 ↔ 맵을 오가며 `[RoomSync]` 로그와 캐릭터 생성이 정상인지 본다.
+- 2대: §46 후속 재현(대기실 로드 중 방장이 시작) → `QueueHoldCount`가 오르고, 사라질 씬에서 `Instantiate` 로그가 나오지 않으며, 새 씬에서 캐릭터가 한 번만 생기는지 본다.
+- 위험: 큐를 잡아 둔 채 새 로드가 끝나지 않으면 메시지가 멈춘다. 그래서 `newest.isDone`이 되면 반드시 풀고, 방을 나가면 비운다. 예외 경로를 막는 안전장치로 "잡은 지 30초 넘으면 풀고 경고"를 둔다.
+
+---
+
+#### 5. P4 — V-03 `NetJumpProbe` 할당 없애기
+
+##### 5.1 현재 코드 (`Dev/NetJumpProbe.cs` 60-77, 94-108)
+
+```csharp
+Check(c.gameObject.transform, $"{c.Role} actor {c.View.OwnerActorNr}", Describe(c));
+...
+else if (v != null && v.isActiveAndEnabled) Check(v.transform, $"AI {v.Id}", m != null ? $"route rev {m.Routes.Revision}" : "-");
+...
+private void Check(Transform t, string who, string why)
+```
+
+문자열은 경고를 낼 때만 쓰이는데 매 프레임 미리 만든다.
+
+##### 5.2 수정 — 대상을 넘기고, 경고할 때만 문자열을 만든다
+
+```csharp
+            Check(c.gameObject.transform, c, null);
+        ...
+            else if (v != null && v.isActiveAndEnabled) Check(v.transform, null, v);
+
+    private void Check(Transform t, IGameCharacter character, DecoyView decoy)
+    {
+        if (!firstSeen.TryGetValue(t, out float born)) firstSeen[t] = born = Time.unscaledTime;
+        if (last.TryGetValue(t, out Vector3 p) && Time.unscaledTime - born >= SpawnGrace)
+        {
+            float moved = Vector3.Distance(p, t.position);
+            if (moved > JumpMeters + MaxLegitSpeed * Time.unscaledDeltaTime)
+            {
+                JumpCount++;
+                Debug.LogWarning($"[NetJump] {Who(character, decoy)} jumped {moved:F1} m in one frame ({Why(character)}, frame {Time.unscaledDeltaTime * 1000f:F0} ms, " +
+                                 $"master {PhotonNetwork.MasterClient?.ActorNumber}, ping {PhotonNetwork.GetPing()} ms)");
+            }
+        }
+        last[t] = t.position;
+    }
+
+    private static string Who(IGameCharacter c, DecoyView d) => c != null ? $"{c.Role} actor {c.View.OwnerActorNr}" : $"AI {d.Id}";
+
+    private static string Why(IGameCharacter c)
+    {
+        if (c != null) return Describe(c);
+        EscapeManager m = EscapeManager.Instance;
+        return m != null ? $"route rev {m.Routes.Revision}" : "-";
+    }
+```
+
+- 로그 내용은 지금과 같다.
+- 1초마다 하는 `FindObjectsByType<DecoyView>`는 그대로 둔다(초당 1번, 영향 작음). P6에서 `DecoyPresenter` 목록 접근자를 만들면 그것으로 바꾼다.
+- **Q2**: 진단 도구를 정식 빌드에서도 켜 둘지 정한다. 권장은 **유지**다 — §73 원인을 실제 플레이어 로그로 찾았다. 끄기로 하면 각 `Bootstrap`에 `if (!(Application.isEditor || Debug.isDebugBuild)) return;`을 넣고, `StallWatch.Mark`·`LoadTiming.Mark`는 인스턴스가 없으면 바로 돌아오게 한다(게임 코드의 호출 16곳은 그대로 둔다 — V-18과 분리).
+
+##### 5.3 결과 ✅ (2026-11-23)
+- `Check(Transform, IGameCharacter, DecoyView)` + `Who`·`Why`로 바꿔 경고할 때만 문자열을 만든다. 진단 도구는 정식 빌드에서도 켜 둔다(Q2).
+- 컴파일 오류 0. Play Mode(CandyForest, 오프라인, AI 10마리): `LateUpdate` 3,000번 호출의 메모리 증가 0 B / 12 KB(호출당 평균 4 B 이하 — 리플렉션 호출 잡음), 같은 조건에서 예전 방식 문자열은 프레임당 226 B(AI 70마리면 약 1.6 KB).
+- AI 하나를 한 프레임에 10 m 옮기자 `[NetJump] AI 10 jumped 10.0 m in one frame (route rev 41, …)` — 예전과 같은 문구.
+- (측정 메모: 이 Mono 런타임에서는 `GC.GetAllocatedBytesForCurrentThread`가 0만 돌려줘 `GC.GetTotalMemory` 차이로 쟀다.)
+
+##### 5.4 확인
+- 프로파일러(개발 빌드 또는 에디터 Play Mode, AI가 많은 맵): `NetJumpProbe.LateUpdate`의 GC Alloc이 0 B/프레임인지 본다.
+- 순간이동 재현(F9 네트워크 흉내)으로 `[NetJump]` 경고 문구가 전과 같은지 본다.
+
+---
+
+#### 6. P5 — 작은 정합성 고침 4건
+
+##### 6.1 V-11 같은 쿠키 이중 확정 (`Monster/GrabKillAuthority.cs`)
+
+현재(55):
+```csharp
+bool alive = !RoomState.IsBroken(victim) && !RoomState.IsMonster(victim.ActorNumber);
+```
+`IsBroken`은 캐시를 읽는다. 방장이 방금 쓴 `HitCount`는 서버가 되돌려 줄 때까지 캐시에 없다(PUN 기본 `BroadcastPropsChangeToAll`).
+
+수정:
+```csharp
+    private static readonly HashSet<int> confirmedVictims = new HashSet<int>(); // 이번 씬에서 확정한 피해자(캐시 반영 전 이중 확정 방지 — V-11)
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        lastConfirmAt.Clear();
+        catches.Clear();
+        confirmedVictims.Clear();
+    }
+    ...
+        bool alive = !RoomState.IsBroken(victim) && !confirmedVictims.Contains(victim.ActorNumber) && !RoomState.IsMonster(victim.ActorNumber);
+    ...
+        lastConfirmAt[monsterActor] = Time.time;
+        confirmedVictims.Add(victim.ActorNumber);
+        AuthorityProps.SetPlayer(victim, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Monster } });
+```
+방장이 바뀌면 새 방장의 집합은 비어 있지만, 그때는 캐시가 이미 반영돼 있다.
+
+##### 6.2 V-12 문 대기 쓰기 (`Environment/InteractableDoor.cs`)
+
+현재(32): `private static readonly Hashtable masterPendingWrites = new Hashtable();` — 방장 교체·`DoorStates` null 갱신 때만 비운다.
+
+수정(`GrabKillAuthority`와 같은 방식):
+```csharp
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void ClearPendingOnSceneLoad()
+    {
+        SceneManager.sceneLoaded -= OnAnySceneLoaded;
+        SceneManager.sceneLoaded += OnAnySceneLoaded;
+    }
+
+    private static void OnAnySceneLoaded(Scene scene, LoadSceneMode mode) => masterPendingWrites.Clear(); // 씬이 바뀌면 이전 맵의 대기 쓰기를 버린다(V-12)
+```
+`using UnityEngine.SceneManagement;`을 추가한다.
+
+##### 6.3 V-15 투척 이중 결론 (`Escape/ToolHitReceiver.cs`)
+
+현재(31-34): 투척 결론(`d[7]` = 투척 번호)을 받으면 매번 효과를 적용한다.
+
+수정:
+```csharp
+    private static readonly HashSet<int> finishedProjectiles = new HashSet<int>(); // 이번 씬에서 끝난 투척 번호(방장 교체 때 두 번 끝남 — V-15)
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void ClearOnSceneLoad()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => finishedProjectiles.Clear(); // ProjectileSystem 번호는 씬마다 1부터
+
+    public static void Handle(object data)
+    {
+        ...
+        if (d.Length > 7 && d[7] is int projectileId)
+        {
+            if (!finishedProjectiles.Add(projectileId)) return;
+            if (ProjectileSystem.Instance != null) ProjectileSystem.Instance.OnFinished(projectileId, point);
+            Apply(item, targets, point, color, hitAt, knock);
+```
+방장 쪽 부수 효과(`BazookaExplode`의 사망·파괴)는 이전 방장이 이미 썼다면 같은 값이라 무해하다. 파괴가 한 번 더 맞는 경우만 남는데, 드물어서 받아들인다.
+
+##### 6.4 V-19 시작 권한 정적 값 (`Lobby/GameStartAuthority.cs`)
+
+현재: `lastStartTime`(20)·`pendingRequester`(26)가 방을 나가도 남는다.
+
+수정(`MasterRequestResend.Watcher`와 같은 방식):
+```csharp
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void WatchRoomLeave() => PhotonNetwork.AddCallbackTarget(new RoomLeaveWatcher());
+
+    // 방을 나가면 이 방의 시작 기록을 버린다(V-19). 같은 맵 피하기(lastMap)는 남긴다 — Q3.
+    private sealed class RoomLeaveWatcher : IMatchmakingCallbacks
+    {
+        public void OnLeftRoom()
+        {
+            lastStartTime = float.NegativeInfinity;
+            pendingRequester = -1;
+            pendingUntil = float.NegativeInfinity;
+        }
+        public void OnFriendListUpdate(List<FriendInfo> friendList) { }
+        public void OnCreatedRoom() { }
+        public void OnCreateRoomFailed(short returnCode, string message) { }
+        public void OnJoinedRoom() { }
+        public void OnJoinRoomFailed(short returnCode, string message) { }
+        public void OnJoinRandomFailed(short returnCode, string message) { }
+    }
+```
+
+##### 6.5 결과 ✅ (2026-11-23)
+- V-11 `GrabKillAuthority.confirmedVictims`(씬 로드 때 비움), V-12 `InteractableDoor` 씬 로드 때 `masterPendingWrites` 비움, V-15 `ToolHitReceiver.finishedProjectiles`(씬 로드 때 비움, `IsFinishedProjectile`), V-19 `GameStartAuthority.RoomLeaveWatcher`(시작 시각·대기 요청만 초기화, `lastMap` 유지 — Q3).
+- 컴파일 오류 0. EditMode 새 시험: `DoorPendingWrites_ClearedOnSceneLoad`, `GameStart_RoomLeaveClearsStartRecord`, `GrabKill_ChecksConfirmedVictims`(소스 확인) 통과. (계획서의 `System.Collections.Hashtable` 캐스트는 Photon `Hashtable`이라 `IDictionary`로 고쳐 씀.)
+- Play Mode(CandyForest, 오프라인): 같은 투척 번호(9001)로 물풍선 결론을 두 번 넣자 두 번째는 새 효과 오브젝트 0개(무시됨). 맵 로드 직후 문 대기 쓰기 0건.
+- 남은 것: V-11은 괴물 2명이 필요해 2대 이상 멀티 — 사용자.
+
+##### 6.6 시험 (`Audit11Tests.cs`)
+- V-11: `GrabKillAuthority`는 Photon 상태에 묶여 있어 단위 시험이 어렵다. 소스 검사로 "`alive` 판정이 `confirmedVictims`를 본다"를 확인하고, Play Mode에서 괴물 2명(오프라인은 1명이라 2대 필요)으로 확인한다.
+- V-15: `ToolHitReceiver.Handle`에 같은 투척 번호를 두 번 넣어 두 번째가 무시되는지(효과 적용 횟수) 확인한다 — 오프라인 방에서 가능.
+
+---
+
+#### 7. P6 — V-13·V-14 매 호출 검색 제거
+
+##### 7.1 V-13 스폰 지점 (`Core/SceneSpawnPoints.cs`)
+
+현재: `GameObject.Find(spawnPointName)`을 부를 때마다 한다. `EscapeManager.cs:815,822`(`FallbackDropPoint`·`IsNearCookieSpawn`)도 각자 찾는다. 후자는 방장의 `EscapeAuthority.JudgeSkyFall:335`에서 0.2초마다 쿠키 수만큼 불린다.
+
+수정 — 씬당 한 번 찾아 캐시한다.
+```csharp
+public static class SceneSpawnPoints
+{
+    public const string Cookie = "PlayerSpawnPos";
+    public const string Monster = "MonsterSpawnPos";
+
+    private static int cachedScene = -1;
+    private static readonly Dictionary<string, Transform> cache = new Dictionary<string, Transform>();
+
+    // 스폰 지점은 씬에 고정이라 씬마다 한 번만 찾는다(research.md V-13).
+    public static Transform Find(string name)
+    {
+        int scene = SceneManager.GetActiveScene().handle;
+        if (scene != cachedScene) { cache.Clear(); cachedScene = scene; }
+        if (cache.TryGetValue(name, out Transform t) && t != null) return t;
+        GameObject go = GameObject.Find(name);
+        t = go != null ? go.transform : null;
+        if (t != null) cache[name] = t;
+        return t;
+    }
+
+    public static bool TryFindClearPosition(string spawnPointName, float range, out Vector3 position)
+    {
+        Transform spawnPoint = Find(spawnPointName);
+        ...
+```
+바꿀 곳: `EscapeManager.cs:770,815,822`, `GiantBrain.cs:650`, `PlayerSpawner.cs:51,69`, `MonsterJoinController.cs:28` → `SceneSpawnPoints.Find(...)`. `PlayerSpawner`의 사분면 지점(`Spawn_Cookie_Q1~4`)도 같은 함수로 찾는다.
+
+##### 7.2 V-14 녹음기 조준 (`Escape/ToolUser.cs:125-140`)
+
+현재: 녹음기를 든 동안 매 프레임 `FindObjectsByType<DecoyView>`.
+
+수정 — `DecoyPresenter`가 이미 가진 사전을 읽는다.
+```csharp
+// Escape/DecoyPresenter.cs
+    public Dictionary<int, DecoyView>.ValueCollection Views => views.Values; // 할당 없이 순회(V-14)
+
+// Escape/ToolUser.cs
+    private DecoyPresenter decoys;
+    ...
+        if (decoys == null && manager != null) decoys = manager.GetComponent<DecoyPresenter>();
+        if (decoys == null) return null;
+        foreach (DecoyView v in decoys.Views)
+        {
+            if (v == null) continue;
+            ...
+```
+`NetJumpProbe`의 1초 검색도 같은 접근자로 바꾼다(P4와 묶음). 같은 묶음에서 `EscapeAuthority.ApplyDecoyHits:1856`의 `manager.GetComponent<DecoyBrain>()`를 `DecoyBrain.Instance`로 바꾼다.
+
+---
+
+##### 7.3 결과 ✅ (2026-11-23)
+- V-13 `SceneSpawnPoints.Find`(씬 핸들별 캐시, 없는 지점도 기억, 파괴되면 다시 찾음). 바꾼 곳: `EscapeManager` 3곳·`GiantBrain`·`PlayerSpawner` 2곳·`MonsterJoinController`·`SceneSpawnPoints.TryFindClearPosition`. 새 소스 시험 `GameObjectFind_OnlyInSceneSpawnPoints` 통과(런타임 `GameObject.Find`는 이 파일에만).
+- V-14 `DecoyPresenter.Views` + `ToolUser.PickOwnDecoy`가 그 목록을 씀, `EscapeAuthority.ApplyDecoyHits`는 `DecoyBrain.Instance`. `NetJumpProbe`의 1초 주기 검색은 그대로 뒀다(초당 1회 — 목록 복사가 오히려 할당이 됨).
+- Play Mode(CandyForest, 오프라인): 쿠키가 사분면 시작 자리에 생성됨, `Find` 두 번이 같은 객체, `IsNearCookieSpawn`·`FallbackDropPoint` 정상, 없는 이름은 null. AI 목록 10 = 씬의 `DecoyView` 10, 쿠키를 AI 옆에 두고 조준하자 그 AI(1번)를 고름. Console 경고는 시험용 순간이동에 대한 `[NetGuard]` 1건(정상 반응).
+
+#### 8. P7 — V-04 바주카·밟기 보호 규칙 (Q1: 보호 적용, 밟기 포함, 기절도 막음)
+
+##### 8.1 현재 코드 (`Escape/EscapeAuthority.cs` 777-790)
+
+```csharp
+GiantBrain.CollectTargets(blastPeople);
+int kills = 0;
+foreach (IGameCharacter c in blastPeople)
+{
+    if (c.Role == CharacterRole.Monster) continue;
+    Vector3 body = c.gameObject.transform.position + Vector3.up * 0.9f;
+    BazookaRules.Effect e = BazookaRules.EffectAt(Vector3.Distance(at, body), Blocked(at, body));
+    if (e == BazookaRules.Effect.Kill)
+    {
+        AuthorityProps.SetPlayer(c.View.Owner, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Bazooka } });
+        kills++;
+    }
+    else if (e == BazookaRules.Effect.Stun) stunned.Add(c.View.ViewID);
+}
+```
+
+잡기(`GrabKillAuthority.cs:56-62`)는 `EscapeManager.IsVehicleProtected`와 `cookie.IsDodgeInvulnerable`이면 거절한다. 바주카는 둘 다 보지 않는다.
+
+##### 8.2 수정안(보호가 맞다고 정하면)
+
+```csharp
+// Escape/KillRules.cs (새 파일) — 잡기·바주카가 함께 쓰는 "지금 해칠 수 없는가"
+public static class KillRules
+{
+    public static bool IsShielded(IGameCharacter c)
+    {
+        if (c == null || c.View == null || c.View.Owner == null) return true;
+        int actor = c.View.Owner.ActorNumber;
+        if (EscapeManager.HasLeftMap(actor) || EscapeManager.IsVehicleProtected(actor)) return true;
+        return c is HideOrSeekPlayer cookie && cookie.IsDodgeInvulnerable;
+    }
+}
+
+// EscapeAuthority.BazookaExplode
+    if (c.Role == CharacterRole.Monster || KillRules.IsShielded(c)) continue; // 보호 중이면 처치도 기절도 없음(V-04)
+
+// GrabKillAuthority.TryConfirm — 같은 규칙으로 바꾼다(지금 동작과 같음, 판정 한 곳으로)
+    bool onMap = !EscapeManager.HasLeftMap(victim.ActorNumber) && !EscapeManager.IsVehicleProtected(victim.ActorNumber);
+```
+거대 괴물 밟기에도 같은 규칙을 쓴다(Q1 결정). `Escape/Giant/GiantBrain.cs` `Judge`(558-580):
+
+```csharp
+        foreach (IGameCharacter c in targets)
+        {
+            Vector3 p = c.gameObject.transform.position;
+            if (!GiantRules.InStompBody(GiantRules.BodyOfStomp(center, state.Yaw), p)) continue;
+            if (KillRules.IsShielded(c)) // 호박 마차 안·대포 비행·회피 중은 밟혀도 산다(V-04, Q1)
+            {
+                Debug.Log($"[Giant] Actor {c.View.Owner.ActorNumber} was shielded (vehicle or dodge).");
+                continue;
+            }
+            if (GiantDestruction.IsProtected(p, Units, out DestructibleUnit shelter))
+            ...
+```
+- 몸통 밟기(`TryBodyStomp`, 495-512)가 고르는 대상에서도 보호 중인 사람을 뺀다 — 그렇지 않으면 거대 괴물이 마차 앞에서 헛밟기를 반복한다.
+- `IsShielded`는 괴물에게도 적용된다(괴물은 탈것·회피가 없어 늘 `false` — 동작 변화 없음). 탈출한 사람은 `CollectTargets`가 이미 뺀다.
+- 기절도 막는다: 바주카는 `continue`로 처치·기절 판정 앞에서 건너뛴다. 밟기에는 기절이 없다.
+- 확인(오프라인 Play Mode, 거대 괴물·스파이 켬): 호박 마차를 타고 문이 닫힌 뒤, 콜라 대포로 날아가는 중, 회피 중에 바주카와 밟기를 각각 맞는다 → 처치·기절 없음 로그. 보호가 풀린 뒤에는 평소처럼 맞는다.
+
+---
+
+##### 8.3 결과 ✅ (2026-11-23)
+- 새 `Escape/KillRules.cs`: `IsShielded`(탈출함·`IsVehicleProtected`·회피 무적), `IsDecoyShielded`(하늘 대포 비행 중인 AI — `DecoyCatch`와 같은 기준, 계획에 더한 것).
+- 적용: `EscapeAuthority.BazookaExplode`(사람 — 처치·기절 모두 건너뜀, AI 비행 중 건너뜀), `GiantBrain.Judge`(밟기 판정, 로그 `[Giant] … was shielded`), `GiantBrain.TryBodyStomp`(보호 중인 사람은 몸통 밟기 대상에서 뺌). `GrabKillAuthority`는 그대로 뒀다 — 같은 조건을 이미 따로 검사하며, 거절 이유(회피/탈것)를 구분해 로그를 남기므로 묶지 않았다.
+- 컴파일 오류 0. EditMode `BazookaAndStomp_UseKillRules` 통과(`Audit11Tests` 7/7).
+- Play Mode(CandyForest, 오프라인, 사냥 단계): 바주카 (A) 회피 중 1 m — 처치·기절 0, (B) 호박 마차 보호 중(문 닫힘 뒤) 1 m — 처치·기절 0, (C) 보호 없음 4.5 m — 기절 대상에 포함·처치 없음. 밟기 (D) 회피 중 — `shielded` 로그, 처치 없음, (E) 보호 없음 — 쓰러짐(`DeathCause.Giant`). Console 오류·경고 0.
+- 확인하지 못한 것: 하늘 대포 비행 중인 AI(Heaven Of Bakery 맵 전용) — 멀티 확인 때 함께.
+
+#### 9. P8 — V-16 죽은 코드 정리
+
+지울 것(참조 0 · 씬·프리팹 배치 0을 확인함):
+
+| 파일:줄 | 지울 것 | 메모 |
+|---|---|---|
+| `Escape/EscapeAuthority.cs:1510-1528` | `SearchBomb(int, Vector3)` | `case EscapeOp.SearchBomb`(614)는 남긴다 — 옛 클라이언트 요청을 무시하는 자리. enum 값 24도 남긴다(번호 재사용 금지) |
+| `Escape/EscapeAuthority.cs:117,183` | `kitCount`·`spyExtras` 계산과 `_ = …` | 118-175줄 주석 블록도 함께(옛 배치 — 기록은 `Request1009Plan.md`에 있다) |
+| `Escape/SkateVisual.cs` | 파일 전체 + `.meta` | `SkateFeetView`가 대신. 삭제 전 `_CleanupBackup/2026-11-23/`로 옮긴다(§47과 같은 방식) |
+| `Unit/HideOrSeekPlayer.cs:72-81` | `TeleportAfter`·`TeleportRoutine` | |
+| `Escape/StunReceiver.cs:63` | `Jail` | 감옥 풍선 흔적 |
+| `Escape/EscapeNet.cs:3-6` | `EscapeNet` 클래스 | 파일의 enum·구조체는 남긴다 |
+| `GameManager/RoomSettingsMenu.cs:76` | `CurrentMinutes` | |
+| 9.2절 접근자들 | `PlayMusic`, `PickOutput`, `SearchBombHeld`, `CameraRotateReleased`, `DeferredScene`, `HideSettingRow`, `itemsCleared`, `MissColor`, `ModelVisible`, `IsNearMaterialBuilding`, `PendingRequestCount`, `AdoptPending`, `CreatePassenger`, `LevelOf`, `Pooled`, `WaitedSeconds`, `HeadPosition`, `Stomping`, `Warping`, `ExitPoint`, `IsShowing`, `ShownVariant`, `GliderCatchHeight`, `PlateauMaterials`(접근자만), `TwoHandGrip.Solve`, `ClearRemote`, `WitchPresenter.GroundContact/MapCenter/StartPoint`(접근자만), `HasFocus`, `HasGrabAimTarget`, `IsLimbBone`, `LoadingOverlay.Showing`, `IsRunning`, `IsSwinging`, `IsThrowReady`, `HoldsThrowAim`, `SetHammerHold`, `BombBlastRadius`, `AgentCount` | 이름만 지운다. 바로 아래 필드는 내부에서 쓰는지 하나씩 다시 확인 |
+
+**남길 것**: 직렬화 필드(`[SerializeField]`)와 그 값을 채우는 에디터 빌더가 있는 것 — `EscapeRecipeSO` 옛 필드(9차 결정 유지), `GameSettingsSO`의 마녀 시간 3필드와 접근자(Q4 — 그대로), `EscapeCatalogSO`의 클립 3개(V-25 — 에셋 값 확인 뒤 결정), **`Editor*` 시험 훅 전부(Q4 — 건드리지 않음)**, `Dev/` 진단·시험 도구(Q2).
+
+확인: 지운 뒤 컴파일 0, EditMode 전체, `BuildSceneTests`, Play Mode 한 판.
+
+---
+
+##### 9.1 결과 ✅ (2026-11-23)
+- 지우기 전 다시 확인: 이름 참조 수(런타임+에디터+시험, 문자열 포함) 모두 선언 1회, 애니메이션 이벤트·UnityEvent(`functionName`·`m_MethodName`) 에셋 7,273개에서 0건.
+- **지운 것(29파일)**: `EscapeAuthority.SearchBomb`·`BombBlastRadius`·`Initialize`의 `kitCount`·`spyExtras`와 주석 처리된 옛 상자 배치 54줄, `EscapeNet` 클래스(`EncodeSlot`, enum·구조체는 남김), `HideOrSeekPlayer.TeleportAfter`·`TeleportRoutine`·`IsRunning`, `StunReceiver.Jail`, `RoomSettingsMenu.CurrentMinutes`, `GameAudio.PlayMusic`, `PlayerInput.SearchBombHeld`·`CameraRotateReleased`, `RoomSceneTransition.DeferredScene`, `RoomState.HideSettingRow`, `BalloonAimPreview.MissColor`, `BazookaSkill.ModelVisible`, `EscapeManager.IsNearMaterialBuilding`, `EscapeVisuals.CreatePassenger`, `DestructionNet.LevelOf`, `GiantPatience.WaitedSeconds`, `GiantState.Stomping`·`Warping`, `SkateFeetView.IsShowing`, `SkyCannonSkin.ShownVariant`, `SubMapTheme.PlateauMaterials`(접근자만), `TwoHandGrip.Solve`, `VoiceStore.ClearRemote`, `WitchPresenter.GroundContact`·`MapCenter`·`StartPoint`(접근자만), `CharacterInteractor.HasFocus`, `MonsterController.HasGrabAimTarget`, `MonsterFirstPersonLimbs.IsLimbBone`, `PlayerActionPose.IsSwinging`·`IsThrowReady`·`HoldsThrowAim`·`SetHammerHold`, `DecoyBrain.AgentCount`.
+- **옮긴 것**: `Escape/SkateVisual.cs`(+`.meta`) → 프로젝트 루트 `_CleanupBackup/2026-11-23/Assets/02. Scripts/Escape/`(§47과 같은 방식, 되돌릴 수 있음).
+- **남긴 것**: 시험·로그용이라고 주석에 적힌 것(`SoundSettingsPanel.PickOutput`, `EscapeManager.PendingRequestCount`·`AdoptPending`, `FracturePlayer.Pooled`, `LoadingOverlay.Showing`), `Editor*` 시험 훅·`Dev/` 도구(Q4), 마녀 시간 설정(Q4), 직렬화 필드, `EscapeCatalogSO` 클립·`PassengerModel` 접근자(SO 데이터). 지웠다가 되살린 것: `MonsterCloset.ExitPoint`·`GiantPresenter.HeadPosition` — 지우면 필드(`exit`·`head`)가 "할당만 되고 읽히지 않음"이 되므로.
+- **확인 필요(규칙 미구현 가능성)**: `SkyFallRules.GliderCatchHeight`(활공 중 이 높이 아래에서만 술래가 잡을 수 있다) — 이 규칙을 쓰는 코드가 없다. 지우지 않았다.
+- 컴파일 오류·경고 0. EditMode 전체: 실패는 P6 뒤와 같은 에셋 값 시험 2개뿐. Play Mode(CandyForest, 오프라인 한 판 — 준비·사냥·마녀 시간·거대 괴물 밟기) Console 0건.
+
+#### 10. P9 — V-07 상태 크기 측정(수정 없음)
+
+Play Mode(오프라인, 스파이 켬)에서 읽기 전용 `execute_code`로 잰다.
+
+```csharp
+var m = EscapeManager.Instance;
+return m == null || m.State == null ? "no state"
+    : $"bytes={m.State.Encode().Length} items={m.State.Items.Count} decoys={m.State.Decoys.Count} rev={m.State.Revision}";
+```
+
+판 시작 직후, 상자 초기화 뒤(`ChestRules.Reset8Due` 또는 모두 열기), 8분 뒤에 기록한다. **4 KB를 넘으면** 다음 중 하나를 따로 계획한다: (a) 판 중간 `Gone` 아이템 압축(인덱스를 식별자로 쓰는 곳 전부 갱신 — research.md 13장 W-07 주의), (b) 수리 진행·사이렌 연타를 별도 Room Prop 키로 분리.
+
+---
+
+##### 10.1 결과 ✅ (2026-11-23, 측정만 — 코드 변경 없음)
+- Play Mode(CandyForest, 오프라인 1명): 판 시작 **810 B**(아이템 0·상자 8·AI 10). AI 1마리 **48 B**. 상자를 모두 채우고 리셋하는 것을 6번 되풀이하자 1,082 → 1,359 → 1,636 → 1,907 → 2,180 → 2,451 B — 아이템이 지워지지 않고 **한 개에 약 34 B씩 쌓인다**.
+- 8인 방(괴물 1·스파이 1·쿠키 6) 계산: 상자 40(자리 40개 상한)·AI 70 → 시작 약 **3.8 KB**, 첫 리셋 뒤 약 **5.2 KB**, 리셋마다 약 +1.4 KB. 탈출구가 열리거나 마녀 시간이 되면 AI 몫(약 3.4 KB)이 빠진다.
+- 판정: 4 KB를 넘는다 → 10장 (a)·(b) 중 하나를 **별도 계획**으로 한다(이번 범위에서는 고치지 않음). 우선 후보는 (a) 리셋 때 `Gone` 아이템 압축 — 판 중 크기가 늘지 않게 하는 쪽이 효과가 크다. 이 상태는 바뀔 때마다 7명에게 전체가 간다.
+
+#### 11. P10 — 구조 정리(별도 계획, ⏸ Q5)
+
+동작을 바꾸지 않는 이동이라 범위가 넓다. 승인되면 따로 계획서를 쓴다. 지금 정해 둘 방향만 적는다.
+
+| 대상 | 방향 | 먼저 할 일 |
+|---|---|---|
+| V-08 위치 기록 두 벌 | `EscapeAuthority.lastPositions`(액터 키)를 없애고 `PositionHistory`(ViewID 키)와 `CharacterRegistry.FindByOwner`로 읽는 `PositionOf(actor)` 하나로 | `IsNear`의 "기록 없으면 통과"(2109-2116)를 유지할지 결정 |
+| V-09 큰 클래스 | `partial class EscapeAuthority`로 작업군별 파일 분리(아이템·건물·로켓·탈것·괴물 스킬·이동 감시), `EscapeManager` 지형 질의 → `EscapeGeometry` | 파일 이동만, 이름·직렬화 유지 |
+| V-10 결합·런타임 조립 | `EscapeQuery`(정적·순수: `HasLeftMap`·`ActionsAllowed`·`IsRidingVehicle`), 항상 붙는 컴포넌트는 프리팹·씬에 미리 | 에디터 빌더가 씬을 다시 만들 때 함께 넣도록 |
+| V-17 중복 | `VectorX.Flat`, `CharacterRegistry.Local/Monsters`, `GroundProbe`(NonAlloc), `ResourceAsset<T>`, `AnimatorUtil.FindClipLength`, `UiFactory.WhiteSprite` | 한 번에 하나씩, 바꾼 곳마다 시험 |
+| V-18 `Dev` 역의존 | `Core/Diag.Mark`(얇은 층), 시험 덮어쓰기 값(`SpawnAsMonster`·`GiantOverride`) → `GameSettings` 시험 묶음 | Q2 결정 뒤 |
+
+---
+
+#### 12. 결정이 필요한 질문
+
+| # | 질문 | 권장 |
+|---|---|---|
+| Q1 | 바주카·밟기의 보호 규칙 | ✅ **결정: 보호 적용. 바주카 + 거대 괴물 밟기, 기절도 막음** |
+| Q2 | 진단 도구를 정식 빌드에서도 켜 둘까? | ✅ **결정: 켜 둠** — `NetJumpProbe` 할당만 없앤다 |
+| Q3 | 같은 맵 피하기(`lastMap` — 직전 판 맵을 빼고 다음 맵을 뽑음) | ✅ **결정: 지금 그대로**(방을 옮겨도 이어짐, 방장이 바뀌면 끊김) |
+| Q4 | `Editor*` 시험 훅·마녀 시간 설정 3필드 | ✅ **결정: 둘 다 건드리지 않음** |
+| Q5 | P10 구조 정리 | ✅ **결정: 나중에 따로**(이번에는 P1~P9) |
+
+---
+
+#### 13. 작업 순서와 회귀 위험
+
+1. **P0** 원문이 이 계획과 같은지 확인한다(줄 번호가 다르면 이 문서부터 고친다).
+2. **P1 → P2 → P3** 순서로 하고, 단계마다 컴파일·Console·EditMode·Play Mode를 확인한다. P3은 씬 이동 전체에 영향이 있어 2대 시험 전까지 "확인 대기"로 둔다.
+3. **P4~P6**은 서로 독립이라 한 번에 해도 된다.
+4. **P7**은 Q1 결정 뒤.
+5. **P8**은 마지막 정리 — 앞 단계에서 지운 것과 겹치지 않게 한다.
+6. **P11** research.md 정정(0장 내용 — V-06 Info, V-05 원인, V-03 범위), 결과 기록, `Plan.md/README.md` 문서 목록 갱신.
+
+| 단계 | 주의할 회귀 |
+|---|---|
+| P1 | 판정 창이 너무 짧으면 정상 밟기를 놓친다 → 창 2초, 오프라인 Play Mode로 첫 밟기 판정 확인 |
+| P2 | 버튼은 프리팹이 `OnLobbyButtonClicked` 이름으로 부른다 → 이름·`public` 유지 |
+| P3 | 큐를 잡은 채 풀지 못하면 판 전체가 멈춘다 → `isDone` 해제·방 나가기 초기화·30초 안전 해제, 2대 시험 필수 |
+| P5 | `sceneLoaded` 정적 구독은 `-=` 후 `+=`(중복 방지) — 기존 `GrabKillAuthority` 패턴 그대로 |
+| P6 | `SceneSpawnPoints` 캐시는 씬 핸들로 비운다 — 같은 씬을 다시 열면 핸들이 바뀌어 다시 찾는다 |
+| P8 | 직렬화 필드를 지우면 에셋 값이 사라진다 → 접근자만 지우고 필드는 남긴다 |
+
+
+---
+
+## §97 효과음 13개 교체 + 새 ID 6개(옛 `SfxReplacePlan.md`, 2026-11-23)
+
+> 2026-11-23 사용자 요청으로 `Plan.md/SfxReplacePlan.md`를 이 절로 옮겼다(원본 사본: `_CleanupBackup/2026-11-23-docs/Plan.md/SfxReplacePlan.md`). 코드·시험 주석의 `Plan.md/SfxReplacePlan.md`는 이 절이다. 아래 제목은 두 단계씩 내렸다.
+
+### 효과음 교체 계획 — `F:\3DTagOfChaos\효과음` 13개 (2026-11-23)
+
+> 근거: 받은 파일 13개를 파형까지 분석했고, 소리를 내는 코드·`SoundCatalog.asset`(Unity에서 직접 읽음)·`SoundReplacementList.md`의 교체 규칙을 대조했다. 경로는 따로 적지 않으면 `Assets/02. Scripts/` 기준이다.
+> 상태: ⬜ 대기 · ✅ 완료 · ⏸ 결정 대기. **✅ P0~P5·P7 완료(2026-11-23), P6 사용자 듣기 확인 대기.** 결과는 7장.
+> **결정(2026-11-23)**: Q1 ②(공격 소리에서 가장 센 0.4초[0.31~0.71 s] + 발이 닿는 0.4초 지점에 쿵) · Q2 ①(앞 덩어리 → `MonsterGrab` 1.5초, 찍는 덩어리 → `MonsterSquash`) · Q3 3D(거리에 따라 작아짐, 시작값 8–120 m) · 쿵 = `WitchStep_1`이 아니라 **새로 합성한 쿵**(시험본 A·B·C 중 사용자 선택 대기) · Q4 껌 수류탄만 새 소리(`GumBurst`), 슬라임 '철퍽'(`GumSplat`)은 그대로 · Q5 물풍선 터짐 소리는 세 곳 모두(맞은 곳·갇히는 순간·물방울이 터질 때), 헬리콥터 모자는 본인 2D·다른 사람 3D.
+
+---
+
+#### 0. 요약
+
+- 요청 13건 중 **파일만 바꾸면 되는 것은 6건**이다: 스턴건, 던지기, 물풍선 터짐, 섬광탄, 촉수 돌진, 술래 발소리.
+- 그런데 그중 섬광탄·물풍선·술래 발소리의 소리 ID는 **다른 곳과 함께 쓰이고 있다**. 그래서 먼저 공유를 풀어야 한다.
+  - `FlashBang`(섬광탄)과 `BalloonSplash`(물풍선 터짐)는 콜라 대포와 하늘 대포가 쏠 때도 함께 재생된다.
+  - `MonsterStep`(술래 발소리)은 거대 괴물 발소리로도 쓰인다.
+  - 공유를 풀지 않고 파일만 바꾸면, 대포를 쏠 때 섬광탄 소리와 물풍선 소리가 나고, 거대 괴물이 술래 발소리를 낸다.
+- **새 소리 ID가 6개 필요하다.**
+  - `GiantStep`·`GiantAttack`: 거대 괴물 발소리·공격
+  - `HeliHatRotor`: 헬리콥터 모자. **지금은 소리가 아예 없다.**
+  - `ColaCannonFire`·`SkyCannonFire`: 콜라 대포·하늘 대포
+  - `GumBurst`: 껌 수류탄. 지금은 슬라임 캐릭터가 떨어지는 소리와 같은 ID를 쓴다.
+- **받은 파일은 그대로 넣을 수 없다.** 48 kHz 스테레오 MP3이고, 피크가 −0.1 dB까지 올라가며, 앞뒤에 무음이 있다. 발소리 파일에는 발걸음이 여러 번 들어 있다. 그래서 규칙(`SoundReplacementList.md` 1.4: WAV 44.1 kHz 16-bit 모노, 피크 −3 dBFS 이하, 앞뒤 무음 최소, 끝 페이드)에 맞춰 잘라 변환한다.
+- **결정이 필요한 것**(6장): 거대 괴물 공격 소리의 "끝의 쿵" 타이밍(Q1), 술래 공격 소리 6초를 동작 2.63초에 맞추는 방법(Q2), 쿵에 쓸 원본(Q3) 등 5가지.
+
+---
+
+#### 1. 받은 파일 분석
+
+모두 48 kHz 스테레오 192 kbps MP3다. 소리 구간은 50 ms 창으로 쟀다.
+
+| 파일 | 길이 | 피크 | 소리 구간 | 특이점 |
+|---|---:|---:|---|---|
+| 마녀가 소환한 괴물 발소리 | 3.02 s | −2.6 dB | 0.20 · 1.25 · 2.30 s | **발걸음 3번**이 한 파일에 있음 |
+| 괴물이 공격하는 소리 | 3.02 s | −1.7 dB | 0.20 ~ 2.70 s | 길게 이어지는 한 덩어리 |
+| 스턴건 쏠 때 효과음 | 1.03 s | −1.1 dB | 0.00 ~ 0.35 s | 뒤 0.6 s 무음 |
+| HeavenOfBakery 대포 소리 | 3.02 s | −9.3 dB | 0.00 ~ 2.55 s | 다른 파일보다 약 7 dB 작음 |
+| 콜라 대포 소리 | 3.02 s | −1.1 dB | 0.00 ~ 1.80 s | |
+| 헬리콥터 모자 효과음 | 3.02 s | −16.3 dB | 0.00 ~ 3.00 s (끊김 없음) | 반복음 재료. 매우 작음, 앞뒤 음량이 비슷함(735 → 881 RMS) |
+| 껌 수류탄 터지는소리 | 3.02 s | −1.6 dB | 0.00 ~ 2.35 s | |
+| 던지는 소리 | 3.02 s | −1.8 dB | 0.35 ~ 1.25 s | **앞에 0.35 s 무음** — 그대로면 던진 뒤 늦게 들림 |
+| 물풍선 터지는소리 | 3.02 s | −0.1 dB | 0.10 ~ 1.10 s | 피크가 너무 높음 |
+| 섬광탄 터지는 소리 | 3.02 s | −2.2 dB | 0.00 ~ 1.40 s | |
+| 술래 발소리 | 3.02 s | −1.3 dB | 0.65 · 1.80 s | **발걸음 2번** |
+| 술래 촉수 돌진 | 2.04 s | −2.7 dB | 0.10 ~ 1.05 s | |
+| 술래 공격소리 | 6.02 s | −1.5 dB | 0.30 ~ 3.40 s, 4.05 ~ 5.15 s | **두 덩어리**(긴 소리 + 찍는 소리) |
+
+13개는 해시가 모두 달라 서로 다른 소리다. 크기가 73,197바이트로 같은 파일이 9개인데, 같은 3초 길이로 만들어졌기 때문이다.
+
+---
+
+#### 2. 요청별로 지금 재생되는 소리와 할 일
+
+| # | 요청 | 지금 재생되는 ID · 위치 | 같은 ID를 쓰는 다른 곳 | 할 일 |
+|---|---|---|---|---|
+| 1 | 마녀가 소환한 괴물 발소리 | `MonsterStep` · `Escape/Giant/GiantPresenter.cs:155` `Footsteps`(0.5 s마다) | **술래 발소리**(`Audio/MonsterAudio.cs:38`) | **새 ID `GiantStep`**(220). 파일의 3걸음을 잘라 `GiantStep_1~3` |
+| 2 | 스턴건 쏠 때 | `StunFire` · `Escape/ToolUser.cs:164` `UseSound`(쏜 사람 2D: `ToolUser.cs:194`, 다른 사람 3D: `ToolHitReceiver.cs:44`) | 없음 | **파일만 교체** `Tool/StunFire.wav` |
+| 3 | HeavenOfBakery 대포 | `FlashBang` + `BalloonSplash` 두 개를 함께 · `Escape/SkyCannonView.cs:175-176` `Fire` | 섬광탄·물풍선 | **새 ID `SkyCannonFire`**(524). 두 줄 → 한 줄 |
+| 4 | 콜라 대포를 쏠 때 | `FlashBang` + `BalloonSplash` · `Escape/ColaCannonView.cs:138-139` `Fire` | 섬광탄·물풍선 | **새 ID `ColaCannonFire`**(523). 두 줄 → 한 줄. 설치할 때 소리(`PortalOpen`, `ToolUser.cs:167`)는 그대로 |
+| 5 | 헬리콥터 모자 | **없음** — `Escape/HatFlight.cs`에 소리 코드가 없다 | — | **새 ID `HeliHatRotor`**(522) 반복음. 비행 시작에 켜고 끝나면 끈다 |
+| 6 | 껌 수류탄 터지는 소리 | `GumSplat` · `Escape/ToolHitReceiver.cs:117` | **슬라임 캐릭터가 떨어질 때 '철퍽'**(`ColorTag/CookieLifeStatePresenter.cs:333`) | **새 ID `GumBurst`**(614). `GumSplat`은 슬라임 쪽에 남긴다(Q4) |
+| 7 | 물풍선·수류탄 등 던지는 소리 | `BalloonThrow` · `ToolUser.UseSound` 기본값(쏜 사람 2D), `Projectile/ProjectileSystem.cs:346`(다른 사람 3D), `NoiseBombPresenter.cs:148`(술래 수색 폭탄) | 없음 — 던지기에만 쓰인다 | **파일만 교체** `Tool/BalloonThrow.wav`(앞 무음 0.35 s 잘라냄). 물풍선·섬광탄·껌 수류탄·수색 폭탄 모두 이 소리 |
+| 8 | 물풍선 터지는 소리 | `BalloonSplash` · `ToolHitReceiver.cs:129`(맞은 곳), `WaterBubbleView.cs:108`(갇힌 물방울이 터짐), `StunReceiver.cs:49`(물방울에 갇히는 순간) | **콜라·하늘 대포**(3·4번에서 뺀다) | **파일만 교체** `Tool/BalloonSplash.wav`. 대포를 분리한 뒤에는 물풍선 관련 3곳만 남는다(Q5) |
+| 9 | 섬광탄 터지는 소리 | `FlashBang` · `ToolHitReceiver.cs:103` | **콜라·하늘 대포**(3·4번에서 뺀다) | **파일만 교체** `Tool/FlashBang.wav`. 맞은 사람 본인의 '삐~'(`FlashRing`)는 그대로 |
+| 10 | 술래 발소리 | `MonsterStep` · `MonsterAudio.cs:38`(0.5 s마다) | 거대 괴물(1번에서 뺀다) | **파일만 교체**. 2걸음을 잘라 `MonsterStep_1·_2`. 기존 `_1~_3` 3개는 백업으로 옮긴다 |
+| 11 | 술래 촉수 돌진 | `MonsterDash` · `MonsterAudio.cs:28`(돌진 상태 진입) | 없음 | **파일만 교체** `Character/MonsterDash.wav` |
+| 12 | 술래 공격 소리 | `MonsterGrab` · `MonsterAudio.cs:29`(잡기 시작) + `MonsterSquash`(누르는 순간 1.53 s) · `CookieLifeStatePresenter.cs:164`, `DecoyView.cs:254` | 없음 | 6 s 파일을 잡기 동작(2.63 s)에 맞춰 나눈다 — **Q2** |
+| 13 | 마녀가 소환한 괴물 공격 + 끝에 '쿵' | `WitchStep`(마녀 발소리, 2D) · `GiantPresenter.cs:173` `StompImpact`(발이 닿는 순간) | **마녀 발걸음**(`WitchPresenter.cs:292`) | **새 ID `GiantAttack`**(221) = 공격 소리 + 끝에 쿵. 재생 시점 — **Q1** |
+
+##### 2.1 추가로 확인한 것
+- **거대 괴물 밟기는 지금 맵 전체에 2D로 들린다.** 마녀 발소리 `WitchStep`이 `Flat2D`(카탈로그)라서 `PlayAt`으로 불러도 2D로 난다. 새 `GiantAttack`은 3D(큰 거리)로 할지 지금처럼 맵 전체 2D로 할지 정해야 한다(Q3).
+- **던지는 소리는 다른 도구의 기본값이기도 하다.** `ToolUser.UseSound`에서 따로 지정하지 않은 도구(해체 도구·헬리콥터 모자·패러글라이더)는 기본값 `BalloonThrow`를 받는다. 하지만 `ToolUser.Use`는 `UsedByClick` 도구에서만 불리므로, 실제로 던지는 소리가 나는지는 아이템 에셋의 `UsedByClick` 값을 보고 확인한다(P1에서). 헬리콥터 모자가 걸리면 `UseSound`에 따로 지정해 던지는 소리가 나지 않게 한다.
+- 발소리는 둘 다 0.5초마다 재생된다(`MonsterAudio.WalkStepInterval`, `GiantPresenter.StepInterval`). 그래서 잘라 낸 한 걸음이 0.5초보다 길면 다음 걸음과 겹친다. 각 걸음은 끝을 페이드해 약 0.5~0.6초로 자른다.
+
+---
+
+#### 3. 음원 가공(작업 환경에서 ffmpeg, 원본은 그대로 둔다)
+
+공통 처리:
+1. 모노(L+R 평균)로 바꾸고, 44.1 kHz 16-bit WAV로 만든다.
+2. 앞 무음은 −45 dB 기준으로 자르고, 자른 시작 앞에 5 ms를 남긴다.
+3. 뒤 무음을 자르고, 끝 30~80 ms는 페이드한다.
+4. 피크를 −3 dBFS로 맞춘다. 헬리콥터 모자와 HOB 대포처럼 작은 파일은 올리고, 나머지는 줄인다.
+
+| 출력 파일(= ID) | 원본 | 자르기 | 길이(예상) | 폴더 |
+|---|---|---|---:|---|
+| `GiantStep_1~3.wav` | 마녀가 소환한 괴물 발소리 | 0.15–0.85 / 1.20–1.90 / 2.25–2.95 s | 약 0.7 s ×3 | `SFX/Character` |
+| `GiantAttack.wav` | 괴물이 공격하는 소리 + 쿵 | Q1 결정에 따라 | Q1 | `SFX/Escape` |
+| `StunFire.wav` | 스턴건 | 0.00–0.38 s | 0.38 s | `SFX/Tool` |
+| `SkyCannonFire.wav` | HOB 대포 | 0.00–2.55 s, 피크 −3 dB로 올림 | 2.55 s | `SFX/Escape` |
+| `ColaCannonFire.wav` | 콜라 대포 | 0.00–1.85 s | 1.85 s | `SFX/Escape` |
+| `HeliHatRotor.wav` | 헬리콥터 모자 | 3.0 s 전체, 끝 0.3 s와 처음을 교차 페이드해 이음매 없는 반복으로, 피크 −3 dB | 약 2.7 s | `SFX/Escape` |
+| `GumBurst.wav` | 껌 수류탄 | 0.00–2.35 s | 2.35 s | `SFX/Tool` |
+| `BalloonThrow.wav` | 던지는 소리 | 0.33–1.25 s | 0.92 s | `SFX/Tool` |
+| `BalloonSplash.wav` | 물풍선 터짐 | 0.08–1.10 s | 1.0 s | `SFX/Tool` |
+| `FlashBang.wav` | 섬광탄 | 0.00–1.45 s | 1.45 s | `SFX/Tool` |
+| `MonsterStep_1·_2.wav` | 술래 발소리 | 0.60–1.20 / 1.75–2.35 s | 약 0.6 s ×2 | `SFX/Character` |
+| `MonsterDash.wav` | 술래 촉수 돌진 | 0.05–1.05 s | 1.0 s | `SFX/Character` |
+| `MonsterGrab.wav`(+`MonsterSquash.wav`) | 술래 공격 | Q2 결정에 따라 | Q2 | `SFX/Character` |
+
+- 바뀌는 기존 파일은 지우지 않고 `_CleanupBackup/2026-11-23/Assets/10. Audio/SFX/…`로 옮긴다(.meta 포함, 되돌릴 수 있음). 대상: `StunFire`, `BalloonThrow`, `BalloonSplash`, `FlashBang`, `MonsterStep_1~3`, `MonsterDash`, `MonsterGrab`, 그리고 Q2에 따라 `MonsterSquash`.
+- 가공한 WAV마다 길이·피크·앞 무음을 다시 재서 결과에 기록한다.
+
+---
+
+#### 4. 코드 변경
+
+##### 4.1 `Audio/SoundId.cs` — 새 ID 6개(구간 끝에 덧붙임, 기존 번호를 바꾸지 않는다)
+```csharp
+    Cough = 219,
+    GiantStep = 220,     // 거대 괴물 발걸음(술래 MonsterStep과 분리 — Request1009Plan.md §94)
+    GiantAttack = 221,   // 거대 괴물 밟기: 공격 소리 + 끝의 쿵(§94)
+    ...
+    GliderOpen = 521,
+    HeliHatRotor = 522,  // 헬리콥터 모자 비행 중 프로펠러(반복, 3D — §94)
+    ColaCannonFire = 523,// 콜라 대포 발사(섬광탄·물풍선 소리와 분리 — §94)
+    SkyCannonFire = 524, // Heaven Of Bakery 하늘 대포 발사(§94)
+    ...
+    GumStick = 613,
+    GumBurst = 614,      // 껌 수류탄 터짐(슬라임 캐릭터의 GumSplat과 분리 — §94)
+```
+(§94는 이 작업을 `Request1009Plan.md`에 기록할 때의 번호다. 다른 번호로 기록하면 그에 맞춘다.)
+
+##### 4.2 재생 위치 바꾸기
+```csharp
+// Escape/Giant/GiantPresenter.cs:155  Footsteps
+            GameAudio.PlayAt(SoundId.GiantStep, root.position);
+// Escape/Giant/GiantPresenter.cs:173  StompImpact — Q1 결정에 따라 재생 시점이 바뀔 수 있다
+        GameAudio.PlayAt(SoundId.GiantAttack, state.StompCenter);
+
+// Escape/ColaCannonView.cs:138-139  Fire
+        GameAudio.PlayAt(SoundId.ColaCannonFire, mouth);   // 두 줄(FlashBang + BalloonSplash) → 한 줄
+// Escape/SkyCannonView.cs:175-176  Fire
+        GameAudio.PlayAt(SoundId.SkyCannonFire, mouth);
+
+// Escape/ToolHitReceiver.cs:117  껌 수류탄
+            GameAudio.PlayAt(SoundId.GumBurst, point);
+```
+
+##### 4.3 헬리콥터 모자 반복음 — `Escape/HatFlight.cs`
+비행 상태는 모든 화면에서 같이 바뀐다(`EscapeState.Flights`). 그래서 비행이 시작될 때 모자 쓴 사람의 몸을 따라가는 3D 반복음을 켜고, 끝나면 끈다. 기존 반복음 사용 방식(`ToolUser.aimHum`)과 같다.
+```csharp
+    private AudioHandle rotor;
+
+    // Update의 상태 변화 블록 안
+        if (nowFlying != flying)
+        {
+            flying = nowFlying;
+            SetHat(flying);
+            if (flying) { startY = transform.position.y; cruiseDirection = Vector3.zero; rotor = GameAudio.StartLoop(SoundId.HeliHatRotor, transform); }
+            else { rotor.Stop(); rotor = default; }
+            if (cookie.IsMine) SetPhysics(!flying);
+        }
+
+    private void OnDestroy() { rotor.Stop(); }
+```
+- 내 캐릭터도 3D로 낸다. 몸을 따라가는 소리라 듣는 위치와 같은 자리에서 나서 사실상 가운데에서 들린다. 기존 `PlayCharacter`의 "내 것 2D" 규칙에 맞추려면 `transform` 대신 `null`(2D)을 넘긴다(Q5에서 함께 정함).
+
+##### 4.4 카탈로그(`Assets/Resources/Audio/SoundCatalog.asset`)
+`Tools/TagOfChaos/Audio/Build Catalogs`를 실행하면 새 ID 항목이 생기고 파일이 연결된다. 기존 항목의 조정값(음량·거리)은 그대로 남는다. 새 항목의 시작값은 아래와 같이 정하고, 에디터 기본값(`SoundDefaults.Create`)에도 같은 규칙을 넣는다.
+
+| ID | 공간 | 거리(min–max) | 감쇠 | 동시 | 중요도 | 메모 |
+|---|---|---|---|---:|---|---|
+| `GiantStep` | 3D | 6–80 m | Heavy | 4 | High | 거인이라 술래 발소리(30 m)보다 멀리 |
+| `GiantAttack` | Q3 | Q3 | Heavy | 2 | Critical | 지금 밟기는 맵 전체 2D |
+| `HeliHatRotor` | 3D | 2–30 m | Action | 4 | Normal | 반복 |
+| `ColaCannonFire` | 3D | 3–40 m | Heavy | 2 | High | 지금 `FlashBang`(35 m)과 비슷하게 |
+| `SkyCannonFire` | 3D | 3–45 m | Heavy | 2 | High | |
+| `GumBurst` | 3D | 2–22 m | Action | 4 | Normal | 지금 `GumSplat`과 같게 |
+
+##### 4.5 시험
+- 기존 `AudioTests.AllIds_HaveClips`: 새 ID 6개도 클립이 있어야 통과한다.
+- 새 시험(같은 파일에): 새 ID마다 카탈로그 항목이 있고 공간·거리 값이 위 표와 같은지, 대포 2곳·거인 2곳·껌·헬리콥터 모자가 새 ID를 쓰는지(소스 검사).
+
+---
+
+#### 5. 단계
+
+| 단계 | 내용 | 확인 | 상태 |
+|---|---|---|---|
+| P0 | 결정(6장) 받기 · 대상 소스가 이 계획과 같은지 · 아이템 `UsedByClick` 확인(2.1) | — | ✅ |
+| P1 | 음원 가공(3장) — WAV 13~16개, 길이·피크·앞 무음 재기 | 측정값 기록 | ✅ |
+| P2 | 기존 파일 백업으로 옮기기 + 새 WAV 넣기 + 임포트 설정 확인(모노·Vorbis·DecompressOnLoad 자동) | 임포트 오류 0 | ✅ |
+| P3 | `SoundId` 새 ID 6개 + 재생 위치 변경(4.1~4.3) + `SoundDefaults` | 컴파일 오류 0 | ✅ |
+| P4 | `Build Catalogs` 실행 → 새 항목 값 설정(4.4) | `AudioTests` 통과 | ✅ |
+| P5 | Play Mode(오프라인): 13가지 상황마다 실제로 재생되는 ID와 클립을 확인(재생 기록) | Console 0 | ✅ (대포 2곳·거인 공격은 소스 시험으로 확인) |
+| P6 | 사용자 듣기 확인 → 음량·거리 조정은 카탈로그에서만 | 사용자 | 🔄 거인 발소리 네 발로 다시 만듦(7.3), 듣기 확인 대기 |
+| P7 | 문서: `SoundReplacementList.md`·`SoundPlan.md`에 새 ID와 교체 기록 | — | ✅ |
+
+P5에서 할 수 있는 것은 "어떤 소리가 어떤 상황에서 재생되는지"까지다. 소리가 귀에 어떻게 들리는지(크기·겹침·잘 맞는지)는 직접 들어 봐 주셔야 한다(P6).
+
+---
+
+#### 6. 결정이 필요한 질문
+
+| # | 질문 | 선택지 | 권장 |
+|---|---|---|---|
+| **Q1** | 거대 괴물 공격 소리 + 끝의 '쿵'을 언제 재생할까? 밟기 동작은 0.9초이고 발이 닿는 순간은 시작 후 0.4초다. 공격 소리는 2.5초 길이다. 밟기는 1.2초마다 다시 올 수 있다. | ① 요청 그대로(2.5초 공격 소리 + 끝에 쿵)를 밟기 시작에 재생 — 쿵이 실제 착지보다 약 2.3초 늦고, 연속 밟기에서 겹친다. ② 쿵이 착지(0.4초)에 오도록 공격 소리 앞 0.4초만 쓰고 바로 쿵 — 시각은 맞지만 공격 소리 대부분이 빠진다. ③ 공격 소리 + 끝에 쿵 파일을 만들되, 거대 괴물이 대상을 쫓기 시작하거나 밟기 직전 몸을 들 때 미리 재생해 쿵이 착지에 가깝게 오게 한다 — 대신 밟을지 미리 알 수 없어 헛소리가 날 수 있다. | ② 또는 ①(겹침을 막으려 동시 재생 1개 제한) — 직접 정해 주세요 |
+| **Q2** | 술래 공격 소리(6초 = 긴 소리 0.3~3.4초 + 찍는 소리 4.05~5.15초)를 잡기 동작(2.63초, 누르는 순간 1.53초)에 어떻게 맞출까? | ① 앞 덩어리를 1.5초로 잘라 `MonsterGrab`(잡기 시작), 뒤 '찍는' 덩어리를 `MonsterSquash`(누르는 순간)로 — 동작과 맞는다. ② 6초 통째로 `MonsterGrab` — 쿠키가 사라진 뒤에도 3초 넘게 소리가 남는다. `MonsterSquash`는 그대로. | ① |
+| **Q3** | 거대 괴물 공격(쿵)은 지금처럼 맵 전체 2D로 들리게 할까, 3D(거리에 따라 작아짐)로 할까? 쿵에 쓸 소리는 지금 쓰는 마녀 발소리(`WitchStep_1`)를 붙일까, 다른 소리를 주실까? | 2D / 3D(8–120 m), 쿵 = `WitchStep_1` / 새 소리 | 3D 8–120 m, 쿵 = `WitchStep_1` |
+| **Q4** | 슬라임 캐릭터가 떨어질 때 '철퍽'(`GumSplat`)도 새 껌 수류탄 소리로 바꿀까? | 바꾸지 않음(분리) / 같이 바꿈 | 바꾸지 않음 |
+| **Q5** | 물풍선 터짐 소리를 "물방울에 갇히는 순간"(`StunReceiver.cs:49`)과 "갇힌 물방울이 터질 때"(`WaterBubbleView.cs:108`)에도 쓸까? 헬리콥터 모자 소리는 쓴 사람 본인에게 2D, 다른 사람에게 3D로 할까? | 세 곳 모두 / 맞은 곳만. 본인 2D·남 3D / 모두 3D | 세 곳 모두(지금과 같음), 본인 2D·남 3D(다른 캐릭터 소리와 같은 규칙) |
+
+---
+
+#### 7. 결과 (2026-11-23)
+
+##### 7.1 바뀐 것
+
+| 상황 | 소리 ID | 파일(`Assets/10. Audio/SFX/`) | 공간 |
+|---|---|---|---|
+| 거대 괴물 발소리 | `GiantStep` **새** | `Character/GiantStep_1~3` (0.72초, 네 발 — 7.3) | 3D Heavy 6–80 m |
+| 거대 괴물 내려찍기 | `GiantAttack` **새** | `Escape/GiantAttack` — 7.4의 받은 소리(3.34초). 첫 판(공격 소리 0.4초 + 합성 쿵 A)은 `_CleanupBackup/2026-11-23-v3/` | 3D Heavy 8–120 m |
+| 헬리콥터 모자 | `HeliHatRotor` **새** | `Escape/HeliHatRotor` (교차 페이드 반복, 피크 −9 dB) | 본인 2D · 남 3D Action 2–30 m |
+| 콜라 대포 | `ColaCannonFire` **새** | `Escape/ColaCannonFire` | 3D Heavy 3–40 m |
+| 하늘 대포(HOB) | `SkyCannonFire` **새** | `Escape/SkyCannonFire` (피크 −3 dB) | 3D Heavy 3–45 m |
+| 껌 수류탄 | `GumBurst` **새** | `Tool/GumBurst` (슬라임 `GumSplat`은 그대로) | 3D Action 2–22 m |
+| 스턴건 | `StunFire` | 같은 이름에 덮어씀 | 그대로 |
+| 던지기 | `BalloonThrow` | 덮어씀 | 그대로 |
+| 물풍선 터짐(맞음·갇힘·물방울 터짐 3곳) | `BalloonSplash` | 덮어씀 | 그대로 |
+| 섬광탄 | `FlashBang` | 덮어씀 | 그대로 |
+| 술래 발소리 | `MonsterStep` | `_1`·`_2` 덮어씀, `_3`은 백업으로 | 그대로 |
+| 술래 촉수 돌진 | `MonsterDash` | 덮어씀 | 그대로 |
+| 술래 공격 | `MonsterGrab` + `MonsterSquash` | 앞 덩어리 1.5초 / 찍는 덩어리 | 그대로 |
+
+- 코드: `SoundId.cs`(220·221·522·523·524·614), `GiantPresenter.Footsteps`·`StompImpact`, `ColaCannonView.Fire`·`SkyCannonView.Fire`(두 소리 → 한 소리), `ToolHitReceiver`(껌 → `GumBurst`), `HatFlight`(비행 중 반복 시작·끝, `OnDestroy`에서 멈춤), `AudioCatalogBuilder.SoundDefaults`·`Spatial`.
+- 원래 파일: `_CleanupBackup/2026-11-23/Assets/10. Audio/SFX/…`(.meta 포함). 같은 이름 파일은 덮어써 GUID가 그대로다.
+- 시험: `Assets/Editor/Tests/SfxReplace1123Tests.cs` + `AudioTests` 55/55 통과.
+
+##### 7.2 Play Mode 확인
+
+- `GumBurst`·`BalloonSplash`·`FlashBang` 3D 재생, `HeliHatRotor` 비행 중 2D 반복·끝나면 멈춤, `StunFire` 0.38초, `BalloonThrow` 0.92초, `GiantStep` 변형 1·2·3 무작위 재생(0.72초). Console 오류·경고 0.
+- 직접 보지 못한 것: 실제 밟기 경로의 `GiantAttack`, 콜라·하늘 대포 발사 — 소스 시험(`SharedSounds_AreSplit`)으로 새 ID 사용을 확인.
+
+##### 7.3 거대 괴물 발소리 — 발마다 소리(네 발)
+
+- 사용자 의견: "두 발로 걸어오는 소리가 들린다." 원인: `GiantPresenter`가 Walk 동작 시간 0.5초마다 소리를 하나만 냈다. 그런데 Walk 동작(5.97초)에서는 네 발이 각자 0.5초마다 FR → BR → FL → BL 순서로 고르게 닿는다(동작을 직접 샘플해 잼). 즉 네 걸음에 한 번만 소리가 났다.
+- 1차 조치(겹발 "다닥" 클립)도 두 발처럼 들려서 되돌렸다(`_CleanupBackup/2026-11-23-v2/`).
+- **2차 조치(사용자 제안): 발 하나하나에 소리.**
+  - `GiantPresenter.StepFeet`(LateUpdate, 동작이 발 위치를 정한 뒤)는 발 뼈 `Foot_FL·FR·BL·BR`의 높이(모델 기준)를 잰다. 높이가 0.13 위로 올라갔다가 0.09 아래로 내려오면 한 걸음으로 보고, 그 발 위치에서 `GiantStep`을 3D로 낸다.
+  - 앞발만 화면을 흔든다. 밟기·가라앉기 중에는 발소리를 내지 않는다.
+  - 클립은 한 걸음짜리(0.62초) 3개로 되돌렸다. 동시 재생은 4개에서 6개로 늘렸다.
+- Play Mode 기록(실제로 걸어옴, 속도 3→4 m/s): `FR 0.00 · BR 0.28 · FL 0.53 · BL 0.79 · FR 1.06 …`. 걸음 간격은 속도 3에서 약 0.26초, 속도 4에서 약 0.2초. 기록 중 두 번 1초씩 끊긴 것은 확인 명령이 에디터를 잠깐 멈춘 때와 겹친다. Console 오류·경고 0, 시험 55/55.
+
+##### 7.4 거대 괴물 내려찍기 소리 교체
+
+- 사용자가 준 MP3(6.02초, 48 kHz 스테레오, 피크 +0.4 dB로 잘림 165샘플)로 `GiantAttack`을 바꿨다.
+- 이 소리는 발이 닿는 순간(`StompImpact`, 밟기 시작 0.4초)에 재생된다. 그래서 타격이 0.09초에 시작하는 원본의 앞을 0.06초에서 잘랐다. 끝은 3.4초에서 잘랐다(그 뒤는 잡음뿐). 2.8초부터 줄이고, 모노 44.1 kHz, 피크 −3 dB로 맞췄다. 결과는 3.34초다.
+- 같은 이름에 덮어써 GUID와 카탈로그 연결은 그대로다. Play Mode에서 실제 `StompImpact` 경로로 3D 재생을 확인했고, Console 오류·경고 0, 시험 55/55.
+- 밟기는 1.2초마다 다시 올 수 있어서 소리가 겹칠 수 있다. 동시 재생은 2개이고, 넘치면 가장 오래된 것(꼬리 부분)이 끊긴다.
+
+
+
+---
+
+## §98 발이 땅에 닿을 때마다 발소리(옛 `FootstepPlan.md`, 2026-11-23)
+
+> 2026-11-23 사용자 요청으로 `Plan.md/FootstepPlan.md`를 이 절로 옮겼다(원본 사본: `_CleanupBackup/2026-11-23-docs/Plan.md/FootstepPlan.md`). 코드·시험 주석의 `Plan.md/FootstepPlan.md`는 이 절이다. 아래 제목은 두 단계씩 내렸다.
+
+### 발마다 발소리 계획 — 술래·쿠키(2026-11-23)
+
+> 근거: 아래 소스를 직접 읽고, Unity에서 프리팹·Animator 컨트롤러·동작 클립을 읽어 발이 땅에 닿는 시점을 샘플로 쟀다. 경로는 따로 적지 않으면 `Assets/02. Scripts/` 기준이다.
+> - `Audio/MonsterAudio.cs`, `Audio/CookieAudio.cs`, `Audio/GameAudio.cs`
+> - `Unit/PlayerAnimationDriver.cs`, `Unit/HideOrSeekPlayer.cs`, `Monster/MonsterController.cs`
+> - `Escape/DecoyView.cs`, `Escape/DecoyPresenter.cs`, `Escape/Giant/GiantPresenter.cs`
+>
+> 상태: ⬜ 대기 · ✅ 완료 · ⏸ 결정 대기. **✅ P0~P6 완료(2026-11-23).** 실제로 만든 코드 이름·값은 8장(4장 스니펫은 계획 당시 모양 — `FootContacts` → `FootGait`/`FootGaits`로 바뀜).
+> **결정(2026-11-23)**: Q1 A(동작 진행도) · Q2 달리기만 · Q3 동작대로 · **Q4 거대 괴물도 통일**(사용자: "거대 괴물도 통일해서") — 발소리 코드는 `FootstepClock` 하나로.
+> **P0에서 바뀐 설계**: 표를 "닿는 지점 목록"이 아니라 **`FootGait`(한 바퀴 걸음 수 `StepsPerLoop` + 발마다 박자 `Phases`)**로 둔다. 거대 괴물 걷기 클립은 한 바퀴에 발마다 12걸음인데, 뒤 왼발이 클립 이음매에서 덜 들려 12번째 걸음이 측정에 잡히지 않는다 — 박자로 두면 빠진 걸음도 채운다. 측정 판정은 높이 10·90% 분위수 사이 70% 위로 들렸다가 30% 아래로 내려옴(§2 값은 첫 측정, 최종 값은 8장).
+
+---
+
+#### 0. 요약
+
+- 지금 술래와 쿠키는 **정해진 시간마다** 발소리를 한 번 낸다. 동작과는 상관이 없다.
+  - 술래: 0.5초마다
+  - 쿠키·AI 미끼: 달릴 때 0.3초마다
+- 동작을 재 보니 실제 걸음 간격과 다르다.
+  - **술래:** 걷기 동작(1.6초)에서 두 발이 **0.8초마다** 닿는다. 소리는 0.5초마다 나서 발과 계속 어긋난다. 걸음보다 소리가 1.6배 잦다.
+  - **쿠키:** 달리기 동작(0.533초)에서 두 발이 **0.267초마다** 닿는다. 소리는 0.3초마다 나서 조금씩 밀린다. 네 걸음쯤 지나면 반 박자가 어긋난다.
+- **거대 괴물처럼 발 뼈 높이를 재는 방식은 쿠키에 쓸 수 없다.** 쿠키의 Animator는 `CullUpdateTransforms` 설정이다. 화면 밖(예: 내 등 뒤)에 있으면 뼈를 움직이지 않으므로, 뒤에서 달려오는 쿠키 소리가 사라진다. AI 미끼(`DecoyView.cs:81`)도 같은 설정이다.
+- **권장 방식: 동작 진행도로 판정한다.**
+  - Animator 상태의 진행도(`normalizedTime`, 0~1)가 "발이 닿는 지점"을 지날 때 소리를 낸다. 지점은 미리 잰 표다.
+  - 화면 밖이어도 Animator의 상태 기계는 돌기 때문에 소리가 끊기지 않는다. 뼈를 읽지 않아 비용도 작다.
+  - 스킨(캐릭터)이 바뀌어도 같은 컨트롤러와 같은 클립을 쓰므로 표는 하나면 된다.
+  - 동작 클립이 나중에 바뀌면 시험이 클립을 다시 재서 표와 다르다고 알려 준다(4.6).
+
+---
+
+#### 1. 지금 코드
+
+##### 1.1 술래 — `Audio/MonsterAudio.cs`
+
+```csharp
+private const float WalkStepInterval = 0.5f;
+...
+case MonsterMoveState.Walk: nextStep = Time.time; break;   // 걷기 시작하면 바로 한 번
+...
+private void Update()
+{
+    if (monster.CurrentMoveState != MonsterMoveState.Walk || Time.time < nextStep) return;
+    nextStep = Time.time + WalkStepInterval;
+    GameAudio.PlayCharacter(SoundId.MonsterStep, monster);
+}
+```
+
+- `MonsterController.Awake`(`:145`)가 `AddComponent<MonsterAudio>().Init(this)`로 붙인다.
+- Animator는 `MonsterController`의 `[SerializeField] private Animator animator`(`:25`)다. 프리팹 루트에 있고 `cullingMode = AlwaysAnimate`다.
+- 밖에서 Animator를 읽을 공개 속성이 없다(진행도는 `GrabKillProgress`만 공개).
+
+##### 1.2 쿠키 — `Audio/CookieAudio.cs`
+
+```csharp
+private const float RunStepInterval = 0.3f;
+...
+case PlayerMoveState.Run: nextStep = Time.time; break;
+...
+if (driver.CurrentState == PlayerMoveState.Run && Time.time >= nextStep && Audible)
+{
+    nextStep = Time.time + RunStepInterval;
+    Play(SoundId.CookieStep);
+}
+```
+
+- `HideOrSeekPlayer.Awake`(`:371~373`)의 순서: `animator = GetComponent<Animator>()` → `new PlayerAnimationDriver(animator, …)` → `AddComponent<CookieAudio>().Init(this, animationDriver)`.
+- `PlayerAnimationDriver`는 `private readonly Animator animator`를 갖고 있지만 공개하지 않는다.
+- 걷기·게걸음·뒤로 걷기는 소리가 없다. 숨바꼭질 규칙 D3("쿠키는 작게")에 따라 일부러 그렇게 했다.
+
+##### 1.3 AI 미끼 — `Escape/DecoyView.cs`
+
+```csharp
+private const float StepInterval = 0.3f;   // CookieAudio.RunStepInterval과 같다
+private const float StepAudibleDistance = 25f;
+...
+if (run && Time.time >= nextStep)
+{
+    nextStep = Time.time + StepInterval;
+    if (NearListener(transform.position)) GameAudio.PlayAt(SoundId.CookieStep, transform.position);
+}
+```
+
+- 쿠키 프리팹을 겉모습만 남겨 복제한다(`DecoyPresenter.Template`). 그래서 Animator 컨트롤러가 같다(`PlayerAnimator`).
+- `Init`에서 `animator.cullingMode = CullUpdateTransforms`로 정하고 `driver = new PlayerAnimationDriver(animator)`를 만든다(`:78~83`).
+
+##### 1.4 거대 괴물(참고, 이미 바꿈) — `Escape/Giant/GiantPresenter.cs` `StepFeet`
+
+LateUpdate에서 발 뼈 4개의 높이를 재고, 들렸다가 내려오면 소리를 낸다. 거대 괴물은 Animator가 아니라 PlayableGraph로 돌리고, 그래프는 화면 밖에서도 계산되므로 이 방식이 맞는다. **이번 계획에서는 손대지 않는다**(Q4).
+
+---
+
+#### 2. 잰 값 — 발이 닿는 지점(클립 진행도 0~1)
+
+에디터에서 프리팹을 복제해 `AnimationMode.SampleAnimationClip`으로 240칸을 샘플했다. 그리고 발 뼈의 높이(캐릭터 루트 기준)를 쟀다.
+- 판정: 발이 높이 범위의 60% 위로 들렸다가 20% 아래로 내려오는 순간을 "닿음"으로 본다. 거대 괴물과 같은 규칙이다.
+
+| 캐릭터 | Animator 상태 → 클립 | 길이 | 발 뼈 | 닿는 지점 | 걸음 간격 | 지금 소리 간격 |
+|---|---|---|---|---|---|---|
+| 쿠키 | `Run` → `Cookie_Run`(Humanoid) | 0.533초 | `mixamorig:LeftFoot` | **0.192** | 0.267초 | 0.3초 |
+| | | | `mixamorig:RightFoot` | **0.708** | | |
+| 술래 | `Walk` → `Monster_Walk`(Generic) | 1.600초 | `Foot_R` | **0.475** | 0.8초 | 0.5초 |
+| | | | `Foot_L` | **0.975** | | |
+| (참고) 쿠키 | `Walk` → `Cookie_Walking` | 1.200초 | 왼발 0.221 · 오른발 0.542 | — | 고르지 않음 | 소리 없음 |
+
+- 쿠키 달리기는 두 발 간격이 0.516으로 거의 반 바퀴라 고르다.
+- 술래 걷기는 두 발 간격이 정확히 0.5다.
+- 상태 속도: 쿠키 `Run`과 술래 `Walk` 모두 `speed=1`이고 속도 파라미터가 없다. `animator.speed`를 바꾸는 곳은 점프 정점 멈춤(`PlayerAnimationDriver.cs:117`, Jump 상태만)과 물방울에 갇힘(`StunReceiver.cs:45`, 술래 0.35배)뿐이다. 둘 다 진행도가 그대로 따라가므로 따로 처리할 것이 없다.
+
+---
+
+#### 3. 방식 비교
+
+| | A. 동작 진행도(권장) | B. 발 뼈 높이(거대 괴물 방식) | C. 동작에 Animation Event 넣기 |
+|---|---|---|---|
+| 화면 밖 쿠키 | **소리 남**(상태 기계는 돎) | 소리 끊김(`CullUpdateTransforms`) — 막으려면 `AlwaysAnimate`로 바꿔야 해서 AI 50마리 비용이 늘어남 | 소리 남 |
+| 비용 | 프레임마다 상태 정보 한 번 | 프레임마다 뼈 2개 변환 | 거의 없음 |
+| 정확도 | 클립 기준으로 정확. 섞이는 0.1초 동안은 다음 상태 기준 | 화면에 보이는 대로 | 정확 |
+| 바뀌는 에셋 | 없음(코드 표 + 검사 시험) | 없음 | FBX 임포트 설정(클립 4개) |
+| 위험 | 클립을 바꾸면 표를 갱신해야 함 → 시험이 잡음 | 컬링, 경사로에서 발 높이 판정이 흔들림 | 같은 클립을 쓰는 다른 곳(컷신 `CinePuppet`, AI 미끼, 결과 화면)에서 "받는 곳 없음" 오류가 남 |
+
+→ **A를 권장한다.**
+
+---
+
+#### 4. 코드 변경(A안)
+
+##### 4.1 새 파일 `Audio/FootstepClock.cs` — 진행도가 닿는 지점을 지나는지 센다
+
+```csharp
+using UnityEngine;
+
+// 걷기·달리기 동작에서 발이 땅에 닿는 순간을 Animator 상태 진행도로 알아낸다(FootstepPlan.md).
+// 뼈를 읽지 않는다 — 화면 밖 쿠키(CullUpdateTransforms)도 상태 기계는 돌아서 발소리가 끊기지 않는다.
+public sealed class FootstepClock
+{
+    private readonly Animator animator;
+    private readonly int stateHash;
+    private readonly float[] contacts; // 발이 닿는 진행도(0~1), FootContacts
+    private float last = -1f;          // 지난 프레임 진행도(-1 = 그 상태가 아님)
+
+    public FootstepClock(Animator animator, string stateName, float[] contacts)
+    {
+        this.animator = animator;
+        stateHash = Animator.StringToHash(stateName);
+        this.contacts = contacts;
+    }
+
+    // 이번 프레임에 땅에 닿은 발 수(보통 0 또는 1). 그 상태가 아니면 0이고 다음에 들어올 때 처음부터 센다.
+    public int Tick()
+    {
+        if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null) { last = -1f; return 0; }
+        AnimatorStateInfo s = animator.IsInTransition(0) ? animator.GetNextAnimatorStateInfo(0) : animator.GetCurrentAnimatorStateInfo(0);
+        if (s.shortNameHash != stateHash) { last = -1f; return 0; }
+        float now = s.normalizedTime;
+        if (last < 0f || now < last) last = Mathf.Floor(now); // 새로 들어옴(또는 다시 처음부터) — 이번 바퀴 처음부터 센다
+        int steps = Crossed(last, now, contacts);
+        last = now;
+        return steps;
+    }
+
+    // (from, to] 사이에서 k + c(정수 k, c = 닿는 지점)를 지난 횟수. 여러 바퀴를 건너뛰어도(프레임이 길 때) 맞게 센다.
+    public static int Crossed(float from, float to, float[] contacts)
+    {
+        if (contacts == null || to <= from) return 0;
+        int n = 0;
+        foreach (float c in contacts) n += Mathf.FloorToInt(to - c) - Mathf.FloorToInt(from - c);
+        return n;
+    }
+}
+```
+
+##### 4.2 새 파일 `Audio/FootContacts.cs` — 잰 값 표
+
+```csharp
+// 발이 땅에 닿는 동작 진행도(0~1). 값은 클립을 샘플해서 잰 것이다(FootstepPlan.md §2).
+// 클립을 바꾸면 FootContactTests가 실패한다 → 메뉴 Tools/TagOfChaos/Audio/Measure Foot Contacts로 다시 재서 고친다.
+public static class FootContacts
+{
+    public const string CookieRunState = "Run";      // PlayerAnimator → Cookie_Run(0.533초)
+    public static readonly float[] CookieRun = { 0.192f, 0.708f };   // 왼발, 오른발
+
+    public const string MonsterWalkState = "Walk";   // MonsterAnimator → Monster_Walk(1.6초)
+    public static readonly float[] MonsterWalk = { 0.475f, 0.975f }; // 오른발, 왼발
+}
+```
+
+##### 4.3 Animator를 내보내기
+
+`Unit/PlayerAnimationDriver.cs` (쿠키·AI 미끼가 같이 쓴다)
+
+```csharp
+public PlayerMoveState CurrentState => currentState;
+public Animator Animator => animator;   // 추가: 발소리(FootstepClock)가 상태 진행도를 읽는다
+```
+
+`Monster/MonsterController.cs`
+
+```csharp
+public MonsterMoveState CurrentMoveState => currentState;
+public Animator Animator => animator;   // 추가: 발소리(MonsterAudio → FootstepClock)
+```
+
+##### 4.4 `Audio/MonsterAudio.cs`
+
+```csharp
+public class MonsterAudio : MonoBehaviour
+{
+    private MonsterController monster;
+    private FootstepClock steps;
+
+    public void Init(MonsterController owner)
+    {
+        monster = owner;
+        monster.StateChanged += OnStateChanged;
+        steps = new FootstepClock(owner.Animator, FootContacts.MonsterWalkState, FootContacts.MonsterWalk);
+    }
+
+    private void OnStateChanged(MonsterMoveState from, MonsterMoveState to)
+    {
+        switch (to)
+        {
+            case MonsterMoveState.TentacleDash: GameAudio.PlayCharacter(SoundId.MonsterDash, monster); break;
+            case MonsterMoveState.GrabKill: GameAudio.PlayCharacter(SoundId.MonsterGrab, monster); break;
+            // Walk: 바로 한 번 내던 것 삭제 — 첫 발은 동작에서 발이 닿을 때(0.475 × 1.6 = 0.76초 뒤)
+        }
+    }
+
+    private void Update()
+    {
+        int n = steps.Tick();
+        if (n > 0 && monster.CurrentMoveState == MonsterMoveState.Walk) GameAudio.PlayCharacter(SoundId.MonsterStep, monster);
+    }
+}
+```
+
+- **주의(`Init` 순서):** `MonsterController.Awake`(`:145`)에서 `MonsterAudio.Init`을 부를 때 `animator`가 이미 채워져 있는지 확인한다. `[SerializeField]`라 프리팹 값이 있어서 Awake 전에 채워진다. 그래도 `FootstepClock`이 `animator == null`을 견디게 만들어 두었다.
+- 걷기를 시작한 순간에 바로 나던 첫 소리가 사라진다. 첫 발이 0.76초 뒤에 나므로 "출발할 때 바로 쿵"이 필요하면 Q3에서 정한다.
+
+##### 4.5 `Audio/CookieAudio.cs`
+
+```csharp
+private FootstepClock runSteps;
+
+public void Init(HideOrSeekPlayer owner, PlayerAnimationDriver animationDriver)
+{
+    cookie = owner;
+    driver = animationDriver;
+    life = GetComponent<CookieLifeStatePresenter>();
+    driver.StateChanged += OnStateChanged;
+    runSteps = new FootstepClock(driver.Animator, FootContacts.CookieRunState, FootContacts.CookieRun);
+}
+// OnStateChanged: "case PlayerMoveState.Run: nextStep = Time.time; break;" 삭제
+
+private void Update()
+{
+    if (grabCheckAt > 0f && Time.time >= grabCheckAt) { ... 그대로 ... }
+    int n = runSteps.Tick();   // 매 프레임 불러야 진행도를 놓치지 않는다
+    if (n > 0 && driver.CurrentState == PlayerMoveState.Run && Audible) Play(SoundId.CookieStep);
+}
+```
+
+- `RunStepInterval`과 `nextStep`을 지운다.
+- 내 쿠키는 2D, 남의 쿠키는 3D다(`GameAudio.PlayCharacter` 그대로).
+
+##### 4.6 `Escape/DecoyView.cs`
+
+```csharp
+// 필드: StepInterval·nextStep 삭제
+private FootstepClock runSteps;
+
+// Init 안, driver를 만든 뒤
+driver = new PlayerAnimationDriver(animator);
+runSteps = new FootstepClock(animator, FootContacts.CookieRunState, FootContacts.CookieRun);
+
+// Tick 안(지금 :177~181 자리)
+SetMotion(run ? PlayerMoveState.Run : PlayerMoveState.Walk, 0);
+if (runSteps != null && runSteps.Tick() > 0 && run && NearListener(transform.position))
+    GameAudio.PlayAt(SoundId.CookieStep, transform.position);
+```
+
+- 달리지 않는 프레임에도 `Tick`이 불려야 다음에 달리기를 시작할 때 처음부터 센다. 그래서 `Tick`을 `pose.Moving` 밖, Tick 앞부분에서 한 번 부르고 결과만 아래에서 쓰도록 둔다. 실제 수정 때 정확한 자리를 다시 확인한다.
+- `NearListener`(25 m 안에서만 소리)는 그대로 둔다. AI 50마리의 발소리가 맵 전체에 쌓이지 않게 하는 장치다.
+
+##### 4.7 에디터 도구와 시험
+
+`Assets/Editor/Audio/FootContactMeasure.cs`(새 파일, 메뉴 `Tools/TagOfChaos/Audio/Measure Foot Contacts`)
+- 이번에 쓴 샘플 코드를 정리한 것이다. 프리팹을 숨긴 부모 밑에 복제하고, `AnimationMode.SampleAnimationClip`으로 240칸을 잰 뒤 지점을 Console에 찍는다.
+
+```csharp
+public static float[] Measure(GameObject prefab, AnimationClip clip, string[] footBones, int samples = 240)
+{
+    // 숨긴 부모 밑에 복제(Awake가 돌지 않게) → AnimationMode로 샘플 → 발 높이(루트 기준)
+    // → 범위 60% 위로 들렸다가 20% 아래로 내려오는 지점(진행도)을 발마다 하나
+}
+```
+
+`Assets/Editor/Tests/FootstepTests.cs`(새 파일)
+- `Crossed_CountsEachContactOnce`: (0, 0.5]는 왼발 1, (0.5, 1.0]은 오른발 1, (0.9, 2.3]은 3을 센다. 건너뛴 바퀴, 처음 들어올 때 `Floor`도 확인한다.
+- `FootContacts_MatchClips`: `Cookie_Run`과 `Monster_Walk`를 다시 재서 표와 ±0.03 안인지 본다. 클립이 바뀌면 실패한다.
+- `Controllers_HaveStates`: `PlayerAnimator`에 `Run`이, `MonsterAnimator`에 `Walk`가 있고 그 상태의 클립이 위 클립인지 본다.
+- 소스 검사: `MonsterAudio`·`CookieAudio`·`DecoyView`에 `WalkStepInterval`·`RunStepInterval`·`StepInterval`이 남아 있지 않고 `FootstepClock`을 쓰는지 본다.
+
+##### 4.8 카탈로그 — 바꿀 것 없음
+
+`SoundCatalog.asset`에서 읽은 값:
+- `CookieStep`: 쿨다운 0, 동시 재생 8개
+- `MonsterStep`: 쿨다운 0, 동시 재생 4개
+
+0.267초와 0.8초 간격에서 걸음이 빠지지 않는다.
+
+---
+
+#### 5. 단계
+
+| 단계 | 내용 | 확인 | 상태 |
+|---|---|---|---|
+| P0 | 결정(6장) 받기 (카탈로그 쿨다운은 확인함 — 4.8) | — | ✅ |
+| P1 | `FootstepClock`·`FootGait`(`FootGaits`) + 에디터 측정 메뉴 `FootContactMeasure` | 컴파일 오류 0 | ✅ |
+| P2 | `PlayerAnimationDriver.Animator`·`MonsterController.Animator` + `MonsterAudio`·`CookieAudio`·`DecoyView` 교체 | 컴파일 오류 0 | ✅ |
+| P3 | `FootstepTests` + 기존 `AudioTests`·`SfxReplace1123Tests`·`DecoyAiTests` | 통과 | ✅ 74/74(관련), 전체에서 실패 2개는 이전부터 있던 에셋 값(Request1107 SpawnChance·Request1122 음악 길이) |
+| P4 | Play Mode(오프라인): 술래 걷기·쿠키 달리기·AI 미끼 달리기마다 소리 시각 기록. 간격이 0.8초·0.267초인지, 카메라를 돌려 쿠키가 화면 밖일 때도 소리가 나는지 확인 | Console 0 | ✅ (8.3) |
+| P5 | 사용자 듣기 확인 | 사용자 | ✅ 사용자가 직접 재현("sfx 잘 들어갔네") |
+| P6 | 문서: 이 계획 결과, `SoundReplacementList.md` `MonsterStep`·`CookieStep` 줄("0.5초마다" → "발이 닿을 때마다") | — | ✅ |
+
+P4에서 확인할 수 있는 것은 소리가 나는 시각과 간격까지다. 화면 속 발과 맞게 들리는지는 직접 들어 봐 주셔야 한다(P5).
+
+---
+
+#### 6. 결정이 필요한 질문
+
+| # | 질문 | 선택지 | 권장 |
+|---|---|---|---|
+| **Q1** | 판정 방식 | A 동작 진행도 / B 발 뼈 높이(쿠키 Animator를 `AlwaysAnimate`로 바꿔야 함) / C Animation Event | **A** |
+| **Q2** | 쿠키가 걷기·게걸음·뒤로 걷기를 할 때도 발소리를 낼까? 지금은 규칙 D3("쿠키는 작게")에 따라 달리기만 소리가 난다. | 달리기만(지금 규칙) / 걷기도 작게 | **달리기만** |
+| **Q3** | 술래 발소리가 0.5초에서 0.8초 간격으로 **드물어진다**. 걷기를 시작한 순간에 바로 나던 첫 소리도 사라진다(첫 발은 0.76초 뒤). | 동작대로(드물어짐) / 동작대로 + 걷기 시작할 때 한 번 더 | **동작대로** — 화면과 맞추는 것이 이번 목표 |
+| **Q4** | 거대 괴물도 같은 진행도 방식으로 통일할까? | 그대로(뼈 높이, 이미 확인함) / 통일 | ~~그대로~~ → **통일(사용자 결정)** — 진행도 = `walkTime / WalkClip.length` |
+
+---
+
+#### 7. 위험
+
+| 위험 | 대응 |
+|---|---|
+| 동작 클립을 바꾸거나 새 클립으로 갈아 끼우면 표가 틀어진다 | `FootContacts_MatchClips` 시험이 실패한다 → 측정 메뉴로 다시 잰다 |
+| 상태가 섞이는 동안(전환 0.1초) 진행도가 다음 상태 기준이라 첫 발이 살짝 이를 수 있다 | 다음 상태 진행도를 쓰므로 그 상태의 첫 발 시점은 맞다. 들어 보고 어색하면 전환이 끝난 뒤부터 세도록 바꾼다 |
+| 남의 쿠키 상태는 네트워크로 늦게 바뀌어(약 0.1~0.2초) 화면마다 박자가 다르다 | 각 화면은 자기 화면의 동작에 맞춘다. 화면 속 발과는 맞는다 |
+| 스케이트·글라이더처럼 `Run` 상태로 움직이는데 발을 딛지 않는 경우 | 지금도 똑같이 발소리가 난다. P4에서 스케이트 중 상태를 확인하고, `Run`이면 따로 막을지 묻는다 |
+
+---
+
+#### 8. 결과 (2026-11-23)
+
+##### 8.1 만든 것·바꾼 것
+
+| 파일 | 내용 |
+|---|---|
+| `Audio/FootGait.cs` **새** | `FootGait`(Animator 상태 이름, 한 바퀴 걸음 수 `StepsPerLoop`, 발 뼈 이름 `Feet`, 발마다 박자 `Phases`) + 표 `FootGaits.CookieRun`·`MonsterWalk`·`GiantWalk` |
+| `Audio/FootstepClock.cs` **새** | `Tick(animator, onStep)`(상태·넘어가는 중인 다음 상태의 진행도), `Advance(progress, onStep)`, `Crossings`. 상태에 새로 들어오면 그 순간부터 센다(한꺼번에 울리지 않게). 긴 프레임에 같은 발이 여러 번 지나도 한 번만 낸다 |
+| `Unit/PlayerAnimationDriver.cs` | `public Animator Animator` |
+| `Monster/MonsterController.cs` | `public Animator Animator` |
+| `Audio/MonsterAudio.cs` | `WalkStepInterval`(0.5초) 삭제 → `FootstepClock(FootGaits.MonsterWalk)` |
+| `Audio/CookieAudio.cs` | `RunStepInterval`(0.3초) 삭제 → `FootstepClock(FootGaits.CookieRun)` |
+| `Escape/DecoyView.cs` | `StepInterval` 삭제 → Tick 맨 앞에서 매 프레임 `runSteps.Tick` → 달리기·25 m 안일 때 소리 |
+| `Escape/Giant/GiantPresenter.cs` | 발 높이 판정(`StepFeet`, `FootUpHeight`·`FootDownHeight`, `footUp`) 삭제 → LateUpdate에서 `steps.Advance(walkTime / WalkClip.length, stepping ? FootDown : null)`. 앞발(0·1번)만 흔들림 |
+| `Editor/Audio/FootContactMeasure.cs` **새** | 메뉴 `Tools/TagOfChaos/Audio/Measure Foot Contacts` — 모델·클립을 샘플해 박자를 Console에 찍는다 |
+| `Editor/Tests/FootstepTests.cs` **새** | 셈 2개, 클립 대조(`Gaits_MatchAnimationClips`), 컨트롤러 클립 확인, 소스 검사 — 5개 |
+
+##### 8.2 표(최종 값)
+
+| 표 | 상태 → 클립 | 걸음 수 | 발 → 박자 |
+|---|---|---|---|
+| `CookieRun` | `Run` → `Cookie_Run` 0.533초 | 1 | 왼발 0.146 · 오른발 0.658 |
+| `MonsterWalk` | `Walk` → `Monster_Walk` 1.6초 | 1 | 왼발 0.963 · 오른발 0.463 |
+| `GiantWalk` | (PlayableGraph) `MixedMonster/Monster_Walk` 5.967초 | 12 | FL 0.761 · FR 0.269 · BL 0.007 · BR 0.521 |
+
+- 측정 도구로 다시 잰 값이 표와 같다. 거대 괴물 걸음은 표 박자에서 최대 0.036걸음(약 0.018초) 벗어난다.
+- 뒤 왼발은 이음매에서 11번만 잡히지만, 박자로 12번째 걸음을 채운다.
+
+##### 8.3 Play Mode 확인(오프라인 방, 소리 시작 시각 기록)
+
+| 확인 | 결과 |
+|---|---|
+| 쿠키 달리기(본인, `PlayerInput.EditorMove`·`EditorRunHeld`) | `CookieStep` 2D, 간격 **0.27초**(1.37 → 1.64 → 1.90 → 2.17). 달리기가 끝나면 멈춤(걷기는 소리 없음 — D3) |
+| 술래 걷기(본인) | `MonsterStep` 2D, 간격 **0.80초**(0.14 → 0.95 → 1.75 → 2.55 …) |
+| AI 미끼 달리기(술래 화면, 25 m 안) | `CookieStep` 3D, 간격 **0.27초** |
+| **AI 미끼가 화면 밖**(렌더러를 꺼서 Animator가 뼈를 멈춤 — `CullUpdateTransforms`) | 발소리가 그대로 **0.27초**마다 남 → 뼈를 읽지 않는 진행도 방식이 목적대로 동작 |
+| 거대 괴물 걷기 | `GiantStep` 3D, 간격 속도 3에서 **0.26초**, 속도 4에서 **0.20초**, 네 발 고르게 |
+| 술래가 AI 미끼를 잡음(사용자 요청으로 함께 재현) | `MonsterGrab` 2D(잡기 시작) → 1.54초 뒤 `MonsterSquash` 3D(AI 자리) → 0.14초 뒤 `CookieCrumble` 3D. 사용자가 직접 잡아 보고 확인 |
+| Console | 오류 0. 경고 3개: 진단 도구 `[NetJump] AI n jumped 2.5~3.0 m in one frame`(AI 3·6·10). 시험에서 방장 상태에 AI를 직접 넣고, 술래를 AI 옆으로 매 프레임 순간이동시킨 동안 났다. 발소리 코드는 위치를 바꾸지 않으므로 이번 변경과는 무관하다고 보지만, 시험 없이 다시 확인하지는 않았다 |
+
+- 기록 중 확인 명령이 에디터를 잠깐 멈추면, 그 프레임에 여러 박자가 지나 소리가 가깝게 붙는다. 이것은 시험 도구 때문이고, 게임에서는 프레임이 고르면 생기지 않는다.
+- 오프라인 방에서 술래로 들어가면 AI 미끼가 없다. AI는 술래가 아닌 플레이어 1명당 10마리이고, 거대 괴물이 나오면 모두 사라진다. 그래서 시험에서는 방장 상태에 AI 10마리를 직접 넣었다(`EscapeAuthority.State.Decoys` + `Commit`). 이 코드는 시험용이고 게임 코드에는 넣지 않았다.
+
+---
+
+## §99 플레이 피드백 12건 — 거대 괴물 높이·HOB 낙하·지옥 변신·스파이 1명·재료 규칙·스턴건·헬리콥터 모자·1인칭 촉수·물풍선 효과·마녀 발소리 (2026-11-23 계획)
+
+> 상태: ⬜ 대기 · 🔄 진행 중 · ✅ 완료 · ⏸ 결정 대기 · ⏹ 보류. **계획이다 — 승인 전에는 코드·에셋을 고치지 않는다.**
+> 근거: 소스(`Assets/02. Scripts`, `Assets/Editor`)를 Unity에서 새로 받아 읽었다. 씬 값은 에디터에서 직접 쟀다(HeavenOfBakery 씬, NavMesh·구름·하늘·도구 에셋).
+> 경로는 따로 적지 않으면 `Assets/02. Scripts/` 기준이다.
+> **사용자 결정(2026-11-23)**
+> - 3번 지옥 배경음: 락 버전을 리메이크해 4가지 후보를 만들고, 들어 보신 뒤 고른 것을 반영한다.
+> - 6번 물풍선(범위 5 m·사거리): ⏹ 보류.
+> - 8번 쓰러지는 동작: Blender(MCP 연결됨, Blender 5.2.0 LTS — Unity 프로젝트 `F:/3DTagOfChaos/TagOfChaos`를 직접 읽음)로 클립을 만든다.
+> - 설계는 객체지향 네 특성(캡슐화·상속·다형성·추상화)을 지킨다(§99.0).
+
+### §99.0 설계 원칙 — 객체지향 네 특성을 어디에 쓰나
+
+| 특성 | 이번 계획에서 | 항목 |
+|---|---|---|
+| **추상화** | "맵 분위기 한 겹"을 `IMoodLayer`(지옥 정도 0~1을 받아 자기 것을 바꿈)로, "술래 능력치를 바꾸는 것"을 `IMonsterModifier`로, "발이 땅에 닿는 박자"를 이미 있는 `FootGait`로 나타낸다. 부르는 쪽은 구현을 모른다 | 3·5·12 |
+| **캡슐화** | 재질 복사본·원래 값 되돌리기는 각 층이 숨겨서 갖는다. 쿠키 물리는 `HideOrSeekPlayer`만 바꾼다(다른 클래스는 `FreezeBrokenBody()` 같은 공개 메서드만 부른다). 건물 규칙 숫자는 `BuildingRules` 안에만 있다 | 2·3·5 |
+| **상속** | `MoodLayer`(추상 기본 클래스: 목표 정도로 서서히 다가가는 공통 코드) → `SkyMoodLayer`·`CloudMoodLayer`·`FireVfxMoodLayer`. 쓰러짐 동작은 기존 `PlayerActionPose`의 자세 틀을 따른다 | 3·8 |
+| **다형성** | `HellShiftPresenter`는 `List<IMoodLayer>`를 돌며 `Apply(level)`만 부른다. 술래 속도·쿨타임은 `MonsterModifiers`가 `IMonsterModifier` 목록을 곱한다(껌·조준·마지막 재료). 낙하 붙잡기는 `IRespawnable`의 새 메서드를 캐릭터마다 다르게 구현한다 | 2·3·5 |
+
+---
+
+### §99.1 거대 괴물이 땅보다 떠 보임 (요청 1)
+
+**원인(잼)**
+- 모델 발바닥은 정상이다. `MixedMonster` 대기 동작의 가장 낮은 정점은 0 m, 걷기에서는 −0.09 ~ −0.41 m로 오히려 조금 아래다(`Model` 5배 기준).
+- 떠 보이는 이유는 **걷는 길(거대 괴물 NavMesh)이 땅보다 높이 만들어져 있기 때문**이다.
+  - HeavenOfBakery에서 40곳을 재 보니, 거대 괴물 NavMesh가 실제 땅(물리 충돌면)보다 최소 0.43 m, 중간값 0.50 m, 평균 0.65 m, 최대 1.00 m 위에 있다.
+  - 큰 에이전트(반지름 3 m)는 복셀이 자동으로 커져서(반지름 ÷ 3 ≈ 1 m, 높이 0.5 m) 높이 오차가 그만큼 생긴다. 설정은 `DecoyAI/MapNavMeshRules.GiantSettings()`이고, 복셀을 따로 지정하지 않는다.
+- `Escape/Giant/GiantPresenter.cs:107`에서 몸을 그 길 높이에 그대로 놓는다.
+
+```csharp
+root.position = pose.Position - Vector3.up * (rise + sink);   // pose.Position = NavMesh 길 위의 점
+```
+
+**고치는 방법(권장: 그리는 높이만 땅에 붙이기)**
+- 판정(밟기 높이 ±3 m 등)은 지금처럼 `pose.Position`을 쓰고, **보이는 몸만** 발밑 땅으로 내린다.
+- NavMesh를 다시 굽는 방법(`buildHeightMesh = true`)도 있다. 하지만 경로 꺾임점(`GiantState.Points`)은 여전히 다각형 위라 꺾임점 사이에서 다시 뜬다. 맵 5개와 판 시작 때 다시 굽는 시간도 늘어서 권장하지 않는다.
+
+새 클래스 `Escape/Giant/GiantGroundSnap.cs`(캡슐화 — 땅 찾기·부드럽게 따라가기를 숨긴다)
+
+```csharp
+// 거대 괴물 몸을 발밑 땅 높이에 붙인다(§99.1). 걷는 길(NavMesh)은 땅보다 0.4~1 m 높게 만들어진다 — 판정은 길 높이 그대로, 그리는 높이만 고친다.
+public sealed class GiantGroundSnap
+{
+    private const float ProbeUp = 3f, ProbeDown = 4f;     // 길 높이 위 3 m에서 아래 4 m까지
+    private const float MaxDrop = 1.5f, MaxRise = 0.3f;   // 길에서 이만큼만 움직인다(구멍·지붕에 붙지 않게)
+    private const float Follow = 8f;                       // 초당 따라가기
+    private readonly int mask;
+    private float offset;                                  // 길 높이 → 땅 높이(보통 음수)
+    private bool placed;
+
+    public GiantGroundSnap(int groundMask) { mask = groundMask; }
+
+    public Vector3 Apply(Vector3 pathPoint, Transform self, float dt)
+    {
+        float target = offset;
+        if (Physics.Raycast(pathPoint + Vector3.up * ProbeUp, Vector3.down, out RaycastHit hit, ProbeUp + ProbeDown, mask, QueryTriggerInteraction.Ignore)
+            && !hit.collider.transform.IsChildOf(self))
+            target = Mathf.Clamp(hit.point.y - pathPoint.y, -MaxDrop, MaxRise);
+        offset = placed ? Mathf.MoveTowards(offset, target, Follow * dt) : target;
+        placed = true;
+        return pathPoint + Vector3.up * offset;
+    }
+
+    public void Reset() => placed = false;   // 층 이동(워프)·다시 나타남
+}
+```
+
+`GiantPresenter.Update`
+
+```csharp
+Vector3 ground = snap.Apply(pose.Position, root, Time.deltaTime);   // 새 필드 snap = new GiantGroundSnap(GroundMask)
+root.position = ground - Vector3.up * (rise + sink);
+```
+
+- `GroundMask`: 기본 레이어에서 캐릭터·트리거·부서지는 소품(`DestructibleUnit`이 쓰는 레이어)을 뺀다. 소품 위에 올라서 보이지 않게 하려는 것이다. 정확한 레이어는 구현할 때 `LayerMask.NameToLayer`로 확인해 적는다.
+- 워프(가라앉기·솟기) 때는 `snap.Reset()`을 불러 새 자리에서 바로 맞춘다.
+- 발소리 위치(`FootDown`)와 밟기 먼지·흔들림은 뼈·`StompCenter` 기준이라 그대로 맞는다.
+
+**확인**
+- 맵 5개에서 Play Mode로 걷는 동안 발 뼈 아래 땅까지 거리를 재서 0.15 m 안인지 본다. 지금은 HOB에서 약 0.5 m다.
+- 경사로·계단에서 몸이 튀지 않는지 본다.
+
+---
+
+### §99.2 HeavenOfBakery에서 패러글라이더 없이 떨어지면 공중에서 멈췄다 부서짐 (요청 2)
+
+**지금 흐름(코드)**
+1. 방장 `EscapeAuthority.JudgeSkyFall`(`Escape/EscapeAuthority.cs:268~289`)
+   - 0.2초마다 오는 위치 기록으로, 마지막으로 디딘 높이보다 **12 m를 넘게 떨어지는 도중에** 부서짐을 확정한다(`HitCount 2`, `DeathCause.Fall`).
+2. 본인 화면 `HideOrSeekPlayer.OnPlayerPropertiesUpdate`(`Unit/HideOrSeekPlayer.cs:296~304`)
+   - 확정을 받으면 바로 몸의 물리를 멈춘다.
+
+   ```csharp
+   if (!rb.isKinematic) rb.linearVelocity = Vector3.zero;
+   rb.isKinematic = true;   // ← 떨어지는 중이던 몸이 그 자리 공중에서 멈춘다
+   ```
+
+3. 연출 `CookieLifeStatePresenter.FallBreak`(`ColorTag/CookieLifeStatePresenter.cs:298~318`)
+   - 땅에 닿을 때(`FallLanded`)나 허공 끝(`FallRespawnHeight + 10`)까지 기다렸다가 부서뜨린다.
+   - 그런데 몸이 공중에 멈춰 있어 끝내 닿지 못하고, **최대 8초(`FallBreakMaxSeconds`) 뒤 공중에서 부서진다.**
+   - 다른 사람 화면도 위치 동기화가 멈춘 몸을 받는다.
+
+→ 보고하신 "렉이 심하게 걸리면서 공중에서 부서짐"은 이 **공중 정지 + 8초 대기**와 맞는다. 실제 프레임 저하가 따로 있는지는 구현 전에 Profiler로 한 번 잰다(P1).
+
+**허공으로 떨어질 때**
+- `GameManager/FallGuard.TryRespawn`은 `FallRespawnHeight` 아래로 내려가면 방장에게 `FellFromSky`를 보내고, 최대 3초(`FellConfirmSeconds`) 동안 되돌리지 않고 기다린다.
+- 그동안 몸은 계속 아래로 떨어져 맵에서 한참 멀어진 곳에서 부서진다.
+- 요청은 **"원래 순간이동되는 지점에서 부서짐"**이다.
+
+**고치는 방법**
+
+① 낙하로 부서질 때는 땅에 닿을 때까지 물리를 멈추지 않는다(캡슐화: 물리는 `HideOrSeekPlayer`만 바꾼다).
+
+```csharp
+// HideOrSeekPlayer
+public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps)
+{
+    if (pv == null || !pv.IsMine || targetPlayer != pv.Owner || !changedProps.ContainsKey(NetKeys.HitCount) || !IsBroken) return;
+    awaitingDeathUntil = -1f;
+    if (grabController != null) grabController.Release();
+    ReleaseFromCarrierLocally();
+    if (FallsUntilImpact) return;      // §99.2 떨어져 부서짐: 땅(또는 허공 끝)에 닿을 때 FreezeBrokenBody가 멈춘다
+    FreezeBrokenBody();
+}
+
+private bool FallsUntilImpact => RoomState.TryGetPlayerInt(pv.Owner, NetKeys.DeathCause, out int c) && c == (int)DeathCause.Fall;
+
+// 부서진 몸의 물리를 멈춘다 — 낙하 연출(CookieLifeStatePresenter.FallBreak)이 닿는 순간 부른다.
+public void FreezeBrokenBody()
+{
+    if (!rb.isKinematic) rb.linearVelocity = Vector3.zero;
+    rb.isKinematic = true;
+}
+```
+
+- 움직임 잠금(`IsMovementLocked`)은 `IsBroken`으로 이미 걸린다. `FixedUpdate`는 잠겨 있을 때 수평 속도만 없애고 세로 속도는 둔다(`:535`). 그래서 몸은 입력 없이 곧게 떨어진다.
+
+② `CookieLifeStatePresenter.FallBreak`가 닿는 순간 몸을 멈추게 한다.
+
+```csharp
+FallImpact(transform.position);
+if (TryGetComponent(out HideOrSeekPlayer cookie) && pv.IsMine) cookie.FreezeBrokenBody();
+fallBreaking = false;
+ApplyBroken();
+```
+
+③ 허공: 되돌리는 대신 **그 높이에 붙잡아 두고**, 확정이 오면 거기서 부서진다(다형성: `IRespawnable`에 메서드를 더하고 캐릭터마다 구현).
+
+```csharp
+public interface IRespawnable
+{
+    bool IsLocallyControlled { get; }
+    void RespawnToSpawnPoint();
+    void HoldForFallBreak(Vector3 at);   // §99.2 HOB 허공: 되돌리지 않고 이 자리에 붙잡는다(쿠키). 괴물은 아무것도 안 함
+}
+```
+
+```csharp
+// FallGuard.TryRespawn — 부서짐을 기다리는 동안
+if (guard.fellAt < 0f) { guard.fellAt = Time.time; guard.holdAt = component.transform.position; EscapeManager.Instance.Request(EscapeOp.FellFromSky); }
+target.HoldForFallBreak(guard.holdAt);   // 순간이동되던 높이에서 멈춤 — FallBreak는 voidY 아래라 확정이 오는 즉시 부서진다
+```
+
+- 방장 확인 조건(`FellFromSky`: 위치 기록이 1층 − 12 m 아래)은 그대로 둔다. 붙잡는 높이(`FallRespawnHeight`)가 그보다 낮은지는 P1에서 확인한다.
+- 3초 안에 확정이 오지 않으면 지금처럼 되돌린다.
+
+**확인(P1·P2)**
+- HOB 하늘 섬 가장자리에서 떨어지기: 땅에 닿는 순간 부서지는지, 공중에서 멈추지 않는지, 프레임 시간이 튀지 않는지(Profiler) 본다.
+- 섬 밖 허공으로 떨어지기: 순간이동 높이에서 바로 부서지는지 본다.
+- 다른 화면(오프라인 원격 흉내)에서도 같은 자리에서 부서지는지 본다.
+- 패러글라이더·하늘 대포·마차 탑승은 판정이 그대로인지 본다.
+
+---
+
+### §99.3 HeavenOfBakery가 재료를 넣을 때마다 서서히 지옥으로 (요청 3)
+
+**지금 씬(잼)**
+- 하늘: `HOB_Sky`(Skybox/Procedural)
+  - `_SkyTint` (0.55, 0.72, 1.0), `_GroundColor` (0.80, 0.86, 0.95), `_Exposure` 1.25
+- 안개: Linear, (0.78, 0.87, 0.98)
+- 주변광: Trilight, 하늘색 (0.72, 0.80, 0.95)
+- 태양: `Directional Light` (1.0, 0.95, 0.86) × 1.15
+- 구름
+  - 구름 프리팹 `HOB_Cloud_L` 132개, `HOB_Cloud_S` 8개
+  - 아래 구름 바닥 `Map/FarBackdrop/FarGround/LowerClouds`(620 × 620 m)
+  - **모두 재질 하나 `M_HQ_CloudPink`(셰이더 `TagOfChaos/HOB_TriPBR`)를 함께 쓴다.**
+  - 이 셰이더는 두 번째 겉면을 섞는 칸(`_MossTex`·`_MossBump`·`_MossAmount`·`_MossEdge`)과 `_EmissionColor`를 이미 갖고 있다. 이 칸에 **용암 겉면을 넣고 섞는 정도만 올리면**, 셰이더를 새로 만들지 않고 구름이 불구덩이로 바뀐다.
+- 재료 진행: 방장 상태 `EscapeState.Buildings[i].Repaired`. 소리는 `Audio/EscapeAudioPresenter.cs:66`이 이미 건물이 가동될 때마다 낸다.
+
+**지옥 정도(추상화 — 숫자 하나)**
+- `HellShift.Level(state)` = 넣은 재료 수 ÷ (필요한 재료 수 − 1), 0~1.
+- **마지막 재료 하나가 남은 순간 1(완전한 지옥)**이 된다(§99.5와 같은 "필요 수"를 쓴다).
+- 스파이가 재료를 빼면 정도도 다시 내려간다.
+- 모든 화면이 같은 방장 상태로 계산하므로 네트워크 값을 더하지 않는다.
+
+```csharp
+// 지옥 정도(§99.3, 순수 계산 — 시험). 0 = 하늘 빵집, 1 = 완전한 지옥(마지막 재료 하나 남음).
+public static class HellShift
+{
+    public const string MapName = "HeavenOfBakery";
+    public static bool MapHasHell(string mapName) => mapName == MapName;
+
+    public static float Level(int inserted, int required)
+    {
+        if (required <= 1) return inserted >= required ? 1f : 0f;
+        return Mathf.Clamp01((float)inserted / (required - 1));
+    }
+}
+```
+
+**구조(상속·다형성)**
+
+```csharp
+// 맵 분위기 한 겹(추상화). 지옥 정도(0~1)를 받아 자기 것만 바꾼다. 원래 값 기억·되돌리기는 각 층이 숨긴다(캡슐화).
+public interface IMoodLayer
+{
+    void Capture();            // 처음 값 기억
+    void Apply(float level);   // 0 = 원래, 1 = 지옥
+    void Restore();            // 판이 끝나거나 씬을 나갈 때
+}
+
+// 공통 틀(상속): 보간 함수만 공통, 무엇을 바꿀지는 아래 클래스가 정한다.
+public abstract class MoodLayer : IMoodLayer
+{
+    public abstract void Capture();
+    public abstract void Apply(float level);
+    public abstract void Restore();
+    protected static Color Mix(Color a, Color b, float t) => Color.Lerp(a, b, Mathf.SmoothStep(0f, 1f, t));
+}
+
+public sealed class SkyMoodLayer : MoodLayer      // 하늘·안개·주변광·태양 → 점점 빨갛게
+{
+    private Material skyCopy; private Color tint0, ground0, fog0, amb0, sun0; private float exp0, sunI0;
+    public override void Capture() { skyCopy = new Material(RenderSettings.skybox); RenderSettings.skybox = skyCopy; /* 나머지 원래 값 저장 */ }
+    public override void Apply(float k)
+    {
+        skyCopy.SetColor("_SkyTint", Mix(tint0, HellPalette.SkyTint, k));
+        skyCopy.SetColor("_GroundColor", Mix(ground0, HellPalette.SkyGround, k));
+        RenderSettings.fogColor = Mix(fog0, HellPalette.Fog, k);
+        RenderSettings.ambientSkyColor = Mix(amb0, HellPalette.Ambient, k);
+        /* 태양 색·세기 */
+    }
+    public override void Restore() { /* 원래 skybox·값 되돌리고 복사본 파괴 */ }
+}
+
+public sealed class CloudMoodLayer : MoodLayer    // 구름 → 불구덩이(용암 겉면·빛남)
+{
+    // 같은 재질을 쓰는 렌더러 141개를 찾아 복사본 하나로 바꿔 끼운다 — 원본 에셋은 건드리지 않는다.
+    public override void Apply(float k)
+    {
+        copy.SetFloat("_MossAmount", k);                                    // 용암 겉면(_MossTex = HOB_LavaCrust)
+        copy.SetColor("_Color", Mix(color0, HellPalette.CloudCharred, k));  // 분홍 → 그을린 검붉은
+        copy.SetColor("_EmissionColor", HellPalette.LavaGlow * Mathf.Pow(k, 1.5f));
+    }
+}
+
+public sealed class FireVfxMoodLayer : MoodLayer  // 구름 위 불길·불씨 — 정도에 따라 개수가 늘어남
+{
+    // 구름 프리팹 140개 중 고르게 고른 자리에 불길 파티클을 미리 만들어 두고(꺼진 채), rate = k × 최대.
+}
+```
+
+```csharp
+// HeavenOfBakery 지옥 변신(§99.3). EscapeManager.Start가 HOB에서만 붙인다. 정도가 바뀌면 바로 바꾸지 않고 TransitionSeconds에 걸쳐 서서히 다가간다.
+public class HellShiftPresenter : MonoBehaviour
+{
+    private const float TransitionSeconds = 12f;          // 재료 하나만큼 바뀌는 데 걸리는 시간(서서히)
+    private readonly List<IMoodLayer> layers = new List<IMoodLayer>();
+    private float shown, target;
+
+    public static float Shown { get; private set; }        // 음악(§99.3 BGM)·다른 연출이 읽는다
+
+    private void Start()
+    {
+        layers.Add(new SkyMoodLayer());
+        layers.Add(new CloudMoodLayer(GetCloudMaterial()));
+        layers.Add(new FireVfxMoodLayer(transform));
+        foreach (IMoodLayer l in layers) l.Capture();
+    }
+
+    private void Update()
+    {
+        EscapeState s = EscapeManager.Instance != null ? EscapeManager.Instance.State : null;
+        if (s != null) target = HellShift.Level(s.RepairedCount, BuildingRules.Required(s));
+        shown = Mathf.MoveTowards(shown, target, Time.deltaTime / TransitionSeconds);
+        Shown = shown;
+        foreach (IMoodLayer l in layers) l.Apply(shown);   // 다형성: 층마다 다르게 바뀐다
+    }
+
+    private void OnDestroy() { foreach (IMoodLayer l in layers) l.Restore(); Shown = 0f; }
+}
+```
+
+- `HellPalette`: 지옥 색 상수(정적 클래스). 하늘 (0.55, 0.08, 0.04), 안개 (0.35, 0.06, 0.03), 용암 빛 (2.4, 0.55, 0.1) 같은 값이다. 실제 값은 P3에서 화면을 보며 정한다.
+- 늦게 들어온 화면: 처음 한 번은 `shown = target`으로 맞춘다(서서히는 이미 본 사람에게만).
+- 마녀 등장(`WitchPresenter`의 안개 진하게 `:309~318`)과 겹친다. 둘 다 `RenderSettings.fog*`를 쓰므로, 마녀 쪽은 지옥이 바꾼 값을 기준으로 다시 기억하게 한다. 구현 때 순서를 확인한다.
+
+**새 에셋**
+- `Assets/09. Environment/HeavenOfBakery/HQ/Tiles/HOB_LavaCrust_Albedo.png`·`_Normal.png`: 금 간 검은 껍질 + 빛나는 용암 틈. numpy로 이음매 없이 만든다.
+- 불길·불씨 파티클: 코드로 만든다(`EscapeVisuals.CreateParticles`, 기존 방식).
+- 구름 "모양"까지 불구덩이 메시로 바꿀지는 Q2.
+
+**지옥 배경음(사용자 결정: 락 리메이크 4가지 → 고르기)**
+- 원곡: `Assets/10. Audio/BGM/BakeryPaint.ogg`(55초 하프 — §93.F-4 `HarpFull11_Twin_Rest_Cascade55`, 생성 스크립트 `h92/harp8.py`).
+  - 같은 선율(TwinHands 2마디 → 쉼 → Cascade 11마디 → 페르마타)을 락 편곡으로 다시 만든다.
+  - 악기: 디스토션 기타 리프·파워코드, 베이스, 드럼(킥·스네어·하이햇), 선율은 리드 기타.
+  - 만든 뒤 마스터링: 피크 −1 dBFS, 반복 이음매 맞춤.
+- 후보 4가지
+  - **A**: 원곡 템포(66 BPM), 하프 선율을 리드 기타로, 무거운 둠 느낌
+  - **B**: 2배 템포(132 BPM) 하드 록, 드럼 8비트
+  - **C**: 메탈(더블 킥, 다운튜닝 리프), 선율은 옥타브 위
+  - **D**: 하프 원곡 위에 락 반주를 얹은 "하프 + 락" 혼합
+- 사용자에게 4개 파일을 보내 고르게 하고, 고른 것만 `Assets/10. Audio/BGM/BakeryHellRock.ogg`로 넣는다.
+- 코드
+
+```csharp
+public enum MusicId { ..., BakeryHellRock = 21 }   // 19·20은 다시 쓰지 않는 번호(§47 CL2)
+
+public struct MusicContext { ...; public float Hell; }   // HellShiftPresenter.Shown
+
+// MusicRules.Select — 지금은 준비가 끝나면(추격·타임어택) 맵 곡이 꺼진다. 완전한 지옥이면 그때 락 버전을 작게 튼다.
+if (c.Scene == MusicScene.Bakery && c.Hell >= 1f && (c.Phase == GamePhase.Hunt || c.Phase == GamePhase.TimeAttack)) return MusicId.BakeryHellRock;
+```
+
+- "작게": 카탈로그 음량 0.25(맵 곡 0.40보다 작게). 페이드는 `PhaseFadeSeconds` 2.5초.
+- 술래도 들을지는 Q3이다. 지금 규칙은 "술래는 맵 곡 없음"이다.
+
+**확인(P3·P4)**
+- 오프라인 방에서 재료를 하나씩 넣으며 하늘·구름이 12초에 걸쳐 바뀌는지 본다. 스크린샷 단계별 4장을 남긴다.
+- 마지막 재료 하나가 남았을 때 완전한 지옥이 되고 락 곡이 들어오는지 본다.
+- 스파이가 재료를 빼면 서서히 돌아가는지 본다.
+- 프레임 시간: 렌더러 141개가 재질 하나를 공유하므로 배칭이 깨지지 않는지 본다.
+- `HellShift.Level` 표 시험을 둔다.
+
+---
+
+### §99.4 스파이는 무조건 1명 — 방 설정에서 스파이 0~1 고르기 삭제 (요청 4)
+
+**지금 코드**
+- 설정값(`GameSettings` 에셋에서 읽음): `minPlayers=4`, `maxPlayers=5`, `maxSpies=1`, `defaultSpies=0`, `minCookies=2`.
+- 스파이 칸: 로비 `Lobby/LobbyController.cs:24 spyCountField`(방 만들 때), 대기실 `GameManager/RoomSettingsMenu.cs:14 spyCountField`(방 설정 바꾸기), 칸 종류 `Lobby/RoomSettingField.cs:10 Kind.SpyCount`.
+- 값 흐름: `NetKeys.RoomSpyCount` → `RoomState.SpyCount()`(`Core/RoomState.cs:86`) → `GameStartAuthority.PickSpies(settings.ClampSpies(...))`(`Lobby/GameStartAuthority.cs:106`).
+
+**고치는 방법**
+- 스파이 수를 고르는 값이 아니라 규칙으로 만든다(캡슐화 — 숫자는 `GameSettingsSO` 한 곳).
+
+```csharp
+// GameSettingsSO
+public const int FixedSpies = 1;   // §99.4 스파이는 늘 1명(방 설정에서 고르지 않는다)
+public int SpiesFor(int playerCount) => Mathf.Clamp(FixedSpies, 0, Mathf.Max(0, playerCount - MonsterCountFor(playerCount) - minCookies));
+```
+
+- `GameStartAuthority`: `PickSpies(settings.SpiesFor(PhotonNetwork.CurrentRoom.PlayerCount))`.
+  - 4명 → 술래 1, 스파이 1, 쿠키 2. 5명 → 쿠키 3.
+- `LobbyController`·`RoomSettingsMenu`·`RegionMove`: `RoomSpyCount`를 쓰고 읽던 줄을 지운다. 칸 GameObject는 씬·프리팹에서 끈다(`SetActive(false)`).
+  - 지우지 않고 끄는 이유: 레이아웃이 흔들리지 않게. 칸이 하나뿐이면 지운다.
+- `RoomSettingField.Kind.SpyCount`는 번호가 씬에 저장돼 있으므로 enum 값은 남기고 `[Obsolete]` 주석만 단다.
+- `OfflineModeBootstrap`의 `spawnAsSpy`(시험 도구)는 그대로 둔다(V-fix Q4 "시험 도구는 건드리지 않음").
+
+**확인**
+- 방을 만들 때와 대기실 설정 창에 스파이 칸이 없는지 본다.
+- 4명·5명으로 시작했을 때 스파이가 늘 1명인지 본다(`SpyActorNumbers.Length == 1`, 오프라인 흉내).
+- EditMode 시험 `SpiesFor(4)=1`, `SpiesFor(5)=1`을 둔다.
+
+---
+
+### §99.5 재료 건물 규칙 — "건물 N개 중 필요한 수만 넣으면 탈출구" + 마지막 재료 때 술래 강화 (요청 5)
+
+**지금 코드**
+- `EscapeAuthority.Initialize`(`Escape/EscapeAuthority.cs:83~96`): 건물은 맵마다 4개(`EscapeState.BuildingCount = 4`)다.
+  - 활성 = `ActiveBuildingsFor(cookies) = cookies + 1`(최대 4)이고, **나머지는 처음부터 가동(Repaired)**으로 친다.
+- `:960`: `if (State.AllBuildingsRepaired && !State.AnyExitOpen) OpenExits(now);` — 활성을 모두 채워야 열린다.
+- 스파이 1명 고정이면, 쿠키는 4명일 때 2명, 5명일 때 3명이다. 지금 규칙으로 필요한 수는 3개·4개로 요청과 같다.
+  - 다른 점은 "**빈 건물을 미리 가동시키지 않고, 모든 건물 중 아무 곳에나 필요한 수만 넣으면 열림**"이다.
+
+**새 규칙(사용자 요청)**
+
+| 인원 | 쿠키(재료 넣는 사람) | 필요한 재료 | 재료 건물 |
+|---|---|---|---|
+| 4명 | 2 | **3** | 4개 중 아무 3곳 |
+| 5명 | 3 | **4** | **5개** 중 아무 4곳 |
+
+- 5명일 때 "건물 5개"가 필요하다. 지금 맵 5개는 모두 건물 자리가 **4개뿐**이다(`EscapeState.BuildingCount = 4`, 레시피 재료 4종, 사분면 4곳). → **Q1**
+
+**구조(캡슐화 — 규칙 숫자는 한 클래스에만)**
+
+```csharp
+// 재료 건물 규칙(§99.5, 순수 계산 — 시험). 모든 건물이 재료를 받는다(미리 가동되는 빈 건물 없음).
+// 필요한 수 = 쿠키 + 1. 그만큼 넣으면 탈출구가 열린다.
+public static class BuildingRules
+{
+    public static int Required(int cookies, int buildings) => Mathf.Clamp(cookies + 1, 1, buildings);
+    public static int Required(EscapeState s) => s.RequiredBuildings;          // 판 시작 때 방장이 상태에 적는다
+    public static bool ExitsShouldOpen(EscapeState s) => s.RepairedCount >= s.RequiredBuildings;
+    public static bool LastOneLeft(EscapeState s) => s.RequiredBuildings > 0 && s.RepairedCount == s.RequiredBuildings - 1;
+}
+```
+
+- `EscapeState`에 `RequiredBuildings`(byte)를 더한다. `Encode`/`Decode`에 한 칸이 늘고, 상태 판 번호를 올린다.
+- `RepairedCount` = 재료가 들어간 건물 수(`ItemIndex >= 0`).
+- `Building.Active`는 모두 true다. `Repaired`는 `ItemIndex >= 0`만 본다.
+- `EscapeAuthority`
+  - `:960` → `if (BuildingRules.ExitsShouldOpen(State) && !State.AnyExitOpen) OpenExits(now);`
+  - `AllBuildingsRepaired`를 쓰는 다른 곳(AI 사라짐·HUD·스파이 해체 규칙)도 `ExitsShouldOpen`으로 바꾼다. 쓰는 곳은 구현할 때 `grep`으로 모두 찾아 표로 남긴다.
+- HUD 문구: "재료 3/4" → "재료 넣음 2 / 필요 3"(UI 문자열은 씬·SO의 `\uXXXX`).
+
+**마지막 재료 하나 남음 → 술래 이동속도 +15%, 스킬 쿨타임 −30%(추상화·다형성)**
+- 술래 스킬(쿨타임 기준값)
+  - 촉수 돌진 5초: `GameSettings.TentacleDashCooldown`. 본인 `MonsterTentacleDash`, 방장 `MonsterDashLedger`가 확인한다.
+  - 바주카 10초: `BazookaRules.Cooldown`. 본인 `BazookaSkill.ReadyAt`, 방장 `bazookaReadyAt`이 확인한다.
+  - 순간이동 10초: `MonsterWarpRules.Cooldown`.
+  - 사이렌 함정 20초: `EscapeAuthority.BombCooldown`.
+- 이동속도: `MonsterController.MoveSpeedScale()`(`Monster/MonsterController.cs:355`)가 지금 조준 × 껌을 곱한다.
+
+```csharp
+// 술래 능력치를 바꾸는 것 하나(추상화). 껌·바주카 조준·마지막 재료가 같은 틀을 따른다.
+public interface IMonsterModifier
+{
+    float SpeedFactor(MonsterController m, EscapeState s, double now);
+    float CooldownFactor(EscapeState s);
+}
+
+public sealed class LastIngredientRage : IMonsterModifier   // §99.5
+{
+    public const float Speed = 1.15f, Cooldown = 0.7f;
+    public float SpeedFactor(MonsterController m, EscapeState s, double now) => s != null && BuildingRules.LastOneLeft(s) ? Speed : 1f;
+    public float CooldownFactor(EscapeState s) => s != null && BuildingRules.LastOneLeft(s) ? Cooldown : 1f;
+}
+
+public sealed class GumSlow : IMonsterModifier { /* GumTrapRules.SpeedFactor 그대로 옮김, 쿨타임 1 */ }
+public sealed class AimSlow : IMonsterModifier { /* AimSpeedScale 그대로, 쿨타임 1 */ }
+
+// 다형성: 목록을 돌며 곱한다 — 새 효과는 클래스 하나만 더하면 된다.
+public static class MonsterModifiers
+{
+    private static readonly IMonsterModifier[] All = { new AimSlow(), new GumSlow(), new LastIngredientRage() };
+    public static float Speed(MonsterController m, EscapeState s, double now) { float f = 1f; foreach (var x in All) f *= x.SpeedFactor(m, s, now); return f; }
+    public static float Cooldown(float baseSeconds, EscapeState s) { float f = 1f; foreach (var x in All) f *= x.CooldownFactor(s); return baseSeconds * f; }
+}
+```
+
+- `MoveSpeedScale()` → `MonsterModifiers.Speed(this, st, PhotonNetwork.Time)`.
+- 쿨타임은 **쓰는 순간** `MonsterModifiers.Cooldown(base, State)`로 정한다.
+  - 본인 화면과 방장이 같은 방장 상태로 계산하므로 판정이 어긋나지 않는다.
+  - 상태가 늦게 도착하는 차이는 기존 여유(`CooldownSlack` 0.25~0.3초)가 흡수한다.
+- 술래에게 알림: "마지막 재료! 술래가 빨라졌다" 같은 문구를 쓸지는 Q4에서 함께 정한다.
+
+**확인**
+- 4명(오프라인 흉내): 건물 4곳 모두 재료를 받는지, 3곳을 채우면 탈출구가 열리는지 본다.
+- 2곳을 채운 순간 술래 속도 ×1.15(`MoveSpeedScale` 기록), 돌진 쿨타임 3.5초, 바주카 7초가 되는지 본다.
+- 스파이가 빼서 1곳이 되면 원래대로 돌아가는지 본다.
+- 시험: `Required(2,4)=3`·`Required(3,5)=4`, `LastOneLeft`, 쿨타임 곱.
+
+---
+
+### §99.6 물풍선 범위 공격 5 m·사거리 (요청 6) — ⏹ 보류(사용자 결정)
+
+- 조사 기록만 남긴다.
+  - 물풍선 `Tool_WaterBalloon`: hitRadius 1.5, 한 명만 맞는다(`EscapeAuthority.cs:1730`, `ToolSO.HitsArea`는 섬광탄만).
+  - 투사체 `Projectile_WaterBalloon`: base 12 · max 20, **각도 20°**.
+  - 섬광탄 `Projectile_Flashbang`: base 12 · max 20, **각도 45°**.
+- 다시 할 때는 `ToolSO.HitsArea`를 종류로 정하지 말고 에셋 칸(`hitsArea`)으로 바꾸는 것부터 한다.
+
+---
+
+### §99.7 거대 괴물 등장 때 술래방 부서지는 소리를 다른 맵에도 (요청 7)
+
+**지금 코드**
+- `Escape/Giant/MonsterRoomBreak.Break` → `DestructionPresenter.PresentExtra` → `Collapse`(`DestructionPresenter.cs:390`)
+  - 모든 맵에서 `GameAudio.PlayAt(SoundFor(set, Building) = CollapseBuilding, u.Center)`를 낸다.
+- 다만 `CollapseBuilding`은 **3D, 8~80 m**다(카탈로그 값). 80 m 밖에서는 들리지 않고, 3D 한 번짜리 소리는 들리는 정도가 문턱 아래면 아예 재생하지 않는다.
+- HOB는 섬이 작아 술래방이 가까워 들리고, 다른 맵은 쿠키가 80 m 밖에 있는 일이 많아 안 들리는 것으로 본다. 구현 전에 맵마다 술래방 ↔ 쿠키 출발 자리 거리를 재서 확인한다(P7).
+
+**고치는 방법(다형성 — 파괴 소리 정책)**
+
+```csharp
+// 부서질 때 소리를 내는 방법(§99.7). 보통 건물은 그 자리 3D, 술래방(거대 괴물 등장)은 맵 전체에 들린다.
+public interface IDestructionSound { void Play(DestructibleUnit u, FracturedModelSO set); }
+
+public sealed class LocalDestructionSound : IDestructionSound
+{
+    public void Play(DestructibleUnit u, FracturedModelSO set) => GameAudio.PlayAt(DestructionPresenter.SoundFor(set, u.Grade), u.Center);
+}
+
+public sealed class MapWideDestructionSound : IDestructionSound   // 마녀 발소리처럼 모두 2D
+{
+    public void Play(DestructibleUnit u, FracturedModelSO set) => GameAudio.Play(SoundId.MonsterRoomCollapse);
+}
+```
+
+- `DestructibleUnit`에 `IDestructionSound Sound`(기본 `LocalDestructionSound`)를 둔다. `MonsterRoomBreak.BuildUnit`만 `MapWideDestructionSound`를 넣는다.
+- `Collapse`는 `u.Sound.Play(u, set)`만 부른다.
+- 새 ID `MonsterRoomCollapse`(756 — 755는 `CrumbleBody`): 클립은 `CollapseBuilding`과 같은 파일(`MonsterRoomCollapse.wav` 복사), 2D, 음량 0.8, Critical. 2D로 할지 거리만 늘릴지는 Q5.
+
+**확인**: 맵 5개에서 거대 괴물이 나올 때, 술래방에서 먼 쿠키 자리에서도 소리가 나는지 재생 기록으로 확인한다.
+
+---
+
+### §99.8 스턴건 — 맞으면 몸에 전기 지지직 + 쓰러져 3초 행동불가 (요청 8)
+
+**지금 코드**
+- `Tool_StunGun`: 쿠키 2초, 술래 1.5초. `ToolHitReceiver`(`Escape/ToolHitReceiver.cs:148~158`)가 `StunReceiver.Stun(seconds)`로 머리 위 별 + 움직임 잠금을 건다.
+- 쓰러지는 동작 클립이 없다. Animator 상태에도 없다(`PlayerAnimator` 상태 12개 중 `Broken`은 트리거만 있고 상태가 없음). 동작 폴더의 기절 관련 클립은 `Cookie_StunAim`(조준)뿐이다.
+
+**새 동작(사용자 결정: Blender로 만든다)**
+- Blender(MCP)에서 `F:/3DTagOfChaos/TagOfChaos/Assets/Animation/Cookie/Cookie_Run.fbx` 뼈대(mixamorig Humanoid)를 읽어 두 클립을 만든다.
+  - `Cookie_ShockFall`(1.0초): 감전돼 떨다가 뒤로 쓰러짐
+  - `Cookie_ShockGetUp`(0.8초): 일어남
+  - 쓰러진 채 누워 있는 동안은 `Cookie_ShockFall` 마지막 자세를 유지한다.
+- `Assets/Animation/Cookie/Actions/Cookie_ShockFall.fbx`로 내보내 Humanoid로 임포트하고, 아바타는 `Cookie_IdleAvatar`를 쓴다.
+- Animator `PlayerAnimator` Base Layer에 `ShockFall`·`ShockGetUp` 상태와 트리거를 더한다. 에디터 도구로 넣어 다시 실행할 수 있게 한다.
+
+**구조**
+
+```csharp
+// 맞은 효과 종류(추상화) — 별(지금), 감전 쓰러짐(스턴건).
+public enum StunStyle { Stars, ShockKnockdown }
+
+// StunReceiver
+public void Stun(float seconds, StunStyle style)
+{
+    if (seconds <= 0f) return;
+    stunnedUntil = Mathf.Max(stunnedUntil, Time.time + seconds);
+    if (style == StunStyle.ShockKnockdown) shock.Begin(seconds);   // ShockFx: 몸 둘레 전기 + 쓰러짐 동작
+    else ShowStars();
+}
+```
+
+- 새 `Escape/ShockFx.cs`(캡슐화 — 전기 효과의 렌더러·파티클·소리를 숨긴다)
+  - 전기: 몸 뼈(가슴·팔·다리)를 따라 짧게 깜빡이는 `LineRenderer` 번개 6~8개 + 파란 불꽃 파티클 + 몸 재질의 파란 빛 깜빡임(0.08초 간격).
+  - 소리: 새 ID `StunShock`(615, 반복 "지지지직", 3초) — numpy로 만든다(전기 잡음 + 60 Hz 웅웅).
+  - 동작: `PlayerAnimationDriver`에 `PlayerMoveState.ShockDown`을 더한다. 쓰러짐 → (3초 − 0.8) → 일어남.
+- `Tool_StunGun.stunSecondsCookie` 2 → **3**.
+- 다른 사람 화면: 맞은 사실은 이미 `ToolHit`으로 모두에게 가므로 같은 연출이 모든 화면에 나온다.
+- AI 미끼(`DecoyView`)도 같은 `StunReceiver`를 쓰므로 함께 쓰러진다.
+- 술래가 맞았을 때 어떻게 할지는 Q6.
+
+**확인(P8)**
+- Blender 결과를 미리보기 이미지로 사용자에게 보여 주고 확인을 받는다.
+- Play Mode: 쿠키·AI 미끼가 맞으면 전기 + 쓰러짐 + 3.0초 뒤 일어나는지(움직임 잠금 시간 기록), 다른 화면에서도 보이는지, Console 0.
+
+---
+
+### §99.9 헬리콥터 모자 — 처음 떠오를 때 효과음 삭제 (요청 9)
+
+**원인**
+- `Audio/EscapeAudioPresenter.cs:80`
+  - 비행이 시작되면 그 사람 자리에서 **롤러코스터 출발 소리(`CoasterStartup`)**를 낸다.
+
+  ```csharp
+  if (before.FlightIndex(f.Actor) < 0) PlayOnActor(SoundId.CoasterStartup, f.Actor);
+  ```
+
+- 그 직후 `HatFlight`의 로터 반복음(`HeliHatRotor`)이 시작된다.
+
+**고치는 방법**: 이 줄을 지운다(주석으로 남기는 프로젝트 관례에 따라 `// §99.9 삭제` 표시). 로터 반복음은 그대로다.
+
+**확인**: 쓰는 순간 `CoasterStartup` 재생 기록이 없고 `HeliHatRotor`만 나는지 본다. `CoasterStartup`을 쓰는 롤러코스터(놀이공원)는 그대로인지 확인한다.
+
+---
+
+### §99.10 술래 1인칭에서 왼쪽 클릭하면 촉수가 잠깐 보임 (요청 10)
+
+**원인**
+- `Monster/MonsterGrabKillTrigger.cs:46~50`
+
+  ```csharp
+  if (PlayerInput.MonsterGrabPressed)
+  {
+      MonsterViewSwitcher.ShowActionLocal(); // 1인칭 촉수를 잡는 동안 보인다(§74 P15)
+      TryGrabAimTarget();
+  }
+  ```
+
+- **잡을 대상이 없어도** 누를 때마다 1인칭 촉수 메시(`MonsterFirstPersonLimbs` `_FPTentacles`)를 잠깐 켠다(`MonsterViewSwitcher.UpdateTentacles`, `actionShownUntil`). 그래서 클릭할 때마다 깜빡인다.
+
+**고치는 방법**
+- `ShowActionLocal()`을 지운다. 1인칭 촉수는 실제로 잡는 중(`IsGrabKilling`)이나 돌진 중일 때만 켜진다(`UpdateTentacles`의 `acting`).
+- 실제 잡기·돌진 때도 촉수를 숨길지는 Q7.
+
+**확인**: 1인칭에서 빈 곳을 클릭할 때 `_FPTentacles`가 한 프레임도 켜지지 않는지(켜짐 기록), 실제로 잡을 때는 Q7대로인지 본다.
+
+---
+
+### §99.11 물풍선에 맞고 터질 때 흰색 효과 삭제 (요청 11)
+
+**원인**
+- `Escape/WaterBubbleView.Burst`(갇힌 물방울이 터질 때)
+  - 물 조각 파티클에 더해 `ToolFx.Play(ToolKind.WaterBalloon, c, …)`를 부른다.
+  - 이 효과는 **발광(×2)하는 구가 3배까지 커지는** 임시 효과(`Escape/ToolFx.cs`)라 거의 흰색으로 보인다.
+- 빗나가 바닥에 터질 때(`ImpactFx.BalloonPop`)에도 흰 섬광(0.85, 0.95, 1.0)이 0.08초 있다. 이것도 지울지는 Q8.
+
+**고치는 방법**: `Burst`에서 `ToolFx.Play` 줄을 지운다. 물 조각 파티클과 소리는 그대로다.
+
+**확인**: 갇혔다 풀릴 때 `ToolFx_WaterBalloon` 오브젝트가 생기지 않는지 본다.
+
+---
+
+### §99.12 마녀 발소리도 발마다 (요청 12)
+
+**지금 코드**
+- `Escape/WitchPresenter.UpdateWalk`(`:277~296`)
+  - 걸은 거리를 보폭(키 × 0.25)으로 나눠 한 보폭마다 `GameAudio.Play(SoundId.WitchStep)` + 화면 흔들림을 낸다.
+  - 걷기 동작 속도는 `WalkAnimatorSpeed`로 거리에 맞춘다.
+
+**잰 값**
+- 마녀 Animator `WitchAnimator`의 `Walk` 상태 → `WITCH_Scarecrow.fbx`의 `Walk`(2.4초).
+- 발 뼈 `Foot.L`·`Foot.R`. 측정 도구(`FootContactMeasure`)로 재니 **왼발 0.385, 오른발 0.885**다.
+
+**고치는 방법(이미 있는 `FootstepClock` 재사용 — 다형성 없이 같은 틀)**
+
+```csharp
+// FootGaits에 하나 더
+public static readonly FootGait WitchWalk = new FootGait("Walk", 1, new[] { "Foot.L", "Foot.R" }, new[] { 0.385f, 0.885f });
+
+// WitchPresenter
+private readonly FootstepClock steps = new FootstepClock(FootGaits.WitchWalk);
+private void UpdateWalk(...)
+{
+    ...
+    if (!walking) { steps.Reset(); return; }
+    if (steps.Tick(animator) > 0)
+    {
+        float near = 1f - Mathf.Clamp01(Vector3.Distance(model.position, strikePoint) / Mathf.Max(1f, distance));
+        GameAudio.Play(SoundId.WitchStep);                                          // 지금처럼 맵 전체 2D
+        CameraShake.Add(Mathf.Lerp(StepShakeFar, StepShakeNear, near), StepShakeSeconds);
+    }
+}
+```
+
+- `lastStep`·보폭 계산 줄을 지운다. 동작 속도 맞추기(`WalkAnimatorSpeed`)는 그대로 두므로 발 박자도 걷는 속도를 따라간다.
+- 측정 도구·`FootstepTests.Gaits_MatchAnimationClips`에 마녀를 더한다(`TrySource`에 `WITCH_Scarecrow.fbx`).
+- Animator가 없는 자리 표시 모델(`BuildPlaceholder`)이면 지금 방식(보폭)으로 낸다.
+
+**확인**: Play Mode에서 마녀가 걷는 동안 `WitchStep` 간격이 동작 반 바퀴(2.4초 ÷ 속도 ÷ 2)와 같은지, 화면 흔들림이 같이 오는지 본다.
+
+---
+
+### §99.13 단계
+
+| 단계 | 내용 | 확인 | 상태 |
+|---|---|---|---|
+| P0 | 결정(§99.14) 받기 — Q2~Q8 §99.16, Q1 §99.17 | — | ✅ |
+| P1 | 요청 2: 낙하 Profiler 측정 → `FreezeBrokenBody`·`FallsUntilImpact`·`IRespawnable.HoldForFallBreak` | 컴파일 0 · Play Mode(가장자리·허공) | ✅ 2026-11-23 — 섬 위 30 m: 방장 확정 y 15(공중) → 땅 y 0.4에 닿는 순간 부서짐(공중 정지 0초, 최대 프레임 34 ms). 허공: 순간이동 높이(VoidKillZone y −78.9)에 붙잡혀 0.29초 뒤 부서짐(최대 프레임 147 ms 1회). 이미 부서진 쿠키를 출발 자리로 되돌리던 것도 고침. Console 0 |
+| P2 | 요청 1: `GiantGroundSnap` + 맵 5개 발밑 높이 측정 | 0.15 m 안 | ✅ 2026-11-23 — HOB Play Mode: 몸을 0.6~0.76 m 내림(GiantGroundSnap), 서 있을 때 발 뼈↔땅 0.33 m = 발바닥 높이(뼈가 발바닥 위 0.065×5) → 발이 땅에 닿음. 판정은 길 높이 그대로. Console 0. 다른 맵은 같은 코드(맵별 Play Mode는 P11에서) |
+| P3 | 요청 3: `HellShift`·`IMoodLayer`·`MoodLayer`·하늘/구름/불길 층·`HellShiftPresenter` + 용암 겉면 텍스처 | 단계별 스크린샷 | ✅ 2026-11-23 — HellShift·IMoodLayer/MoodLayer(Sky·Cloud·FireVfx)·HellShiftPresenter, 용암 껍질 텍스처(Resources/Escape/Hell). Play Mode HOB: 구름 렌더러 142개를 복사 재질 하나로, 불길 28곳. 재료 1개 → 12초에 걸쳐 0.5(6 s 0.28), 2개(마지막 하나 남음) → 1.0. 시험 Hell_LevelSteps. Console 0 |
+| P4 | 요청 3: 락 리메이크 4개 → 사용자 고르기 → `BakeryHellRock` + `MusicRules` | 사용자 | ✅ 2026-11-23 — 사용자가 D(하프+락) 선택 → BakeryHellRock.ogg(56.1 s, 반복, 음량 0.25), MusicId 21, MusicRules.IsFullHell(추격·타임어택, 술래 포함). Play Mode: 완전한 지옥에서 MusicPlayer.Current = BakeryHellRock. 시험 Hell_PlaysRockForEveryone |
+| P5 | 요청 4: 스파이 1명 고정 + 칸 끄기 | 시험 + 화면 | ✅ 2026-11-23 — GameSettingsSO.SpiesFor(늘 1명), 시작·방 설정 모두 이 값. 로비·대기실의 Row_SpyCount를 숨김(Play Mode LobbyScene에서 꺼짐 확인). 시험 Spies_AreAlwaysOne. 씬 파일은 건드리지 않음 |
+| P6a | 요청 5 규칙: `BuildingRules`·`RequiredBuildings`·건물 수 맵 기준·4명 판 5번째 닫힘·`IMonsterModifier`(§99.17) | 시험 + Play Mode | ✅ 2026-11-23 — BuildingRules·EscapeState(RequiredBuildings·MaxRepairedCount·RageSince, 형식 14)·IMonsterModifier(조준·껌·마지막 재료)·쿨타임 4종(본인+방장)·HUD '재료 n / m'·알림 MonsterRage·MonsterRageVignette. Play Mode(필요 3·4곳): 2개째 강화(쿨타임 10→7 s, 술래 속도 ×1.15, 붉은 테두리), 3개째 4곳 중 3곳으로 탈출구 열림. 시험 4개. Console 0 |
+| P6b | 요청 5 콘텐츠: 맵 5개 × 5번째 건물·새 재료(자리·종류 제안 → Blender 모델 → 배치·NavMesh·레시피·순간이동 키 1~5) | 사용자 확인 + Play Mode | ✅ 2026-11-23 — Blender: 새 재료 4종 모델(보라 룬·캐러멜 스프링·전구·버터 통) + 보라 막대사탕(재질 복사), 아이콘 5, ItemSO 5, 카탈로그 40, 레시피 재료 5종(사탕 숲·진저·HOB 로켓 후보 포함). 건물 모델 5종(폭 14~15 m) → FifthBuildingTool(메뉴 Add Fifth Building)로 맵 5곳 Building_Q5(정면이 가운데), 소품 0~5개 정리, AI·거대 괴물 NavMesh 다시 굽기. HOB는 섬 배치 섞기 때문에 씬 맨 위. 건물 수 상한 5·순간이동 키 5. Play Mode HOB: 혼자 방에서 5번째는 쉬는 건물, 활성으로 바꾸면 버터 통 OK·재료 1/4·순간이동 가능. Console 0 |
+| P7 | 요청 7: 맵별 거리 측정 → `IDestructionSound`·`MonsterRoomCollapse` | 재생 기록 | ✅ 2026-11-23 — IDestructionSound(Local 3D / MapWide 2D), 술래방만 MapWide → 새 ID MonsterRoomCollapse(756, 2D 0.8, 클립 = CollapseBuilding). Play Mode HOB: 거대 괴물 등장 26.7 s에 MonsterRoomCollapse 2D 재생, 3D CollapseBuilding 없음. Console 0 |
+| P8 | 요청 8: Blender `Cookie_ShockFall`·`GetUp` → 임포트·Animator → `ShockFx`·`StunShock` 소리 | 사용자 미리보기 + Play Mode | ✅ 2026-11-23 — Blender: Cookie_ShockFall(0.6 s)·Cookie_ShockGetUp(1.0 s) → Humanoid(Cookie_IdleAvatar, 계층 유지·몸 위치 포즈에 넣기). PlayerAnimator 덮어쓰기 레이어 Shock(메뉴 Add Shock Layer). ShockFx(번개 7·불꽃·StunShock 소리 3 s). Play Mode: 쓰러짐 → 2.0 s 일어남 → 3.0 s 풀림, 누운 머리 0.27 m, 움직임 잠금 3 s. 술래는 전기만 1.5 s, AI 미끼도 쓰러짐. 시험 StunGun_ShockKnockdown. Console 0 |
+| P9 | 요청 9·10·11: 줄 삭제 3곳 | Play Mode 기록 | ✅ 2026-11-23 — 떠오를 때 CoasterStartup 없음·로터만, 빈 클릭 촉수 0프레임, ToolFx·Pop 섬광 없음, Console 0 |
+| P10 | 요청 12: `FootGaits.WitchWalk` + `WitchPresenter` | 시험 + 재생 기록 | ✅ 2026-11-23 — 마녀 Walk 박자 0.385·0.885(측정 도구·시험 58/58), 진행도를 넘겨 보면 0.40·0.90·1.40에서 WitchStep |
+| P11 | 전체 EditMode 시험 + 이 절 결과 기록 | 시험 | ✅ 2026-11-24 — 새 규칙에 맞게 시험 6개 기대값 수정, Building_Q5를 파괴 제외(DestructionRules KeepUnits). 남은 실패 3개는 이번 작업 전부터 있던 것: HOB 씬 OfflineModeBootstrap(개발용), Request1107 SpawnChance 30%→1.0, Request1122 BakeryPaint 56.16초 |
+
+---
+
+### §99.14 결정이 필요한 질문
+
+| # | 질문 | 선택지 | 권장 |
+|---|---|---|---|
+| **Q1** | 5명이면 "건물 5개 중 4개"인데, 지금 맵 5개는 건물 자리가 모두 4개다. | ① 맵마다 5번째 재료 건물(자리·모델·재료·술래 순간이동 칸)을 새로 만든다 — 큰 작업, 맵 5개 ② 건물은 4개 그대로, 5명이면 4개 중 4개(모두) ③ 5명이면 필요 수를 3개로(4개 중 3개) | ② — 다른 요청(4명 = 4개 중 3개)은 그대로 되고, 5명은 지금과 같다. ①을 원하시면 맵별 자리를 따로 정한다 |
+| **Q2** | 지옥의 "구름이 불구덩이 형태로" — 모양까지 바꿀까? | ① 겉면(용암 껍질·빛)·불길 파티클·하늘색만(모양은 구름 그대로) ② ①에 더해 완전한 지옥 때 구름을 Blender로 만든 불구덩이 모델로 서서히 바꿔 끼움 | ① 먼저, 보시고 ② 결정 |
+| **Q3** | 지옥 락 배경음을 누가 들을까? | 쿠키·스파이만(지금 맵 곡 규칙) / 술래도 | 술래도(맵 분위기라서) |
+| **Q4** | 마지막 재료 때 술래 강화를 화면에 알릴까? | 술래에게만 문구 / 모두에게 문구 / 알리지 않음 | 모두에게 짧은 문구 + 술래 화면 붉은 테두리 |
+| **Q5** | 술래방 부서지는 소리를 다른 맵에서 어떻게 들리게 할까? | 맵 전체 2D(마녀 발소리처럼) / 3D 그대로 거리만 300 m로 | 맵 전체 2D |
+| **Q6** | 스턴건에 맞은 술래도 쓰러질까? 지금 술래는 1.5초 별이다. | 쓰러짐 + 전기(술래 동작 클립도 Blender로) / 전기만, 시간 1.5초 그대로 / 쿠키와 같이 3초 | 전기만, 1.5초 그대로(술래 동작 클립은 따로 만들어야 하고, 3초면 술래가 너무 약해진다) |
+| **Q7** | 1인칭에서 실제로 잡을 때·돌진할 때도 촉수를 숨길까? | 빈 클릭만 숨김(잡기·돌진은 지금처럼 보임) / 1인칭에서는 항상 숨김 | 빈 클릭만 숨김 |
+| **Q8** | 물풍선이 빗나가 바닥에 터질 때의 흰 섬광(0.08초)도 지울까? | 맞고 터질 때만 / 둘 다 | 둘 다(같은 "흰색 효과") |
+
+---
+
+### §99.15 위험
+
+| 위험 | 대응 |
+|---|---|
+| 구름 렌더러 141개의 재질을 바꿔 끼우면 GPU 인스턴싱·배칭이 깨질 수 있다 | 복사본 **하나**를 모두가 공유하게 끼운다(렌더러마다 복사하지 않음). P3에서 배치 수를 비교한다 |
+| 지옥 안개 색과 마녀 등장 안개 진하게가 서로 덮어쓴다 | 마녀 쪽이 바꾸기 직전 값을 다시 기억하게 하고, 끝나면 지옥 값으로 돌아오는지 시험한다 |
+| 낙하 중 물리를 멈추지 않으면 부서진 쿠키가 땅을 뚫을 수 있다 | 콜라이더는 `FallBreak`가 끝나 `ApplyBroken`할 때 끈다(지금도 그 순서). 닿는 순간 `FreezeBrokenBody` |
+| `EscapeState`에 칸(`RequiredBuildings`)을 더하면 옛 빌드와 섞여 쓸 수 없다 | 판 번호를 올리고, 멀티 시험은 모두 새 빌드로 |
+| Blender 클립의 Humanoid 뼈 이름이 맞지 않으면 임포트 때 근육이 틀어진다 | `Cookie_Run.fbx`를 그대로 읽어 같은 뼈대에 키를 넣고, 내보낸 뒤 Unity에서 아바타 검사 결과를 확인한다 |
+| 락 리메이크는 합성 악기라 실제 연주보다 품질이 낮다 | 4개 후보를 들어 보고 고르시게 한다. 마음에 드는 것이 없으면 직접 음원을 주시는 방법도 있다 |
+
+### §99.16 Q1 검토 — 건물·재료를 하나씩 더 만들어야 하나 (2026-11-23)
+
+> 결정(2026-11-23): Q2 겉면·불길·하늘색부터(모양 변경은 본 뒤) · Q3 술래도 지옥 락 곡을 듣는다 · Q4 모두에게 짧은 문구 + 술래 화면 붉은 테두리 · Q5 맵 전체 2D · Q6 술래는 전기 효과만, 1.5초 그대로 · Q7 빈 클릭만 촉수 숨김 · Q8 빗나간 흰 섬광도 삭제.
+> Q1: 사용자 "건물을 하나 새로 만들거야" — 아래 검토 뒤 세부 질문(§99.17).
+
+**지금 구조(읽은 코드·에셋)**
+- 건물: 맵마다 `QuadrantBuilding` 4개(`EscapeManager.buildings`, `EscapeState.BuildingCount = 4`).
+- 재료: 레시피(`EscapeRecipeSO.BuildingMaterials`)에 맵마다 **4종**이 있고, 건물 하나에 한 종씩 섞어 배정한다(`EscapeAuthority.Initialize :83~96`).
+  - 사탕 숲: 사탕 칸 빨강·파랑·노랑·초록
+  - 초콜릿 공장: 톱니·마카롱 바퀴·초콜릿 오일·쿠키 바퀴
+  - 놀이공원: 안전벨트·배터리·공구함·빨간 단추
+  - 진저브레드: 룬 빨강·파랑·노랑·초록
+  - HOB: 아몬드 자루·초콜릿 오일·밀가루 자루·딸기잼
+- 건물은 **자기 재료 한 종만** 받는다(`HeldMaterialFor`가 `MaterialId`로 맞춘다).
+- 상자는 "수리 안 된 활성 건물의 재료 중 쿠키 손이 닿는 곳에 2개 미만인 것"을 준다. 같은 재료는 한 번만 센다(`ChestRules.NormalPick`).
+
+**검토 결과**
+
+| 인원 | 필요 | 건물 | 새 건물 | 새 재료 종류 |
+|---|---|---|---|---|
+| 4명(쿠키 2) | 3 | 4개 중 아무 3곳 | **필요 없음** — 지금 4개 그대로, 모두 활성 | **필요 없음** — 지금 4종 그대로 |
+| 5명(쿠키 3) | 4 | 5개 중 아무 4곳 | **맵마다 1개**(맵 5개 → 5개) | **맵마다 1종**(5종) |
+
+- **5번째 건물이 꼭 필요한 이유**: 4개 중 4개는 "고를 여지"가 없다. 요청은 "하나 남는" 규칙(N + 1개 중 N개)이다.
+- **재료도 1종 더 필요한 이유**
+  - 건물과 재료가 1:1이다. 새 건물에 기존 재료를 같이 쓰게 하면 `BuildingIndexOf(materialId)`(`:509`)가 첫 건물만 찾는다.
+  - 상자 규칙도 같은 재료를 한 번만 세서, 두 건물 몫을 다 내주지 않는다.
+  - 같은 재료를 두 건물이 받게 고치는 것보다 새 재료 1종을 만드는 쪽이 규칙이 단순하다.
+- **재료 "개수"**: 상자가 필요한 만큼 계속 내주는 방식이라 따로 늘릴 것은 없다. 활성 건물이 5개가 되면 5종을 내준다.
+
+**5명 규칙을 위해 바뀌는 것(맵 5개 공통)**
+- 씬: 5번째 `QuadrantBuilding`(모델·재료 넣는 곳·수리 자리·간판).
+  - 지금 배치는 사분면 4곳이라, 5번째 자리(예: 맵 가운데 또는 사분면 사이)를 맵마다 정해야 한다.
+  - 거대 괴물·AI NavMesh를 다시 굽는다.
+- 코드: `EscapeState.BuildingCount`(4로 고정, 15곳)
+  - → "맵의 건물 수"(`EscapeManager.BuildingCount`)로 바꾼다. 네트워크 기록은 이미 `Buildings.Count`를 쓴다.
+  - 술래 순간이동 지도(`MonsterWarpPresenter` 아이콘 배열 4칸, 고르기 키 1~4 → 1~5).
+  - HUD 재료 칸, AI 활동 고르기(`DecoyBrain`).
+- 데이터: 새 재료 `ItemSO` 5개(모델·아이콘·이름 `\uXXXX`), 레시피 `BuildingMaterials` 5칸.
+  - 로켓 칸 후보: 사탕 숲·진저브레드·HOB는 재료 4종 전부라 새 재료를 넣을지 정한다.
+- 4명 판에서는 5번째 건물을 어떻게 둘지(§99.17).
+- 시험: `BuildingRules` 표(4명 → 4곳 중 3, 5명 → 5곳 중 4), 맵 5개 씬 검사(건물 5개·재료 5종·NavMesh).
+
+**5번째 건물·재료를 만들 수 있는 방법**: Blender MCP(연결됨)로 맵 분위기에 맞는 건물 모델·재료 모델을 만들거나, 사용자가 모델을 준다.
+
+### §99.17 Q1 세부 결정 (2026-11-23)
+
+| 질문 | 결정 |
+|---|---|
+| 4명 판의 5번째 건물 | **보이지만 닫힘** — 건물은 그대로 보이고 "사용 안 함" 표시. 재료를 넣을 수 없고(`Building.Active = false`, 상자도 그 재료를 내주지 않음), 술래 순간이동 칸도 끈다. 탈출구 규칙은 "활성 4곳 중 3곳" |
+| 5번째 건물·새 재료 5종 모델 | **Claude가 Blender(MCP)로** 맵 분위기에 맞춰 만든다 → 스크린샷을 보여 드리고 확인받은 뒤 반영 |
+| 5번째 건물 자리 | **Claude가 맵마다 제안** — 맵 가운데·사분면 사이 등 빈 자리를 찾아, 위에서 본 지도 이미지로 보여 드리고 확인받음 |
+| 새 재료 종류·이름 | **Claude가 제안** — 맵마다 기존 4종과 어울리는 1종을 제안하고 확인받음 |
+
+**단계 고침**: P6을 둘로 나눈다.
+- **P6a** — 규칙 코드
+  - `BuildingRules`, `EscapeState.RequiredBuildings`
+  - 건물 수를 맵 기준으로 바꾸기(`EscapeState.BuildingCount` 15곳)
+  - 4명 판 5번째 건물 닫힘 표시
+  - `IMonsterModifier`
+  - 지금 맵(건물 4개)으로 4명 규칙을 먼저 시험한다.
+- **P6b** — 5번째 건물·재료
+  - 맵마다 자리 제안(지도 이미지) → 확인
+  - 재료 종류 제안 → 확인
+  - Blender로 건물·재료 모델 → 스크린샷 확인
+  - 씬 배치, NavMesh 다시 굽기, 레시피 5칸, 순간이동 키 1~5
+  - 5명 규칙 시험
+
+### §99.18 진행 전 결정 모음 (2026-11-23)
+
+| 항목 | 결정 | 반영할 곳 |
+|---|---|---|
+| 새 재료 5종 | 사탕 숲 **보라 사탕 칸**(`CandyCell_Purple`), 진저브레드 **보라 룬**(`Rune_Purple`), 초콜릿 공장 **캐러멜 스프링**(`CaramelSpring`), 놀이공원 **전구**(`LightBulb`), HeavenOfBakery **버터 통**(`ButterTub`) | P6b |
+| 5번째 건물 자리 | **맵 가운데 쪽** — 맵마다 빈 자리를 찾아 위에서 본 지도 이미지로 확인받음 | P6b |
+| 로켓 칸 후보 | 사탕 숲·진저브레드·HOB 로켓 칸 후보에 새 재료도 **넣음**(초콜릿 공장·놀이공원은 정해진 재료라 그대로) | P6b |
+| 1번 거대 괴물 높이 | **보이는 몸만 땅에 붙임**(`GiantGroundSnap`, §99.1) | P2 |
+| 마지막 재료 술래 강화 | **한 번 켜지면 그 판 끝까지 유지** — 스파이가 재료를 빼도 풀리지 않는다. 붉은 테두리는 강화가 켜져 있는 동안 계속. 모두에게 문구 "마지막 재료! 술래가 강해졌다" 3초 | P6a |
+| 재료가 빠졌을 때 지옥 | **한 번 된 지옥은 유지**(완전한 지옥·락 곡 그대로). 지옥 정도는 그 판에서 가장 높았던 단계 아래로 내려가지 않는다(`max` 유지) | P3 |
+| 지옥 한 단계 바뀌는 시간 | **12초** | P3 |
+| 지옥 락 곡 음량 | **0.25**(맵 곡 0.40보다 작게) | P4 |
+| 스턴건 동작 시간 | 쓰러짐 **0.5초** → 누워 있음 **1.5초** → 일어남 **1.0초** = 행동불가 **3.0초**. Blender 클립 `Cookie_ShockFall`(0.5초 + 마지막 자세 유지)·`Cookie_ShockGetUp`(1.0초) | P8 |
+| 전기 '지지지직' 소리 | **사용자가 파일을 준다** — 받기 전까지는 P8의 소리 칸만 비워 두고 나머지(동작·전기 효과)를 먼저 한다 | P8 |
+| 4명 판의 5번째 건물 | 따로 "닫힘" 표시를 만들지 않는다. 지금 **재료가 필요한 건물에만 붙는 표시**로 구별한다 — 5번째 건물은 `Active = false`라 표시가 없고 재료를 받지 않는다(지금 4명 판의 쓰지 않는 건물과 같은 모습) | P6a |
+
+**바뀐 규칙 코드(§99.5 고침)**
+
+```csharp
+// 마지막 재료 강화는 한 번 켜지면 유지 — 방장이 상태에 적는다(모든 화면이 같은 값).
+public static bool LastOneLeft(EscapeState s) => s.RageSince > 0;                 // RageSince: 처음 "하나 남음"이 된 시각(PhotonNetwork.Time)
+// 방장(재료를 넣을 때마다): if (State.RageSince <= 0 && State.RepairedCount >= State.RequiredBuildings - 1) State.RageSince = now;
+
+// 지옥 정도는 그 판의 최고 단계를 유지
+public static float Level(EscapeState s) => HellShift.Level(s.MaxRepairedCount, s.RequiredBuildings);   // MaxRepairedCount: 방장이 늘리기만 함
+```
+
+- `EscapeState`에 `RageSince`(double)·`MaxRepairedCount`(byte)를 더한다(§99.5의 `RequiredBuildings`와 함께 판 번호를 올림).
+- 남은 외부 대기: 전기 소리 파일(사용자). 락 후보 4개는 P4에서 만들어 들려 드린다.
+
+## §100 5번째 재료 건물 — 진저브레드는 룬 건물로 바꾸고, 모든 맵에서 빛기둥·필요 재료·완료 표시를 다른 재료 건물과 똑같이 (2026-11-24 계획)
+
+### §100.1 요청
+
+> 재료 꽂는 건물들은 각각 빛기둥으로 표시가 되어있어. 그리고 진저 브레드 마을 같은경우는, 재료 꽂는곳이 각각 같은 건물이지만, 룬 색상만 다르게 입힌 건물이야.
+> 그 건물로 대체를 해주고 각 추가된 맵에 있는 재료 건물에 다른 재료 건물들과 같은 빛기둥과 필요한 재료가 뭔지에 대해 표시를 해주고, 또 그 재료가 완료가 되면 완료 표시도 해줘야해.
+> 다른 건물들은 지금 말한 규칙을 갖고있어. 면밀히 검토하고 계획을 수립해줘
+
+### §100.2 지금 재료 건물의 규칙(소스 확인)
+
+| 표시 | 누가 그리나 | 쿠키 | 술래 | 스파이 | 완료 후 |
+|---|---|---|---|---|---|
+| 빛기둥(하늘로 40 m, 재료 색) + 지붕 위 재료 아이콘 | `RoofMarker`(`QuadrantBuilding.Bind`에서 건물마다 만든다) | O | O | X | 초록 체크 + 초록 빛기둥 |
+| 받침 색(재료 색) | `QuadrantBuilding.Refresh` → `Socket_*` | O | 어두운 받침 | 어두운 받침 | 그대로 |
+| 받침 위에서 도는 재료 모양(힌트) | `QuadrantBuilding.Refresh` → `hint` | O | X | X | 사라지고 넣은 재료 모양이 놓인다(모두에게) |
+| 건물 겉모습(진저브레드만) | `QuadrantBuilding.ShowVariant` → `RuneVariants/Var_<재료 ID>` | 그 판 룬 색 건물 | `Var_Neutral` | `Var_Neutral` | 그대로 |
+| `ESC_Glow`(옛 빛) | — | 항상 꺼짐(§74 P2) | | | |
+
+- 쉬는 건물(`Active = false`)에는 위 표시가 하나도 없다. 4명 판에서는 5번째 건물이 쉬고, 혼자 하는 시험 판(쿠키 1명 → 필요 2·활성 3)에서는 4·5번째가 둘 다 쉰다. 그래서 혼자 Play하면 5번째 건물에 빛기둥이 안 보인다.
+
+### §100.3 5번째 건물(Building_Q5) 지금 상태 — 조사 결과
+
+| 맵 | 빛기둥·아이콘·완료 | 받침(Socket) | 건물 | 문제 |
+|---|---|---|---|---|
+| 사탕 숲 | `RoofMarker` 있음 | 흰 원기둥(Default-Material). 기존 Q1~Q4는 받침이 없다 | 임시 Blender 모델 | 받침 모양이 혼자 다름 |
+| 진저브레드 | `RoofMarker` 있음 | 흰 원기둥 | 임시 Blender 모델 | **룬 건물이 아님**, **보라 룬 변형(`Var_Rune_Purple`)이 없음** |
+| 초콜릿 공장 | `RoofMarker` 있음 | 흰 원기둥. 기존은 재료 모양 받침(`Socket_Gear` 등, `M_CHO_Socket`) | 임시 Blender 모델 | 받침 모양·재질 다름 |
+| 저주 카니발 | `RoofMarker` 있음 | 흰 원기둥. 기존은 `Socket_<재료>`(`M_MO_SocketPlate`) | 임시 Blender 모델 | 받침 모양·재질 다름 |
+| 천상의 빵집 | `RoofMarker` 있음 | 흰 원기둥. 기존은 `Socket_Q*`(`TM_Socket`) | 임시 Blender 모델 | 받침 모양·재질 다름 |
+
+- Play Mode 확인(저주 카니발, 5곳 모두 켬): 5번째 건물 위에 전구 아이콘 + 빛기둥이 보였고, 전구를 넣자 초록 체크 + 초록 빛기둥으로 바뀌었다. → **빛기둥·필요 재료·완료 표시는 이미 같은 코드로 나온다.** 수리 자리가 문 앞 7.6 m라 표시가 건물 가운데가 아니라 문 위쪽에 서지만, 기존 건물도 0~8 m 어긋난 것이 있어(초콜릿 Q1 6 m, 빵집 Q3 8 m) 같은 규칙 안이다.
+- 남는 `ESC_Glow` 복사본(꺼진 채)은 쓰이지 않는다 → 지운다.
+
+#### 진저브레드 — 찾은 버그(이번에 고칠 것)
+
+- 진저브레드 재료는 판마다 섞인다(`FixedBuildingOrder = false`). 5번째 재료 `Rune_Purple`이 Q1~Q4 중 하나에 걸릴 수 있다.
+- 룬 건물 프리팹 `GIN_RuneBuilding`의 변형은 `Var_Rune_Yellow / Red / Green / Blue / Neutral`뿐이다. `ShowVariant("Rune_Purple")`은 맞는 변형이 없어 `Var_Neutral`(무채색)을 켠다.
+- → **지금 보라 룬이 걸린 건물은 쿠키에게도 무채색으로 보인다**(빛기둥·아이콘·받침 색은 보라로 나옴).
+
+#### 진저브레드 — 룬 건물 크기와 자리
+
+- `GIN_RuneBuilding` = 44 × 44 m, 높이 27 m(안에 들어가는 건물, 문 4개). 지금 5번째 자리(-25, 20)는 14 m 건물용이라, 그대로 놓으면 술래방·시계탑·숨는 건물·상자 자리와 겹친다.
+- 지상 놀이 구역(반지름 약 113 m)에는 44 m가 들어갈 빈 곳이 없다(스캔: 0곳).
+- 지하(y −36, 천장 y 0)에는 서쪽 **(-76, -10)**에 들어간다(겹침 0, 작은 소품 약 15개). 지하 가운데(0, 0)는 층을 잇는 엘리베이터라 안 된다.
+  - 이웃과의 거리: 지하 Q1(-72, 43)과 벽 사이 약 9 m, 지하 출구(-105, 0)와 약 7 m.
+  - 기존 룬 건물도 Q1·Q4가 지하에 있다(지하 높이 36 m에 27 m 건물이 들어감 — 같은 조건).
+- 거대 괴물: 룬 건물 Q1~Q4는 조각 모델 `GIN_RuneBuilding`으로 부서진다. 5번째도 같은 건물이면 같은 조각으로 부술 수 있다.
+
+### §100.4 설계(객체지향 네 특성)
+
+- **추상화**: 5번째 건물을 만드는 방법을 `IFifthBuildingKind`로 정의한다. 놓을 모델, 수리 자리·받침을 어디서 가져오는지만 다르다.
+- **다형성**: `SimpleModelKind`(FBX 모델 + 그 맵 받침 양식)와 `RuneBuildingKind`(룬 건물 프리팹 — 수리 자리·받침·문·충돌체가 프리팹 안에 있다)로 나눈다. 도구는 종류를 묻지 않고 `kind.Build(...)`만 부른다.
+- **상속**: 받침 양식은 `SocketStyle`(추상) ← `NoSocket`(사탕 숲), `CopySocketStyle`(그 맵 Q1 받침의 메시·재질을 본뜸: 빵집), `PlateSocketStyle`(맵 받침 재질 + 둥근 받침: 초콜릿·카니발 — 재료 모양 받침은 meshai 재모델링 때 함께).
+- **캡슐화**: 표시 규칙은 지금처럼 `QuadrantBuilding`·`RoofMarker` 안에만 둔다(5번째 건물만을 위한 분기를 만들지 않는다). 룬 색 변형 만들기는 `RuneColorVariant` 하나에 모은다(초록 룬 때의 `RuneGreenSetup`과 같은 방식을 색만 바꿔 다시 쓴다).
+
+```csharp
+// Editor/Maps/FifthBuildingTool.cs (바뀌는 부분)
+public interface IFifthBuildingKind
+{
+    // root(Building_Q5) 아래에 모델·Repair_Point·Socket_*을 만든다. 반환: 수리 자리
+    Transform Build(Transform root, QuadrantBuilding q1, Scene scene);
+}
+
+public sealed class SimpleModelKind : IFifthBuildingKind
+{
+    private readonly string modelPath; private readonly SocketStyle socket;
+    public SimpleModelKind(string modelPath, SocketStyle socket) { this.modelPath = modelPath; this.socket = socket; }
+    public Transform Build(Transform root, QuadrantBuilding q1, Scene scene)
+    {
+        // 지금 코드(모델 + MeshCollider + 문 앞 Repair_Point)
+        Transform repair = AddModelAndRepairPoint(root, modelPath);
+        socket.Place(root, repair, q1);        // 받침 양식은 맵마다
+        return repair;
+    }
+}
+
+public sealed class RuneBuildingKind : IFifthBuildingKind
+{
+    public const string Prefab = "Assets/04. Prefabs/Environment/GingerbreadBuildings/GIN_RuneBuilding.prefab";
+    public Transform Build(Transform root, QuadrantBuilding q1, Scene scene)
+    {
+        // Q1~Q4와 같은 프리팹 인스턴스(앞문이 맵 가운데를 본다) — Socket_Rune·Repair_Point·문·충돌체·RuneVariants가 함께 온다
+        var inst = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab), root);
+        inst.transform.localPosition = Vector3.zero; inst.transform.localRotation = Quaternion.identity;
+        return FindPrefix(inst.transform, "Repair_Point");
+    }
+}
+
+public abstract class SocketStyle
+{
+    public abstract void Place(Transform root, Transform repair, QuadrantBuilding q1);
+    protected static GameObject NewSocket(Transform root, Transform repair, Mesh mesh, Material mat) { /* Socket_Q5: 콜라이더 없음, 문 앞 */ return null; }
+}
+public sealed class NoSocket : SocketStyle { public override void Place(Transform r, Transform p, QuadrantBuilding q) { } }
+public sealed class CopySocketStyle : SocketStyle { /* q1의 Socket_* 메시·재질을 그대로 */ }
+public sealed class PlateSocketStyle : SocketStyle { /* q1 Socket_* 재질 + 둥근 판 메시 */ }
+
+public static readonly Spec[] Specs =
+{
+    new Spec("CandyForest",         -20f, -20f, kind: new SimpleModelKind(Model("CandyForest"), new NoSocket())),
+    new Spec("GingerbreadVillage",  -76f, -10f, groundHint: -36f, kind: new RuneBuildingKind()),   // 지하 서쪽(Q1 결정)
+    new Spec("ChocolateFactory",     25f, -25f, kind: new SimpleModelKind(Model("ChocolateFactory"), new PlateSocketStyle())),
+    new Spec("CursedCandyCarnival", -25f, -25f, kind: new SimpleModelKind(Model("CursedCandyCarnival"), new PlateSocketStyle())),
+    new Spec("HeavenOfBakery",      -25f,  45f, kind: new SimpleModelKind(Model("HeavenOfBakery"), new CopySocketStyle())),
+};
+```
+
+```csharp
+// Editor/Escape/RuneColorVariant.cs (새로) — RuneGreenSetup의 방법을 색만 바꿔 쓴다
+public sealed class RuneColorVariant
+{
+    public readonly string Id;            // "Purple"
+    public readonly float HueShift;       // 분홍(285~355°) → 보라: −45°쯤(파랑 룬과 겹치지 않게 시안을 보고 정함)
+    public RuneColorVariant(string id, float hueShift) { Id = id; HueShift = hueShift; }
+
+    // 1) GIN_RUNE_Pink_albedo/emission → GIN_RUNE_<Id>_*.png (분홍 픽셀만 색상 이동)
+    // 2) M_GIN_RUNE_<Id>_Exterior.mat
+    // 3) GIN_RuneBuilding 프리팹: Var_Rune_Green을 복제해 Var_Rune_<Id> + 새 재질(꺼 둔 채)
+    //    → 씬의 Q1~Q5 인스턴스는 프리팹을 따라 저절로 받는다
+    public void Apply() { }
+}
+```
+
+- `QuadrantBuilding`은 바꾸지 않는다. `Var_Rune_Purple`이 생기면 `ShowVariant("Rune_Purple")`이 그 건물을 켠다.
+- 거대 괴물: 지금은 `DestructionRules.KeepUnits`에 `"Building_Q5"`를 이름으로 넣어 5개 맵 모두 막았다. 진저브레드 Q5를 룬 건물처럼 부수려면 이름 규칙 대신 **"조각 모델이 없는 Buildings 묶음 건물은 부수지 않는다"**로 바꾼다(`DestructibleCatalog.TryAdd`). 그러면 진저브레드 Q5(조각 있음)는 부서지고, 나머지 맵 Q5(조각 없음)는 그대로 남는다. 나중에 meshai 모델에 조각을 만들면 따로 손대지 않아도 부서진다.
+
+```csharp
+// DestructibleCatalog.TryAdd — 이름 대신 성질로
+if (buildingGroup && model == null) return;   // 조각 모델이 없는 재료 건물은 부수지 않는다(§100)
+```
+
+### §100.5 단계
+
+| 단계 | 내용 | 확인 | 상태 |
+|---|---|---|---|
+| R0 | 결정(§100.6) 받기 | — | ⬜ |
+| R1 | 보라 룬 변형: `RuneColorVariant("Purple")` → 텍스처·재질·프리팹 `Var_Rune_Purple`. 시안 사진으로 파랑·빨강 룬과 구분되는지 확인 | 사진 + 시험(5채 모두 `Var_Rune_Purple` 있음) | ⬜ |
+| R2 | `FifthBuildingTool`을 `IFifthBuildingKind`·`SocketStyle`로 나누고, 진저브레드 Q5를 룬 건물로(지하 서쪽). 꺼진 `ESC_Glow` 복사본 지우기 | 컴파일 + 다섯 씬 다시 실행 + NavMesh(미끼·거대 괴물) 다시 굽기 | ⬜ |
+| R3 | 받침 양식: 사탕 숲 없앰, 빵집 Q1 받침 본뜸, 초콜릿·카니발 맵 받침 재질 | 사진 | ⬜ |
+| R4 | 거대 괴물 규칙: `KeepUnits`의 `Building_Q5` 빼고 "조각 없는 재료 건물은 안 부숨" | 시험(진저 Q5는 목록에 있음, 나머지 Q5는 없음) | ⬜ |
+| R5 | 시험: 맵마다 Q5가 `RoofMarker`·수리 자리·받침을 가짐, 진저 Q5 = `GIN_RuneBuilding`, 보라 변형 | EditMode 전체 | ⬜ |
+| R6 | Play Mode 5개 맵: 5곳 모두 켜고 Q5 빛기둥·아이콘 사진 → 재료 넣고 초록 체크 사진. 진저는 보라 룬이 걸린 건물이 보라 건물로 보이는지 | 사진 + Console | ⬜ |
+
+### §100.6 결정이 필요한 질문
+
+1. **진저브레드 5번째 룬 건물 자리**
+   - A(권장): 원래 크기, 지하 서쪽 (-76, -10). 기존 룬 건물과 똑같다. 지상 2채 · 지하 3채가 된다.
+   - B: 0.6배(약 27 m)로 줄여 지상 길가에 둔다. 지상에 빈 곳은 길 위뿐이라 길을 막고, 문·내부도 작아진다.
+2. **보라 룬 색**: 시안 2~3개를 만들어 보여 드리고 고르시게 할지, 파랑 룬과 확실히 다른 보라 하나로 바로 갈지.
+3. **진저브레드 5번째 건물을 거대 괴물이 부술지**: 권장은 다른 룬 건물처럼 부순다(§100.4 규칙).
+4. **나머지 맵 받침 모양**: 지금은 맵 받침 재질만 맞추고, 재료 모양 받침(전구·캐러멜 스프링 모양 등)은 meshai 재모델링 때 함께 만들지.
+
+### §100.7 결정(2026-11-24)
+
+- Q1 → **A**: 진저브레드 5번째 = 원래 크기 룬 건물, 지하 서쪽 (-76, -10).
+- Q2 → 파랑 룬과 확실히 다른 **보라 하나**로 바로 만든다(시안 없이).
+- Q3 → 권장: "조각 모델이 없는 재료 건물은 안 부순다" 규칙. 진저 5번째는 다른 룬 건물처럼 부서진다.
+- Q4 → 권장: 지금은 맵 받침 재질만. 재료 모양 받침은 새 건물 작업 때 함께.
+
+### §100.8 추가 요청(2026-11-24)
+
+> 3DTagOfChaos\NewViliage에 재료 건물에 대한 fbx를 올렸어. 유니티로 가져갔을 때 텍스쳐가 깨질 수 있으니, 블렌더를 통해서 재 작업을 하여 옮겨주고,
+> 사탕 맵 같은 경우는 재료 건물이 다 똑같아서 사탕 맵 재료 건물은 재료 건물 중 아무거나 복사해서 그거를 쓰면 될거같아.
+> 아 그리고 문을 열었을때 그 맵에 맞는 구조물들과 배치 그리고 HeavenOfBakery에서는 그 건물이 복층 구조로 되어있어야 돼.
+> 코드를 재 사용 가능한게 있다면 재사용을 해주고, 또한 버터 건물에서 바람개비는 돌아가는 형태로 있어야해.
+
+### §100.9 받은 모델(조사)
+
+| 파일(zip) | 맵 | 재료 | Meshy 원본 | 삼각형 | 크기(원본) | 텍스처 |
+|---|---|---|---|---|---|---|
+| 버터공장 건물 | 천상의 빵집 | 버터 통 | Buttercream Dairyworks | 42.9만 | 1.34 × 1.07 × 1.9 | 2048² 색·노멀·메탈릭·러프니스(FBX 안에도 묻혀 있음) |
+| 전구 건물 | 저주 카니발 | 전구 | The Luminary Workshop | 40.9만 | 1.29 × 1.1 × 1.9 | 같음 |
+| 캬라멜 스프링 건물 | 초콜릿 공장 | 캐러멜 스프링 | Caramel Cube Factory | 37.8만 | 1.28 × 1.09 × 1.9 | 같음 |
+
+- 한 덩어리 메시, 재질 1개, UV 1개. 문·창은 그림(구멍 없음), 안이 비어 있지 않다(닫힌 껍데기). 정면 = Blender −Y(문 그림이 있는 쪽).
+- 버터 건물 왼쪽 위 바람개비는 몸통과 한 메시로 붙어 있다 → 떼어 내야 돈다.
+- Unity에서 깨지는 이유가 될 만한 것: 텍스처가 FBX 안에 묻혀 있음(가져오면 이름이 Image_0 등으로 풀림), 노멀맵이 일반 텍스처로 들어옴, 메탈릭·러프니스가 따로 있음(URP Lit은 메탈릭 + 매끈함(=1−러프니스)을 한 장에 받음), 축척 1.9 m.
+- 기존 재료 건물: 폭 31~63 m, 삼각형 7.7만(사탕 숲)~86만(초콜릿). 5번째 자리는 폭 약 18 m까지 들어간다(초콜릿·카니발·빵집 지금 자리 기준 스캔).
+
+### §100.10 다시 쓰는 코드(재사용)
+
+| 필요 | 이미 있는 것 | 쓰는 법 |
+|---|---|---|
+| 여닫는 양문(E키, 네트워크) | `InteractableDoor` + 공용 `MapDoor.controller`, `GingerbreadBuildingSetup.MakeDoorPair`(경첩 원점 문짝 두 장 → 양문, 안쪽 판정 포함) | Blender에서 문짝 두 장을 `<이름>_Door_FL/FR`(원점 = 경첩)로 내보내면 그대로 묶인다 |
+| FBX 가져오기·재질 | `GingerbreadBuildingSetup.ApplyImportSettings`(4096·노멀맵), `MakeMsFromRough`(러프니스 → 메탈릭+매끈함 한 장), `RemapFbxMaterials`, `BuildOne`(COL_* 충돌 전용, LIGHT_* 빛 자리, 문) | 폴더·이름만 받게 넓혀서(지금은 진저 폴더 고정) 새 도구가 부른다 |
+| 도는 부품 | `SpinPart`(시각 기반 회전, 화면에 보일 때만) + `ChocolateFactoryAssets.BuildMoving`의 json `spin` 목록 방식 | 바람개비를 `Spin_Pinwheel`(원점 = 축)으로 떼어 json에 축·속도 |
+| 계단(빵집 2층) | `HOB_Stairs_6m` 프리팹 + `HeavenOfBakeryMapBuilder.SlopeBox`(계단 경사 충돌) | 실내에 그대로 놓는다 |
+| 실내 소품 | 빵집 `HOB_*` 프리팹(선반·오븐·통·빵·케이크 받침·포대 등), 초콜릿 `CHO_*` 소품 10종, 카니발 `MapObjects` 26종 | 맵마다 배치표(데이터)로 놓는다 |
+| 통로 검사 | `MapPassabilityCheck`(문 4 m 통로 규칙), `DecoyNavMeshBaker`·`GiantNavMeshBaker` | 다섯 씬에서 다시 |
+| 빛기둥·재료 표시·완료 | `QuadrantBuilding` + `RoofMarker` | 바꾸지 않음. 수리 자리를 건물 안 1층 가운데로 옮기면 표시가 지붕 위 가운데에 선다(다른 건물과 같음) |
+
+### §100.11 계획
+
+#### M1 Blender 재작업(`bl_b5_meshy.py`, 건물 3채 같은 함수)
+
+1. `NewViliage/_extract/<이름>`에서 가져오기 → 겹친 점 합치기, 떨어진 작은 조각 지우기.
+2. 줄이기(Decimate): 40만 → **약 15만 삼각형**(기존 건물 중간값 수준. UV 유지, `look`으로 전후 비교).
+3. 크기·자세: 폭 18 m(높이 약 25 m), 정면 −Y, 원점 = 바닥 가운데, 땅 높이 0.
+4. 문: 그림 문 자리를 상자로 잘라(Boolean) 문 구멍(폭 4.8 m × 높이 4 m — 초콜릿 문과 같은 4 m 통로 규칙). 잘라 낸 조각을 반으로 나눠 문짝 두 장 `<이름>_Door_FL/FR`(원점 = 경첩) — 겉에 그려진 문 그림이 그대로 문짝이 된다.
+5. 실내: 껍데기 안쪽에 벽·바닥·천장 방(`<이름>_Interior`, 안쪽을 보는 면, 맵 색 재질), 빛 자리 `LIGHT_<이름>_k`. 충돌: `COL_<이름>_Shell`(문 자리를 뺀 벽 상자들), `COL_<이름>_Props`.
+6. 빵집(버터) 2층: 높이 5 m에 2층 바닥(계단 구멍 + 난간), 2층 창가. 계단은 Unity에서 `HOB_Stairs_6m`.
+7. 바람개비: 버터 건물의 바람개비 날개를 떼어 `Spin_Pinwheel`(원점 = 축 가운데, 축 = 날개 면의 수직). 떼어 낸 자리 뒤 구멍은 막는다.
+8. 텍스처: 묻힌 이미지를 쓰지 않고 2048 PNG 4장(`_albedo`·`_normal`·`_metallic`·`_roughness`)을 FBX 옆에 저장. 재질 이름 `M_B5_<맵>_Exterior`. FBX는 텍스처를 묻지 않고 내보냄(`bake_space_transform`, −Z 앞, Y 위 — 지금 B5 설정 그대로). json(문·도는 부품·빛 자리).
+9. 저장 위치: `Assets/09. Environment/Escape/Models/Buildings/<맵>/B5_<맵>.fbx`(+ PNG, json). 옛 임시 `B5_<맵>.fbx`는 `_CleanupBackup`으로.
+
+#### M2 Unity 가져오기(`Editor/Maps/MeshyBuildingSetup.cs`, 새로 — 진저 도구 함수를 다시 씀)
+
+- 가져오기 설정(노멀맵 종류, 메탈릭·러프니스 sRGB 끔) → `MakeMsFromRough` → URP Lit 재질(색·노멀·MS) → FBX 재질 연결 → `B5_<맵>.prefab`.
+- 프리팹: 겉(보이기만) + 실내 + 문(`MakeDoorPair`) + 충돌(COL_*) + 빛 + `SpinPart`(json) + `Repair_Point`(1층 가운데, 쿠키 손 높이) + `Socket_<재료>`(맵 받침 재질, Q4 결정).
+- 텍스처 깨짐 확인: Blender `look` 사진과 Unity 같은 각도 사진을 나란히 비교(색·노멀·반짝임).
+
+#### M3 실내 배치(맵에 맞는 구조물)
+
+맵마다 배치표(데이터)로 소품을 놓는다(`IInteriorLayout` — 맵마다 구현, 도구는 `layout.Place(room)`만 부른다).
+
+| 맵 | 1층 | 2층 |
+|---|---|---|
+| 천상의 빵집(버터 공장, 복층) | 버터 통·우유 통(`HOB_Barrel`·`HOB_BrassBoiler`), 작업대·선반(`HOB_AlmondShelf` 류), 오븐(`HOB_BrickOven`), 가운데 받침 | 포대·상자(`HOB_FlourSack`·`HOB_Crate`), 케이크 받침·컵케이크, 난간, 창가 |
+| 저주 카니발(전구 공방) | 작업대·공구 상자·전구 진열(카니발 `MapObjects`에서), 줄 전구 | — |
+| 초콜릿 공장(캐러멜 공장) | 파이프·포대·카카오 상자·수레(`CHO_Pipe`·`CHO_IngredientSack`·`CHO_CacaoCrate`·`CHO_Cart`), 도는 톱니(`SpinPart`) | — |
+
+- 통로 4 m를 막지 않게(`MapPassabilityCheck`), 소품 충돌은 상자 하나씩.
+
+#### M4 사탕 숲 — 기존 재료 건물 복사
+
+- 사탕 숲 Q1~Q4는 같은 건물(`CF_Bld_Q1~Q4`, 폭 31 m, 안에 들어감). → `Building_Q1`의 `CF_Bld_Q1`을 복사해 5번째로 쓴다(수리 자리·빛·조각 모델 이름이 함께 와서 거대 괴물도 다른 건물처럼 부순다).
+- 지금 5번째 자리 (-20, -20)은 31 m면 술래방·길과 겹친다(스캔). **(-25, -32)**로 옮긴다(겹침 0, 작은 소품 3개).
+
+#### M5 `FifthBuildingTool` — 종류 3가지(§100.4의 `IFifthBuildingKind`에 하나 더)
+
+| 종류 | 맵 | 하는 일 |
+|---|---|---|
+| `PrefabBuildingKind(prefabPath)` | 빵집·카니발·초콜릿 | M2 프리팹을 놓는다(수리 자리·받침·문이 프리팹 안에) |
+| `RuneBuildingKind` | 진저브레드 | 룬 건물 프리팹, 지하 서쪽 |
+| `CopyQ1Kind` | 사탕 숲 | 그 맵 `Building_Q1`의 건물 모델을 복사 |
+
+공통: 앞문이 맵 가운데를 본다, 작은 소품 치우기, 술래 벽장, 건물 목록 5번째, NavMesh 다시 굽기(지금 코드 그대로).
+
+#### M6 보라 룬 + 거대 괴물 규칙 + 받침(§100.5의 R1·R3·R4 그대로)
+
+### §100.12 단계(§100.5를 대신함)
+
+| 단계 | 내용 | 확인 | 상태 |
+|---|---|---|---|
+| S1 | 보라 룬 변형(`RuneColorVariant("Purple")`) — 파랑과 확실히 다른 보라 | 사진 + 시험 | ✅ 2026-11-24 — RuneColorVariant(분홍 원본 → 288°·채도 1.25), M_GIN_RUNE_Purple_Exterior, 프리팹 Var_Rune_Purple(Q1~Q4 반영). 파랑과 비교 사진 OK |
+| S2 | Blender: 3채 정리·줄이기·크기·문 구멍·문짝·실내·충돌·빛 자리·텍스처 PNG·FBX | `look` 사진(겉·안·문) | ⬜ |
+| S3 | Blender: 버터 건물 바람개비 떼기 + 2층(바닥·계단 구멍·난간) | `look` 사진 | ⬜ |
+| S4 | Unity `MeshyBuildingSetup`(진저 도구 함수 재사용) → 프리팹 3개, 텍스처 깨짐 비교 | Blender/Unity 같은 각도 사진, 컴파일·Console | ⬜ |
+| S5 | 실내 배치표 3개 + 빵집 계단(`HOB_Stairs_6m` + `SlopeBox`) | 사진 + `MapPassabilityCheck` | ⬜ |
+| S6 | `FifthBuildingTool` 종류 3가지, 사탕 숲 복사(-25, -32), 진저 룬 건물(지하 서쪽), 옛 `ESC_Glow` 복사본 지우기, 다섯 씬 다시 실행 + NavMesh | 컴파일 + 씬 검사 | 🔶 2026-11-24 — 사탕 숲(Q1 복사, -25,-32)·진저(룬 건물, 지하 -76,-10)·초콜릿(0,-90)·카니발(-70,-12) 배치 + NavMesh. 빵집은 H5 |
+| S7 | 거대 괴물 규칙(조각 없는 재료 건물은 안 부숨) | 시험 | ✅ 2026-11-24 — KeepUnits에서 Building_Q5 빼고 DestructibleCatalog: 조각 없는 Buildings 묶음은 건너뜀. 사탕 숲·진저 Q5 = 부서짐, 초콜릿·카니발 Q5 = 안 부서짐 |
+| S8 | 시험: Q5 종류·문 2짝·SpinPart·2층 바닥·보라 변형·RoofMarker | EditMode 전체 | ⬜ |
+| S9 | Play Mode 5개 맵: 5곳 켜고 빛기둥·아이콘 → 재료 넣고 완료 표시, 문 열고 들어가 실내·2층·바람개비 확인 | 사진 + Console | ⬜ |
+
+### §100.13 결정·추가 요청(2026-11-24 이어서)
+
+- 새 건물 3채 크기 → **폭 약 30 m**(높이 약 42 m)로 키우고 **자리를 다시 찾는다**.
+- 실내 배치 → **Blender/Unity 사진을 먼저 보여 드리고 확인받은 뒤 적용**(S5 앞에 확인 단계).
+- 추가: **전구 건물의 전구는 빛이 나야 하고, 파티클로 만든다.**
+  - 다시 쓰는 코드: `ParticleFxKit`(분수·초콜릿 공장 연기에 쓰는 공용 파티클 도구: `NewSystem`·`DiscShape`·`FadeOut`·`RadialTexture`·`FadeMaterial`) + `GroundItemSparkle`의 별 입자·은은한 빛 방식.
+  - 구성: 전구 유리 안쪽 둥근 빛무리(가산 혼합, 천천히 숨 쉬듯 밝기 변화) + 전구 둘레로 떠오르는 작은 빛 알갱이 + 약한 Point Light 하나(그림자 없음). 화면 밖이면 멈춤(`ParticleFxKit` 기본).
+  - Blender에서 전구 가운데에 빈 자리 `FX_BulbGlow`(원점 = 유리 가운데)를 json에 남기고, Unity 도구가 그 자리에 붙인다(초콜릿 공장 `FX_*` 방식과 같음).
+
+#### 30 m 자리 후보(스캔: 바닥 있음, 큰 구조물 겹침 0, 다른 재료 건물 중심과 42 m 이상, 출구와 떨어짐)
+
+| 맵 | 후보 | 좌표(x, z) | 메모 |
+|---|---|---|---|
+| 사탕 숲(기존 건물 복사, 31 m) | A | (-25, -32) | 유일. 술래방·길 안 겹침 |
+| 초콜릿 공장 | **A(권장)** | (40, 40) | 길 위 아님, 작은 소품 11개. Q2와 붙어 있음(중심 43 m) |
+| | B / C | (-90, 10) / (0, -90) | 큰 길 위(길을 막음) |
+| 저주 카니발 | **A(권장)** | (90, 30) | 동쪽 가장자리, 작은 소품 6개 |
+| | B | (25, 95) | 북쪽 가장자리 |
+| | C | (-70, -12) | 서쪽 출구 길 근처 |
+| 천상의 빵집 | (가운데 섬) | — | 30 m 자리 없음 |
+| | **A(권장)** | (138, 48, -78) 남동 섬(밀가루 서브 맵, Q3 섬) | 섬이 가장 넓다. 버터 공장 = 밀가루·빵 공장 섬과 어울림 |
+| | B | (0, 48, 150) 북 섬(초콜릿 서브 맵, Q2 섬) | |
+| | C | (-132, 48, -80) 남서 섬(아몬드 서브 맵, Q1 섬) | |
+
+- 빵집은 판마다 섬 내용물(`SubMap_*`)이 자리를 바꾼다(`MapLayoutRandomizer`). 5번째 건물을 고른 섬의 `SubMap_*` 자식으로 넣으면 섬과 함께 옮겨진다(수리 자리·빛기둥도 따라감). → `FifthBuildingTool`의 빵집 칸은 "부모 = 그 섬 SubMap"으로.
+- 진저브레드는 §100.7대로 지하 서쪽(룬 건물 44 m).
+
+### §100.14 자리 결정 + 천상의 빵집 4번째 서브 맵(2026-11-24)
+
+결정:
+- 사탕 숲 (-25, -32)(유일 후보), **초콜릿 공장 C (0, -90)**, **저주 카니발 C (-70, -12)**, 진저브레드 지하 서쪽(§100.7).
+- 전구 빛 → **항상 빛남**(장식, 모두에게 보임). 재료를 넣으면 더 밝아진다.
+- 천상의 빵집 → 사용자: "매 판 마다 3개의 맵이 랜덤으로 배치가 되는 형태이기 때문에, 그에 따라 맞춰서 맵 한 개를 더 만들어서 그 맵을 배치를 해야 되는 형태여야 될거같아."
+  → **버터 서브 맵(SubMap_Butter)을 새로 만들어 네 번째 하늘 섬에 두고, 네 섬 모두 판마다 섞는다.**
+
+#### 지금 구조(조사)
+
+- `HeavenOfBakeryMapBuilder.Slots` = 하늘 섬 자리 3개(`Polar(192 m, 210° / 90° / 330°)`, 높이 48 m, 섬 모델 `HOB_Plateau_Sky68` 반지름 68 m). 섬마다 큰 섬 가장자리에서 오르는 경사로(`HOB_SwitchRamp_Wide_48m`) 1개, 다른 두 섬으로 가는 하늘 대포(`HOB_SkyCannon` + `SkyCannonView`) 2개 + 착지 자리.
+- 섬 내용물 `SubMaps/SubMap_Almond·Chocolate·Flour`(각각 `Buildings`(재료 건물 Q1~Q3)·`Floor`·`Waterfalls`·`Environment`·`Markers`·`Chests`, `SubMapTheme`)를 `MapLayoutRandomizer`가 판마다 `SubSlot_*`로 옮긴다. 순서는 `MapLayout.Permutations`(3! = 6가지), 방 속성 `NetKeys.MapLayout`.
+- 섬 사이 각도 120°. 남쪽(270°)은 양옆 섬과 60° → 섬 중심 사이 192 m > 반지름 합 136 m라 **네 번째 섬이 들어간다**(그림 `hob_new_island.png`). 남쪽 큰 섬 가장자리 경사로 자리는 과일 밭 재료 건물 Q4(0, -50, 끝 z −67.5)와 6 m 띄워진다. 출구(240°·300°)와는 가장자리에서 30°.
+
+#### 계획(H1~H6)
+
+| 단계 | 내용 | 다시 쓰는 코드 |
+|---|---|---|
+| H1 | `Slots`에 `("SubSlot_S", Polar(SkyDist, 270f), "HOB_Plateau_Sky68", …)` 추가 → 섬·경사로·대포를 **새 섬 것만** 만드는 메뉴(`HeavenOfBakeryMapBuilder.AddSlot(index)`) — 전체 맵을 다시 만들지 않는다(그동안 손으로 고친 것 보존) | `BuildSlots`·`BuildRamps`·`BuildSkyCannons`의 한 섬 부분을 함수로 떼어 재사용 |
+| H2 | 하늘 대포: 네 섬이 서로 모두 오가게(섬마다 대포 3개, 모두 12개) — 기존 6개는 두고 새 섬 관련 6개만 더함 | `BuildSkyCannons`의 쌍 하나 만드는 부분 |
+| H3 | `SubMap_Butter` 만들기: `Floor`(다른 섬과 같은 바닥 타일)·`Buildings/Building_Q5`(버터 공장 30 m 복층)·`Environment`(목장: 울타리·우유 통·건초·버터 통·나무, 기존 `HOB_*` 소품 + 필요하면 Blender 새 소품)·`Waterfalls`·`Markers`·`Chests`(다른 섬과 같은 수의 상자 자리 → `EscapeManager.chestAnchors`에 추가)·`SubMapTheme`(섬 몸체 색: 버터 노랑·크림) | 다른 SubMap의 하위 구조와 `SubMapTheme` |
+| H4 | `MapLayout.Permutations` 3!→**4! = 24가지**, `MapLayoutRandomizer`의 `subSlots`·`subContents`·`plateauModels` 4칸. 방 속성 값이 바뀌므로 옛 값(0~5)도 그대로 읽히게 Decode 범위만 늘림 | `MapLayout`·`MapLayoutRandomizer`(배열 길이만) |
+| H5 | 씬 맨 위의 지금 `Building_Q5`(임시)를 지우고, 건물 목록 5번째 = `SubMap_Butter/Buildings/Building_Q5`. 술래 벽장도 섬 안 | `FifthBuildingTool`(빵집 칸 = 부모 SubMap_Butter) |
+| H6 | NavMesh(미끼·거대 괴물), 출구·상자·로켓 자리 검사, 하늘 대포 왕복, 경사로 통행(`MapPassabilityCheck`) | 기존 검사 도구 |
+
+- 시험: 섬 4개·대포 12개·순열 24개·네 섬 모두 각 자리에서 수리 자리·상자가 섬 위, 옛 배치 값 호환.
+- Play Mode: 배치 값 0~23 중 몇 개로 시작해 버터 섬이 네 자리 모두에 놓이는지, 경사로·대포로 오가는지, 버터 공장 문·2층·바람개비.
+
+### §100.15 결정(2026-11-24 이어서)
+
+- 버터 하늘 섬 자리 → **남쪽 270°**(큰 섬 남쪽 가장자리 경사로).
+- 하늘 대포 → **섬마다 3개, 모두 12개**(어느 섬에서든 다른 모든 섬으로). 사용자: "그에 따라 대포 모델링 6개를 추가적으로 줄게" → 새 대포 6개는 **사용자가 준 모델**을 Blender로 다듬어(크기·원점·충돌·텍스처) 쓴다. 기존 `HOB_SkyCannon` 6개는 그대로.
+- 버터 섬 꾸미기 → 사용자: "내가 사진을 주면 그에 따른 모델링을 Blender을 통해서 제작해줘" → **사진을 받은 뒤** Blender로 소품을 만든다(사진·배치를 먼저 보여 드리고 확인).
+
+#### 기다리는 것(사용자)
+
+| 무엇 | 쓰는 곳 |
+|---|---|
+| 하늘 대포 모델 6개(FBX) | H2 |
+| 버터 섬 꾸미기 사진 | H3 |
+
+#### 기다리지 않고 먼저 할 수 있는 것
+
+S1 보라 룬 → S2·S3 Blender 건물 3채 재작업(문·실내 껍데기·2층·바람개비·전구 빛 자리) → S4 Unity 가져오기 → **실내 배치 사진 확인(사용자)** → S6 자리 옮기기(사탕 숲·초콜릿·카니발·진저) → S7 → H1·H4(섬 자리·순열 24가지).
+
+### §100.16 대포 6개 + 버터 섬 소품(2026-11-24)
+
+> F:\3DTagOfChaos\베이커리 맵\대포 모음 에 대포 6개에 대한 모델링을 만들어놨어. 하늘 대포 모델링 6개는 기존에 만들었던 모델링을 참고하여 만들어줘 유니티로 가져왔을 때 텍스쳐가 깨질 수도 있기 때문에 블렌더를 통해서 재 모델링을 해
+> 버터 공장 주변 사물에 대해서는 다음 사진과 같이 블렌더를 통해서 제작을 해주고 배치를 해주면 돼 근데 블렌더를 사용 해서 만들 때에는 퀄리티가 높은 형태로 만들어줘
+
+#### 대포(C1~C3)
+
+- 폴더에 zip 12개(모든 방향). 새로 쓸 것은 버터가 들어간 6개: 밀→버터, 버터→밀, 버터→아몬드, 버터→초콜릿, 아몬드→버터, 초콜릿→버터. 나머지 6개는 기존(§91)과 같은 쌍이라 그대로 둔다.
+- C1 Blender(§91 G와 같은 방법): 삼각형 약 25만 → 4만, 텍스처 UV 유지, 받침(`SkyCannon_CarriageMesh`)·포신(`SkyCannon_BarrelMesh`, 원점 = 핀)·뒤 해치(`SkyCannon_HatchMesh`, 원점 = 경첩)로 나눔, 포신 반지름 0.95 m. 기존 `SkyCannon_AlmondToChoco.fbx`를 옆에 놓고 크기·원점·방향을 맞춘다. 텍스처는 `_color.jpg`·`_normal.jpg`·`_ms.png`(메탈릭 + 매끈함)로 꺼냄.
+- C2 Unity: `P91CannonSetup.Names`에 6개 추가 → 재질(**Standard** 셰이더 — 이 프로젝트는 Built-in 렌더러. §100.11의 "URP Lit"은 Standard로 바로잡음)·프리팹 `HOB_SkyCannon_<출발>To<도착>`.
+- C3 코드: `SkyCannonSkin.Theme`에 `Butter`, `VariantIndex`를 4테마 × 3 = 12칸(표 계산식으로), `TryTheme`에 "Butter". 새 섬 대포 6대 + 기존 섬에서 버터 섬으로 가는 대포 3대(+ 버터 섬에서 나가는 3대)에 스킨 연결.
+
+#### 버터 섬 소품(B1~B3) — 사용자 그림(`shots/butter_concept.webp`)
+
+| 묶음 | 소품(그림 순서) |
+|---|---|
+| 공장 주변 장식물 | 나무 울타리, 돌기둥 + 바퀴 장식 울타리, 버터 깃발(보라·노랑 2종), 가로등 2종, 꽃 덤불, 꽃 화분 상자, 버터 담은 나무 통, 나무 통, 소 그림 포대, 우유 통, 줄무늬 차양 판매대 |
+| 목장 & 우유 | 소, 우유 통(큰), 우유병 상자, 버터 수레, 소 그림 저장 탱크, 바람개비 탑(돌아감) |
+| 공장 기계·파이프 | 금색 굽은 관, 곧은 관, T자 관, 밸브 바퀴, 압력계, 버터 저장 원통 |
+| 기타 | 버터 받침대(녹아내림), 녹은 버터 웅덩이, 작은 통, 우유팩 |
+| 바닥 | 돌 테두리 둥근 섬 바닥 + 가운데 돌길 + 잔디·꽃 |
+
+- B1 Blender: **고품질**로 직접 모델링(둥근 모서리 Bevel, 부드러운 면, 나무결·금속 재질 — 절차 텍스처를 2048 이미지로 구워 Unity에서 깨지지 않게, 소품마다 삼각형 1천~1만). 소품 사진을 묶음별로 보여 드린다.
+- B2 배치: 그림처럼 섬 가운데 버터 공장(30 m, 앞에 돌계단·돌길), 둘레에 울타리·나무·깃발·가로등, 공장 옆에 탱크·바람개비·파이프, 앞마당에 판매대·통·포대·수레·소. 통로 4 m 유지, 상자 자리·하늘 대포 자리 비움.
+- B3 바람개비 탑 날개도 `SpinPart`로 돈다.
+
+### §100.17 진행 기록
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| S1 | 보라 룬 변형 | ✅ 2026-11-24(§100.12 표) |
+| C1 | 대포 6개 Blender 재작업 — 4만 삼각형, 받침·포신(핀)·뒤 해치(경첩)·입구 원, 포구 −Y. **크기 = 포구→뒤끝 4.85 m(SkyCannonRules 앞 2.9 + 뒤 1.95)**, 핀 = 뒤끝에서 1.95 m. 새 대포는 받침이 낮아 핀 높이 3.3 m를 맞추려고 받침 아래 받침대(받침 자기 텍스처의 나무색 한 점 UV — 텍스처 깨짐 없음)를 더함. 색·노멀 JPG, 메탈릭+매끈함 PNG | ✅ 2026-11-24 |
+| C2 | `P91CannonSetup.Names` = 12종(`SkyCannonSkin.VariantName` 순서) → 프리팹 12개. 새 6개 핀 4.20·경첩 뒤 1.95(규칙과 같음). Unity 사진에서 색 정상 | ✅ 2026-11-24 |
+| C3 | `SkyCannonSkin.Theme`에 `Butter`, `VariantIndex` = 출발×3 + 도착(계산식), `TryTheme`에 "Butter". 씬 대포 6대 스킨 다시 연결(버터 섬이 생기면 새 대포 6대에도 연결 — H2) | ✅ 코드 2026-11-24 / 새 대포 연결은 H2에서 |
+
+### §100.18 실내 배치 확정 · 실내 나무 계단 · 재료 꽂는 전용 오브젝트(2026-11-24)
+
+> 배치 괜찮아, 계단은 실내용 나무 계단으로 만들어줘 그리고 재료 꽂는 전용 오브젝트가 있었으면 좋겠어. 원기둥 모양은 모든 맵의 재료 꽂는건물 에서 제거해주고, 재료 꽂는 전용 오브젝트를 적절하게 만들어서 배치해줘
+
+#### 지금 받침(조사)
+
+| 맵 | Q1~Q4 받침 | Q5 |
+|---|---|---|
+| 사탕 숲 | 없음 | 기본 원기둥 |
+| 진저브레드 | `Socket_Rune`(프리팹 안, 폭 2.5 · 높이 1.1, 원기둥에 가까운 받침) | 기본 원기둥 |
+| 초콜릿 공장 | `Socket_<재료>`(톱니·마카롱·쿠키 바퀴 판, 초콜릿 오일 원통) | 기본 원기둥 |
+| 저주 카니발 | `Socket_<재료>`(얇은 원판) | 기본 원기둥 |
+| 천상의 빵집 | `Socket_Q1~Q4`(단순 원기둥 60 삼각형, Q2는 누워 있음) | 기본 원기둥 |
+
+- `QuadrantBuilding`은 이름이 `Socket_`로 시작하는 첫 오브젝트를 찾아 그 아래 렌더러를 모두 재료 색(쿠키)/어두운 색(술래·스파이)으로 칠한다(`EscapeVisuals.Tint`).
+
+#### 설계 — 재료 제단(`ALT_<맵>`)
+
+- 모든 맵·모든 재료 건물(Q1~Q5)의 옛 받침을 없애고(씬에서 이름 `Old_Socket_…` + 끔 — 프리팹 안 것도 덮어쓰기로), 재료 건물마다 **재료 제단**을 수리 자리 바로 아래 바닥에 둔다. 수리 자리는 제단 윗면 + 0.15 m로 맞춘다(넣은 재료가 제단 위에 놓이고, 힌트는 그 위에서 돈다).
+- 구조(공통, Blender): 2단 팔각 받침 → 홈이 파인 기둥 → 기둥머리 띠 → 윗면 쟁반 + 재료를 받치는 갈고리 4개. **칠해지는 부분 = `Socket_<맵>`**: 쟁반 안 고리 + 기둥 세로 빛 줄 4개(한 메시) — 나머지 장식은 칠하지 않는다. 높이 약 1.15 m, 폭 약 1.8 m, 상자 충돌 1개.
+- 맵 테마(같은 뼈대에 장식만 다름): 사탕 숲 = 빨강·하양 사탕 줄무늬 기둥 + 분홍 크림 + 막대사탕 장식 / 진저브레드 = 생강빵 몸 + 하얀 아이싱 흘림 / 초콜릿 = 초콜릿 덩어리 + 금빛 톱니 고리 / 카니발 = 보라 금속 + 금 볼트 + 작은 전구 4개 / 빵집 = 크림 대리석 + 금 띠 + 케이크 층 크림.
+- 재질은 단색 Standard(맵 색) — 텍스처를 쓰지 않아 Unity에서 깨질 것이 없다.
+
+#### 실내 나무 계단(버터 공장)
+
+- `HOB_Stairs_6m`(바깥 돌계단) 대신 Blender 나무 계단: 폭 4.6 m, 2층(+6.43 m)까지 36단(단 높이 0.18 m), 옆판·챌판 나무(`INT_Wood` → `M_HQ_Wood`), 디딤판 마루(`INT_Floor`), 열린 쪽 난간(기둥·손잡이), 충돌 = 경사 상자 + 난간 상자.
+
+#### 단계
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| T1 | Blender 실내 나무 계단(빌드 스크립트) → 버터 공장 다시 내보내기 → Unity 프리팹 | ✅ 2026-11-24 — 36단·옆판·난간·기둥, 경사·난간 충돌 상자, M_HQ_Wood/Plank/Gold. Unity 사진 OK |
+| A1 | Blender 재료 제단 5종(맵 테마) | ✅ 2026-11-24 — ALT_<맵>.fbx(삼각형 4.5천~6.9천), 칠하는 부분 Socket_<맵> 따로 |
+| A2 | Unity `MaterialAltarSetup`: 재질·프리팹, 다섯 씬 옛 받침 없애기 + 제단 놓기 + 수리 자리 높이 | ✅ 2026-11-24 — 다섯 맵 25곳 제단, 옛 받침 20개 없앰(프리팹 안 것은 Old_ + 끔), 수리 자리 = 윗면 + 0.15 m. 빵집 Q5는 새 섬에서 다시 |
+| A3 | 사진(맵마다) + 시험 + Play Mode(재료 넣기·받침 색) | ⬜ |
+
+### §100.19 버터 섬 결과(2026-11-24)
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| H1 | `HeavenOfBakeryMapBuilder`를 섬 하나 함수로 나눔(`BuildSlot`·`BuildRamp`·`BuildSkyCannon`, 소품 함수 internal) + `Slots`에 `SubSlot_S`(270°)·`SubMapNames`에 `SubMap_Butter`. 맵 전체는 다시 만들지 않고 `HobButterIsland`가 이 섬만 더함 | ✅ |
+| H2 | 하늘 대포 12대: 예전 0~5 그대로, 버터 섬이 낀 6대 = 6~11(`CannonId`). 스킨 12종 연결 | ✅ |
+| H3 | `SubMap_Butter`: 크림 바닥 + 버터 타일 331(밀가루 타일을 버터 색으로 본뜬 `HOB_Tile_Butter/ButterPlain`), 버터 공장(Building_Q5, 섬 안 z +9), 소품 66개(B1 27종 + 나무), 상자 8·로켓 1·무지개 2, 섬 몸체 테마(버터·크림) | ✅ |
+| H4 | `MapLayout.Permutations` 24가지(`AllOrders(4)`, 0번 = 기본), `MapLayoutRandomizer` 네 칸 | ✅ |
+| H5 | 옛 씬 맨 위 임시 Q5 지우고 섬 안 Q5, 제단, 마녀 30°(`WitchDeg`) | ✅ |
+| H6 | NavMesh(미끼·거대 괴물) 다시 굽기 | ✅ |
+| B1 | Blender 버터 섬 소품 27종(`bl_butter_props.py`): 울타리 2·깃발 2·가로등 2·꽃 덤불·꽃 화분·버터 통·나무 통·소 포대·우유 통·판매대·소·우유병 상자·버터 수레·소 얼굴 탱크·풍차 탑(날개 SpinPart)·관 3·밸브·압력계·버터 받침대·버터 웅덩이·우유팩·버터 넘치는 작은 통 | ✅ |
+| B2 | 배치(그림대로 길 양옆·공장 옆·둘레, 섬 중심 44 m 안 — 밖은 대포·착지) | ✅ |

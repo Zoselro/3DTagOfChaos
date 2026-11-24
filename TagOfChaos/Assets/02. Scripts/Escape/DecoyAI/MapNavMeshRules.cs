@@ -36,8 +36,11 @@ public static class MapNavMeshRules
         var c = s.component as Collider;
         if (c == null) return false;
         if (c.isTrigger) return true;
+        if (c.name == AltarName) return true;   // §100.18 재료 제단은 수리 자리 바로 아래 — 길을 끊지 않게(AI는 상호작용 거리에서 멈춘다)
         return c.GetComponentInParent<InteractableDoor>() != null || c.GetComponentInParent<IGameCharacter>() != null;
     }
+
+    public const string AltarName = "MaterialAltar";
 
     // 거대 괴물: 문 잎·트리거·캐릭터 몸, 작은 소품, 부서지는 술래방 벽·지붕은 막지 않는다.
     public static bool GiantPassable(NavMeshBuildSource s)

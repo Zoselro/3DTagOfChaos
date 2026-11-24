@@ -16,12 +16,7 @@ public static class ImpactFx
         var go = new GameObject("BalloonPop");
         go.transform.position = at + Vector3.up * 0.15f;
 
-        // 터지는 순간 하얀 번쩍임(아주 짧게)
-        var flash = BazookaFx.NewSystem("Pop", go.transform, Vector3.zero, BazookaFx.SoftGlow());
-        var fm = flash.main; fm.loop = false; fm.duration = 0.05f; fm.startLifetime = 0.08f; fm.startSpeed = 0f; fm.startSize = 1.6f; fm.startColor = new Color(0.85f, 0.95f, 1f, 0.9f);
-        var fe = flash.emission; fe.rateOverTime = 0f; fe.SetBursts(new[] { new ParticleSystem.Burst(0f, 1) });
-        var fs = flash.shape; fs.enabled = false;
-        flash.Play();
+        // 터지는 순간 하얀 번쩍임 — §99.11(Q8) 삭제: 흰색 효과는 맞을 때·빗나갈 때 모두 없앤다
 
         // 찢어진 고무 조각: 휘어진 얇은 띠가 돌며 날아가 떨어진다
         var shred = BazookaFx.NewSystem("RubberShreds", go.transform, Vector3.zero, Rubber());

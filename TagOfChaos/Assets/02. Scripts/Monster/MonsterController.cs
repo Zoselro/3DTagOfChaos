@@ -354,10 +354,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     // §90 이동속도 배율: 바주카 조준 × 껌에 맞음(방장 상태 Slows).
     public float MoveSpeedScale()
     {
-        float s = AimSpeedScale;
-        EscapeState st = EscapeManager.Instance != null ? EscapeManager.Instance.State : null;
-        if (st != null && pv != null && pv.Owner != null) s *= GumTrapRules.SpeedFactor(st, pv.Owner.ActorNumber, PhotonNetwork.Time);
-        return s;
+        return MonsterModifiers.Speed(this);   // §99.5 조준·껌·마지막 재료(IMonsterModifier)
     }
 
     // Rigidbody 조작은 물리 스텝에서만(HideOrSeekPlayer.FixedUpdate()와 동일 관례).
@@ -482,7 +479,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
         float offPath = 0f;
         if (validate && PositionHistory.TryGet(pv.ViewID, out PositionTrack track)
             && track.TryMinDistance(start, info.SentServerTime - NetSecurityRules.GrabRewindWindow, NetAuthority.Time, track.NewestPoint, out float off)) offPath = off;
-        if (!MonsterDashLedger.Record(pv.ViewID, window, info.SentServerTime, DashWindupSeconds, settings.TentacleDashCooldown, validate, offPath)) return;
+        if (!MonsterDashLedger.Record(pv.ViewID, window, info.SentServerTime, DashWindupSeconds, MonsterModifiers.Cooldown(settings.TentacleDashCooldown), validate, offPath)) return;
         if (pv.IsMine) return;
         remoteDash = window;
         remoteDashEnded = false;
@@ -619,6 +616,8 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
 
     // 맵 밖으로 떨어졌을 때 VoidKillZone 또는 FallGuard가 호출한다(Bug-fix-plan.md §30.4) — 예전에는 괴물용 복귀
     // 경로가 없어 무한 낙하했다. 쿠키(HideOrSeekPlayer.RespawnToSpawnPoint)와 같은 순간이동 규칙을 따른다.
+    public void HoldForFallBreak(Vector3 at) { } // §99.2 괴물은 떨어져도 부서지지 않는다
+
     public void RespawnToSpawnPoint()
     {
         if (rb == null) return;

@@ -139,6 +139,7 @@ public static class ToolHitReceiver
                 // AI(§76 A7): 진짜 쿠키와 같은 별·물방울(위치 멈춤·도망은 방장 두뇌가 경로로)
                                 if (!DecoyHit.CanHit(item.Tool.Kind) || !DecoyView.TryFind(DecoyHit.DecoyId(viewId), out DecoyView decoy) || decoy.Stun == null) continue;
                 if (balloon) decoy.Stun.Trap(hitAt, item.Tool.StunSecondsCookie);
+                else if (item.Tool.Kind == ToolKind.StunGun) decoy.Stun.Shock(item.Tool.StunSecondsCookie, knockdown: true);   // §99.8 AI도 감전돼 쓰러진다
                 else decoy.Stun.Stun(item.Tool.StunSecondsCookie);
                 continue;
             }
@@ -155,6 +156,7 @@ public static class ToolHitReceiver
             if (stun != null)
             {
                 if (balloon) stun.Trap(hitAt, seconds); // 5 m 공중의 물방울에 갇힘(§45.7)
+                else if (item.Tool.Kind == ToolKind.StunGun) stun.Shock(seconds, knockdown: !isMonster);   // §99.8 쿠키·스파이는 쓰러짐, 술래는 전기만(Q6)
                 else stun.Stun(seconds, stars: !glove || knock); // 모든 화면에 별 이펙트(글러브 멈칫은 별 없이), 본인은 움직임도 막힌다
             }
             if (item.Tool.Kind == ToolKind.Flashbang && view.IsMine) FlashbangFx.Blind(FlashbangFx.BlindSeconds); // 맞은 사람 본인 화면이 5초 하얗게(기절은 seconds 그대로, §69 B6)

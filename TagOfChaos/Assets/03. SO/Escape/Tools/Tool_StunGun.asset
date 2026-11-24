@@ -16,7 +16,7 @@ MonoBehaviour:
   charges: 3
   range: 20
   hitRadius: 0.35
-  stunSecondsCookie: 2
+  stunSecondsCookie: 3
   stunSecondsMonster: 1.5
   cooldownSeconds: 3
   paintsTarget: 0

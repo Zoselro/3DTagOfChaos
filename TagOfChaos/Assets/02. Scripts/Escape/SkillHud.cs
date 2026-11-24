@@ -65,14 +65,14 @@ public class SkillHud : MonoBehaviour
         if (!show) return;
         if (me is MonsterController monster)
         {
-            Set(slots[0], texts.skillDash, KeyAction.MonsterDash, monster.DashCooldownLeft, GameSettings.Current.TentacleDashCooldown, null);
+            Set(slots[0], texts.skillDash, KeyAction.MonsterDash, monster.DashCooldownLeft, MonsterModifiers.Cooldown(GameSettings.Current.TentacleDashCooldown), null);
             BombState(out float left, out int charges);
-            Set(slots[1], texts.skillBomb, KeyAction.MonsterSkill, left, EscapeAuthority.BombCooldown, charges > 0 ? charges + "/" + EscapeAuthority.BombMaxCharges : null);
+            Set(slots[1], texts.skillBomb, KeyAction.MonsterSkill, left, EscapeAuthority.BombCooldownFor(manager != null ? manager.State : null), charges > 0 ? charges + "/" + EscapeAuthority.BombMaxCharges : null);
             // if (!slots[2].Root.activeSelf) { slots[2].Root.SetActive(true); Width(3); }
             if (!slots[4].Root.activeSelf) { for (int i = 2; i < slots.Length; i++) slots[i].Root.SetActive(true); Width(5); }
             Set(slots[2], texts.skillSearch, KeyAction.MonsterSearch, NoiseBombPresenter.SearchReadyAt - Time.time, EscapeAuthority.SearchCooldown, null);
-            Set(slots[3], texts.skillWarp, KeyAction.MonsterWarp, MonsterWarpPresenter.ReadyAt - Time.time, MonsterWarpRules.Cooldown, null);          // §90 T2
-            Set(slots[4], texts.skillBazooka, KeyAction.CameraRotate, BazookaSkill.ReadyAt - Time.time, BazookaRules.Cooldown, null);                 // §90 B3 우클릭 조준
+            Set(slots[3], texts.skillWarp, KeyAction.MonsterWarp, MonsterWarpPresenter.ReadyAt - Time.time, MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown), null);          // §90 T2
+            Set(slots[4], texts.skillBazooka, KeyAction.CameraRotate, BazookaSkill.ReadyAt - Time.time, MonsterModifiers.Cooldown(BazookaRules.Cooldown), null);                 // §90 B3 우클릭 조준
         }
         else if (me is HideOrSeekPlayer cookie)
         {
@@ -97,7 +97,7 @@ public class SkillHud : MonoBehaviour
         double now = PhotonNetwork.Time;
         float soonest = float.MaxValue;
         foreach (EscapeState.Bomb b in s.Bombs)
-            if (b.Owner == me && b.Spent) soonest = Mathf.Min(soonest, (float)(b.SpentAt + EscapeAuthority.BombCooldown - now));
+            if (b.Owner == me && b.Spent) soonest = Mathf.Min(soonest, (float)(b.SpentAt + EscapeAuthority.BombCooldownFor(s) - now));
         if (soonest < float.MaxValue) left = Mathf.Max(0f, soonest);
     }
 

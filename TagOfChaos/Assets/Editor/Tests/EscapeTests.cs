@@ -101,7 +101,7 @@ public class EscapeTests
     // §25.5 E: 수리할 건물 수 = min(4, 쿠키 + 1)
     [TestCase(2, 3)]
     [TestCase(3, 4)]
-    [TestCase(4, 4)]
+    [TestCase(4, 5)] // 5곳 중 4곳 필요 + 1곳 여유(§99 P6)
     [TestCase(1, 2)]
     public void Buildings_ActiveCountFollowsCookies(int cookies, int active)
     {
@@ -419,16 +419,17 @@ public class EscapeTests
         var manager = root.GetComponent<EscapeManager>();
         Assert.NotNull(manager);
         var so = new SerializedObject(manager);
-        Assert.AreEqual(4, so.FindProperty("buildings").arraySize, "buildings");
+        Assert.AreEqual(EscapeState.BuildingCount, so.FindProperty("buildings").arraySize, "buildings"); // 5번째 건물(§99 P6b)
         Assert.AreEqual(4, so.FindProperty("exits").arraySize, "exits");
         Assert.GreaterOrEqual(so.FindProperty("chestAnchors").arraySize, EscapeMapSetup.ChestSlotCount, "chests"); // 진저브레드는 지하 상자까지 48(§69)
-        Assert.AreEqual(6, so.FindProperty("rocketAnchors").arraySize, "rocket spots");
-        Assert.AreEqual(8, so.FindProperty("rainbowAnchors").arraySize, "rainbow spots");
+        bool butter = map == "HeavenOfBakery";   // §100.14 버터 섬: 로켓 1·무지개 2 더
+        Assert.AreEqual(butter ? 7 : 6, so.FindProperty("rocketAnchors").arraySize, "rocket spots");
+        Assert.AreEqual(butter ? 10 : 8, so.FindProperty("rainbowAnchors").arraySize, "rainbow spots");
         Assert.NotNull(so.FindProperty("rocket").objectReferenceValue, "rocket");
         Assert.NotNull(so.FindProperty("rainbowChest").objectReferenceValue, "rainbow chest");
         Assert.NotNull(so.FindProperty("monsterRoom").objectReferenceValue, "monster room");
         Assert.NotNull(so.FindProperty("witch").objectReferenceValue, "witch");
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < EscapeState.BuildingCount; i++)
         {
             var b = (QuadrantBuilding)so.FindProperty("buildings").GetArrayElementAtIndex(i).objectReferenceValue;
             Assert.NotNull(b, "building " + i);

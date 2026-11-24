@@ -29,6 +29,10 @@ public static class FootGaits
 
     // 거대 괴물 걷기: MixedMonster의 Monster_Walk(5.97초) 한 바퀴에 발마다 12걸음, FR → BR → FL → BL 고르게(0.25 간격).
     // 앞 두 발(0·1번)만 화면을 흔든다(GiantPresenter).
+    // 마녀 걷기: WitchAnimator "Walk" → WITCH_Scarecrow Walk(2.4초). 왼발·오른발(§99.12).
+    public static readonly FootGait WitchWalk = new FootGait("Walk", 1,
+        new[] { "Foot.L", "Foot.R" }, new[] { 0.385f, 0.885f });
+
     public static readonly FootGait GiantWalk = new FootGait(null, 12,
         new[] { "Foot_FL", "Foot_FR", "Foot_BL", "Foot_BR" }, new[] { 0.761f, 0.269f, 0.007f, 0.521f });
 }

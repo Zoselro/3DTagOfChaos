@@ -41,7 +41,7 @@ public class CarnivalMapTests
         var recipe = AssetDatabase.LoadAssetAtPath<EscapeRecipeSO>("Assets/03. SO/Escape/Recipes/Recipe_CursedCandyCarnival.asset");
         Assert.NotNull(recipe);
         Assert.IsTrue(recipe.FixedBuildingOrder, "signs say the material — no shuffle");
-        CollectionAssert.AreEqual(new[] { "Seatbelt", "Battery", "Toolbox", "RedButton" }, recipe.BuildingMaterials.Select(m => m.ItemId).ToArray());
+        CollectionAssert.AreEqual(new[] { "Seatbelt", "Battery", "Toolbox", "RedButton", "LightBulb" }, recipe.BuildingMaterials.Select(m => m.ItemId).ToArray());
     }
 
     [Test]

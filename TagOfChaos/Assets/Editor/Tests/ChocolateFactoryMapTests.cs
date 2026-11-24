@@ -13,7 +13,7 @@ public class ChocolateFactoryMapTests
         var recipe = AssetDatabase.LoadAssetAtPath<EscapeRecipeSO>(ChocolateFactoryMapBuilder.RecipePath);
         Assert.NotNull(recipe);
         Assert.IsTrue(recipe.FixedBuildingOrder, "signs say the material — no shuffle");
-        CollectionAssert.AreEqual(ChocolateFactoryAssets.MaterialBuildings, recipe.BuildingMaterials.Select(m => m.ItemId).ToArray());
+        CollectionAssert.AreEqual(ChocolateFactoryAssets.MaterialBuildings.Concat(new[] { "CaramelSpring" }).ToArray(), recipe.BuildingMaterials.Select(m => m.ItemId).ToArray());
     }
 
     [Test]
@@ -88,7 +88,10 @@ public class ChocolateFactoryMapTests
             Vector3 dir = ChocolateFactoryMapBuilder.Polar(1f, ChocolateFactoryMapBuilder.QuadDeg[q]);
             Assert.Greater(Vector3.Dot(b.position.normalized, dir), 0.99f, $"Q{q + 1} direction");
             Assert.AreEqual(1, b.GetComponentsInChildren<Transform>(true).Count(t => t.name.StartsWith("Repair_Point")), $"Q{q + 1} repair point");
-            Assert.NotNull(b.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Socket_" + ChocolateFactoryAssets.MaterialBuildings[q]), $"Q{q + 1} socket");
+            // Assert.NotNull(b.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Socket_" + ChocolateFactoryAssets.MaterialBuildings[q]), $"Q{q + 1} socket");
+            // §100.18 옛 받침 대신 재료 제단(칠하는 부분 Socket_<맵>) — 옛 받침은 Old_ + 꺼짐
+            Assert.NotNull(b.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Socket_ChocolateFactory" && t.gameObject.activeInHierarchy), $"Q{q + 1} altar socket");
+            Assert.IsNull(b.GetComponentsInChildren<Transform>(false).FirstOrDefault(t => t.name == "Socket_" + ChocolateFactoryAssets.MaterialBuildings[q]), $"Q{q + 1} old socket removed");
             Assert.NotNull(b.GetComponent<QuadrantBuilding>(), $"Q{q + 1} quadrant building");
             Transform quadrant = map.Find($"Quadrant_Q{q + 1}");
             int sheds = quadrant.Cast<Transform>().Count(t => PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject)?.name == ChocolateFactoryAssets.ShedName);
@@ -110,7 +113,7 @@ public class ChocolateFactoryMapTests
         Assert.AreEqual(ChocolateFactoryMapBuilder.MapRadius, manager.FindProperty("mapRadius").floatValue, 1e-3f);
         // 문 ID는 씬 안에서 겹치지 않는다(건물마다 한 번)
         string[] ids = Object.FindObjectsByType<InteractableDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None).Select(d => new SerializedObject(d).FindProperty("doorId").stringValue).ToArray();
-        Assert.AreEqual(16, ids.Length, "8 buildings × 2 doors");
+        Assert.AreEqual(17, ids.Length, "8 buildings × 2 doors + 5번째 건물 1(§100)");
         Assert.AreEqual(ids.Length, ids.Distinct().Count(), "door ids unique");
         // 바닥: 아래판은 눕혀 있다(세로로 서면 큰 벽이 된다), 다섯 가지 타일이 다 깔렸다
         Bounds under = map.Find("GroundUnder").GetComponent<Renderer>().bounds;
@@ -128,7 +131,7 @@ public class ChocolateFactoryMapTests
         EditorSceneManager.OpenScene(ChocolateFactoryMapBuilder.ScenePath, OpenSceneMode.Single);
         var bind = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
         InteractableDoor[] doors = Object.FindObjectsByType<InteractableDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        Assert.AreEqual(16, doors.Length);
+        Assert.AreEqual(17, doors.Length);   // 16 + 5번째 건물 문(§100)
         foreach (InteractableDoor d in doors)
         {
             typeof(InteractableDoor).GetMethod("ComputeGeometry", bind).Invoke(d, null);

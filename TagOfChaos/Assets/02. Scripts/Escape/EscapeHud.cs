@@ -126,6 +126,7 @@ public class EscapeHud : MonoBehaviour
             case EscapeNoticeKind.DeviceComplete: Toast(t.deviceComplete); break;
             case EscapeNoticeKind.BuildingRepaired: Toast(t.buildingRepaired); break;
             case EscapeNoticeKind.ExitsOpened: Toast(t.exitsOpened, alert: true); break;
+            case EscapeNoticeKind.MonsterRage: Toast(t.monsterRage, alert: true); break;   // §99.5 모두에게
             case EscapeNoticeKind.RainbowAppeared: Toast(t.rainbowAppeared, alert: true); break;
             case EscapeNoticeKind.RainbowBroken: Toast(t.rainbowBroken, alert: true); break;
             case EscapeNoticeKind.AllDecoysGone: instance.StartCoroutine(instance.ToastLater(t.allDecoysGone, DecoysGoneToastDelay)); break;
@@ -343,6 +344,7 @@ public class EscapeHud : MonoBehaviour
             bool monster = RoomState.IsLocalMonster();
             bool seesMaterials = !RoomState.IsLocalSpy(); // 괴물도 어떤 재료가 필요한지 안다(§74 P4 — 그림·이름만, 진행도 없음)
             double now = PhotonNetwork.Time;
+            if (s.RequiredBuildings > 0) entries.Add((WhiteSprite(), new Color(0.95f, 0.8f, 0.35f), string.Format(texts.materialsProgress, s.RepairedCount, s.RequiredBuildings), BuildingRules.ExitsShouldOpen(s)));   // §99.5
             foreach (EscapeState.Building b in s.Buildings)
             {
                 if (!b.Active) continue;

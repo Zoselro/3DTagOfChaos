@@ -117,7 +117,7 @@ public static class RuneGreenSetup
         return g;
     }
 
-    private static void CopyImportSettings(string from, string to)
+    internal static void CopyImportSettings(string from, string to)   // RuneColorVariant도 쓴다(§100)
     {
         var a = (TextureImporter)AssetImporter.GetAtPath(from);
         var b = (TextureImporter)AssetImporter.GetAtPath(to);

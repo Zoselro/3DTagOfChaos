@@ -133,10 +133,10 @@ public class Request1124Tests
         try
         {
             SkyCannonView[] guns = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<SkyCannonView>(true)).ToArray();
-            Assert.AreEqual(6, guns.Length);
-            CollectionAssert.AreEquivalent(Enumerable.Range(0, 6), guns.Select(g => g.Index));
+            Assert.AreEqual(12, guns.Length);   // §100.14 네 섬 × 다른 세 섬
+            CollectionAssert.AreEquivalent(Enumerable.Range(0, 12), guns.Select(g => g.Index));
             Transform[] slots = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Transform>(true)).Where(t => t.name.StartsWith("SubSlot_")).ToArray();
-            Assert.AreEqual(3, slots.Length);
+            Assert.AreEqual(4, slots.Length);
             int Island(Vector3 p) => System.Array.IndexOf(slots, slots.OrderBy(s => (Flat(s.position) - Flat(p)).sqrMagnitude).First());
             var pairs = new HashSet<string>();
             foreach (SkyCannonView g in guns)
@@ -149,7 +149,7 @@ public class Request1124Tests
                 Assert.LessOrEqual(SkyCannonRules.FlightSeconds(g.Pos, g.Yaw, g.Landing), 7f);
                 pairs.Add(from + ">" + to);
             }
-            Assert.AreEqual(6, pairs.Count, "every island has one cannon to each other island");
+            Assert.AreEqual(12, pairs.Count, "every island has one cannon to each other island");
         }
         finally { EditorSceneManager.CloseScene(scene, true); }
     }

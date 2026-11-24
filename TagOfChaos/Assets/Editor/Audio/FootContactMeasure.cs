@@ -14,6 +14,8 @@ public static class FootContactMeasure
     public const string CookieController = "Assets/Animation/PlayerAnimator.controller";
     public const string MonsterController = "Assets/Animation/MonsterAnimator.controller";
     public const string GiantSettingsPath = "Assets/Resources/Escape/GiantSettings.asset";
+    public const string WitchModel = "Assets/09. Environment/Witch/WITCH_Scarecrow.fbx";
+    public const string WitchController = "Assets/09. Environment/Witch/WitchAnimator.controller";
     private const float UpBand = 0.7f, DownBand = 0.3f;
 
     // 걸음 박자마다 잴 모델·클립.
@@ -23,6 +25,7 @@ public static class FootContactMeasure
         clip = null;
         if (gait == FootGaits.CookieRun) { source = AssetDatabase.LoadAssetAtPath<GameObject>(CookiePrefab); clip = StateClip(CookieController, gait.StateName); }
         else if (gait == FootGaits.MonsterWalk) { source = AssetDatabase.LoadAssetAtPath<GameObject>(MonsterPrefab); clip = StateClip(MonsterController, gait.StateName); }
+        else if (gait == FootGaits.WitchWalk) { source = AssetDatabase.LoadAssetAtPath<GameObject>(WitchModel); clip = StateClip(WitchController, gait.StateName); }
         else if (gait == FootGaits.GiantWalk)
         {
             var settings = AssetDatabase.LoadAssetAtPath<GiantSettingsSO>(GiantSettingsPath);
@@ -124,7 +127,7 @@ public static class FootContactMeasure
     private static void MenuMeasure()
     {
         var sb = new StringBuilder("[FootContacts] measured phases vs FootGaits\n");
-        foreach (FootGait gait in new[] { FootGaits.CookieRun, FootGaits.MonsterWalk, FootGaits.GiantWalk })
+        foreach (FootGait gait in new[] { FootGaits.CookieRun, FootGaits.MonsterWalk, FootGaits.WitchWalk, FootGaits.GiantWalk })
         {
             if (!TrySource(gait, out GameObject source, out AnimationClip clip)) { sb.Append("  (missing model or clip) ").Append(gait.StateName).Append('\n'); continue; }
             List<float>[] contacts = Measure(source, clip, gait.Feet);

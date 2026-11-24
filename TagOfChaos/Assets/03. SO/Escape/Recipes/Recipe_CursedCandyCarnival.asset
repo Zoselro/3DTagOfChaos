@@ -49,5 +49,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 41a3870dc27ee074da73c7656b9c8786, type: 2}
   - {fileID: 11400000, guid: ae546c479713bc942b6409ba871e24d8, type: 2}
   - {fileID: 11400000, guid: 62f23bb88890ebb4790524da0ce6d3a0, type: 2}
+  - {fileID: 11400000, guid: bfd43954eef4edb47b2a23f9350fa2a1, type: 2}
   fixedBuildingOrder: 1
   repairKitCount: 0
+  excludedItems: []
+  exclusiveItems: []

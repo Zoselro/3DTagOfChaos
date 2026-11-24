@@ -1,17 +1,20 @@
 using UnityEngine;
 
-// §91 하늘 대포 모습(사용자 Meshy 대포 6종) — 판마다 서브 맵(아몬드·초콜릿·밀)이 세 섬 자리를 바꿔 앉으므로,
+// §91 하늘 대포 모습(사용자 Meshy 대포 6종 → §100.16 버터 섬이 더해져 12종) — 판마다 서브 맵(아몬드·초콜릿·밀)이 세 섬 자리를 바꿔 앉으므로,
 // 이 대포가 선 섬의 테마(출발)와 착지 자리 섬의 테마(도착)를 보고 그 쌍의 모델로 "Model" 자식을 바꾼다.
 // 모든 화면이 같은 배치(MapLayoutRandomizer)를 쓰므로 따로 동기화하지 않는다. 바꾼 뒤 SkyCannonView가 포신·해치를 다시 찾는다.
 [RequireComponent(typeof(SkyCannonView))]
 public class SkyCannonSkin : MonoBehaviour
 {
-    public enum Theme { Wheat, Almond, Choco }
+    public enum Theme { Wheat, Almond, Choco, Butter }   // §100.16 버터 섬(SubMap_Butter)
+    public const int ThemeCount = 4;
+    public const int VariantCount = ThemeCount * (ThemeCount - 1);   // 출발 × 도착(자기 자신 제외) = 12
     public const string ModelChild = "Model";
     public const float CheckInterval = 0.5f;
 
-    // 순서: 밀→아몬드, 밀→초콜릿, 아몬드→밀, 아몬드→초콜릿, 초콜릿→밀, 초콜릿→아몬드
-    [SerializeField] private GameObject[] variants = new GameObject[6];
+    // 순서: 출발 테마마다 도착 테마를 Theme 순서로(자기 자신 빼고) — 밀→아몬드·초콜릿·버터, 아몬드→밀·초콜릿·버터, 초콜릿→…, 버터→…
+    // (P91CannonSetup.Names가 같은 순서로 만든다)
+    [SerializeField] private GameObject[] variants = new GameObject[VariantCount];
 
     private SkyCannonView view;
     private int shown = -1;
@@ -20,13 +23,19 @@ public class SkyCannonSkin : MonoBehaviour
     public static int VariantIndex(Theme from, Theme to)
     {
         if (from == to) return -1;
-        switch (from)
-        {
-            case Theme.Wheat: return to == Theme.Almond ? 0 : 1;
-            case Theme.Almond: return to == Theme.Wheat ? 2 : 3;
-            default: return to == Theme.Wheat ? 4 : 5;
-        }
+        int f = (int)from, t = (int)to;
+        return f * (ThemeCount - 1) + (t < f ? t : t - 1);
     }
+
+    // 표 이름("WheatToButter" 등) — P91CannonSetup이 파일·프리팹 이름으로 쓴다.
+    public static string VariantName(int index)
+    {
+        int f = index / (ThemeCount - 1), k = index % (ThemeCount - 1);
+        int t = k < f ? k : k + 1;
+        return FileName((Theme)f) + "To" + FileName((Theme)t);
+    }
+
+    private static string FileName(Theme t) => t == Theme.Choco ? "Choco" : t.ToString();
 
     // 서브 맵 이름(SubMap_Almond·SubMap_Chocolate·SubMap_Flour)으로 테마를 안다.
     public static bool TryTheme(string name, out Theme theme)
@@ -36,6 +45,7 @@ public class SkyCannonSkin : MonoBehaviour
         if (name.Contains("Almond")) { theme = Theme.Almond; return true; }
         if (name.Contains("Choco")) { theme = Theme.Choco; return true; }
         if (name.Contains("Flour") || name.Contains("Wheat")) { theme = Theme.Wheat; return true; }
+        if (name.Contains("Butter")) { theme = Theme.Butter; return true; }
         return false;
     }
 

@@ -79,7 +79,7 @@ public class MonsterWarpPresenter : MonoBehaviour
     public bool Pick(int building)
     {
         if (!MonsterWarpRules.CanPick(manager.State, building)) { UiSoundCues.Error(); return false; }
-        ReadyAt = Time.time + MonsterWarpRules.Cooldown;
+        ReadyAt = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown);   // §99.5
         manager.Request(EscapeOp.MonsterWarp, building, 0, Vector3.zero);
         SetMap(false);
         GameAudio.Play(SoundId.UiConfirm);

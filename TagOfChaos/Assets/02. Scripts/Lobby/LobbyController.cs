@@ -66,6 +66,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
         PhotonNetwork.AutomaticallySyncScene = true;
         PhotonNetwork.GameVersion = GameVersion;
         // 마녀 타이머 줄은 없앴다(§79 — 10분 고정, RoomState.WitchTimerMinutes)
+        if (spyCountField != null) spyCountField.gameObject.SetActive(false); // §99.4 스파이는 늘 1명 — 고르는 칸을 숨긴다
         Debug.Log($"[Lobby] Game version {GameVersion} — only players with the same build version can see and join each other's rooms.");
     }
 
@@ -268,7 +269,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
         // 스파이 수와 마녀 타이머는 판이 바뀌어도 유지되는 Room Prop으로 넣는다.
         GameSettingsSO settings = GameSettings.Current;
         int players = playersField != null ? playersField.Value : settings.DefaultPlayers;
-        int spies = settings.ClampSpies(spyCountField != null ? spyCountField.Value : settings.DefaultSpies, players);
+        int spies = settings.SpiesFor(players); // §99.4
         var options = new RoomOptions
         {
             MaxPlayers = players,

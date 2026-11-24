@@ -28,8 +28,9 @@ public sealed class EscapeState
 {
     // public const byte FormatVersion = 11; // §74 P12: 사이렌 함정에 놓은 건물(Site)
     // public const byte FormatVersion = 12; // §89.24 하늘 대포 탑승(Cannon.Sky)
-    public const byte FormatVersion = 13; // §90 상자 내용 지연(Chest.Filled)·껌 웅덩이(Puddles)·술래 순간이동(Warps)·껌 맞음(Slows)·패러글라이더(Glides)·스파이 상자 차례(SpyGifts)·상자 리셋
-    public const int BuildingCount = 4;
+    // public const byte FormatVersion = 13; // §90
+    public const byte FormatVersion = 14; // §99.5 필요한 재료 수·넣은 최대 수·마지막 재료 강화 시각 // §90 상자 내용 지연(Chest.Filled)·껌 웅덩이(Puddles)·술래 순간이동(Warps)·껌 맞음(Slows)·패러글라이더(Glides)·스파이 상자 차례(SpyGifts)·상자 리셋
+    public const int BuildingCount = 5;   // §99.5 맵마다 재료 건물 최대 5곳(5번째는 4명 판에서 쉰다). 실제 수 = 씬의 건물 수(EscapeManager.BuildingCount)
     public const int ExitCount = 4;
     public const float RepairSeconds = 10f;      // 재료 넣기(수리) 게이지가 다 차는 시간(§25.5 E)
     public const float RepairDecayPerSecond = 0.01f; // 멈추면 초당 1%씩 줄어든다(10초 게이지가 0이 되려면 100초 — "매우 천천히")
@@ -204,6 +205,9 @@ public sealed class EscapeState
     public int RocketAnchor = -1;   // 씬의 RocketSpawn 번호(-1 = 정하지 않음)
     public byte OpenExits;           // 열린 탈출구(비트 0~3 = 북·동·남·서)
     public double ExitsOpenedAt;
+    public int RequiredBuildings;    // §99.5 탈출구가 열리는 재료 수(쿠키 + 1)
+    public int MaxRepairedCount;     // §99.3 이 판에서 가장 많이 넣었던 재료 수(지옥 정도 — 내려가지 않음)
+    public double RageSince;         // §99.5 마지막 재료 하나 남음이 처음 된 시각(0 = 아직) — 술래 강화, 그 판 끝까지
     public readonly List<int> Escaped = new List<int>(); // 탈출구·모자로 나간 쿠키·스파이
     public readonly List<int> Boarded = new List<int>(); // 로켓에 탄 스파이
     public int RainbowAnchor = -1;
@@ -258,6 +262,17 @@ public sealed class EscapeState
         {
             int n = 0;
             foreach (Building b in Buildings) if (b.Active) n++;
+            return n;
+        }
+    }
+
+    // §99.5 재료가 들어간 활성 건물 수(쉬는 건물은 세지 않는다)
+    public int RepairedCount
+    {
+        get
+        {
+            int n = 0;
+            foreach (Building b in Buildings) if (b.Active && b.ItemIndex >= 0) n++;
             return n;
         }
     }
@@ -436,6 +451,9 @@ public sealed class EscapeState
             foreach (SpyGift x in SpyGifts) { w.Write(x.Actor); w.Write(x.Dismantle); w.Write(x.Parts); w.Write(x.Kits); }
             w.Write(ChestResets);
             w.Write(ChestReset8Done);
+            w.Write(RequiredBuildings);
+            w.Write(MaxRepairedCount);
+            w.Write(RageSince);
             w.Flush();
             return ms.ToArray();
         }
@@ -515,6 +533,9 @@ public sealed class EscapeState
                 for (int i = 0; i < gifts; i++) s.SpyGifts.Add(new SpyGift { Actor = r.ReadInt32(), Dismantle = r.ReadBoolean(), Parts = r.ReadInt32(), Kits = r.ReadInt32() });
                 s.ChestResets = r.ReadInt32();
                 s.ChestReset8Done = r.ReadBoolean();
+                s.RequiredBuildings = r.ReadInt32();
+                s.MaxRepairedCount = r.ReadInt32();
+                s.RageSince = r.ReadDouble();
                 return s;
             }
         }

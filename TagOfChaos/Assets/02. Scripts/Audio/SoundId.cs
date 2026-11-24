@@ -89,7 +89,8 @@ public enum SoundId
     BazookaExplode = 611, // §90 B3 로켓 폭발(멀리까지 3D)
     GumSplat = 612,       // §90 G6 껌 수류탄 터짐 '철퍽'
     GumStick = 613,       // §90 G6 술래 발에 껌이 붙음 '쩍'
-    GumBurst = 614,       // 껌 수류탄 터짐(슬라임 캐릭터 '철퍽' GumSplat과 분리 — SfxReplacePlan.md)
+    GumBurst = 614,
+    StunShock = 615,      // §99.8 스턴건에 맞아 감전 '지지지직'(사용자가 준 소리, 3초)       // 껌 수류탄 터짐(슬라임 캐릭터 '철퍽' GumSplat과 분리 — SfxReplacePlan.md)
 
     // 맵 연출(3D)
     CakeCrack = 701,
@@ -108,7 +109,8 @@ public enum SoundId
     BreakCandy = 752,       // 부서짐 — 사탕·과자·돌 덩어리·가는 물체
     BreakTent = 753,        // 부서짐 — 천·텐트
     CollapseBuilding = 754, // 건물·계단·술래방 붕괴(3.6 s)
-    CrumbleBody = 755,      // 마녀가 내리칠 때 쿠키·괴물 몸이 부스러짐
+    CrumbleBody = 755,
+    MonsterRoomCollapse = 756, // 거대 괴물이 나오며 술래방이 무너짐 — 맵 전체 2D(Request1009Plan §99.7, 클립은 CollapseBuilding과 같음)      // 마녀가 내리칠 때 쿠키·괴물 몸이 부스러짐
 
     // 환경음(반복)
     AmbCandyForest = 800,
@@ -137,6 +139,7 @@ public enum MusicId
     FactoryPaint = 14,
     CarnivalPaint = 16,
     BakeryPaint = 18,
+    BakeryHellRock = 21,  // §99.3 HeavenOfBakery가 완전한 지옥이 되면(BakeryPaint 락 리메이크 D, 작게) — 19·20은 다시 쓰지 않는 번호
 
     // 스팅어(한 번, 배경음을 잠시 낮춘다)
     StMonsterReveal = 100,

@@ -178,10 +178,10 @@ public class Request1108Tests
         }
     }
 
-    [TestCase("Assets/Scenes/Maps/GingerbreadVillage.unity", 20, 0)]
+    [TestCase("Assets/Scenes/Maps/GingerbreadVillage.unity", 21, 0)]   // + 5번째 룬 건물(§100)
     [TestCase("Assets/Scenes/Maps/CursedCandyCarnival.unity", 8, 16)]
     [TestCase("Assets/Scenes/Maps/ChocolateFactory.unity", 8, 48)]
-    [TestCase("Assets/Scenes/Maps/CandyForest.unity", 28, 21)]
+    [TestCase("Assets/Scenes/Maps/CandyForest.unity", 29, 21)]   // + 5번째 건물(Q1 복사, §100)
     public void Catalog_PicksBuildingsTentsAndProps(string path, int buildings, int tents)
     {
         Scene open = SceneManager.GetSceneByPath(path);

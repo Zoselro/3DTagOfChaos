@@ -91,7 +91,7 @@ public class BazookaSkill : MonoBehaviour
         PlaceModel();
         Vector3 muzzle = model.transform.TransformPoint(MuzzleLocal);
         Vector3 dir = AimDirection(muzzle);
-        ReadyAt = Time.time + BazookaRules.Cooldown;
+        ReadyAt = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown);   // §99.5
         ProjectileSystem.Instance.Throw(item, BazookaRules.ThrowSlot, 0, ThrowAim.Straight(muzzle, dir, BazookaRules.Speed, BazookaRules.MaxRange), transform);
         GameAudio.Play(SoundId.BazookaFire);
         PlayFire(muzzle, dir);

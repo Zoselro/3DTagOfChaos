@@ -293,6 +293,7 @@ public class CookieLifeStatePresenter : MonoBehaviourPunCallbacks
     // 쿠키 = 몸이 조각나며 부스러기, 슬라임 캐릭터(에이드공주) = 부스러기 없이 철퍽 퍼지는 슬라임.
     public const float FallBreakMaxSeconds = 8f;
     private const float FallGroundProbe = 0.55f;
+    private const float FallStillSeconds = 0.3f;   // §99.2 붙잡힌 몸 판정
     private bool fallBreaking;
 
     private System.Collections.IEnumerator FallBreak()
@@ -301,14 +302,20 @@ public class CookieLifeStatePresenter : MonoBehaviourPunCallbacks
         crumbsSpawned = true; // 처형용 가루는 터뜨리지 않는다
         float until = Time.time + FallBreakMaxSeconds;
         float voidY = GameSettings.Current.FallRespawnHeight + 10f;
+        float lastY = transform.position.y, stillSince = -1f;
         yield return null;
         while (Time.time < until)
         {
             Vector3 p = transform.position;
             if (p.y < voidY || FallLanded(p)) break;
+            // §99.2 허공에서 붙잡힌 몸(FallGuard가 순간이동되던 높이에 멈춤)은 더 내려가지 않는다 — 멈춘 지 0.3초면 거기서 부서진다(모든 화면)
+            if (Mathf.Abs(p.y - lastY) < 0.01f) { if (stillSince < 0f) stillSince = Time.time; else if (Time.time - stillSince >= FallStillSeconds) break; }
+            else stillSince = -1f;
+            lastY = p.y;
             yield return null;
         }
         FallImpact(transform.position);
+        if (pv.IsMine && TryGetComponent(out HideOrSeekPlayer fallen)) fallen.FreezeBrokenBody(); // 닿은 순간 물리를 멈춘다(§99.2)
         fallBreaking = false;
         ApplyBroken();
         appliedState = LifeState.Broken;

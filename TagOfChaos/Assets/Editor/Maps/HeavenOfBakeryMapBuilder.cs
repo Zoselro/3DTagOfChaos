@@ -48,9 +48,10 @@ public static class HeavenOfBakeryMapBuilder
         ("SubSlot_SW", Polar(SkyDist, 210f), "HOB_Plateau_Sky68", SkyTop, SkyR, SkyR + 2f),
         ("SubSlot_N", Polar(SkyDist, 90f), "HOB_Plateau_Sky68", SkyTop, SkyR, SkyR + 2f),
         ("SubSlot_SE", Polar(SkyDist, 330f), "HOB_Plateau_Sky68", SkyTop, SkyR, SkyR + 2f),
+        ("SubSlot_S", Polar(SkyDist, 270f), "HOB_Plateau_Sky68", SkyTop, SkyR, SkyR + 2f),   // §100.14 버터 섬(6시) — 양옆 섬과 60°, 판마다 네 섬이 섞인다
         // 예전(큰 섬에 붙은 고원): NW (−66, 64) 12 m · N (0, 92) 15 m · NE (66, 64) 12 m
     };
-    public static readonly string[] SubMapNames = { "SubMap_Almond", "SubMap_Chocolate", "SubMap_Flour" };
+    public static readonly string[] SubMapNames = { "SubMap_Almond", "SubMap_Chocolate", "SubMap_Flour", "SubMap_Butter" };
     // public const float SkyR = 68f, SkyTop = 24f, SkyDist = 168f;
     public const float SkyR = 68f, SkyTop = 48f, SkyDist = 192f;   // 2026-11-19 고도 24 → 48 m(하늘에 뜬 섬으로 보이게), 경사로가 길어진 만큼 섬도 24 m 바깥으로     // §89.24 하늘 섬 반지름·윗면 높이·섬 중심 거리(경사로 꼭대기가 섬 가장자리에 바로 닿게)
 
@@ -93,13 +94,14 @@ public static class HeavenOfBakeryMapBuilder
     // public static readonly float[] CookieSpawnDeg = { 215f, 245f, 295f, 325f };
     public static readonly float[] CookieSpawnDeg = { 45f, 135f, 200f, 340f };   // §89.24 재료 건물 자리(270°) 피해
     // public const float WitchDeg = 315f;
-    public const float WitchDeg = 270f;   // §89.24 아몬드(210°)·밀(330°) 섬 사이 빈 하늘
+    // public const float WitchDeg = 270f;   // §89.24 아몬드(210°)·밀(330°) 섬 사이 빈 하늘
+    public const float WitchDeg = 30f;      // §100.14 6시에 버터 섬이 생겨 밀(330°)·초콜릿(90°) 섬 사이 빈 하늘로
 
     private static readonly RoundMapKit.Placement placed = new RoundMapKit.Placement();
     private static readonly List<(Vector3 a, Vector3 b, float half)> pathSegs = new List<(Vector3, Vector3, float)>();
     private static readonly List<(Vector3 c, Quaternion r, Vector2 half)> keepOut = new List<(Vector3, Quaternion, Vector2)>();
-    private static readonly Transform[] slotRoots = new Transform[3];
-    private static readonly Transform[] contentRoots = new Transform[3];
+    private static readonly Transform[] slotRoots = new Transform[Slots.Length];
+    private static readonly Transform[] contentRoots = new Transform[Slots.Length];
     // private static readonly Transform[] lotRoots = new Transform[4];
     // private static readonly Transform[] generals = new Transform[3];
     private static readonly Transform[] lotRoots = new Transform[LotDeg.Length];
@@ -217,11 +219,11 @@ public static class HeavenOfBakeryMapBuilder
     private static Vector3 Polar(float r, float deg) => RoundMapKit.Polar(r, deg);
     private static Quaternion FaceCenter(Vector3 p) => RoundMapKit.FaceCenter(p);
     private static Quaternion Outward(Vector3 p) => RoundMapKit.FrontToCenter(p);
-    private static Transform Group(Transform parent, string name) => RoundMapKit.Group(parent, name);
+    internal static Transform Group(Transform parent, string name) => RoundMapKit.Group(parent, name);
     private static Vector3 Flat(Vector3 p) => new Vector3(p.x, 0f, p.z);
     private static GameObject P(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/{name}.prefab");
 
-    private static GameObject Put(string prefab, Transform parent, Vector3 pos, Quaternion rot, bool colliders = true, Vector3? scale = null)
+    internal static GameObject Put(string prefab, Transform parent, Vector3 pos, Quaternion rot, bool colliders = true, Vector3? scale = null)
     {
         GameObject asset = P(prefab);
         if (asset == null) { Debug.LogWarning($"[HeavenOfBakeryMap] prefab {prefab} missing"); return null; }
@@ -231,14 +233,14 @@ public static class HeavenOfBakeryMapBuilder
     }
 
     // 묶음 로컬 자세로 놓는다(서브 맵 내용·과일 밭 건물은 판마다 옮겨진다).
-    private static GameObject PutLocal(string prefab, Transform parent, Vector3 local, float yaw, bool colliders = true, float scale = 1f)
+    internal static GameObject PutLocal(string prefab, Transform parent, Vector3 local, float yaw, bool colliders = true, float scale = 1f)
     {
         GameObject go = Put(prefab, parent, parent.TransformPoint(local), parent.rotation * Quaternion.Euler(0f, yaw, 0f), colliders);
         if (go != null && !Mathf.Approximately(scale, 1f)) go.transform.localScale = Vector3.one * scale;
         return go;
     }
 
-    private static Transform Empty(Transform parent, string name, Vector3 pos, Quaternion rot)
+    internal static Transform Empty(Transform parent, string name, Vector3 pos, Quaternion rot)
     {
         var t = new GameObject(name).transform;
         t.SetParent(parent, false);
@@ -348,40 +350,44 @@ public static class HeavenOfBakeryMapBuilder
     private static void BuildSlots(Transform ground)
     {
         Transform group = Group(ground, "Slots");
-        for (int s = 0; s < Slots.Length; s++)
+        for (int s = 0; s < Slots.Length; s++) BuildSlot(group, s);
+    }
+
+    // 하늘 섬 하나(고원·자리·둘레 울타리) — §100.14 버터 섬을 따로 더할 때도 쓴다(HobButterIsland)
+    internal static Transform BuildSlot(Transform group, int s)
+    {
+        var slot = Slots[s];
+        Vector3 c = Flat(slot.pos);
+        GameObject plateau = Put(slot.plateau, group, c + Vector3.up * slot.top, Outward(c));   // §89.13 모델 원점 = 윗면(떠 있는 섬)
+        if (plateau != null) plateau.name = $"Plateau_{slot.name.Substring(8)}";
+        if (plateau != null) NoGrassTop(plateau, "Cream");   // §89.17 서브 맵 고원 윗면에 초록 잔디 없음(서브 맵 바닥이 덮지 못하는 가장자리는 크림 돌)
+        slotRoots[s] = Empty(group, slot.name, c + Vector3.up * slot.top, Outward(c));
+        // 윗면 둘레 울타리(떨어지지 않게): 겉은 왕관 울타리, 충돌은 겹친 상자 고리. 길이 이어지는 곳은 비운다.
+        Transform fence = Group(slotRoots[s], "RimFence");
+        float r = slot.topR - 0.7f;
+        var gaps = SlotGaps(s).Select(g => (deg: Mathf.Atan2(g.dir.z, g.dir.x) * Mathf.Rad2Deg, g.half)).ToList();
+        bool InGap(float a, float extra) => gaps.Any(g => Mathf.Abs(Mathf.DeltaAngle(a, g.deg)) < (g.half + extra) / r * Mathf.Rad2Deg);
+        int n = Mathf.RoundToInt(2f * Mathf.PI * r / 2.1f);
+        for (int k = 0; k < n; k++)
         {
-            var slot = Slots[s];
-            Vector3 c = Flat(slot.pos);
-            GameObject plateau = Put(slot.plateau, group, c + Vector3.up * slot.top, Outward(c));   // §89.13 모델 원점 = 윗면(떠 있는 섬)
-            if (plateau != null) plateau.name = $"Plateau_{slot.name.Substring(8)}";
-            if (plateau != null) NoGrassTop(plateau, "Cream");   // §89.17 서브 맵 고원 윗면에 초록 잔디 없음(서브 맵 바닥이 덮지 못하는 가장자리는 크림 돌)
-            slotRoots[s] = Empty(group, slot.name, c + Vector3.up * slot.top, Outward(c));
-            // 윗면 둘레 울타리(떨어지지 않게): 겉은 왕관 울타리, 충돌은 겹친 상자 고리. 길이 이어지는 곳은 비운다.
-            Transform fence = Group(slotRoots[s], "RimFence");
-            float r = slot.topR - 0.7f;
-            var gaps = SlotGaps(s).Select(g => (deg: Mathf.Atan2(g.dir.z, g.dir.x) * Mathf.Rad2Deg, g.half)).ToList();
-            bool InGap(float a, float extra) => gaps.Any(g => Mathf.Abs(Mathf.DeltaAngle(a, g.deg)) < (g.half + extra) / r * Mathf.Rad2Deg);
-            int n = Mathf.RoundToInt(2f * Mathf.PI * r / 2.1f);
-            for (int k = 0; k < n; k++)
-            {
-                float a = (k + 0.5f) * 360f / n;
-                if (InGap(a, 1.1f)) continue;
-                Vector3 p = slotRoots[s].position + Polar(r, a);
-                Put("HOB_CrownFence_2m", fence, p, Quaternion.LookRotation(Polar(1f, a)), false);
-            }
-            const int cols = 120;
-            for (int k = 0; k < cols; k++)
-            {
-                float a = (k + 0.5f) * 360f / cols;
-                if (InGap(a, 0f)) continue;
-                Vector3 d = Polar(1f, a);
-                var t = new GameObject($"COL_Rim_{k:000}").transform;
-                t.SetParent(fence, false);
-                t.SetPositionAndRotation(slotRoots[s].position + d * (r + 0.4f) + Vector3.up * 1.5f, Quaternion.LookRotation(d));
-                t.gameObject.AddComponent<BoxCollider>().size = new Vector3(2f * r * Mathf.Sin(Mathf.PI / cols) + 0.3f, 3f, 0.6f);
-            }
-            placed.Take(c, slot.footR + 2f);
+            float a = (k + 0.5f) * 360f / n;
+            if (InGap(a, 1.1f)) continue;
+            Vector3 p = slotRoots[s].position + Polar(r, a);
+            Put("HOB_CrownFence_2m", fence, p, Quaternion.LookRotation(Polar(1f, a)), false);
         }
+        const int cols = 120;
+        for (int k = 0; k < cols; k++)
+        {
+            float a = (k + 0.5f) * 360f / cols;
+            if (InGap(a, 0f)) continue;
+            Vector3 d = Polar(1f, a);
+            var t = new GameObject($"COL_Rim_{k:000}").transform;
+            t.SetParent(fence, false);
+            t.SetPositionAndRotation(slotRoots[s].position + d * (r + 0.4f) + Vector3.up * 1.5f, Quaternion.LookRotation(d));
+            t.gameObject.AddComponent<BoxCollider>().size = new Vector3(2f * r * Mathf.Sin(Mathf.PI / cols) + 0.3f, 3f, 0.6f);
+        }
+        placed.Take(c, slot.footR + 2f);
+        return slotRoots[s];
     }
 
     // ---------------------------------------------------------------- ramps, bridge, stairs
@@ -389,19 +395,20 @@ public static class HeavenOfBakeryMapBuilder
     private static void BuildRamps(Transform ground)
     {
         Transform group = Group(ground, "Ramps");
-        // for (int s = 0; s <= 2; s += 2)   // 예전: NW·NE 두 곳(N은 다리 발판 + 계단)
-        for (int s = 0; s < Slots.Length; s++)   // §89.24 세 섬 모두 나선 경사로(다리 없음)
-        {
-            // GameObject ramp = Put("HOB_SwitchRamp_24m", group, RampOrigin(s), RampRot(s));
-            // GameObject ramp = Put("HOB_SwitchRamp_Wide_24m", group, RampOrigin(s), RampRot(s));
-            GameObject ramp = Put("HOB_SwitchRamp_Wide_48m", group, RampOrigin(s), RampRot(s));
-            // if (ramp != null) ramp.name = s == 0 ? "Ramp_W" : "Ramp_E";
-            if (ramp != null) ramp.name = $"Ramp_{Slots[s].name.Substring(8)}";
-            float mid = (RampEndY - RampBackY) / 2f;
-            keepOut.Add((RampLocal(s, 0f, mid), RampRot(s), new Vector2(RampLane + RampWidth / 2f + 2f, (RampEndY + RampBackY) / 2f + 2f)));
-            // 꼭대기 끝 → 떠 있는 섬 가장자리: 하늘 다리
-            // Spans(group, RampTopEnd(s) + Vector3.up * BridgeY, SkyBridgeEnd(s) + Vector3.up * BridgeY, s == 0 ? "SkyW" : "SkyE");
-        }
+        for (int s = 0; s < Slots.Length; s++) BuildRamp(group, s);   // §89.24 섬마다 나선 경사로(다리 없음)
+    }
+
+    internal static GameObject BuildRamp(Transform group, int s)
+    {
+        // GameObject ramp = Put("HOB_SwitchRamp_24m", group, RampOrigin(s), RampRot(s));
+        // GameObject ramp = Put("HOB_SwitchRamp_Wide_24m", group, RampOrigin(s), RampRot(s));
+        GameObject ramp = Put("HOB_SwitchRamp_Wide_48m", group, RampOrigin(s), RampRot(s));
+        // if (ramp != null) ramp.name = s == 0 ? "Ramp_W" : "Ramp_E";
+        if (ramp != null) ramp.name = $"Ramp_{Slots[s].name.Substring(8)}";
+        float mid = (RampEndY - RampBackY) / 2f;
+        keepOut.Add((RampLocal(s, 0f, mid), RampRot(s), new Vector2(RampLane + RampWidth / 2f + 2f, (RampEndY + RampBackY) / 2f + 2f)));
+        // 꼭대기 끝 → 떠 있는 섬 가장자리: 하늘 다리
+        return ramp;
     }
 
     // §89.24 섬마다 대포 2개: 슬롯 s → 다른 두 슬롯 t. 대포는 가장자리 12 m 안쪽·옆으로 7 m(같은 쌍의 두 방향이 겹치지 않게), 포구 = 목표 섬.
@@ -410,29 +417,38 @@ public static class HeavenOfBakeryMapBuilder
     private static void BuildSkyCannons(Transform ground)
     {
         Transform group = Group(ground, "SkyCannons");
-        int id = 0;
         for (int s = 0; s < Slots.Length; s++)
             for (int t = 0; t < Slots.Length; t++)
-            {
-                if (t == s) continue;
-                Vector3 cs = Flat(Slots[s].pos), ct = Flat(Slots[t].pos), d = (ct - cs).normalized, side = Vector3.Cross(Vector3.up, d) * CannonSide;
-                Vector3 at = cs + d * (SkyR - CannonInset) + side + Vector3.up * SkyTop;
-                Vector3 land = ct - d * (SkyR - LandingInset) + side + Vector3.up * SkyTop;
-                GameObject gun = Put("HOB_SkyCannon", group, at, Quaternion.LookRotation(d), false);
-                // if (gun != null) gun.name = $"SkyCannon_{id}_{Slots[s].name.Substring(8)}_to_{Slots[t].name.Substring(8)}";
-                // Empty(group, $"SkyLanding_{id}_{Slots[t].name.Substring(8)}", land, Quaternion.LookRotation(-d));
-                Transform landing = Empty(group, $"SkyLanding_{id}_{Slots[t].name.Substring(8)}", land, Quaternion.LookRotation(-d));
-                if (gun != null)
-                {
-                    gun.name = $"SkyCannon_{id}_{Slots[s].name.Substring(8)}_to_{Slots[t].name.Substring(8)}";
-                    // 몸통만 막는 상자(계단 쪽 z −2.9 뒤는 비움 — 쿠키는 계단 앞에서 E, 오르는 모습은 SkyCannonView가 그린다)
-                    var box = gun.AddComponent<BoxCollider>();
-                    box.center = new Vector3(0f, 1.6f, 0f);
-                    box.size = new Vector3(3.6f, 3.2f, 5.8f);
-                    gun.AddComponent<SkyCannonView>().EditorBind(id, landing);
-                }
-                id++;
-            }
+                if (t != s) BuildSkyCannon(group, s, t);
+    }
+
+    // 대포 번호(SkyCannonView.Index): 예전 세 섬끼리 6대는 0~5 그대로, 버터 섬(3)이 낀 6대는 6~11(§100.14 — 상태·시험이 번호를 쓴다)
+    public static int CannonId(int s, int t)
+    {
+        if (s < 3 && t < 3) return s * 2 + (t > s ? t - 1 : t);
+        return 6 + (s == 3 ? 3 + (t > 3 ? t - 1 : t) : s);   // (0,3)(1,3)(2,3) = 6·7·8, (3,0)(3,1)(3,2) = 9·10·11
+    }
+
+    internal static GameObject BuildSkyCannon(Transform group, int s, int t)
+    {
+        int id = CannonId(s, t);
+        Vector3 cs = Flat(Slots[s].pos), ct = Flat(Slots[t].pos), d = (ct - cs).normalized, side = Vector3.Cross(Vector3.up, d) * CannonSide;
+        Vector3 at = cs + d * (SkyR - CannonInset) + side + Vector3.up * SkyTop;
+        Vector3 land = ct - d * (SkyR - LandingInset) + side + Vector3.up * SkyTop;
+        GameObject gun = Put("HOB_SkyCannon", group, at, Quaternion.LookRotation(d), false);
+        // if (gun != null) gun.name = $"SkyCannon_{id}_{Slots[s].name.Substring(8)}_to_{Slots[t].name.Substring(8)}";
+        // Empty(group, $"SkyLanding_{id}_{Slots[t].name.Substring(8)}", land, Quaternion.LookRotation(-d));
+        Transform landing = Empty(group, $"SkyLanding_{id}_{Slots[t].name.Substring(8)}", land, Quaternion.LookRotation(-d));
+        if (gun != null)
+        {
+            gun.name = $"SkyCannon_{id}_{Slots[s].name.Substring(8)}_to_{Slots[t].name.Substring(8)}";
+            // 몸통만 막는 상자(계단 쪽 z −2.9 뒤는 비움 — 쿠키는 계단 앞에서 E, 오르는 모습은 SkyCannonView가 그린다)
+            var box = gun.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, 1.6f, 0f);
+            box.size = new Vector3(3.6f, 3.2f, 5.8f);
+            gun.AddComponent<SkyCannonView>().EditorBind(id, landing);
+        }
+        return gun;
     }
 
     private static void BuildBridge(Transform ground)
@@ -586,8 +602,8 @@ public static class HeavenOfBakeryMapBuilder
     // private static readonly Rect BuildingRect = Rect.MinMaxRect(-8.5f, 0.5f, 8.5f, 17.5f);   // 재료 건물 자리(로컬 x, z)
     // private static readonly Rect BuildingRect = Rect.MinMaxRect(-11.8f, 0.0f, 11.8f, 18.2f);
     // §89.24 B안: 섬 건물이 2.59배(폭 44~56 m) — 설치한 세 건물의 실제 바닥 넓이(서브 맵 로컬 x, z)를 합쳐 정한다(UpdateBuildingRect). 처음 값은 예전 크기.
-    private static Rect BuildingRect = Rect.MinMaxRect(-11.8f, 0.0f, 11.8f, 18.2f);
-    private static void UpdateBuildingRect(Transform content, GameObject building, bool first)
+    internal static Rect BuildingRect = Rect.MinMaxRect(-11.8f, 0.0f, 11.8f, 18.2f);
+    internal static void UpdateBuildingRect(Transform content, GameObject building, bool first)
     {
         if (building == null) return;
         Rect r = first ? new Rect(0f, 9f, 0f, 0f) : BuildingRect;
@@ -619,7 +635,7 @@ public static class HeavenOfBakeryMapBuilder
         }
         return false;
     }   // §89.22 베이커리 건물(폭 최대 22.7 m·깊이 16.7 m)
-    private static readonly List<(Vector3 c, float r)>[] localUsed = { new List<(Vector3, float)>(), new List<(Vector3, float)>(), new List<(Vector3, float)>() };
+    private static readonly List<(Vector3 c, float r)>[] localUsed = { new List<(Vector3, float)>(), new List<(Vector3, float)>(), new List<(Vector3, float)>(), new List<(Vector3, float)>() };
 
     private static int Scatter(Transform content, int s, System.Random rng, (string prefab, int count, float r)[] list, Transform target = null)
     {
@@ -775,7 +791,7 @@ public static class HeavenOfBakeryMapBuilder
     // private static readonly Rect BuildingKeepOut = Rect.MinMaxRect(-12.8f, -2.0f, 12.8f, 20.2f);   // §89.22
     private static Rect BuildingKeepOut => Rect.MinMaxRect(BuildingRect.xMin - 1f, BuildingRect.yMin - 2f, BuildingRect.xMax + 1f, BuildingRect.yMax + 2f);   // §89.24 B안: 실제 건물 넓이 + 둘레
 
-    private static Transform Env(Transform content, string group) => Group(Group(content, "Environment"), group);
+    internal static Transform Env(Transform content, string group) => Group(Group(content, "Environment"), group);
 
     // 다른 맵(초콜릿 공장) 소품 프리팹(배관·공장 기계)
     private static GameObject PutCho(string prefab, Transform parent, Vector3 local, float yaw)
@@ -961,7 +977,7 @@ public static class HeavenOfBakeryMapBuilder
     public const float SubGroundR = 52f;   // §89.24 B안: 건물(폭 44~56 m)이 커져 둘레 장식·타일·밀밭 고리를 섬 r 68 안 52 m까지(그 밖은 바닥만)   // 아몬드 고원 가장자리 덤불·꽃(r 28 m~)과 둘레 울타리(29.8 m) 안쪽 — 세 고원 모두에 맞는다
 
     // 잔디 재질 슬롯만 바꾼다(씬 사본): 고원 윗면 → 크림 돌, 아몬드 나무 밑동 잔디 둔덕 → 흙
-    private static void NoGrassTop(GameObject go, string material)
+    internal static void NoGrassTop(GameObject go, string material)
     {
         Material to = HobHQBuilder.MaterialFor(material);
         if (to == null) return;
@@ -973,7 +989,7 @@ public static class HeavenOfBakeryMapBuilder
     // §93-4 고원 윗면(48.000)과 1.5 cm만 떨어져 멀리서 깜빡였다(z-fighting, 아몬드·밀 섬) → 5 cm 위로.
     public const float SubGroundLift = 0.05f;
 
-    private static void SubGround(Transform content, string theme, string material, float amp)
+    internal static void SubGround(Transform content, string theme, string material, float amp)
     {
         const int Seg = 96, Rings = 24;
         // var verts = new List<Vector3> { new Vector3(0f, 0.015f + amp, 0f) };
@@ -1025,7 +1041,7 @@ public static class HeavenOfBakeryMapBuilder
     }
 
     // 아몬드: 건물 자리 밖을 3 m 아몬드 타일로 모두 덮는다(네 모서리가 바닥 원판 안인 칸만, 4칸마다 무늬 타일). 부서지지 않는 "Tiles" 묶음.
-    private static int BuildTileFloor(Transform content, string theme)
+    internal static int BuildTileFloor(Transform content, string theme)
     {
         Transform tiles = Env(content, "GroundTiles");   // §89.19 예전 "Tiles"
         const float T = 3f;

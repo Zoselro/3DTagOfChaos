@@ -58,7 +58,8 @@ public class WitchPresenter : MonoBehaviour
     private bool stageReady;
     private Vector3 stagePoint;
     private double turnTriggeredFor = double.NaN;
-    private int lastStep = int.MinValue;
+    private int lastStep = int.MinValue;   // 동작이 없는 자리 표시 모델만 쓴다(보폭 방식)
+    private readonly FootstepClock steps = new FootstepClock(FootGaits.WitchWalk);   // §99.12 발이 닿을 때마다
 
     // 길(씬이 열릴 때 한 번 — 모든 화면이 같은 씬이라 같은 값)
     private Vector3 mapCenter, outward, startPoint, strikePoint, groundContact;
@@ -284,15 +285,21 @@ public class WitchPresenter : MonoBehaviour
             animator.SetBool(WalkingBool, walking);
             animator.speed = walking ? WalkAnimatorSpeed(distance, (float)(walkEnd - walkStart), stepLength) : 1f;
         }
-        if (!walking) { lastStep = int.MinValue; return; }
-        int step = Mathf.FloorToInt(distance * progress / stepLength + 0.5f); // 발이 닿는 순간 = 반 걸음째부터 한 걸음마다
-        if (lastStep != int.MinValue && step != lastStep)
+        if (!walking) { lastStep = int.MinValue; steps.Reset(); return; }
+        bool footDown;
+        if (animator != null) footDown = steps.Tick(animator) > 0;   // §99.12 Walk 동작에서 발(Foot.L·Foot.R)이 닿는 박자(FootGaits.WitchWalk)
+        else
+        {
+            int step = Mathf.FloorToInt(distance * progress / stepLength + 0.5f); // 자리 표시 모델: 보폭마다(옛 방식)
+            footDown = lastStep != int.MinValue && step != lastStep;
+            lastStep = step;
+        }
+        if (footDown)
         {
             float near = 1f - Mathf.Clamp01(Vector3.Distance(model.position, strikePoint) / Mathf.Max(1f, distance));
             GameAudio.Play(SoundId.WitchStep);
             CameraShake.Add(Mathf.Lerp(StepShakeFar, StepShakeNear, near), StepShakeSeconds);
         }
-        lastStep = step;
     }
 
     // Walk 동작 재생 속도(순수 계산): 한 주기(2.4초) = 두 걸음. 걷는 속도 ÷ (두 걸음 길이) = 초당 주기 수.

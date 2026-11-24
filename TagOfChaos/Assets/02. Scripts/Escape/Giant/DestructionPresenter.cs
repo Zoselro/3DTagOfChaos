@@ -241,7 +241,7 @@ public class DestructionPresenter : MonoBehaviour
         ClearDecals(u);
         FracturedModelSO set = u.FractureSet;
         DestructionNet.SetBroken(u, true);
-        GameAudio.PlayAt(SoundFor(set, u.Grade), u.Center);
+        u.Sound.Play(u, set);   // §99.7 IDestructionSound
         float wide = Mathf.Max(u.Bounds.size.x, u.Bounds.size.z);
         Dust(u.Center - Vector3.up * u.Bounds.extents.y * 0.4f, Mathf.Clamp(wide * 0.5f, 0.6f, 5f), u.Grade == DestructibleGrade.Tent ? 26 : 10);
         if (shake > 0f) Shake(u.Center, shake, 35f, 0.4f);
@@ -387,7 +387,7 @@ public class DestructionPresenter : MonoBehaviour
             }
             DestructionNet.SetBroken(u, true);
             RubbleGround(u);
-            GameAudio.PlayAt(SoundFor(set, u.Grade), u.Center);
+            u.Sound.Play(u, set);   // §99.7 IDestructionSound
             Shake(u.Center, 0.6f, 60f, 0.8f);
             float footprint = Mathf.Max(u.Bounds.size.x, u.Bounds.size.z);
             float groundY = u.Bounds.min.y;

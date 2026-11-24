@@ -103,7 +103,7 @@ public static class GameStartAuthority
         // (같은 클라이언트의 Props 변경은 보낸 순서대로 도착). 괴물도 이제 모두와 함께 맵으로 가서 술래방에서 시작한다(Request1009Plan.md §25.5 C).
         // 판마다 새 값을 쓰므로 이전 판의 값이 남아 판이 시작되지 않던 문제도 함께 막는다.
         lastMap = map;
-        int[] spies = PickSpies(settings.ClampSpies(RoomState.SpyCount(), PhotonNetwork.CurrentRoom.PlayerCount));
+        int[] spies = PickSpies(settings.SpiesFor(PhotonNetwork.CurrentRoom.PlayerCount));   // §99.4 늘 1명(방 설정 값은 쓰지 않음)
         AuthorityProps.SetRoom(new Hashtable
         {
             // §74 P6: 준비 시간은 모두 맵에 들어왔을 때부터 센다. 그 전까지는 최대 대기(MaxArrivalWait)를 더한 임시 값이고, 모두 도착하면

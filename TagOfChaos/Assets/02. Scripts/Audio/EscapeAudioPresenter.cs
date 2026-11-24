@@ -76,8 +76,8 @@ public class EscapeAudioPresenter : MonoBehaviour
             else if (now.Rainbow == RainbowState.Opened) GameAudio.PlayAt(SoundId.ChestOpen, at);
             else if (now.Rainbow == RainbowState.Broken) GameAudio.PlayAt(SoundId.CakeCrack, at);
         }
-        foreach (EscapeState.Flight f in now.Flights)
-            if (before.FlightIndex(f.Actor) < 0) PlayOnActor(SoundId.CoasterStartup, f.Actor);
+        // foreach (EscapeState.Flight f in now.Flights)
+        //     if (before.FlightIndex(f.Actor) < 0) PlayOnActor(SoundId.CoasterStartup, f.Actor);   // Request1009Plan §99.9 떠오를 때 소리 삭제(로터 반복음 HeliHatRotor만)
 
         int me = PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
         foreach (int actor in now.Boarded)

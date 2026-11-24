@@ -127,6 +127,7 @@ public static class PlayerInput
     {
         if (IsGameplaySuppressed) return -1;
         for (int i = 0; i < 4; i++) if (Down(KeyAction.Slot1 + i)) return i;
+        if (Input.GetKeyDown(KeyCode.Alpha5)) return 4;   // §99.5 5번째 건물(술래는 아이템 칸이 없어 숫자 5를 그대로 쓴다)
         return -1;
     }
     public static bool EditorGrabPress;

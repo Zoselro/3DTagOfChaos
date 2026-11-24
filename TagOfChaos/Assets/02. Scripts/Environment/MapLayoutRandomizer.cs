@@ -5,13 +5,13 @@ using UnityEngine;
 [DefaultExecutionOrder(-500)]
 public class MapLayoutRandomizer : MonoBehaviour
 {
-    [SerializeField] private Transform[] subSlots = new Transform[3];      // SubSlot_NW, SubSlot_N, SubSlot_NE(고원 윗면 가운데, 앞 = 맵 가운데)
-    [SerializeField] private Transform[] subContents = new Transform[3];   // SubMap_Almond, SubMap_Chocolate, SubMap_Flour
+    [SerializeField] private Transform[] subSlots = new Transform[MapLayout.SubMapCount];      // SubSlot_SW, N, SE, S(§100.14)(고원 윗면 가운데, 앞 = 맵 가운데)
+    [SerializeField] private Transform[] subContents = new Transform[MapLayout.SubMapCount];   // SubMap_Almond, Chocolate, Flour, Butter
     [SerializeField] private Transform[] fieldLots = new Transform[MapLayout.LotCount];
     [SerializeField] private Transform fieldMaterialBuilding;              // Building_Q4
     [SerializeField] private Transform[] generalBuildings = new Transform[MapLayout.LotCount - 1];
     [Tooltip("§90 U2 자리(subSlots)마다 그 고원 몸체(Plateau_<slot>/Model) — 앉은 서브 맵의 SubMapTheme 재질을 넣는다")]
-    [SerializeField] private Transform[] plateauModels = new Transform[3];
+    [SerializeField] private Transform[] plateauModels = new Transform[MapLayout.SubMapCount];
 
     public static MapLayout.Layout Current { get; private set; }
     public static bool Applied { get; private set; }
@@ -72,5 +72,7 @@ public class MapLayoutRandomizer : MonoBehaviour
 
     public void EditorBindPlateaus(Transform[] models) => plateauModels = models;
     public Transform[] EditorSubSlots => subSlots;
+    public Transform[] EditorSubContents => subContents;
+    public Transform[] EditorPlateaus => plateauModels;
 #endif
 }

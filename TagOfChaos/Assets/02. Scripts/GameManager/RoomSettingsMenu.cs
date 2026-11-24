@@ -26,6 +26,7 @@ public class RoomSettingsMenu : MonoBehaviour
     private void Awake()
     {
         if (applyButton != null) applyButton.onClick.AddListener(Apply);
+        if (spyCountField != null) spyCountField.gameObject.SetActive(false); // §99.4 스파이는 늘 1명 — 고르는 칸을 숨긴다
     }
 
     public void Open()
@@ -52,7 +53,7 @@ public class RoomSettingsMenu : MonoBehaviour
         if (!PhotonNetwork.InRoom) return;
         Photon.Realtime.Room room = PhotonNetwork.CurrentRoom;
         int players = playersField != null ? playersField.Value : room.MaxPlayers;
-        int spies = spyCountField != null ? spyCountField.Value : RoomState.SpyCount();
+        int spies = GameSettings.Current.SpiesFor(players); // §99.4
 
         string region = regionField != null ? regionField.Code : RoomSettingsAuthority.KeepRegion;
         RoomSettingsAuthority.Result result = RoomSettingsAuthority.Request(players, spies, region);

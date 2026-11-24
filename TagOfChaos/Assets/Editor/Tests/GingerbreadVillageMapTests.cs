@@ -21,7 +21,7 @@ public class GingerbreadVillageMapTests
         var manager = Object.FindFirstObjectByType<EscapeManager>();
         Assert.NotNull(manager);
         var so = new SerializedObject(manager);
-        Assert.AreEqual(4, so.FindProperty("buildings").arraySize);
+        Assert.AreEqual(EscapeState.BuildingCount, so.FindProperty("buildings").arraySize); // 5번째 건물(§99 P6b)
         Assert.AreEqual(4, so.FindProperty("exits").arraySize);
         Assert.AreEqual(EscapeMapSetup.ChestSlotCount + 8, so.FindProperty("chestAnchors").arraySize); // 지하 상자 자리 8곳 추가(§69 D2, CHEST_Slot_40~47)
         Assert.NotNull(so.FindProperty("monsterRoom").objectReferenceValue);
@@ -118,7 +118,7 @@ public class GingerbreadVillageMapTests
             Assert.IsFalse((bool)isInside.Invoke(door, new object[] { c - axis * 3f }), label + " outside point");
             checkedDoors++;
         }
-        Assert.AreEqual(40, checkedDoors);   // 건물 20채 × 앞뒤(§58)
+        Assert.AreEqual(42, checkedDoors);   // 건물 20채 × 앞뒤(§58) + 5번째 룬 건물 앞뒤(§100)
     }
     // 술래방 판정은 높이도 본다(§57): 술래방 바로 밑 지하는 방 밖, 지상 방 안은 방 안.
     [Test]
@@ -148,7 +148,8 @@ public class GingerbreadVillageMapTests
         var roots = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None)
             .Where(t => PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject) && (PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject)?.name ?? "").StartsWith("GIN_")
                         && !(PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject)?.name ?? "").StartsWith("GIN_ClockTower")
-                        && t.GetComponentInChildren<InteractableDoor>(true) != null).ToArray();
+                        && t.GetComponentInChildren<InteractableDoor>(true) != null
+                        && (t.GetComponentInParent<QuadrantBuilding>() == null || t.GetComponentInParent<QuadrantBuilding>().name != "Building_Q5")).ToArray();   // 5번째 룬 건물(지하 서쪽, §100.7)은 따로
         foreach (bool under in new[] { false, true })
             for (int q = 1; q <= 4; q++)
             {

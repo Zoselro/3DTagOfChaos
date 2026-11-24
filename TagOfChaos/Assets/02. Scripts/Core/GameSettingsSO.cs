@@ -164,6 +164,10 @@ public class GameSettingsSO : ScriptableObject
     public int MonsterCountFor(int playerCount) => Mathf.Clamp(monsterCount, 1, Mathf.Max(1, playerCount - 1));
 
     // 방 설정의 스파이 수를 허용 범위로 맞춘다: 0~maxSpies, 그리고 인원 − 괴물 − 스파이 ≥ minCookies(순수 계산, 시험용).
+    // §99.4 스파이는 늘 1명 — 방 설정에서 고르지 않는다. 인원이 모자라면(쿠키 minCookies 미만) 0명.
+    public const int FixedSpies = 1;
+    public int SpiesFor(int playerCount) => ClampSpies(FixedSpies, playerCount);
+
     public int ClampSpies(int requested, int playerCount)
     {
         int room = playerCount - MonsterCountFor(playerCount) - minCookies;

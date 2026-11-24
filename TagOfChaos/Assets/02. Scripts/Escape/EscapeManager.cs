@@ -262,6 +262,9 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         StallWatch.Mark("EscapeManager.Start GiantPresenter");
         gameObject.AddComponent<GiantPresenter>().Init(this);       // 거대 괴물 연출(§64)
         gameObject.AddComponent<MonsterRoomBreak>().Init(this);     // 거대 괴물이 술래방을 부수며 나옴(§81 R)
+        gameObject.AddComponent<MonsterRageVignette>().Init(this);  // §99.5 마지막 재료 강화 — 술래 화면 붉은 테두리
+        if (HellShift.MapHasHell(SceneNames.MapOf(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)))
+            gameObject.AddComponent<HellShiftPresenter>().Init(this); // §99.3 HeavenOfBakery 지옥 변신
         StallWatch.Mark("EscapeManager.Start VoiceNet.EnsureSent");
         VoiceNet.EnsureSent();                                      // 대기실에서 못 받은 사람에게만 목소리를 보낸다(§25.3 Q6, §72 E2)
         StallWatch.Mark("EscapeManager.Start ReadStateFromRoom");
