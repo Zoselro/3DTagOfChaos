@@ -61,6 +61,64 @@ public class SkyCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabel
         hatch = EscapeCue.FindDeep(transform, HatchName);
         if (barrel != null) barrelRest = barrel.localRotation;
         if (hatch != null) hatchRest = hatch.localRotation;
+        hinge = barrel != null && hatch != null ? SideHinge(barrel, hatch, out hingeSign) : null;
+        foreach (Renderer r in GetComponentsInChildren<Renderer>(true)) if (r.name == HoleName) FitHoleMaterials(r);
+    }
+
+    // §104 입구(SkyCannon_HatchHoleMesh)가 원판 하나(부분 메시 1개)인 모델(버터 계열 6종)에 재질이 [검은 입구, 금빛 문] 2개라,
+    // Unity가 남는 금빛 재질을 같은 원판에 한 번 더 그려 뒷문을 열어도 금빛 원판이 보였다 — 재질 수를 부분 메시 수에 맞춘다.
+    public const string HoleName = "SkyCannon_HatchHoleMesh";
+    public static void FitHoleMaterials(Renderer r)
+    {
+        var mf = r.GetComponent<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null) return;
+        Material[] mats = r.sharedMaterials;
+        int subs = mf.sharedMesh.subMeshCount;
+        if (subs <= 0 || mats.Length <= subs) return;
+        var fit = new Material[subs];
+        System.Array.Copy(mats, fit, subs);
+        r.sharedMaterials = fit;
+    }
+
+    // §104 뒷문 여닫이(사용자 보고: 12대 모두 열고 닫을 때 뒷문이 포신을 뚫어 찢어진 듯 보였다).
+    // 예전: 위 경첩(뒷문 위 끝)에서 포신 쪽으로 115° 젖힘 — 포신 윗면이 경첩보다 0.5 m 높고 문 두께 일부가 포신 뒷면 안에 있어 몸통을 뚫었다.
+    // 지금: 문 바깥면 한쪽 옆 끝(포신 로컬 x 최소)에 세로 경첩을 두고 바깥쪽으로 HatchSwingDegrees 연다 — 포신도, 뒤에서 들어가는 쿠키 길도 피한다.
+    // 경첩 자리는 대포 모델마다 뒷문 메시 경계에서 잰다(12종 모두 같은 방법).
+    public const string HingeName = "SkyCannon_HatchHinge";
+    public const float HatchSwingDegrees = 105f;
+    private Transform hinge;
+    private float hingeSign = 1f;
+
+    public static Transform SideHinge(Transform barrel, Transform hatch, out float sign)
+    {
+        sign = 1f;
+        Transform hinge = hatch.parent != null && hatch.parent.name == HingeName ? hatch.parent : null;
+        if (hinge == null)
+        {
+            bool any = false; Bounds b = new Bounds();
+            foreach (Renderer r in hatch.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.name.Contains("Hole")) continue;   // 문 아래 입구 테두리는 포신에 남는다
+                foreach (Vector3 c in Corners(r.bounds)) { Vector3 l = barrel.InverseTransformPoint(c); if (!any) { b = new Bounds(l, Vector3.zero); any = true; } else b.Encapsulate(l); }
+            }
+            if (!any) return null;
+            hinge = new GameObject(HingeName).transform;
+            hinge.SetParent(barrel, false);
+            hinge.localPosition = new Vector3(b.min.x, b.center.y, b.min.z);   // 바깥면(뒤 = 로컬 −z) 한쪽 옆 끝
+            hinge.localRotation = Quaternion.identity;
+            hatch.SetParent(hinge, true);
+        }
+        // 열리는 쪽: 문 가운데가 포신 바깥(로컬 −z)으로 나가는 방향
+        Vector3 center = hinge.InverseTransformPoint(hatch.position);
+        foreach (Renderer r in hatch.GetComponentsInChildren<Renderer>(true)) if (!r.name.Contains("Hole")) { center = hinge.InverseTransformPoint(r.bounds.center); break; }
+        Vector3 turned = Quaternion.AngleAxis(90f, Vector3.up) * center;
+        sign = turned.z < center.z ? 1f : -1f;
+        return hinge;
+    }
+
+    private static System.Collections.Generic.IEnumerable<Vector3> Corners(Bounds b)
+    {
+        for (int i = 0; i < 8; i++) yield return new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
     }
 
     private void OnEnable()
@@ -124,7 +182,9 @@ public class SkyCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabel
         Vector3 right = transform.right;
         if (barrel != null) VehicleSpot.RotateAround(barrel, barrelRest, -pitch + kick, right);
         // if (hatch != null) VehicleSpot.RotateAround(hatch, hatchRest, hatchAngle, right);
-        if (hatch != null) VehicleSpot.RotateAround(hatch, hatchRest, -hatchAngle, right);   // §93-7 새 둥근 뒷문: 위 경첩에서 포신 위쪽(앞)으로 젖혀 연다(뒤로 열리면 오르는 쿠키 쪽으로 매달렸다)
+        // if (hatch != null) VehicleSpot.RotateAround(hatch, hatchRest, -hatchAngle, right);   // §93-7 위 경첩에서 포신 쪽으로 젖힘 — 포신을 뚫었다
+        if (hinge != null) hinge.localRotation = Quaternion.AngleAxis(hingeSign * HatchSwingDegrees * (hatchAngle / ColaCannonRules.HatchOpenDegrees), Vector3.up);   // §104 옆 경첩 여닫이
+        else if (hatch != null) VehicleSpot.RotateAround(hatch, hatchRest, -hatchAngle, right);
     }
 
     // 탄 사람 화면: 계단 앞 → 해치 → 병 안(겨누는 동안 포신을 따라) → 발사 뒤 포물선.

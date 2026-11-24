@@ -208,7 +208,9 @@ public class ProjectileSystem : MonoBehaviour
         bool rocket = p.Item.Tool.Kind == ToolKind.Bazooka;   // §90 B3
         Vector3 at = p.State.Position;
         int[] targets = rocket ? (manager != null ? manager.BazookaExplode(p.Owner, at, touched) : new int[0])
-                      : gum ? GumTargets(p) : p.Config.burstOnImpact ? DirectTarget(p, touched) : AreaTargets(p);
+                      : gum ? GumTargets(p)
+                      : p.Item.Tool.Kind == ToolKind.WaterBalloon ? BalloonTargets(p, touched)   // §104 직접 맞은 사람 + 터진 자리 5 m 안 모두
+                      : p.Config.burstOnImpact ? DirectTarget(p, touched) : AreaTargets(p);
         if (gum && manager != null) manager.GumLanded(p.Owner, at, targets);   // §90 G6 맞은 술래 느려짐 또는 웅덩이
         if (manager != null && !rocket) manager.ApplyDecoyHits(p.Owner, p.Item.Tool, targets); // AI도 맞는다(§76 A4) — 세워 두기·도망·갇힘 기록(바주카는 BazookaExplode가 직접)
         // ToolHit 형식(EscapeAuthority.ToolUse와 같음) 뒤에 투사체 번호를 덧붙인다.
@@ -217,7 +219,15 @@ public class ProjectileSystem : MonoBehaviour
         Debug.Log($"[Projectile] {p.Item.ItemId} #{p.Id} by actor {p.Owner} ended at {at} after {p.State.Age:F2}s ({p.State.Bounces} bounce(s)): {targets.Length} target(s).");
     }
 
-    // 물풍선: 몸에 직접 닿은 사람 한 명(Q1 A — 벽·바닥에 먼저 닿으면 아무도 안 갇힌다).
+    // §104 물풍선: 몸에 직접 닿은 사람(있으면) + 터진 자리 둘레 HitRadius(5 m) 안의 쿠키·AI(술래·던진 사람 제외 — 지금 규칙 그대로)
+    private int[] BalloonTargets(Live p, Collider touched)
+    {
+        var all = new List<int>(DirectTarget(p, touched));
+        foreach (int t in AreaTargets(p)) if (!all.Contains(t)) all.Add(t);
+        return all.ToArray();
+    }
+
+    // 물풍선(예전): 몸에 직접 닿은 사람 한 명(Q1 A — 벽·바닥에 먼저 닿으면 아무도 안 갇힌다).
     private int[] DirectTarget(Live p, Collider touched)
     {
         IGameCharacter c = ProjectileWorld.CharacterOf(touched);
@@ -354,3 +364,4 @@ public class ProjectileSystem : MonoBehaviour
         foreach (Live p in live) yield return (p.Id, p.Item.ItemId, p.State.Position, p.Done);
     }
 }
+

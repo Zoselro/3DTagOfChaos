@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // 스턴건 감전(Request1009Plan.md §99.8·§99.18): 몸 둘레 번개(지지직) + 파란 불꽃 + 감전 소리, 쿠키·AI는 쓰러졌다가(0.5 s) 누워(1.5 s) 일어난다(1.0 s) = 3초.
-// 술래는 전기만(§99.14 Q6). StunReceiver가 모든 화면에서 부른다 — 동작은 Animator의 덮어쓰기 레이어 "Shock"(ShockLayerSetup)으로 고른다.
+// 술래는 전기만(§99.14 Q6). 쓰러져 누워 있는 동안에도 몸이 부르르 떤다(§104). StunReceiver가 모든 화면에서 부른다 — 동작은 Animator의 덮어쓰기 레이어 "Shock"(ShockLayerSetup)으로 고른다.
 public class ShockFx : MonoBehaviour
 {
     public const string LayerName = "Shock", EmptyState = "Empty", FallState = "ShockFall", GetUpState = "ShockGetUp";
@@ -15,6 +15,10 @@ public class ShockFx : MonoBehaviour
     private float until, getUpAt, height = 1.6f, nextBolt;
     private bool knockdown, gotUp;
     private LineRenderer[] bolts;
+    // §104 쓰러져 누워 있는 동안에도 부르르(사용자 요청): 애니메이션이 정한 자세 위에 매 프레임 작은 흔들림을 얹는다(LateUpdate).
+    // 사람형이면 엉덩이 뼈(애니메이션이 매 프레임 다시 쓰므로 쌓이지 않는다), 아니면 모델 뿌리(처음 자세를 기억해 되돌린다).
+    public const float ShiverDegrees = 5f, ShiverMeters = 0.025f, ShiverHz = 28f;
+    private Transform shiverBone; private bool boneAnimated; private Vector3 shiverBasePos; private Quaternion shiverBaseRot; private bool shivering;
     private ParticleSystem sparks;
     private Material boltMaterial;
 
@@ -40,11 +44,45 @@ public class ShockFx : MonoBehaviour
         {
             animator.SetLayerWeight(layer, 1f);
             animator.Play(FallState, layer, 0f);
+            FindShiverBone();
         }
         foreach (LineRenderer b in bolts) b.enabled = true;
         sparks.Play();
         if (TryGetComponent(out IGameCharacter character)) GameAudio.PlayCharacter(SoundId.StunShock, character);
         else GameAudio.PlayAt(SoundId.StunShock, transform.position);
+    }
+
+    private void FindShiverBone()
+    {
+        if (shiverBone != null || animator == null) return;
+        shiverBone = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
+        boneAnimated = shiverBone != null;
+        if (shiverBone == null) shiverBone = animator.transform;
+        shiverBasePos = shiverBone.localPosition;
+        shiverBaseRot = shiverBone.localRotation;
+    }
+
+    // 감전이 센 동안(쓰러짐 ~ 일어나기 전) 흔든다 — 순수 계산(시험): 시간 t에서 흔들림 각(도)·거리(m)
+    public static Vector3 ShiverAngles(float t, int seed) =>
+        new Vector3(Mathf.Sin(t * ShiverHz * 6.283f + seed), Mathf.Sin(t * ShiverHz * 1.37f * 6.283f + seed * 2.1f), Mathf.Sin(t * ShiverHz * 0.83f * 6.283f + seed * 3.7f)) * ShiverDegrees;
+
+    private void LateUpdate()
+    {
+        bool want = knockdown && Active && !gotUp && shiverBone != null;
+        if (want)
+        {
+            if (!boneAnimated && !shivering) { shiverBasePos = shiverBone.localPosition; shiverBaseRot = shiverBone.localRotation; }
+            Quaternion rot = boneAnimated ? shiverBone.localRotation : shiverBaseRot;
+            Vector3 pos = boneAnimated ? shiverBone.localPosition : shiverBasePos;
+            shiverBone.localRotation = rot * Quaternion.Euler(ShiverAngles(Time.time, GetInstanceID() & 7));
+            shiverBone.localPosition = pos + Random.insideUnitSphere * ShiverMeters;
+            shivering = true;
+        }
+        else if (shivering)
+        {
+            if (!boneAnimated) { shiverBone.localPosition = shiverBasePos; shiverBone.localRotation = shiverBaseRot; }
+            shivering = false;
+        }
     }
 
     private bool FindLayer()

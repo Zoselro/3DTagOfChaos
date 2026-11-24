@@ -176,7 +176,7 @@ public static class P91CannonSetup
         {
             // §93-7 새 둥근 뒷문(SkyCannon_HatchMesh)은 금빛 문 재질, 문 아래 입구(SkyCannon_HatchHoleMesh)는 검은 입구 + 금빛 테두리
             if (r.name == "SkyCannon_HatchMesh") r.sharedMaterial = DoorMaterial();
-            else if (r.name == "SkyCannon_HatchHoleMesh") { r.sharedMaterials = new[] { HoleMaterial(), DoorMaterial() }; FaceHoleOutward(n, r); }
+            else if (r.name == "SkyCannon_HatchHoleMesh") { r.sharedMaterials = new[] { HoleMaterial(), DoorMaterial() }; FaceHoleOutward(n, r); SkyCannonView.FitHoleMaterials(r); }
             else r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
         }

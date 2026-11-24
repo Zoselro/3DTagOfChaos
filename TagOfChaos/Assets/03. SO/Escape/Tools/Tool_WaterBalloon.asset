@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   kind: 2
   charges: 3
-  range: 10
-  hitRadius: 1.5
+  range: 12
+  hitRadius: 5
   stunSecondsCookie: 5
   stunSecondsMonster: 5
   cooldownSeconds: 3

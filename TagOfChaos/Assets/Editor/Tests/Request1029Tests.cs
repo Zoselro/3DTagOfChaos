@@ -93,7 +93,7 @@ public class Request1029Tests
         Assert.AreEqual(HoldType.TwoHanded, hammer.HoldType, "giant hammer in both hands");
         Assert.AreEqual(3f, hammer.HeldScale, "giant while held");
         Assert.AreEqual(20f, stun.Tool.Range);
-        Assert.AreEqual(10f, balloon.Tool.Range);
+        Assert.AreEqual(catalog.Find("Flashbang").Tool.Range, balloon.Tool.Range, "§104 throw range = flashbang (was 10 m)");
         Assert.AreEqual(5f, balloon.Tool.StunSecondsCookie, "trapped 5 s");
         Assert.AreEqual(5f, balloon.Tool.StunSecondsMonster);
         Assert.IsFalse(balloon.Tool.PaintsTarget, "no more paint (Q2)");

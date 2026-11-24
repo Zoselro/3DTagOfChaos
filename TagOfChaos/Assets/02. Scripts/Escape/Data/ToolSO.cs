@@ -50,7 +50,7 @@ public class ToolSO : ScriptableObject
     // 떨어진 자리 둘레를 맞히는 던지는 도구(물풍선 — 한 명, 섬광탄 — 둘레 모두).
     // public bool IsThrown => kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang;
     public bool IsThrown => kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang || kind == ToolKind.GumTrap;   // §90 G6 껌 수류탄도 물풍선처럼 던진다
-    public bool HitsArea => kind == ToolKind.Flashbang;
+    public bool HitsArea => kind == ToolKind.Flashbang || kind == ToolKind.WaterBalloon;   // §104 물풍선도 터진 자리 둘레(HitRadius 5 m) 모두를 가둔다(사용자 요청)
     public int Charges => charges;
     public float Range => range;
     public float HitRadius => hitRadius;
@@ -86,3 +86,4 @@ public class ToolSO : ScriptableObject
     }
 #endif
 }
+

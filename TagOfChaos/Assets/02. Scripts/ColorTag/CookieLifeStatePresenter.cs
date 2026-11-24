@@ -265,7 +265,10 @@ public class CookieLifeStatePresenter : MonoBehaviourPunCallbacks
         if (fallBreaking) return;      // §91 낙하: 땅(또는 허공 끝)에 닿는 순간(FallBreak)까지 몸을 보이며 떨어진다
         // 대기실에서는 늘 살아 있는 모습 — 이전 판 HitCount가 방장의 초기화 전에 잠깐 남아 있다(2026-10-12 멀티 시험).
         LifeState desired = EscapeManager.IsActive && RoomState.IsBroken(pv.Owner) ? LifeState.Broken : LifeState.Alive;
-        if (desired == LifeState.Broken) EnterSpectatorIfConfirmed(); // 처형 연출이 먼저 끝나고 확정이 나중에 온 경우·마녀
+        bool fallStarting = desired == LifeState.Broken && reason == "callback" && DiedFromFall() && !visualsHidden && appliedState != LifeState.Broken;
+        // §104 떨어져 부서짐: 확정은 떨어지는 도중에 온다 — 여기서 관전으로 바꾸면 카메라가 그 자리에 멈춰 몸이 화면 밖으로 떨어진다(사용자 보고).
+        // 관전 전환은 땅(또는 허공 끝)에 닿아 부서진 뒤 FallBreak 끝에서 한다.
+        if (desired == LifeState.Broken && !fallStarting) EnterSpectatorIfConfirmed(); // 처형 연출이 먼저 끝나고 확정이 나중에 온 경우·마녀
         if (desired == appliedState) return;
 
         if (desired == LifeState.Broken)

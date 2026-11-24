@@ -22,7 +22,7 @@ public class CharacterGroundDetector
     // maxWalkableSlope: 이 각도(도)보다 가파른 접촉면은 벽으로 본다.
     public CharacterGroundDetector(LayerMask groundLayer, float checkDistance, float maxWalkableSlope = 50f)
     {
-        this.groundLayer = groundLayer;
+        this.groundLayer = groundLayer | GameLayers.ItemSurfaceMask;   // §104 사탕 숲 수풀·버섯(일반 충돌체) 위에 서면 땅으로 본다
         this.checkDistance = checkDistance;
         wallNormalMaxY = Mathf.Cos(maxWalkableSlope * Mathf.Deg2Rad);
     }

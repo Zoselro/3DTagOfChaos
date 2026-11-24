@@ -1,0 +1,73 @@
+using NUnit.Framework;
+using UnityEngine;
+
+// Request1009Plan.md §104 — 사용자 플레이 보고 묶음(탈출구 판정·낙하 아이템·물풍선·스턴건 등)
+public class Request104Tests
+{
+    // 탈출구: 문 평면을 넘어 들어서는 순간 탈출(예전: 바깥 트리거 반경 3.5 m — 문을 0.5 m 넘어 바깥 땅을 밟아야 했다)
+    [Test]
+    public void Exit_TriggersWhenEnteringDoorway()
+    {
+        Vector3 door = new Vector3(0f, 4f, -155f), trigger = new Vector3(0f, 1f, -159f), outward = Vector3.back;
+        float half = 4.5f;
+        Assert.IsFalse(EscapeGate.InExit(new Vector3(0f, 1f, -150f), door, outward, half, trigger), "5 m inside the map");
+        Assert.IsTrue(EscapeGate.InExit(new Vector3(0f, 1f, -154.8f), door, outward, half, trigger), "stepping into the doorway");
+        Assert.IsTrue(EscapeGate.InExit(new Vector3(3.8f, 1f, -155.5f), door, outward, half, trigger), "near the door post");
+        Assert.IsFalse(EscapeGate.InExit(new Vector3(8f, 1f, -155.5f), door, outward, half, trigger), "beside the gate, outside the door width");
+        Assert.IsTrue(EscapeGate.InExit(new Vector3(0f, 1f, -159f), door, outward, -1f, trigger), "door shape unknown: old trigger radius still works");
+    }
+
+    // 물풍선: 사거리 = 섬광탄, 터진 자리 5 m 안 모두 갇힘(술래 제외 — 지금 규칙)
+    [Test]
+    public void WaterBalloon_RangeOfFlashbang_TrapsWithin5m()
+    {
+        var balloon = UnityEditor.AssetDatabase.LoadAssetAtPath<ToolSO>("Assets/03. SO/Escape/Tools/Tool_WaterBalloon.asset");
+        var flash = UnityEditor.AssetDatabase.LoadAssetAtPath<ToolSO>("Assets/03. SO/Escape/Tools/Tool_Flashbang.asset");
+        Assert.AreEqual(flash.Range, balloon.Range, "master accepts the same throw distance");
+        Assert.AreEqual(flash.Projectile.maxRange, balloon.Projectile.maxRange);
+        Assert.AreEqual(5f, balloon.HitRadius);
+        Assert.IsTrue(balloon.HitsArea && balloon.IsThrown && !balloon.CanHitMonster);
+    }
+
+    // 스턴건: 쓰러져 누워 있는 동안에도 부르르
+    [Test]
+    public void ShockFx_ShiverKeepsMoving()
+    {
+        Vector3 a = ShockFx.ShiverAngles(1.00f, 3), b = ShockFx.ShiverAngles(1.05f, 3);
+        Assert.Greater((a - b).magnitude, 1f, "keeps shaking (28 Hz)");
+        Assert.LessOrEqual(Mathf.Abs(a.x), ShockFx.ShiverDegrees + 0.001f);
+    }
+
+    // 사탕 숲 풀밭 수풀·버섯 충돌체: 아이템이 그 위에 놓이고, 건물 밑 메움 사본에는 없고, AI·거대 괴물 길에는 넣지 않는다
+    [Test]
+    public void CandyMoss_DecorColliders()
+    {
+        var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(CandyForestAssets.PrefabPath("CF_Tile_Moss"));
+        var col = prefab.GetComponentsInChildren<MeshCollider>(true);
+        Assert.AreEqual(1, col.Length);
+        Assert.AreEqual(CandyMossDecorCollider.ChildName, col[0].name);
+        Assert.Greater(col[0].sharedMesh.triangles.Length / 3, 500);
+        Assert.AreEqual(MapNavMeshRules.DecorColliderName, CandyMossDecorCollider.ChildName);
+        UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/Maps/CandyForest.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
+        foreach (BrokenGroundFill f in Object.FindObjectsByType<BrokenGroundFill>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            Assert.IsEmpty(f.GetComponentsInChildren<Collider>(true), f.name + " patch copies have no colliders");
+    }
+
+    // 하늘 대포 뒷문: 원판 하나짜리 입구에 재질이 남아 금빛이 덧그려지지 않는다
+    [Test]
+    public void SkyCannon_HoleMaterialsFitSubmeshes()
+    {
+        var go = new GameObject("SkyCannon_HatchHoleMesh");
+        try
+        {
+            var mesh = new Mesh(); mesh.vertices = new[] { Vector3.zero, Vector3.right, Vector3.up }; mesh.triangles = new[] { 0, 1, 2 };
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterials = new[] { new Material(Shader.Find("Standard")), new Material(Shader.Find("Standard")) };
+            SkyCannonView.FitHoleMaterials(r);
+            Assert.AreEqual(1, r.sharedMaterials.Length);
+        }
+        finally { Object.DestroyImmediate(go); }
+        Assert.Greater(SkyCannonView.HatchSwingDegrees, 90f);
+    }
+}

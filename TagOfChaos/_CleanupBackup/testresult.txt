@@ -1,1 +1,2 @@
-done passed=47 failed=0
+done passed=17 failed=1
+FAIL EscapeTests.TestMap_BuildingsAndExitsReachable("CandyForest") ::   Building_Q2    Expected: True    But was:  False  

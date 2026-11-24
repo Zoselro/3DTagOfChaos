@@ -322,4 +322,49 @@ public class Request103Tests
         try { Assert.AreEqual(2, ChestRules.Compact(new Transform[] { null, x.transform, null, y.transform }).Length); }
         finally { Object.DestroyImmediate(x); Object.DestroyImmediate(y); }
     }
+
+    // §103.8 받침대·턱 묻힘 + 버터 공장 문(사용자 보고)
+    [Test]
+    public void HobPlinths_NoSunkCellsLeft_AndGapsClosed()
+    {
+        UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/Maps/HeavenOfBakery.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
+        foreach (QuadrantBuilding q in Object.FindObjectsByType<QuadrantBuilding>(FindObjectsSortMode.None))
+        {
+            Assert.IsNotNull(q.transform.Find(HobPlinthFill.GroupName), q.name + " fill");
+            Assert.AreEqual(0, HobPlinthFill.Sunk(q).Count, q.name + " no sunk cells");
+        }
+        var filled = new List<HobPlinthFill.Column> { new HobPlinthFill.Column { I = 0, J = 0, Top = 1.8f }, new HobPlinthFill.Column { I = 3, J = 0, Top = 1.9f }, new HobPlinthFill.Column { I = 0, J = 5, Top = 1.8f }, new HobPlinthFill.Column { I = 10, J = 5, Top = 1.8f } };
+        var empty = new HashSet<(int, int)> { (1, 0), (2, 0) };
+        for (int i = 1; i < 10; i++) empty.Add((i, 5));
+        var add = HobPlinthFill.CloseGaps(filled, empty);
+        Assert.AreEqual(2, add.Count, "1 m slot between ledges closed, 4.5 m passage left open");
+        Assert.IsTrue(add.All(c => c.J == 0 && Mathf.Approximately(c.Top, 1.8f)));
+    }
+
+    [Test]
+    public void FifthBuildings_DoorwayClearForCapsule()
+    {
+        foreach (string map in MeshyBuildingSetup.Maps)
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"Assets/Scenes/Maps/{map}.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
+            InteractableDoor door = Object.FindObjectsByType<InteractableDoor>(FindObjectsSortMode.None).FirstOrDefault(d => d.GetComponentsInChildren<Collider>().Any(c => c.name.StartsWith("Leaf_")) && d.transform.root.GetComponentsInChildren<Transform>(true).Any(t => t.name.StartsWith("COL_B5_")));
+            Assert.IsNotNull(door, map);
+            Transform building = door.transform; while (building.parent != null && building.GetComponentsInChildren<MeshCollider>(true).All(c => !c.name.StartsWith("COL_B5_"))) building = building.parent;
+            Assert.IsTrue(MeshyBuildingSetup.DoorwayBounds(building, out Bounds b), map);
+            // 문을 연 셈 치고 문짝 충돌체를 끄고, 문 구멍 가운데 줄을 키 2 m·반지름 0.46 m 캡슐로 앞뒤 훑기
+            var leaves = door.GetComponentsInChildren<Collider>().Where(c => c.name.StartsWith("Leaf_")).ToList();
+            foreach (Collider c in leaves) c.enabled = false;
+            try
+            {
+                Physics.SyncTransforms();
+                float floor = b.min.y + 0.05f;
+                Vector3 c0 = new Vector3(b.center.x, floor + 0.5f, b.center.z), c1 = c0 + Vector3.up * 1.0f;
+                Vector3 thin = b.extents.x < b.extents.z ? Vector3.right : Vector3.forward;
+                foreach (Collider hit in Physics.OverlapCapsule(c0, c1, 0.46f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    Assert.Fail($"{map}: {hit.name} blocks the doorway");
+            }
+            finally { foreach (Collider c in leaves) c.enabled = true; }
+            foreach (InteriorItem it in FifthInteriorLayout.For(map).Items) Assert.AreNotEqual(Wall.FrontWest, map == "HeavenOfBakery" ? it.Wall : Wall.Back, "butter: nothing at the doorway (stairs side)");
+        }
+    }
 }

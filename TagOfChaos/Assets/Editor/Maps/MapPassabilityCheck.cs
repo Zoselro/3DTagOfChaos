@@ -14,6 +14,9 @@ using UnityEngine.SceneManagement;
 // 몸 크기(Body)를 여러 개 주면 한 번의 격자로 몸마다 따로 검사한다 — 앞으로 만들 캐릭터 크기 범위(Request1009Plan.md §28.10).
 public static class MapPassabilityCheck
 {
+    // §104 풀밭 수풀·버섯(ItemSurface 층)도 캐릭터와 부딪히므로 통행 검사에 넣는다(모든 층)
+    private const int WalkMask = ~0;
+
     // 플레이어 캐릭터 몸(캡슐 반경·키·한 번에 오르는 높이)
     public readonly struct Body
     {
@@ -386,7 +389,7 @@ public static class MapPassabilityCheck
     // 위에서 아래로 훑어 걸을 수 있는 면(법선 y ≥ 0.7)마다 쿠키·괴물이 설 수 있는지 본다. 아래층부터.
     private static Node[] FindNodes(Vector3 p, Body[] bodies)
     {
-        RaycastHit[] hits = Physics.RaycastAll(new Vector3(p.x, 300f, p.z), Vector3.down, 400f, ~0, QueryTriggerInteraction.Ignore);
+        RaycastHit[] hits = Physics.RaycastAll(new Vector3(p.x, 300f, p.z), Vector3.down, 400f, WalkMask, QueryTriggerInteraction.Ignore);
         var list = new List<Node>();
         bool first = true;
         foreach (RaycastHit h in hits.OrderBy(h => h.point.y))
@@ -425,7 +428,7 @@ public static class MapPassabilityCheck
             Vector3 o = feet + Vector3.up * 1f;
             foreach (Vector3 dir in Around)
             {
-                if (!Physics.Raycast(o, dir, out RaycastHit hit, 80f, ~0, QueryTriggerInteraction.Ignore)) return false;
+                if (!Physics.Raycast(o, dir, out RaycastHit hit, 80f, WalkMask, QueryTriggerInteraction.Ignore)) return false;
                 if (Vector3.Dot(hit.normal, dir) <= 0f) return false;
             }
             return true;
@@ -442,8 +445,8 @@ public static class MapPassabilityCheck
         Vector3 b = feet + Vector3.up * Mathf.Max(radius + 0.15f, height - radius);
         // 길이 0인 캡슐은 PhysX가 메시 경사면에 닿는다고 잘못 보는 일이 있어(5 cm 이상 떨어져도) 구로 잰다
         int count = (b - a).sqrMagnitude < 1e-6f
-            ? Physics.OverlapSphereNonAlloc(a, radius, overlapBuffer, ~0, QueryTriggerInteraction.Ignore)
-            : Physics.OverlapCapsuleNonAlloc(a, b, radius, overlapBuffer, ~0, QueryTriggerInteraction.Ignore);
+            ? Physics.OverlapSphereNonAlloc(a, radius, overlapBuffer, WalkMask, QueryTriggerInteraction.Ignore)
+            : Physics.OverlapCapsuleNonAlloc(a, b, radius, overlapBuffer, WalkMask, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
             if (!IsWalkableGround(overlapBuffer[i])) return false;
         return true;
@@ -521,7 +524,7 @@ public static class MapPassabilityCheck
         Vector3 p1 = new Vector3(a.x, y + r + 0.1f, a.z), p2 = new Vector3(a.x, y + body.Height - r, a.z);
         Vector3 dir = b - a;
         dir.y = 0f;
-        foreach (RaycastHit hit in Physics.CapsuleCastAll(p1, p2, r, dir.normalized, dir.magnitude, ~0, QueryTriggerInteraction.Ignore))
+        foreach (RaycastHit hit in Physics.CapsuleCastAll(p1, p2, r, dir.normalized, dir.magnitude, WalkMask, QueryTriggerInteraction.Ignore))
             if (!IsWalkableGround(hit.collider)) return false;
         return true;
     }
@@ -531,7 +534,7 @@ public static class MapPassabilityCheck
     {
         Vector3 mid = (a + b) * 0.5f;
         float top = Mathf.Max(ya, yb) + 0.5f;
-        if (!Physics.Raycast(new Vector3(mid.x, top, mid.z), Vector3.down, out RaycastHit hit, Mathf.Abs(ya - yb) + 1.5f, ~0, QueryTriggerInteraction.Ignore))
+        if (!Physics.Raycast(new Vector3(mid.x, top, mid.z), Vector3.down, out RaycastHit hit, Mathf.Abs(ya - yb) + 1.5f, WalkMask, QueryTriggerInteraction.Ignore))
             return false;
         float expected = (ya + yb) * 0.5f;
         return Mathf.Abs(hit.point.y - expected) <= 0.25f * Mathf.Abs(ya - yb) + 0.05f;

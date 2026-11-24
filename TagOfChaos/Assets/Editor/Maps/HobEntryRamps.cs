@@ -204,9 +204,25 @@ public static class HobEntryRamps
     // 턱 앞 모서리 점들(d, 높이)에 직선을 맞춘다(최소제곱) → 그 선이 땅(0)에 닿는 d0와 꼭대기(dTop, top). 경사판 윗면 = 이 선(턱 모서리를 지난다).
     public static bool FitNosing(List<Profile> p, out float dStart, out float dTop, out float top, out int steps)
     {
+        // §104 시작 턱 후보를 모두 시도해 턱이 가장 많은 계단을 고른다 — 예전엔 바깥에서 처음 만난 턱(화분 등)에서 시작해
+        // 12 m 규칙에 걸려 진짜 계단(밀 공장 입구 턱 4개)을 놓쳤다.
         dStart = dTop = top = 0f; steps = 0;
-        int i0 = p.FindIndex(x => x.Vis > 0.15f && x.Vis < 2.0f);
-        if (i0 < 0) return false;
+        bool found = false;
+        for (int s0 = 0; s0 < p.Count; s0++)
+        {
+            if (p[s0].Vis <= 0.15f || p[s0].Vis >= 2.0f) continue;
+            if (s0 > 0 && p[s0].Vis - p[s0 - 1].Vis <= StepJump) continue;   // 턱 앞 모서리에서만 시작
+            if (!FitFrom(p, s0, out float ds, out float dt, out float tp, out int st)) continue;
+            float run = ds - dt, slope = Mathf.Atan2(tp, Mathf.Max(0.01f, run)) * Mathf.Rad2Deg;
+            if (run < MinRun || run > MaxRun || slope < MinSlope || slope > MaxSlope) continue;   // 계단다운 맞춤만
+            if (st > steps) { steps = st; dStart = ds; dTop = dt; top = tp; found = true; }
+        }
+        return found;
+    }
+
+    private static bool FitFrom(List<Profile> p, int i0, out float dStart, out float dTop, out float top, out int steps)
+    {
+        dStart = dTop = top = 0f; steps = 0;
         var pts = new List<Vector2> { new Vector2(p[i0].D, p[i0].Vis) };
         float level = p[i0].Vis; dTop = p[i0].D; top = level;
         for (int i = i0 + 1; i < p.Count; i++)

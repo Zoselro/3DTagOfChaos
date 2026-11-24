@@ -104,7 +104,7 @@ public class Camera_Ctrl : MonoBehaviour
         // 회전 보간(Slerp) 뒤 쿼터니언이 아주 살짝 정규화가 깨지면 SphereCast가 'IsNormalized(direction)' 단언을 띄운다
         if (dir.sqrMagnitude < 1e-8f) return want;
         dir.Normalize();
-        int n = Physics.SphereCastNonAlloc(from, CamRadius, dir, m_CamHits, want, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        int n = Physics.SphereCastNonAlloc(from, CamRadius, dir, m_CamHits, want, GameLayers.WithoutItemSurface(Physics.DefaultRaycastLayers), QueryTriggerInteraction.Ignore);   // §104 풀밭 장식(아이템 받침)은 카메라를 막지 않는다
         float best = want;
         for (int i = 0; i < n; i++)
         {

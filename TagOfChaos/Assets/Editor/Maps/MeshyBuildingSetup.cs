@@ -148,6 +148,140 @@ public static class MeshyBuildingSetup
         Strip(t);
     }
 
+    // 겉 충돌(COL_B5_*_Shell, 줄인 사본)의 문 구멍이 실제 문보다 훨씬 낮아(문지방 위 1.44 m) 키 2 m 캡슐 머리가 문틀에 걸렸다(사용자 보고, 버터 공장).
+    // 닫힌 문짝 충돌체(Leaf_L·R)가 차지하는 부피를 문 앞뒤로 DoorDepth만큼 늘린 상자 안에 무게중심이 있는 껍데기 삼각형을 지운 사본을 쓴다(원본 메시는 그대로).
+    public const float DoorDepth = 1.2f;
+    public const string ShellCutFolder = "Assets/09. Environment/Escape/Models/Buildings/Generated";
+
+    public static int CutShellDoorway(MeshCollider shell, Bounds doorWorld)
+    {
+        Mesh src = shell.sharedMesh;
+        if (src == null) return 0;
+        string basePath = AssetDatabase.GetAssetPath(src);
+        if (src.name.EndsWith("_DoorCut"))
+        {
+            var orig = AssetDatabase.LoadAllAssetsAtPath(basePath).OfType<Mesh>().FirstOrDefault(m => m.name == src.name.Replace("_DoorCut", ""));
+            if (orig == null)
+                foreach (string g in AssetDatabase.FindAssets(src.name.Replace("_DoorCut", "") + " t:Mesh"))
+                {
+                    orig = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GUIDToAssetPath(g)).OfType<Mesh>().FirstOrDefault(m => m.name == src.name.Replace("_DoorCut", ""));
+                    if (orig != null) break;
+                }
+            if (orig != null) src = orig;
+        }
+        Matrix4x4 m2w = shell.transform.localToWorldMatrix;
+        Vector3[] v = src.vertices;
+        Mesh cut = Object.Instantiate(src);
+        cut.name = src.name + "_DoorCut";
+        int removed = 0;
+        for (int sub = 0; sub < src.subMeshCount; sub++)
+        {
+            int[] t = src.GetTriangles(sub);
+            var keep = new List<int>(t.Length);
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                Vector3 c = (m2w.MultiplyPoint3x4(v[t[i]]) + m2w.MultiplyPoint3x4(v[t[i + 1]]) + m2w.MultiplyPoint3x4(v[t[i + 2]])) / 3f;
+                if (doorWorld.Contains(c)) { removed++; continue; }
+                keep.Add(t[i]); keep.Add(t[i + 1]); keep.Add(t[i + 2]);
+            }
+            cut.SetTriangles(keep, sub);
+        }
+        cut.RecalculateBounds();
+        if (!AssetDatabase.IsValidFolder(ShellCutFolder)) AssetDatabase.CreateFolder("Assets/09. Environment/Escape/Models/Buildings", "Generated");
+        string path = $"{ShellCutFolder}/{cut.name}.asset";
+        AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(cut, path);
+        shell.sharedMesh = cut;
+        return removed;
+    }
+
+    // 문짝(InteractableDoor 아래 Leaf_*) 닫힌 자세의 충돌체 경계 → 문 구멍 상자(문지방 바로 위부터, 앞뒤 DoorDepth)
+    public static bool DoorwayBounds(Transform building, out Bounds b)
+    {
+        b = default; bool any = false;
+        foreach (InteractableDoor d in building.GetComponentsInChildren<InteractableDoor>(true))
+            foreach (Collider c in d.GetComponentsInChildren<Collider>(true))
+                if (c.name.StartsWith("Leaf_")) { if (!any) { b = c.bounds; any = true; } else b.Encapsulate(c.bounds); }
+        if (!any) return false;
+        Vector3 e = b.extents;
+        // 얇은 축(문 두께 방향)만 늘린다
+        if (e.x < e.z) e.x = DoorDepth; else e.z = DoorDepth;
+        b.extents = e + new Vector3(0f, 0.05f, 0f);
+        return true;
+    }
+
+    [MenuItem("Tools/TagOfChaos/Maps/Fifth Buildings: Ramp Meets Door Sill")]
+    public static void MeetLandingMenu() => Debug.Log(MeetLandingAll());
+
+    // 세 맵 씬의 5번째 건물(맵에 풀어 놓은 사본)마다 경사판 끝을 문지방에 맞춘다
+    public static string MeetLandingAll()
+    {
+        var report = new List<string>();
+        foreach (string map in Maps)
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"Assets/Scenes/Maps/{map}.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
+            Physics.SyncTransforms();
+            foreach (BoxCollider box in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<BoxCollider>(true)).Where(c => c.name.StartsWith("COL_BOX_") && c.name.EndsWith("_Ramp")))
+            {
+                float extra = TrimSillLip(box);
+                report.Add($"{map}/{box.name} −{extra:F2} m");
+                if (extra > 0f) EditorUtility.SetDirty(box);
+            }
+            foreach (MeshCollider shell in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<MeshCollider>(true)).Where(c => c.name.StartsWith("COL_B5_") && c.name.EndsWith("_Shell")))
+            {
+                Transform building = shell.transform.parent;
+                while (building != null && building.GetComponentInChildren<InteractableDoor>(true) == null) building = building.parent;
+                if (building != null && DoorwayBounds(building, out Bounds door))
+                    report.Add($"{map}/{shell.name} door cut {CutShellDoorway(shell, door)} tris");
+            }
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+        }
+        AssetDatabase.SaveAssets();
+        return "[MeshyBuildingSetup] sill lip trimmed: " + string.Join(", ", report);
+    }
+
+    // 5번째 건물 문 앞 경사판(COL_BOX_*_Ramp)과 문지방 상자: 경사판은 문지방 윗면 높이에 닿지만, 문지방 상자 앞면이 그 만나는 곳보다
+    // 0.5 m 바깥(경사판 위)으로 나와 경사판 위에 0.2 m 턱이 생겨 캡슐이 걸려 못 들어갔다(사용자 보고, 버터 공장).
+    // 경사판 높은 끝(= 문지방 높이에 닿는 곳)보다 바깥으로 나온 같은 높이(±5 cm)의 상자 앞면을 그 자리까지 당긴다. 돌려준 값 = 줄인 길이 합(m).
+    public static float TrimSillLip(BoxCollider ramp)
+    {
+        Transform t = ramp.transform;
+        float half = ramp.size.z / 2f;
+        Vector3 a = t.TransformPoint(ramp.center + new Vector3(0f, ramp.size.y / 2f, half)), b = t.TransformPoint(ramp.center + new Vector3(0f, ramp.size.y / 2f, -half));
+        Vector3 high = a.y >= b.y ? a : b, low = a.y >= b.y ? b : a;
+        Vector3 down = new Vector3(low.x - high.x, 0f, low.z - high.z).normalized;   // 경사판 아래쪽(바깥) 방향
+        float width = ramp.size.x * t.lossyScale.x / 2f;
+        Vector3 side = Vector3.Cross(Vector3.up, down);
+        float total = 0f;
+        Transform root = t.root;
+        foreach (BoxCollider box in root.GetComponentsInChildren<BoxCollider>(true))
+        {
+            if (box == ramp) continue;
+            Bounds wb = box.bounds;
+            if (Mathf.Abs(wb.max.y - high.y) > 0.05f) continue;                         // 문지방(경사판 끝 높이와 같은 윗면)
+            if (Mathf.Abs(Vector3.Dot(wb.center - high, side)) > width + wb.extents.magnitude) continue;
+            // 상자 축 중 아래쪽 방향과 가장 나란한 축
+            Transform bt = box.transform;
+            Vector3[] axes = { bt.right, bt.up, bt.forward };
+            int k = 0; float best = 0f;
+            for (int i = 0; i < 3; i++) { float d = Mathf.Abs(Vector3.Dot(axes[i], down)); if (d > best) { best = d; k = i; } }
+            if (best < 0.95f) continue;
+            float sgn = Mathf.Sign(Vector3.Dot(axes[k], down));
+            float scale = k == 0 ? bt.lossyScale.x : k == 1 ? bt.lossyScale.y : bt.lossyScale.z;
+            float halfLen = box.size[k] * scale / 2f;
+            Vector3 faceWorld = bt.TransformPoint(box.center) + axes[k] * sgn * halfLen;       // 바깥쪽 앞면
+            float over = Vector3.Dot(faceWorld - high, down);                                   // 만나는 곳보다 바깥으로 나온 길이
+            if (over <= 0.01f || over > 2f * halfLen) continue;
+            Vector3 size = box.size, center = box.center;
+            size[k] -= over / scale;
+            center[k] -= sgn * over / 2f / scale;
+            box.size = size; box.center = center;
+            total += over;
+        }
+        return total;
+    }
+
     private static void ToMeshCollider(Transform t)
     {
         var mf = t.GetComponent<MeshFilter>();

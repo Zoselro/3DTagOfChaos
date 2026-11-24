@@ -62477,9 +62477,21 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4692103243066272526, guid: fd19aa0896fec774aaf13a177075a403, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 5a1b0a3d57fc9f043a711abef1e93832, type: 2}
     - target: {fileID: 4907420609200394831, guid: fd19aa0896fec774aaf13a177075a403, type: 3}
       propertyPath: m_Name
       value: B5_ChocolateFactory
+      objectReference: {fileID: 0}
+    - target: {fileID: 5671606740906106957, guid: fd19aa0896fec774aaf13a177075a403, type: 3}
+      propertyPath: m_Size.z
+      value: 4.3640594
+      objectReference: {fileID: 0}
+    - target: {fileID: 5671606740906106957, guid: fd19aa0896fec774aaf13a177075a403, type: 3}
+      propertyPath: m_Center.z
+      value: 5.6820297
       objectReference: {fileID: 0}
     - target: {fileID: 7575346226372120120, guid: fd19aa0896fec774aaf13a177075a403, type: 3}
       propertyPath: m_LocalPosition.x

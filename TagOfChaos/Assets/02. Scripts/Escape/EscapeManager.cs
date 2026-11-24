@@ -801,6 +801,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     public bool IsReachableGround(Vector3 p)
     {
         if (IsOutsideMap(p, -0.5f) || InMonsterRoom(p)) return false;
+        if (!HasGroundBelow(p)) return false;   // §104 하늘 섬 밖 허공(아래 60 m에 아무것도 없음) — 예전엔 "바닥 = 제자리"로 봐 아이템이 공중에 떴다
         Vector3 floor = SnapToGround(new Vector3(p.x, p.y - 0.05f, p.z));
         return p.y - floor.y <= ReachableHeight + 0.5f;
     }
@@ -883,6 +884,13 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         }
         ground = new Vector3(from.x, best, from.z);
         return !float.IsNegativeInfinity(best);
+    }
+
+    public static bool HasGroundBelow(Vector3 pos)
+    {
+        foreach (RaycastHit h in Physics.RaycastAll(pos + Vector3.up * 3f, Vector3.down, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (h.collider.GetComponentInParent<IGameCharacter>() == null && h.collider.GetComponentInParent<DecoyView>() == null && h.point.y <= pos.y + 1.5f) return true;
+        return false;
     }
 
     public Vector3 SnapToGround(Vector3 pos)

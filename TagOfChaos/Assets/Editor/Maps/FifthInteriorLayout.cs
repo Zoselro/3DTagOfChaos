@@ -42,8 +42,8 @@ public static class FifthInteriorLayout
             new InteriorItem("HOB_Barrel", Wall.Back, 0.92f, 1.5f),
             new InteriorItem("HOB_JamShelf", Wall.West, 0.25f, 3.2f),
             new InteriorItem("HOB_AlmondShelf", Wall.West, 0.62f, 3.2f),
-            new InteriorItem("HOB_WorkTable", Wall.FrontWest, 0.5f, 1.2f),
-            new InteriorItem("HOB_Barrel", Wall.FrontWest, 0.08f, 1.5f),
+            new InteriorItem("HOB_WorkTable", Wall.East, 0.45f, 1.2f),   // 예전 FrontWest — 서쪽에 계단이 있어 문틀 안에 놓여 입구를 막았다(사용자 보고)
+            new InteriorItem("HOB_Barrel", Wall.East, 0.85f, 1.5f),
             new InteriorItem("HOB_FlourSack", Wall.FrontEast, 0.9f, 1.1f),
             new InteriorItem("HOB_Crate", Wall.Upper, 0.10f, 1.3f),
             new InteriorItem("HOB_Sack", Wall.Upper, 0.25f, 1.1f),
@@ -96,6 +96,19 @@ public static class FifthInteriorLayout
             return map + ": " + note;
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // 맵에 풀어 놓은 사본(프리팹 연결 없음)에도 같은 배치를 다시 놓는다 — Interior_Props의 부모 = 건물 뿌리
+    public static string ApplyScene(string map)
+    {
+        IInteriorLayout layout = For(map);
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"Assets/Scenes/Maps/{map}.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
+        Transform props = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Transform>(true)).FirstOrDefault(t => t.name == PropsName);
+        if (layout == null || props == null) return map + ": no scene copy";
+        string note = Place(props.parent.gameObject, layout);
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+        UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+        return map + " scene: " + note;
     }
 
     private static string Place(GameObject root, IInteriorLayout layout)
@@ -223,8 +236,12 @@ public static class FifthInteriorLayout
                 }
                 case Wall.West: return new Vector3(x0 + hx + Margin, y, Mathf.Lerp(z0 + hz + Margin, z1 - hz - Margin - 3f, it.Along));
                 case Wall.East: return new Vector3(x1 - hx - Margin, y, Mathf.Lerp(z0 + hz + Margin, z1 - hz - Margin - 3f, it.Along));
-                case Wall.FrontWest: return new Vector3(Mathf.Lerp(x0 + hx + Margin, -2.6f - hx - 0.2f, it.Along), y, z1 - hz - Margin);
-                default: return new Vector3(Mathf.Lerp(2.6f + hx + 0.2f, x1 - hx - Margin, it.Along), y, z1 - hz - Margin);
+                case Wall.FrontWest:
+                    if (x0 + hx + Margin > -2.6f - hx - 0.2f) return Anchor(new InteriorItem(it.Name, Wall.East, it.Along, it.Height, it.Yaw, it.Lift), b);   // 계단 때문에 자리가 없다 — 문틀에 놓지 않고 옆벽으로
+                    return new Vector3(Mathf.Lerp(x0 + hx + Margin, -2.6f - hx - 0.2f, it.Along), y, z1 - hz - Margin);
+                default:
+                    if (2.6f + hx + 0.2f > x1 - hx - Margin) return Anchor(new InteriorItem(it.Name, Wall.West, it.Along, it.Height, it.Yaw, it.Lift), b);
+                    return new Vector3(Mathf.Lerp(2.6f + hx + 0.2f, x1 - hx - Margin, it.Along), y, z1 - hz - Margin);
             }
         }
 

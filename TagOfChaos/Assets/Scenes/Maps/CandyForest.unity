@@ -4090,9 +4090,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -106.588, y: 0.074998856, z: -77.44069}
-  - {x: -105.29357, y: 0.074998856, z: -76.50024}
-  - {x: -107.88242, y: 0.074998856, z: -78.38114}
+  - {x: -106.588, y: 0.18962088, z: -77.44069}
+  - {x: -105.29357, y: 0.1490487, z: -76.50024}
+  - {x: -107.88242, y: 0.14818501, z: -78.38114}
 --- !u!1 &89800160
 GameObject:
   m_ObjectHideFlags: 0
@@ -19994,7 +19994,11 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 2218836780647811844, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 3483838875562495542, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 9052973908693992807, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 2508094049701452094, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
@@ -22229,7 +22233,11 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 2218836780647811844, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 3483838875562495542, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 9052973908693992807, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 2508094049701452094, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
@@ -23779,7 +23787,11 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 2218836780647811844, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 3483838875562495542, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 9052973908693992807, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 2508094049701452094, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
@@ -31418,9 +31430,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 77.749725, y: -0.0000019073486, z: 107.53905}
-  - {x: 76.81229, y: -0.0000019073486, z: 106.24243}
-  - {x: 78.687164, y: -0.0000019073486, z: 108.83566}
+  - {x: 77.749725, y: 0.074998856, z: 107.53905}
+  - {x: 76.81229, y: 0.44999886, z: 106.24243}
+  - {x: 78.687164, y: 0.24766073, z: 108.83566}
 --- !u!1 &595562850
 GameObject:
   m_ObjectHideFlags: 0
@@ -31984,9 +31996,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -77.7, y: -0.0000019073486, z: 51.3}
-  - {x: -76.76747, y: -0.0000019073486, z: 49.999847}
-  - {x: -78.63252, y: -0.0000019073486, z: 52.60015}
+  - {x: -77.7, y: 0.19058438, z: 51.3}
+  - {x: -76.76747, y: 0.028132405, z: 49.999847}
+  - {x: -78.63252, y: 0.20744717, z: 52.60015}
 --- !u!1001 &601111100
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -34953,9 +34965,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 47.8, y: 0.074998856, z: -37.4}
-  - {x: 46.859543, y: 0.074998856, z: -36.105576}
-  - {x: 48.740456, y: 0.074998856, z: -38.694427}
+  - {x: 47.8, y: 0.39612794, z: -37.4}
+  - {x: 46.859543, y: 0.14999962, z: -36.105576}
+  - {x: 48.740456, y: 0.18958762, z: -38.694427}
 --- !u!1001 &645433914
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -36461,9 +36473,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -21.8, y: -0.0000019073486, z: 71.4}
-  - {x: -20.867474, y: -0.0000019073486, z: 70.099846}
-  - {x: -22.732525, y: -0.0000019073486, z: 72.70016}
+  - {x: -21.8, y: 0.14195335, z: 71.4}
+  - {x: -20.867474, y: 0.074998856, z: 70.099846}
+  - {x: -22.732525, y: 0.2205118, z: 72.70016}
 --- !u!1 &665141658
 GameObject:
   m_ObjectHideFlags: 0
@@ -39092,8 +39104,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   spots:
   - {x: 64.9, y: 0.074998856, z: -61}
-  - {x: 63.959545, y: 0.074998856, z: -59.705574}
-  - {x: 65.840454, y: 0.074998856, z: -62.294426}
+  - {x: 63.959545, y: 0.14703017, z: -59.705574}
+  - {x: 66.03262, y: 0.1027952, z: -60.1771}
 --- !u!1 &727242509
 GameObject:
   m_ObjectHideFlags: 0
@@ -48176,9 +48188,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -98.9, y: 0.074998856, z: -37.5}
-  - {x: -97.605576, y: 0.074998856, z: -36.559544}
-  - {x: -100.19443, y: 0.074998856, z: -38.440456}
+  - {x: -98.9, y: 0.38611397, z: -37.5}
+  - {x: -97.605576, y: 0.1306632, z: -36.559544}
+  - {x: -100.19443, y: 0.16137064, z: -38.440456}
 --- !u!1001 &895928852
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -50030,7 +50042,11 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 2218836780647811844, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 3483838875562495542, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 9052973908693992807, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 2508094049701452094, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
@@ -64153,9 +64169,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 30.1, y: 0.074998856, z: -50.3}
-  - {x: 29.159544, y: 0.074998856, z: -49.005573}
-  - {x: 31.040457, y: 0.074998856, z: -51.594425}
+  - {x: 30.255003, y: 0.074998856, z: -49.835}
+  - {x: 29.159544, y: 0.10110159, z: -49.005573}
+  - {x: 31.232624, y: 0.074998856, z: -49.4771}
 --- !u!1 &1199684387
 GameObject:
   m_ObjectHideFlags: 0
@@ -65220,9 +65236,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -82, y: 0.074998856, z: -25.2}
-  - {x: -80.705574, y: 0.074998856, z: -24.259544}
-  - {x: -83.294426, y: 0.074998856, z: -26.140457}
+  - {x: -82, y: 0.1999727, z: -25.2}
+  - {x: -80.705574, y: 0.25693318, z: -24.259544}
+  - {x: -83.294426, y: 0.44999886, z: -26.140457}
 --- !u!1 &1208584075
 GameObject:
   m_ObjectHideFlags: 0
@@ -68777,7 +68793,11 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 2218836780647811844, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 3483838875562495542, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 9052973908693992807, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 2508094049701452094, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
@@ -70814,7 +70834,11 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 2218836780647811844, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 3483838875562495542, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 9052973908693992807, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
+    - {fileID: 2508094049701452094, guid: 8975dcf222731de4fbac1d8599f22071, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
@@ -73196,9 +73220,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -77.13168, y: -0.0000019073486, z: 107.53905}
-  - {x: -76.19916, y: -0.0000019073486, z: 106.23889}
-  - {x: -78.06421, y: -0.0000019073486, z: 108.8392}
+  - {x: -77.13168, y: 0.0070650736, z: 107.53905}
+  - {x: -76.19916, y: 0.012515543, z: 106.23889}
+  - {x: -78.478294, y: 0.2674443, z: 108.80659}
 --- !u!1001 &1359412051
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -77976,9 +78000,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 30.1, y: 0.074998856, z: -50.3}
-  - {x: 29.159544, y: 0.074998856, z: -49.005573}
-  - {x: 31.040457, y: 0.074998856, z: -51.594425}
+  - {x: 30.255003, y: 0.074998856, z: -49.835}
+  - {x: 29.159544, y: 0.10110159, z: -49.005573}
+  - {x: 31.232624, y: 0.074998856, z: -49.4771}
 --- !u!1001 &1470795849
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -78474,9 +78498,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -58.5, y: -0.0000019073486, z: 120.9}
-  - {x: -57.567474, y: -0.0000019073486, z: 119.599846}
-  - {x: -59.432526, y: -0.0000019073486, z: 122.20016}
+  - {x: -58.5, y: 0.074998856, z: 120.9}
+  - {x: -57.567474, y: 0.074998856, z: 119.599846}
+  - {x: -59.432526, y: 0.22104147, z: 122.20016}
 --- !u!1 &1476466878
 GameObject:
   m_ObjectHideFlags: 0
@@ -78613,9 +78637,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 77.44068, y: 0.074998856, z: -106.588005}
-  - {x: 76.50023, y: 0.074998856, z: -105.29358}
-  - {x: 78.381134, y: 0.074998856, z: -107.88243}
+  - {x: 77.3513, y: 0.074998856, z: -106.58162}
+  - {x: 76.50023, y: 0.0844139, z: -105.29358}
+  - {x: 78.304344, y: 0.074998856, z: -105.33478}
 --- !u!1001 &1476700899
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -83248,9 +83272,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 107.58799, y: -0.0000019073486, z: 77.440704}
-  - {x: 106.289406, y: -0.0000019073486, z: 76.506}
-  - {x: 108.88657, y: -0.0000019073486, z: 78.37541}
+  - {x: 107.58799, y: 0.008130802, z: 77.440704}
+  - {x: 106.289406, y: 0.25746304, z: 76.506}
+  - {x: 108.88657, y: 0.03885732, z: 78.37541}
 --- !u!1001 &1562323623
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -90451,9 +90475,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 58.8, y: 0.074998856, z: -80.9}
-  - {x: 57.859543, y: 0.074998856, z: -79.605576}
-  - {x: 59.740456, y: 0.074998856, z: -82.19443}
+  - {x: 58.8, y: 0.16367523, z: -80.9}
+  - {x: 57.859543, y: 0.2544047, z: -79.605576}
+  - {x: 59.740456, y: 0.3579902, z: -82.19443}
 --- !u!1001 &1723532665
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -93630,9 +93654,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -82.6, y: 0.074998856, z: -60}
-  - {x: -81.30557, y: 0.074998856, z: -59.059544}
-  - {x: -83.894424, y: 0.074998856, z: -60.940456}
+  - {x: -82.6, y: 0.37587857, z: -60}
+  - {x: -81.30557, y: 0.1262295, z: -59.059544}
+  - {x: -83.894424, y: 0.27545664, z: -60.940456}
 --- !u!1001 &1773113637
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -96125,9 +96149,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -35.6, y: -0.0000019073486, z: 35.8}
-  - {x: -34.667473, y: -0.0000019073486, z: 34.499847}
-  - {x: -36.532524, y: -0.0000019073486, z: 37.10015}
+  - {x: -35.6, y: 0.2126156, z: 35.8}
+  - {x: -34.667473, y: 0.05863268, z: 34.499847}
+  - {x: -36.532524, y: 0.06434762, z: 37.10015}
 --- !u!1001 &1814524241
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -104545,9 +104569,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 87, y: 0.074998856, z: -45}
-  - {x: 86.05955, y: 0.074998856, z: -43.705574}
-  - {x: 87.94045, y: 0.074998856, z: -46.294426}
+  - {x: 87, y: 0.10995526, z: -45}
+  - {x: 86.05955, y: 0.09378974, z: -43.705574}
+  - {x: 87.94045, y: 0.12514398, z: -46.294426}
 --- !u!1001 &1951311284
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -104688,9 +104712,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: -82, y: 0.074998856, z: -25.2}
-  - {x: -80.705574, y: 0.074998856, z: -24.259544}
-  - {x: -83.294426, y: 0.074998856, z: -26.140457}
+  - {x: -82, y: 0.1999727, z: -25.2}
+  - {x: -80.705574, y: 0.25693318, z: -24.259544}
+  - {x: -83.294426, y: 0.44999886, z: -26.140457}
 --- !u!1001 &1954144463
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -107227,9 +107251,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 105.8, y: 0.074998856, z: -62}
-  - {x: 104.85955, y: 0.074998856, z: -60.705574}
-  - {x: 106.740456, y: 0.074998856, z: -63.294426}
+  - {x: 105.8, y: 0.5794327, z: -62}
+  - {x: 104.85955, y: 0.25897992, z: -60.705574}
+  - {x: 106.42483, y: 0.5246666, z: -63.187912}
 --- !u!1001 &2009230001
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -111357,9 +111381,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spots:
-  - {x: 73, y: 0.074998856, z: -19.1}
-  - {x: 72.05955, y: 0.074998856, z: -17.805573}
-  - {x: 73.94045, y: 0.074998856, z: -20.394428}
+  - {x: 73, y: 0.12890528, z: -19.1}
+  - {x: 72.05955, y: 0.2550167, z: -17.805573}
+  - {x: 73.94045, y: 0.10359829, z: -20.394428}
 --- !u!4 &2088244078 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3698710300874395099, guid: 71776e4b5a6daba4fa1b9839bfddbbad, type: 3}

@@ -357,7 +357,7 @@ public sealed class EscapeAuthority
                     || State.HasLeftMap(actor) || cookie.IsBroken;
         float last = groundY.TryGetValue(actor, out float g) ? g : pos.y;
         float next = SkyFallRules.UpdateGroundY(last, pos.y, vy, skip);
-        if (next == pos.y && !skip && vy > -SkyFallRules.FallSpeed) groundPos[actor] = pos;   // R2 마지막으로 디딘 자리
+        if (next == pos.y && !skip && vy > -SkyFallRules.FallSpeed && OnGround(pos)) groundPos[actor] = pos;   // R2 마지막으로 디딘 자리(§104: 발밑에 땅이 있을 때만 — 가장자리에서 막 떨어지기 시작한 허공 자리를 적으면 아이템이 공중에 떴다)
         groundY[actor] = next;
         if (skip || fallJudged.Contains(actor)) return;
         if (!SkyFallRules.Dies(true, next, pos.y, gliding)) return;
@@ -367,6 +367,9 @@ public sealed class EscapeAuthority
         AuthorityProps.SetPlayer(p, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Fall } });
         Debug.Log($"[EscapeAuthority] Actor {actor} fell {next - pos.y:F1} m without a paraglider — broken (Fall).");
     }
+
+    public const float GroundProbe = 0.8f;
+    private static bool OnGround(Vector3 pos) => Physics.Raycast(pos + Vector3.up * 0.3f, Vector3.down, 0.3f + GroundProbe, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
     // R2: 떨어져 부서졌거나 활공 중 잡히면 들고 있던 것은 마지막으로 디딘 땅에(없으면 지금 자리 → SafeGroundPoint).
     private Vector3 DropPointFor(Player player, Vector3 fallback)
