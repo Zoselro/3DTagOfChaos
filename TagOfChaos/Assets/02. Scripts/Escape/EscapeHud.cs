@@ -22,7 +22,6 @@ public class EscapeHud : MonoBehaviour
     private EscapeTextsSO texts;
     private readonly List<RequirementRow> rows = new List<RequirementRow>();
     private readonly SlotView[] slots = new SlotView[PlayerInventory.SlotCount];
-    private CanvasGroup toastGroup;
     private Canvas hudCanvas;
     private RectTransform hotbar;
     private CanvasGroup hotbarGroup;
@@ -30,10 +29,9 @@ public class EscapeHud : MonoBehaviour
     private const float HotbarHeight = 90f;
     public const float HotbarWidth = 4 * 96f - 10f; // 칸 4개(86)와 사이 3개(10)
     public const float HotbarTop = HotbarY + HotbarHeight * 0.5f; // 인벤토리 칸 윗변(스태미나 막대가 그 위에 놓인다)
-    private TMP_Text toastText;
-    private Coroutine toastRoutine;
+    private HudNoticeBoard board;   // §101.3 알림·타이머·낙하 경고 줄
     private GameObject spyBadge;
-    private TMP_Text timeAttackText;
+    private bool timeAttackShown;
     private TMP_Text bombText;
     private float nextRequirementRefresh;
     private const float RequirementRefreshSeconds = 0.25f; // 수리 게이지 %
@@ -61,6 +59,7 @@ public class EscapeHud : MonoBehaviour
         instance.manager = owner;
         instance.texts = EscapeTextsSO.Current;
         instance.Build();
+        instance.board = HudNoticeBoard.Create(go.transform);   // §101.3 위 가운데 줄(타이머·알림 3줄·경고) — Build 뒤에 만들어 맨 위에 그린다
         owner.StateChanged += instance.RefreshRequirements;
         PlayerListHud.Create(); // Tab 참가자 목록(§59 PL) — 게임 맵에만 생긴다
         go.AddComponent<FallWarningHud>().Init(owner, go.transform);   // §90 W2·W3 Heaven Of Bakery 낙하 경고
@@ -78,7 +77,7 @@ public class EscapeHud : MonoBehaviour
     public static void Toast(string message, bool alert = false)
     {
         if (instance == null || string.IsNullOrEmpty(message)) return;
-        instance.ShowToast(message, 2.5f);
+        instance.ShowToast(message, HudNotice.DefaultHold, alert);
         UiSoundCues.Toast(alert);
     }
 
@@ -192,15 +191,7 @@ public class EscapeHud : MonoBehaviour
             slots[i] = new SlotView { Frame = frame, Icon = icon, Name = name, Charges = charges };
         }
 
-        // 가운데 위 알림
-        var toast = NewRect("Toast", transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -170f), new Vector2(1100f, 60f));
-        toastGroup = toast.gameObject.AddComponent<CanvasGroup>();
-        toastGroup.alpha = 0f; toastGroup.blocksRaycasts = false; toastGroup.interactable = false;
-        var toastBg = toast.gameObject.AddComponent<Image>();
-        toastBg.sprite = WhiteSprite(); toastBg.color = new Color(0f, 0f, 0f, 0.6f); toastBg.raycastTarget = false;
-        toastText = NewText("Text", toast, 30f, TextAlignmentOptions.Center);
-        toastText.rectTransform.anchorMin = Vector2.zero; toastText.rectTransform.anchorMax = Vector2.one;
-        toastText.rectTransform.offsetMin = Vector2.zero; toastText.rectTransform.offsetMax = Vector2.zero;
+        // 가운데 위 알림·마녀 타이머·낙하 경고는 HudNoticeBoard(§101.3)
 
         // 스파이 표시(왼쪽 위, 본인에게만)
         var badge = NewRect("SpyBadge", transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(210f, -60f), new Vector2(140f, 44f));
@@ -226,13 +217,6 @@ public class EscapeHud : MonoBehaviour
         gameObject.AddComponent<SpeedBoostHud>().Init(HotbarWidth, HotbarTop); // 그 위 스케이트 남은 시간(§69 B4)
         gameObject.AddComponent<CarryStruggleHud>().Init(); // 들렸을 때 좌우 연타 안내(§69 C2)
 
-        // 마녀 타이머(가운데 위, 빨강)
-
-        timeAttackText = NewText("TimeAttack", transform, 44f, TextAlignmentOptions.Center);
-        timeAttackText.rectTransform.anchorMin = new Vector2(0.5f, 1f); timeAttackText.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-        timeAttackText.rectTransform.anchoredPosition = new Vector2(0f, -110f); timeAttackText.rectTransform.sizeDelta = new Vector2(400f, 60f);
-        timeAttackText.color = new Color(1f, 0.25f, 0.25f);
-        timeAttackText.gameObject.SetActive(false);
     }
 
     // ---------------- update ----------------
@@ -263,14 +247,15 @@ public class EscapeHud : MonoBehaviour
         if (spy && !spyNoticeShown)
         {
             spyNoticeShown = true;
-            ShowToast(texts.youAreSpy, 4f);
+            ShowToast(texts.youAreSpy, 4f, false);
             UiSoundCues.Toast(alert: false);
         }
 
         // 마녀 타이머는 등장 연출이 끝난 뒤부터 보인다 — 그 순간 정확히 타이머 값부터 센다(§25 결정 1)
         bool timeAttack = RoomState.TryGetDouble(NetKeys.TimeAttackEndTime, out double end) && GamePhaseState.Current == GamePhase.TimeAttack
                           && WitchTimeline.TryGetAppearAt(out double appearAt) && PhotonNetwork.Time >= WitchTimeline.WalkStart(appearAt);
-        if (timeAttackText.gameObject.activeSelf != timeAttack) timeAttackText.gameObject.SetActive(timeAttack);
+        if (timeAttackShown && !timeAttack) { board.Clear(NoticeLaneKind.Timer, instant: true); lastTimeAttackSeconds = -1; }
+        timeAttackShown = timeAttack;
         if (timeAttack)
         {
             int seconds = Mathf.Max(0, Mathf.CeilToInt((float)(end - PhotonNetwork.Time)));
@@ -278,7 +263,7 @@ public class EscapeHud : MonoBehaviour
             {
                 if (lastTimeAttackSeconds >= 0) UiSoundCues.CountdownTick(seconds); // 타임어택 마지막 10초
                 lastTimeAttackSeconds = seconds;
-                timeAttackText.text = string.Format(texts.timeAttackFormat, seconds / 60, seconds % 60);
+                board.Post(NoticeLaneKind.Timer, new HudNotice(string.Format(texts.timeAttackFormat, seconds / 60, seconds % 60)));
             }
         }
     }
@@ -420,26 +405,7 @@ public class EscapeHud : MonoBehaviour
         Toast(message, alert: true);
     }
 
-    private void ShowToast(string message, float hold)
-    {
-        if (toastRoutine != null) StopCoroutine(toastRoutine);
-        toastText.text = message;
-        toastRoutine = StartCoroutine(FadeToast(hold, 1.5f));
-    }
-
-    // 떴다가 서서히 사라진다(D34).
-    private IEnumerator FadeToast(float hold, float fade)
-    {
-        toastGroup.alpha = 1f;
-        yield return new WaitForSeconds(hold);
-        for (float t = 0f; t < fade; t += Time.deltaTime)
-        {
-            toastGroup.alpha = 1f - t / fade;
-            yield return null;
-        }
-        toastGroup.alpha = 0f;
-        toastRoutine = null;
-    }
+    private void ShowToast(string message, float hold, bool alert) => board.Post(NoticeLaneKind.Toast, new HudNotice(message, alert, hold));
 
     // ---------------- ui helpers ----------------
 

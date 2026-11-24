@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Request1009Plan.md §100 — 5번째 재료 건물(맵마다 종류), 재료 제단, 보라 룬, 버터 섬·하늘 대포 12, 거대 괴물 규칙.
 public class Fifth1124Tests
@@ -23,7 +24,10 @@ public class Fifth1124Tests
             Transform first = q.GetComponentsInChildren<Transform>(true).First(t => t.name.StartsWith("Socket_"));
             Assert.AreEqual("Socket_" + map, first.name, q.name);
             Assert.IsTrue(first.IsChildOf(altar), q.name + " socket inside altar");
-            Assert.AreEqual(altar.position.y + MaterialAltarSetup.TopHeight + MaterialAltarSetup.RepairAboveTop, q.RepairPoint.y, 0.05f, q.name + " repair on altar");
+            Transform item = altar.Find(QuadrantBuilding.ItemPointName);
+            Assert.NotNull(item, q.name + " item point on the altar");
+            Assert.AreEqual(altar.position.y + MaterialAltarSetup.TopHeight + 0.05f, item.position.y, 0.05f, q.name + " item point = altar top");
+            Assert.LessOrEqual(Vector2.Distance(new Vector2(item.position.x, item.position.z), new Vector2(q.RepairPoint.x, q.RepairPoint.z)), 0.05f, q.name + " repair point above the altar");
         }
     }
 
@@ -102,5 +106,55 @@ public class Fifth1124Tests
             bool found = cat.Units.Any(u => { Transform t = u.Root; while (t != null && !t.name.StartsWith("Building_")) t = t.parent; return t != null && t.name == "Building_Q5"; });
             Assert.AreEqual(breaks, found, map);
         }
+    }
+
+    // §100.20 초콜릿 공장 가마솥 건물 바깥 철 계단: 쿠키·술래가 땅에서 덱(9.6 m)까지 오른다
+    [TestCase("Cauldron")]
+    [TestCase("Gear")]   // §101 사용자 추가: 톱니 건물 앞 계단
+    public void CauldronStairs_AreClimbableFromGroundToDeck(string key)
+    {
+        Assert.IsTrue(ClimbableStairs.TryGet(key, out ClimbableStairs.Spec s));
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ChocolateFactoryAssets.PrefabPath(key));
+        Transform ramp = prefab.transform.Find(ClimbableStairs.GroupName + "/" + ClimbableStairs.RampName);
+        Assert.NotNull(ramp, "ramp");
+        Assert.NotNull(ramp.GetComponent<StairRampExit>(), "no launch at the top");
+        Assert.NotNull(prefab.transform.Find(ClimbableStairs.GroupName + "/" + ClimbableStairs.DeckName), "deck");
+        Assert.GreaterOrEqual(prefab.GetComponentsInChildren<BoxCollider>(true).Count(b => b.name.StartsWith(ClimbableStairs.GuardPrefix)), 8, "guards");
+        Assert.Less(s.SlopeDegrees, 55f);
+
+        Scene scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            PhysicsScene ps = scene.GetPhysicsScene();
+            Physics.SyncTransforms();
+            // 가운데 줄과 양옆(폭의 40 %)에서 위에서 쏘면 경사판이 걷는 면 — 덱·채움 상자가 경사판 위로 턱을 만들지 않는다
+            foreach (float lat in new[] { -0.4f, 0f, 0.4f })
+                for (float f = 0f; f <= 1.001f; f += 0.05f)
+                {
+                    Vector3 p = Vector3.Lerp(s.Foot, s.Top, f) + s.Side * (lat * s.Width);
+                    Assert.IsTrue(ps.Raycast(new Vector3(p.x, 30f, p.z), Vector3.down, out RaycastHit hit, 60f), "f=" + f);
+                    Assert.AreEqual(p.y, hit.point.y, 0.05f, $"walk surface lat={lat} f={f:F2} hit {hit.collider.name}");
+                }
+            // 계단 발 앞 4 m는 비었다(9 m 채움 상자가 막지 않는다)
+            Vector3 from = s.Foot - s.Uphill * 5f + Vector3.up * 0.6f;
+            Assert.IsTrue(ps.Raycast(from, s.Uphill, out RaycastHit first, 12f));
+            Assert.AreEqual(ClimbableStairs.RampName, first.collider.name, "approach clear");
+            // 덱 위는 덱 높이
+            Vector2 c = (s.DeckMin + s.DeckMax) / 2f;
+            Assert.IsTrue(ps.Raycast(new Vector3(c.x, 30f, c.y), Vector3.down, out RaycastHit deck, 60f));
+            Assert.AreEqual(s.DeckTop, deck.point.y, 0.05f);
+            Object.DestroyImmediate(inst);
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    [Test]
+    public void StairRampExit_DropsOnlyRiseAtTheTop()
+    {
+        Assert.AreEqual(new Vector3(3f, 0f, 1f), StairRampExit.WithoutRise(new Vector3(3f, 6f, 1f)));
+        Assert.AreEqual(new Vector3(3f, -2f, 1f), StairRampExit.WithoutRise(new Vector3(3f, -2f, 1f)));
+        Assert.IsTrue(StairRampExit.IsAtTop(9.3f, 9.6f));
+        Assert.IsFalse(StairRampExit.IsAtTop(5f, 9.6f));
     }
 }

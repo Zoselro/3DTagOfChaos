@@ -57,6 +57,7 @@ public class GiantBrain : MonoBehaviour
     private readonly GiantPatience patience = new GiantPatience();
     private bool waitingNow;                       // 이번 생각에서 목표점에 서서 기다리기만 했는지
     private Vector3 targetPos;
+    private readonly GiantChase chase = new GiantChase();   // §101.2 가까우면 앞질러 가로막기
 
     public void Init(EscapeManager owner) => manager = owner;
 
@@ -154,7 +155,12 @@ public class GiantBrain : MonoBehaviour
         // §93.A-3 대상이 경사로 위(거대 괴물 길 밖): 가운데 선 위 그 자리까지 걸어간다. 못 가면 아래 예전 길(마법진 이동)로
         if (TargetOnRamp(t, out GiantRampLinks.Ramp tr, out float tAlong) && ChaseOnRamp(now, pose, t, tr, tAlong)) return;
 
-        if (!TryGoal(t, out Vector3 goal, out float faceYaw)) return;
+        // §101.2 추격: 같은 층·바깥(거대 괴물 길 둘레)에서 30 m 안이면 대상이 가는 쪽 앞을 목표로(40 m 넘으면 풀림)
+        Vector3 velocity = chase.Observe(targetActor, t, Time.time);
+        bool outdoors = GiantNavMesh.Sample(t, GoalReach, out Vector3 near) && GiantRules.FlatDistance(near, t) <= IndoorGap && !GiantRules.OtherFloor(near.y, t.y);
+        IGiantPursuit pursuit = chase.Decide(pose.Position, t, !GiantRules.OtherFloor(pose.Position.y, t.y), outdoors);
+        Vector3 aim = pursuit.Goal(pose.Position, t, velocity);
+        if (!TryGoal(aim, out Vector3 goal, out float faceYaw)) return;
         if (!ReachableOnFoot(pose.Position, goal))
         {
             if (state.WarpAt <= 0 || now >= state.WarpAt + GiantRules.WarpSeconds + WarpCooldown) StartWarp(now, pose, goal, t);
@@ -176,7 +182,7 @@ public class GiantBrain : MonoBehaviour
             if (Mathf.Abs(Mathf.DeltaAngle(state.Yaw, faceYaw)) > 10f) Stand(now, pose, faceYaw); // 문 앞: 문 쪽을 본다
             return;
         }
-        if (idle || GiantRules.FlatDistance(state.End, goal) > RetargetDistance) Walk(now, pose, goal, faceYaw);
+        if (idle || GiantRules.FlatDistance(state.End, goal) > pursuit.RetargetDistance) Walk(now, pose, goal, faceYaw);
     }
 
     // 대상 고르기(같은 사람 TargetHoldSeconds 유지, 절반 거리보다 가까운 사람이 생기면 바꿈).

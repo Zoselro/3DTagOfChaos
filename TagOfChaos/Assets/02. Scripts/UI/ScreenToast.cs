@@ -14,6 +14,12 @@ public class ScreenToast : MonoBehaviour
     public static void Show(string message, float durationSeconds = 3f)
     {
         if (string.IsNullOrEmpty(message)) return;
+        if (HudNoticeBoard.Current != null)   // 게임 맵: 알림판 알림 줄로(§101.3 — 예전에는 마녀 타이머와 겹치는 자리에 따로 떴다)
+        {
+            HudNoticeBoard.Current.Post(NoticeLaneKind.Toast, new HudNotice(message, false, durationSeconds));
+            UiSoundCues.Toast(false);
+            return;
+        }
         if (instance == null) instance = Create();
         instance.text.text = message;
         instance.shownAt = Time.unscaledTime;

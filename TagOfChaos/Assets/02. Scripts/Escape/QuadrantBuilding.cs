@@ -23,6 +23,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
     private int index = -1;
     private bool registered;
     private Transform repairPoint;
+    private Transform itemPoint;    // §100.18 재료 제단 윗면(있으면 넣은 재료·힌트가 여기에) — 수리 자리는 손 높이 그대로
     private Renderer socket;
     private GameObject glow;
     private GameObject placed;      // 넣은 재료 모양
@@ -55,6 +56,9 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
         }
     }
     public Vector3 InteractionPoint => RepairPoint;
+    public const string ItemPointName = "ItemPoint";
+    // 넣은 재료가 놓이는 자리: 제단 윗면, 없으면 수리 자리 0.2 m 위(예전)
+    public Vector3 ItemSpot => itemPoint != null ? itemPoint.position : RepairPoint + Vector3.up * 0.2f;
     // 재료를 넣어 가동됐는지(겉모습 연출용 — 전구 빛 등, §100.13)
     public bool IsRepaired => TryGetState(out EscapeState.Building b) && b.Active && b.Repaired;
     public float InteractionRange => interactionRange;
@@ -64,6 +68,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
         manager = owner;
         index = buildingIndex;
         repairPoint = FindPrefix("Repair_Point"); // 건물 2~4는 Blender가 이름 뒤에 .001 등을 붙인다
+        itemPoint = FindPrefix(ItemPointName);
         Transform socketT = FindPrefix("Socket_");
         socket = socketT != null ? socketT.GetComponent<Renderer>() : null;
         Transform glowT = FindPrefix("ESC_Glow");
@@ -160,7 +165,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
             if (wantPlaced != null && material != null)
             {
                 placed = EscapeVisuals.CreateItemModel(material, transform);
-                placed.transform.position = RepairPoint + Vector3.up * 0.2f;
+                placed.transform.position = ItemSpot;
             }
         }
 
@@ -174,7 +179,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
             if (wantHint != null && material != null)
             {
                 hint = EscapeVisuals.CreateItemModel(material, transform);
-                hint.transform.position = RepairPoint + Vector3.up * 1.6f;
+                hint.transform.position = ItemSpot + Vector3.up * 1.4f;
                 hint.transform.localScale *= 0.6f;
             }
         }

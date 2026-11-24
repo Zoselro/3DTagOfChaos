@@ -114,6 +114,7 @@ public static class ChocolateFactoryAssets
             int sounds = AddSounds(m);
             int boxes = exterior != null ? BuildingFill.Build(root.transform, exterior, Opening(meta), FillReach) : 0;
             int ledges = BlockOutsideLedges(root.transform, m, meta);
+            string climb = ClimbableStairs.TryGet(key, out ClimbableStairs.Spec stairs) ? ", stairs " + ClimbableStairs.Apply(root.transform, stairs) : ""; // §100.20 오를 수 있는 바깥 계단
             if (exterior != null) Object.DestroyImmediate(exterior.gameObject);
             string socket = meta.kind == "material_building" ? SetupSocket(root.transform, m) : "general";
             AddLights(root.transform, meta);
@@ -121,7 +122,7 @@ public static class ChocolateFactoryAssets
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                 if (IsStatic(t)) GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath(key));
-            return $"{name}: doors {doors}, {moving}, sounds {sounds}, fill {boxes}, ledges {ledges}, {socket}";
+            return $"{name}: doors {doors}, {moving}, sounds {sounds}, fill {boxes}, ledges {ledges}{climb}, {socket}";
         }
         finally { Object.DestroyImmediate(root); }
     }

@@ -5473,6 +5473,9 @@ v1 §S1~S8 그대로:
 | ST4 | `StaminaWatch` + `EscapeAuthority.WatchStamina`(TrackPositions 0.2초) — 지친 뒤 3초 넘게 달리면 `[NetGuard]` 경고 로그만 | ✅ |
 | ST5 | 쿠키 시험(EditMode·Play Mode) — §46.7 | ✅ |
 | ST6 | `DecoyBrain` AI마다 `StaminaModel`(경로대로 달리기→걷기→멈춤 시간만큼 진행), `DecoyRoute.RunUntil`(형식 2, +2 B, 0 = 끝까지), `Pose.Running`, `DecoyView` Run → Walk | ✅ |
+| ST7 | (2026-11-24 사용자 추가 — "이 건물의 계단에 대해서도 술래 포함 올라갈 수 있도록") 사진의 건물 = 재료 건물 `CHO_Bld_Gear`(큰 톱니바퀴와 시계 탱크 사이 나무 계단, 맵 (−70.7, 0, 70.7) 135°). 디딤판 스캔: 단 높이 약 1.25 m·깊이 약 0.9 m, 50.5°, 폭 약 2.6 m, 땅 → 9.0 m 층계참(x −4.5..0.8, z 6.3..9.5) | ✅ 2026-11-24 |
+| ST8 | `ClimbableStairs.ChocolateFactory["Gear"]` + 덱 입구를 아무 가장자리에나(`DeckEdge` North/South/West/East — 톱니 건물은 서쪽). 덱 상자 서쪽 끝을 계단 꼭대기 줄의 가장 동쪽 점(−3.3)으로 — 처음(−4.5)에는 상자 옆면이 경사판 위로 0.6~0.8 m 턱이 되어 쿠키가 7.8 m에서 멈췄다. 시험 `CauldronStairs_AreClimbableFromGroundToDeck`를 두 건물 + 가운데·양옆(폭 40 %) 줄로 넓힘. NavMesh 다시 굽기(미끼 pointsOffMesh 0·덮음 99 %) | ✅ 2026-11-24 |
+| ST9 | Play Mode 톱니 건물 — 쿠키: 땅 → 층계참 9.0 m 약 4초, 튀어 오름 없음, 층계참 난간에서 멈춤. 술래: 땅 → 층계참 → 난간에서 멈춤 → 다시 땅까지. Console 깨끗(PC 메모리 경고만) | ✅ 2026-11-24 |
 | ST7 | `DecoyBrain.AdoptedStamina` 50 — `AdoptRoutes`에서 시작 | ✅ |
 | T0 | EditMode `Request1031Tests` 17/17 + 기존 시험 전부(20개 클래스) 통과 | ✅ |
 | T1 | 컴파일·Console(예외·오류 0)·Play Mode 확인·문서 — §46.7 | ✅ |
@@ -17057,14 +17060,14 @@ if (buildingGroup && model == null) return;   // 조각 모델이 없는 재료 
 | 단계 | 내용 | 확인 | 상태 |
 |---|---|---|---|
 | S1 | 보라 룬 변형(`RuneColorVariant("Purple")`) — 파랑과 확실히 다른 보라 | 사진 + 시험 | ✅ 2026-11-24 — RuneColorVariant(분홍 원본 → 288°·채도 1.25), M_GIN_RUNE_Purple_Exterior, 프리팹 Var_Rune_Purple(Q1~Q4 반영). 파랑과 비교 사진 OK |
-| S2 | Blender: 3채 정리·줄이기·크기·문 구멍·문짝·실내·충돌·빛 자리·텍스처 PNG·FBX | `look` 사진(겉·안·문) | ⬜ |
-| S3 | Blender: 버터 건물 바람개비 떼기 + 2층(바닥·계단 구멍·난간) | `look` 사진 | ⬜ |
-| S4 | Unity `MeshyBuildingSetup`(진저 도구 함수 재사용) → 프리팹 3개, 텍스처 깨짐 비교 | Blender/Unity 같은 각도 사진, 컴파일·Console | ⬜ |
-| S5 | 실내 배치표 3개 + 빵집 계단(`HOB_Stairs_6m` + `SlopeBox`) | 사진 + `MapPassabilityCheck` | ⬜ |
-| S6 | `FifthBuildingTool` 종류 3가지, 사탕 숲 복사(-25, -32), 진저 룬 건물(지하 서쪽), 옛 `ESC_Glow` 복사본 지우기, 다섯 씬 다시 실행 + NavMesh | 컴파일 + 씬 검사 | 🔶 2026-11-24 — 사탕 숲(Q1 복사, -25,-32)·진저(룬 건물, 지하 -76,-10)·초콜릿(0,-90)·카니발(-70,-12) 배치 + NavMesh. 빵집은 H5 |
+| S2 | Blender: 3채 정리·줄이기·크기·문 구멍·문짝·실내·충돌·빛 자리·텍스처 PNG·FBX | `look` 사진(겉·안·문) | ✅ 2026-11-24 — §100.13~14(30 m, 문 구멍·문짝 굽기, 실내, 충돌, 빛 자리, FBX) |
+| S3 | Blender: 버터 건물 바람개비 떼기 + 2층(바닥·계단 구멍·난간) | `look` 사진 | ✅ 2026-11-24 — 바람개비 따로(SpinPart 40°/초), 2층 바닥·계단 구멍·난간 |
+| S4 | Unity `MeshyBuildingSetup`(진저 도구 함수 재사용) → 프리팹 3개, 텍스처 깨짐 비교 | Blender/Unity 같은 각도 사진, 컴파일·Console | ✅ 2026-11-24 — 프리팹 3개(문 2짝·충돌·빛·전구 파티클), 텍스처 정상, Console 깨끗 |
+| S5 | 실내 배치표 3개 + 빵집 계단(`HOB_Stairs_6m` + `SlopeBox`) | 사진 + `MapPassabilityCheck` | ✅ 2026-11-24 — FifthInteriorLayout, 실내 나무 계단(§100.18 T1) |
+| S6 | `FifthBuildingTool` 종류 3가지, 사탕 숲 복사(-25, -32), 진저 룬 건물(지하 서쪽), 옛 `ESC_Glow` 복사본 지우기, 다섯 씬 다시 실행 + NavMesh | 컴파일 + 씬 검사 | ✅ 2026-11-24 — 사탕 숲(Q1 복사, -25,-32)·진저(룬 건물, 지하 -76,-10)·초콜릿(0,-90)·카니발(-70,-12) 배치 + NavMesh, 빵집은 버터 섬(§100.19 H5) |
 | S7 | 거대 괴물 규칙(조각 없는 재료 건물은 안 부숨) | 시험 | ✅ 2026-11-24 — KeepUnits에서 Building_Q5 빼고 DestructibleCatalog: 조각 없는 Buildings 묶음은 건너뜀. 사탕 숲·진저 Q5 = 부서짐, 초콜릿·카니발 Q5 = 안 부서짐 |
-| S8 | 시험: Q5 종류·문 2짝·SpinPart·2층 바닥·보라 변형·RoofMarker | EditMode 전체 | ⬜ |
-| S9 | Play Mode 5개 맵: 5곳 켜고 빛기둥·아이콘 → 재료 넣고 완료 표시, 문 열고 들어가 실내·2층·바람개비 확인 | 사진 + Console | ⬜ |
+| S8 | 시험: Q5 종류·문 2짝·SpinPart·2층 바닥·보라 변형·RoofMarker | EditMode 전체 | ✅ 2026-11-24 — EditMode 559 통과 / 실패 2(원래부터: Request1107 SpawnChance, Request1122 BakeryPaint). 새 Fifth1124Tests 포함 |
+| S9 | Play Mode 5개 맵: 5곳 켜고 빛기둥·아이콘 → 재료 넣고 완료 표시, 문 열고 들어가 실내·2층·바람개비 확인 | 사진 + Console | ✅ 2026-11-24 — 다섯 맵 Q5 켜기·재료 넣기(제단 ItemPoint)·완료 표시, 빵집 섬 순서 섞기(대포 12), 카니발 전구 빛(평소/수리 뒤 더 밝게, 유리 발광), Console 깨끗 |
 
 ### §100.13 결정·추가 요청(2026-11-24 이어서)
 
@@ -17207,7 +17210,7 @@ S1 보라 룬 → S2·S3 Blender 건물 3채 재작업(문·실내 껍데기·2�
 | T1 | Blender 실내 나무 계단(빌드 스크립트) → 버터 공장 다시 내보내기 → Unity 프리팹 | ✅ 2026-11-24 — 36단·옆판·난간·기둥, 경사·난간 충돌 상자, M_HQ_Wood/Plank/Gold. Unity 사진 OK |
 | A1 | Blender 재료 제단 5종(맵 테마) | ✅ 2026-11-24 — ALT_<맵>.fbx(삼각형 4.5천~6.9천), 칠하는 부분 Socket_<맵> 따로 |
 | A2 | Unity `MaterialAltarSetup`: 재질·프리팹, 다섯 씬 옛 받침 없애기 + 제단 놓기 + 수리 자리 높이 | ✅ 2026-11-24 — 다섯 맵 25곳 제단, 옛 받침 20개 없앰(프리팹 안 것은 Old_ + 끔), 수리 자리 = 윗면 + 0.15 m. 빵집 Q5는 새 섬에서 다시 |
-| A3 | 사진(맵마다) + 시험 + Play Mode(재료 넣기·받침 색) | ⬜ |
+| A3 | 사진(맵마다) + 시험 + Play Mode(재료 넣기·받침 색) | ✅ 2026-11-24 — 맵마다 제단 사진, 재료 넣기·받침 색 Play Mode |
 
 ### §100.19 버터 섬 결과(2026-11-24)
 
@@ -17221,3 +17224,536 @@ S1 보라 룬 → S2·S3 Blender 건물 3채 재작업(문·실내 껍데기·2�
 | H6 | NavMesh(미끼·거대 괴물) 다시 굽기 | ✅ |
 | B1 | Blender 버터 섬 소품 27종(`bl_butter_props.py`): 울타리 2·깃발 2·가로등 2·꽃 덤불·꽃 화분·버터 통·나무 통·소 포대·우유 통·판매대·소·우유병 상자·버터 수레·소 얼굴 탱크·풍차 탑(날개 SpinPart)·관 3·밸브·압력계·버터 받침대·버터 웅덩이·우유팩·버터 넘치는 작은 통 | ✅ |
 | B2 | 배치(그림대로 길 양옆·공장 옆·둘레, 섬 중심 44 m 안 — 밖은 대포·착지) | ✅ |
+
+### §100.20 초콜릿 공장 '가마솥' 건물 바깥 계단 오르기(2026-11-24)
+
+> 하는김에 초콜릿 공장의 이 건물 오브젝트의 계단부분을 플레이어가 오를 수 있도록 바꿔줘 / 술래도 갈 수 있어야해
+
+#### 조사
+
+- 사진의 건물 = `CHO_Bld_Cauldron`(일반 건물, 맵 (-107.4, 0, 62) 120°). 오른쪽 철 계단이 땅에서 덱(9.6 m)까지 오른다.
+- 계단 실측(겉 모델을 0.2 m 격자로 위에서 쏨): 디딤판 16단(단 높이 약 0.6 m), 폭 약 2.0 m, 기울기 **52°**, 가운데 줄 = 발 (9.17, −0.2, 11.33) → 꼭대기 (13.45, 9.6, 4.95)(건물 로컬, 턱 모서리 높이).
+- 막는 것: `BuildingFill`이 건물 자리를 **9 m 상자**로 채워 계단·지붕에 못 오르게 막아 두었다(§36 CM7). 채움 상자 둘레는 계단 발보다 약 3 m 바깥까지 나와 있다. 겉 모델에는 충돌이 없다.
+- 캐릭터는 Rigidbody(수평 속도만 넣고 세로는 물리), 걷는 경사 한계 50°(`CharacterGroundDetector`), 술래 몸 지름 0.63 m·키 1.1 m.
+
+#### 설계 — `ClimbableStairs`(에디터, 빌더에 연결)
+
+| 부분 | 내용 |
+|---|---|
+| `Spec` | 계단 하나: 발·꼭대기(턱 모서리 점)·폭·덱 사각형·덱 높이·덱 입구 구간·발 앞 비우는 길이(4 m). `ChocolateFactory["Cauldron"]` |
+| 채움 상자 낮추기 | 계단 띠(폭 + 난간) 아래 0.5 m 칸마다 채움 상자 윗면을 **경사판 바로 아래**(칸 모서리 중 가장 낮은 높이 − 0.05 m)로 낮춘다. 계단 밑에 빈 굴(숨을 곳)이 생기지 않는다. 발 앞 4 m는 바닥까지 비운다 |
+| `COL_StairRamp` | 턱 모서리를 잇는 보이지 않는 경사판, 두께 2 m(얇은 0.2 m 판은 멈춰 섰다 다시 걸을 때 몸이 파고들어 뚫고 빠졌다) + `StairRampExit` |
+| `COL_StairTop` | 꼭대기에서 덱 안쪽으로 1.2 m 평판 |
+| `COL_StairDeck` | 덱 바닥 9.6 m(채움 상자 윗면 9 m보다 높다) |
+| `COL_StairGuard_*` 9개 | 계단 양옆 + 덱 둘레(계단 입구만 비움) 높이 4 m 보이지 않는 난간 — 덱에서 채움 상자 위(건물 속)로 걸어 나가지 못하고, 점프로도 못 넘는다 |
+
+- `ChocolateFactoryAssets.BuildBuilding`이 채움 상자·받침 상자 다음에 `ClimbableStairs.Apply`를 부른다 → 건물을 다시 만들어도 계단은 열린 채. 이미 만든 프리팹은 메뉴 `Tools/TagOfChaos/Maps/Apply Climbable Stairs (Chocolate Factory)`(여러 번 실행해도 같은 결과).
+
+#### 꼭대기에서 튀어 오름 — `StairRampExit`(런타임)
+
+52° 경사를 오르면 경사판이 몸을 위로 밀어 세로 속도가 수평 속도 × 1.28만큼 쌓이고, 덱으로 넘어가는 순간 그대로 날아올랐다(쿠키 약 1 m, 빠른 술래 약 5 m — 덱 난간 위에 올라앉음). 경사판 위쪽 끝(윗면 − 1.2 m 위)에서 경사판을 떠나는 몸의 **위로 향한** 세로 속도만 0으로 만든다. 자기 화면에서 움직이는(kinematic이 아닌) 몸만 — 네트워크 동기화 필요 없음.
+
+```csharp
+private void OnCollisionExit(Collision collision)
+{
+    Rigidbody body = collision.rigidbody;
+    if (body == null || body.isKinematic) return;
+    if (!IsAtTop(body.position.y, ramp.bounds.max.y)) return;
+    body.linearVelocity = WithoutRise(body.linearVelocity);
+}
+```
+
+- 시도했다 버린 것: 경사판 마찰 1.5(멈춰 서면 안 밀리게) → 쿠키가 계단 발에서 오르지 못하고 내려가다 중간에 멈춤. 기본 마찰로 되돌림(가만히 서 있으면 초당 약 0.1 m 천천히 밀린다).
+
+#### 단계
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| ST1 | 계단 찾기·실측(16단·52°·폭 2 m), 채움 상자가 막는 것 확인 | ✅ 2026-11-24 |
+| ST2 | `ClimbableStairs` + 빌더 연결 + 프리팹 적용(채움 상자 21개 다시 자름, 난간 9) | ✅ 2026-11-24 |
+| ST3 | `StairRampExit` + 경사판 2 m 두께 | ✅ 2026-11-24 |
+| ST4 | 초콜릿 공장 NavMesh(미끼·거대 괴물) 다시 굽기 | ✅ 2026-11-24 — 미끼 pointsOffMesh 0·덮음 99 % |
+| ST5 | Play Mode — 쿠키: 땅 → 덱 약 2.5초, 덱 위 9.6 m(튀어 오름 없음), 덱 동쪽 난간에서 멈춤, 계단 중간에 멈췄다 다시 오르기, 덱 → 땅 내려가기. 술래: 땅 → 덱 → 난간에서 멈춤 → 다시 땅까지 | ✅ 2026-11-24 |
+| ST6 | EditMode `Fifth1124Tests.CauldronStairs_AreClimbableFromGroundToDeck`(경사판이 걷는 면·발 앞이 비었는지·덱 높이), `StairRampExit_DropsOnlyRiseAtTheTop` | ✅ 2026-11-24 — EditMode 561 통과 / 실패 2(원래부터: Request1107 SpawnChance, Request1122 BakeryPaint) |
+
+
+## §101 다음 작업 계획 — 모자 비행 시 아이템 떨어뜨리기 · 거대 괴물 추격 밟기 · 화면 알림 재사용 · 로켓 넣기도 지옥 변신(2026-11-24, 계획만)
+
+> 1. 헬리콥터 모자를 썼을 때 들고있는 아이템은 모두 떨어트려야 됨
+> 2. 거대 괴물이 플레이어를 추격 하고 거대 괴물의 몸 중앙에 들어왔을 때 내려 찍기를 시전해야 될거같아. 왜냐하면, 지금 상황에서는 플레이어가 걸어서도 거대 괴물을 피할 수 있기 때문이야.
+> 3. 지금 UI에서 마녀가 나타났을 때, 상자가 다시 채워졌을 때 등 TextUGUI를 재사용을 할 수 있을거 같은데 너무 같은 곳에 만든거같아. 확인해줘
+> 4. 스파이 로켓을 넣었을 때도 HeavenOfBakery의 맵이 지옥으로 바뀌었으면 좋겠어
+> (2026-11-24 질문 답: 거대 괴물 속도는 원래 곡선 그대로 / 모자 = 전부 떨어뜨림 / 알림 최대 3줄 / 로켓 완성 = 바로 지옥)
+> (소스 파일을 읽고 실제 코드 기반으로, 객체지향 4가지 특성을 지켜서, 코드 스니펫 포함)
+
+이 장은 **계획**이다. 아래 코드 조각은 설계를 보이기 위한 것이고 아직 프로젝트에 넣지 않았다. 줄 번호는 2026-11-24 기준.
+
+### §101.0 객체지향 4가지 특성을 어떻게 지키는가(공통 원칙)
+
+| 특성 | 이 장에서 지키는 방법 |
+|---|---|
+| **캡슐화** | 상태를 바꾸는 규칙은 그 상태를 가진 클래스 안에만 둔다. 아이템 떨어뜨리기는 `ItemDropper`, 거대 괴물이 어디로 갈지는 `IGiantPursuit` 구현, 알림 줄 배치는 `HudNoticeBoard`, 지옥 정도 계산은 `HellShift`가 숨긴다. 바깥은 공개 메서드 하나만 부른다 |
+| **추상화** | "무엇을 하는가"만 드러내는 인터페이스: `IItemDropper`, `IGiantPursuit`, `INoticeSink`, `IHellTrigger`. 부르는 쪽은 구현 세부(격자·적분·풀·슬롯 종류)를 모른다 |
+| **상속** | 공통 동작은 추상 기반 클래스로: `GiantPursuit`(NavMesh 투영 공통), `NoticeLane`(줄 하나 보이기·사라지기 공통), 기존 `MoodLayer`(§99.3) 재사용 |
+| **다형성** | 같은 호출이 종류마다 다르게 동작: `pursuit.Goal(...)`(따라가기/가로막기), `lane.Show(...)`(쌓이는 알림/고정 경고/타이머), `trigger.Evaluate(state)`(쿠키 재료/로켓 완성) |
+
+---
+
+### §101.1 헬리콥터 모자를 쓰면 들고 있던 아이템을 모두 떨어뜨린다
+
+#### 지금 코드
+
+- `EscapeAuthority.HatFly`(`Escape/EscapeAuthority.cs:1171`) — 모자 칸 확인 → `UseUpTool(item)` → 이륙 자리 기억(`takeoffPositions`) → `State.Flights.Add(...)`. **들고 있던 다른 아이템은 그대로 손에 남는다.**
+- 아이템은 탈출 성공 때(`HatEscape`, `:1193`) 이륙 자리에 `DropAll(..., trusted: true)`로 놓인다. 즉 지금은 "날아가는 40 m 위 + 맵 밖 비행 동안" 계속 들고 있고, 탈출이 확정돼야 비로소 땅에 떨어진다. 비행 중 잡히면(`:1897` 비행 기록만 지움) 아이템은 손에 남는다.
+- 비행 중에는 줍기·상자 열기를 막아 두었다(`PickUp :841`, `OpenChest :593` — `FlightIndex(actor) >= 0`).
+- `DropAll`(`:854`) — 들고 있는 것 전부를 `origin` 둘레 0.6 m(`DropSpread`)에 90°씩 돌려 놓는다. `Drop`(`:846`)·`PutOnGround`(`:2021`)·`ValidDropPosition`(`:2029`)이 함께 쓰인다. 이 넷이 `EscapeAuthority`(11만 9천 자)에 흩어져 있고, 부르는 곳은 6군데(`:1034` 스파이 잡힘, `:1083` 로켓 탑승, `:1193` 모자 탈출, `:1841`·`:1856` 나감).
+
+#### 설계
+
+1. **이륙하는 순간 떨어뜨린다**: `HatFly`에서 비행을 기록한 다음, 이륙 자리(방장이 받은 마지막 위치, 없으면 요청 위치를 `ValidDropPosition`으로 검사)에 모두 놓는다. 모자 자체는 `UseUpTool`로 이미 없어졌으므로 남은 것만 떨어진다.
+2. `HatEscape`의 `DropAll`은 그대로 둔다(이제 들고 있는 것이 없어 아무 일도 안 하지만, 이륙 뒤에 무언가 손에 들어오는 예외 — 예: 방장이 바뀌어 비행 기록이 늦게 온 경우 — 를 막는 안전망).
+3. **캡슐화 — `ItemDropper` 분리**: 떨어뜨리기 4개 메서드를 `EscapeAuthority`에서 꺼내 한 클래스로 묶는다. `EscapeAuthority`는 `IItemDropper`만 알고, 퍼뜨리는 각도·간격·검사는 숨긴다.
+4. **추상화·다형성 — 떨어뜨릴 자리 정책**: "어디에 놓을지"를 `IDropSite`로 추상화해 이유마다 다른 구현을 쓴다(이륙 자리 / 잡힌 자리 / 로켓 옆 / 나간 사람 마지막 자리). 지금 각 호출부에 흩어진 `takeoffPositions.TryGetValue(...) ? ... : manager.FallbackDropPoint(...)` 같은 갈래가 구현 클래스로 들어간다.
+5. 손 모델·인벤토리 칸은 상태(`ItemLocation.Ground`)를 보고 다시 그리므로(`PlayerInventory`·`ToolUser`) 화면 쪽 고칠 곳은 없다. 이륙 순간 손에 든 모델이 사라지고 발밑에 아이템이 생기는지를 Play Mode로 확인한다.
+
+```csharp
+// Escape/Items/IItemDropper.cs (새) — 추상화
+public interface IItemDropper
+{
+    bool DropOne(int actor, int slot, IDropSite site);
+    int DropAll(int actor, IDropSite site);          // 떨어뜨린 개수
+}
+
+// 어디에 놓을지(추상화). 이유마다 구현이 다르다(다형성).
+public interface IDropSite
+{
+    Vector3 Resolve(EscapeDropContext ctx, int actor);   // 검사가 끝난 땅 위 점
+}
+
+// Escape/Items/ItemDropper.cs (새) — 캡슐화: 퍼뜨리기 규칙·상태 쓰기를 여기만 안다
+public sealed class ItemDropper : IItemDropper
+{
+    public const float Spread = 0.6f;                 // 예전 EscapeAuthority.DropSpread
+    private readonly EscapeDropContext ctx;           // State·manager·lastPositions·rng를 읽기 전용으로 묶은 것
+
+    public ItemDropper(EscapeDropContext context) => ctx = context;
+
+    public bool DropOne(int actor, int slot, IDropSite site)
+    {
+        int item = ctx.State.HeldItemAt(actor, slot);
+        if (item < 0) return false;
+        PutOnGround(item, site.Resolve(ctx, actor));
+        return true;
+    }
+
+    public int DropAll(int actor, IDropSite site)
+    {
+        Vector3 origin = site.Resolve(ctx, actor);
+        int n = 0;
+        for (int i = 0; i < ctx.State.Items.Count; i++)
+        {
+            EscapeState.Item it = ctx.State.Items[i];
+            if (it.Loc != ItemLocation.Held || it.A != actor) continue;
+            PutOnGround(i, origin + Quaternion.Euler(0f, n++ * 90f, 0f) * Vector3.forward * Spread);
+        }
+        return n;
+    }
+
+    private void PutOnGround(int item, Vector3 pos) { /* 예전 EscapeAuthority.PutOnGround 그대로 옮김 */ }
+}
+
+// 이유별 자리(다형성) — 예전 호출부의 갈래가 각 클래스로
+public sealed class TakeoffSite : IDropSite        // 모자 이륙 자리
+{
+    public Vector3 Resolve(EscapeDropContext c, int actor) =>
+        c.TakeoffPositions.TryGetValue(actor, out Vector3 p) ? p : c.ValidDropPosition(actor, c.LastPosition(actor));
+}
+public sealed class LastSeenSite : IDropSite { /* 나간 사람: lastPositions → DropPointFor */ }
+public sealed class RocketSite : IDropSite { /* 로켓 탑승: manager.RocketPosition */ }
+```
+
+```csharp
+// EscapeAuthority.HatFly — 바뀌는 곳(이륙하자마자 떨어뜨림)
+private bool HatFly(int actor, int invSlot)
+{
+    if (!IsActiveEscaper(actor) || State.FlightIndex(actor) >= 0) return false;
+    int item = State.HeldItemAt(actor, invSlot);
+    ItemSO def = item >= 0 ? catalog.Find(State.Items[item].Id) : null;
+    if (def == null || !def.IsTool || def.Tool.Kind != ToolKind.HeliHat) return false;
+    UseUpTool(item);
+    if (lastPositions.TryGetValue(actor, out Vector3 takeoff)) takeoffPositions[actor] = takeoff;
+    State.Flights.Add(new EscapeState.Flight { Actor = actor, StartAt = PhotonNetwork.Time });
+    dropper.DropAll(actor, Sites.Takeoff);   // §101.1 모자를 쓰면 손에 든 것을 모두 이륙 자리에
+    return true;
+}
+```
+
+#### 결정(2026-11-24 사용자 답)
+
+- 떨어뜨리는 범위 = **전부**(재료 + 도구). 모자는 쓰면서 없어진다.
+
+#### 단계
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| H1 | `IItemDropper`·`IDropSite`·`ItemDropper`·자리 구현 4개, `EscapeAuthority` 6곳을 바꿔 부름(동작 같음) | 컴파일 + 기존 EditMode 전부 통과(떨어뜨리기 시험 `Request…Tests`가 그대로 통과해야 함) — ✅ 2026-11-24 ItemDropper.cs(IItemDropper·IDropContext·IDropSite·DropSites 3종) + EscapeAuthority 떨어뜨리기를 위임, EditMode 전체 565 통과 / 원래 실패 2 |
+| H2 | `HatFly`에서 `DropAll(TakeoffSite)` | EditMode: 재료 2 + 도구 1 + 모자 → `HatFly` 뒤 들고 있는 것 0, 땅에 3개가 이륙 자리 0.6 m 둘레 / 모자 칸만 있으면 떨어지는 것 0 — ✅ 2026-11-24 HatFly에서 DropAll(DropSites.Takeoff), 시험 Dropper_TakeoffDropsEverythingAroundTakeoff·DropSites_ResolveLikeBefore 통과 |
+| H3 | Play Mode: 재료·아이템을 든 채 모자 → 이륙 순간 발밑에 떨어지고 인벤토리 칸 비움, 다른 쿠키가 바로 주울 수 있음, 나는 사람은 못 주움 | 사진 + Console — ✅ 2026-11-24 사탕 숲: 재료 1·망치·스턴건 + 모자 → 이륙 즉시 셋 다 이륙 자리 0.6 m 둘레 땅에(GroundItemView 3), 모자 없어짐, 인벤토리 4칸 빔, 40 m 위로 비행(사진 shots/hat_drop*.png). Console 깨끗(PC 메모리 경고만) |
+
+---
+
+### §101.2 거대 괴물: 쫓아가서 몸 가운데에 들어오면 내려찍기
+
+#### 지금 코드(왜 걸어서 피할 수 있나)
+
+- 속도: `GiantRules.Speed`(`Escape/Giant/GiantRules.cs:80`) = `BaseSpeed 3 m/s`에서 마녀 시간을 10칸으로 나눠 칸마다 +1 m/s(최대 13 m/s). **쿠키는 걷기 6 m/s·달리기 7.8 m/s**(`HideOrSeekPlayer.prefab speed = 6`, `RunMultiplier 1.3`) — 마녀 시간 앞쪽 절반은 걷기만 해도 거대 괴물보다 빠르다.
+- 위치는 보내지 않고 모든 화면이 `GiantState.Sample`(`GiantState.cs:55`)로 계산한다: 길 점들(`Points`) + 출발 시각(`MoveAt`) + 공통 시계로 적분한 거리 `GiantRules.Distance(t)`. 그래서 속도를 바꾸려면 **모든 화면이 같은 적분식**을 써야 한다.
+- 길: `GiantBrain.Think`(`GiantBrain.cs:109`, 0.25초마다)가 대상의 **지금 자리**까지 NavMesh 길을 만들고, 끝점이 2.5 m(`RetargetDistance`) 넘게 바뀔 때만 다시 만든다 — 달아나는 사람의 앞을 막지 않고 늘 뒤를 따라간다.
+- 밟기: `TryBodyStomp`(`:491`, 매 프레임)가 산 사람이 몸 중심 5.5 m(`StompBodyTrigger`) 안이면 바로 찍고, 0.4초 뒤 7.5 m(`StompBodyRadius`) 안이면 죽는다(§93.B). 규칙 자체는 이미 "몸 가운데"이지만, **느려서 몸 가운데까지 못 온다**는 것이 문제다.
+
+#### 결정(2026-11-24 사용자 답)
+
+> 속도는 지금 원래부터 총 마녀타임 / 10 마다 속도 1씩 빨라지고있어.
+
+→ **속도 곡선은 바꾸지 않는다**(3 m/s에서 마녀 시간 10칸마다 +1). 추격 속도(7 m/s 걸음)는 계획에서 뺐다. 고칠 것은 "어떻게 쫓는가"와 "몸 가운데에서 찍는가"다.
+
+#### 설계
+
+1. **앞질러 가기(가로막기)**: 지금은 대상의 *지금 자리*로 길을 만들고 끝점이 2.5 m 넘게 바뀔 때만 다시 만들어 늘 뒤를 따라간다. 추격 중에는 목표점 = 대상 자리 + 대상 속도 × `LeadSeconds 0.6초`(최대 `MaxLead 5 m`, NavMesh 위로 투영), 다시 길 만드는 기준 2.5 → 1.0 m, 생각 주기 0.25초 그대로. 도망가는 쪽 앞을 막으므로 꺾어 도는 사람은 따라잡힌다.
+2. **몸 가운데 밟기**: 추격 중 목표는 대상을 몸 중심 아래로 두는 자리(앞발 자리가 아니라 몸 중심 — 지금 `TryGoal`은 대상 자리 그대로라 몸이 대상 바로 위로 온다). 몸 중심 5.5 m(`StompBodyTrigger`) 안에 들어오는 순간 `TryBodyStomp`가 찍는다(지금 규칙 그대로, 매 프레임).
+3. **캡슐화**: 추격 판단(들어감 30 m / 나옴 40 m, 다른 층·경사로·건물 안이면 추격 안 함)과 앞질러 갈 점 계산은 `GiantChase`(순수 계산 클래스)가 숨긴다. `GiantBrain`은 `chase.Decide(...)`·`chase.Aim(...)` 결과만 쓴다.
+4. **추상화·다형성 — `IGiantPursuit`**: "대상에게 어디로 갈지"를 정하는 방식. `FollowPursuit`(예전: 지금 자리, 2.5 m) / `InterceptPursuit`(추격: 앞질러 간 점, 1 m). `GiantChase`가 상황에 맞는 것을 돌려주고, `GiantBrain`은 `pursuit.Goal(...)`·`pursuit.RetargetDistance`만 부른다. **상속**: 공통 기반 `GiantPursuit`(NavMesh 투영·높이 맞추기 공통).
+5. **네트워크 형식은 바뀌지 않는다**: 위치는 여전히 `GiantState`(길 점 + 출발 시각 + 공통 속도 곡선)로 모든 화면이 계산한다 — 길을 더 자주, 더 앞쪽으로 만들 뿐.
+6. 참고: 속도 곡선을 그대로 두므로 마녀 시간 앞쪽(3~5 m/s)은 쿠키가 곧게 걸어서 멀어질 수는 있다. 대신 가로막기 때문에 꺾거나 멈추면 잡히고, 뒤쪽 칸(7 m/s 이상)부터는 걸어서 못 피한다.
+
+```csharp
+// Escape/Giant/IGiantPursuit.cs (새) — 추상화
+public interface IGiantPursuit
+{
+    float RetargetDistance { get; }
+    Vector3 Goal(Vector3 giant, Vector3 target, Vector3 targetVelocity);
+}
+
+// 상속: NavMesh 투영 공통
+public abstract class GiantPursuit : IGiantPursuit
+{
+    public abstract float RetargetDistance { get; }
+    public abstract Vector3 Goal(Vector3 giant, Vector3 target, Vector3 targetVelocity);
+    protected static Vector3 OnGiantMesh(Vector3 p) =>
+        NavMesh.SamplePosition(p, out NavMeshHit hit, 4f, GiantNavMesh.AreaMask) ? hit.position : p;
+}
+
+public sealed class FollowPursuit : GiantPursuit       // 예전 그대로
+{
+    public override float RetargetDistance => 2.5f;
+    public override Vector3 Goal(Vector3 g, Vector3 t, Vector3 v) => t;
+}
+
+public sealed class InterceptPursuit : GiantPursuit    // 추격: 앞질러 가로막기
+{
+    public const float LeadSeconds = 0.6f, MaxLead = 5f;
+    public override float RetargetDistance => 1f;
+    public override Vector3 Goal(Vector3 g, Vector3 t, Vector3 v)
+    {
+        Vector3 lead = Vector3.ClampMagnitude(new Vector3(v.x, 0f, v.z) * LeadSeconds, MaxLead);
+        return OnGiantMesh(t + lead);
+    }
+}
+
+// Escape/Giant/GiantChase.cs (새) — 캡슐화: 언제 추격하는가
+public sealed class GiantChase
+{
+    public const float EnterRange = 30f, ExitRange = 40f;
+    private static readonly IGiantPursuit Follow = new FollowPursuit(), Intercept = new InterceptPursuit();
+    private bool on;
+
+    public IGiantPursuit Decide(Vector3 giant, Vector3 target, bool sameFloor, bool onFoot)
+    {
+        float d = GiantRules.FlatDistance(giant, target);
+        on = sameFloor && onFoot && d <= (on ? ExitRange : EnterRange);
+        return on ? Intercept : Follow;          // 다형성: 부르는 쪽은 어느 쪽인지 모른다
+    }
+}
+```
+
+```csharp
+// GiantBrain.Think — 대상에게 가는 부분(바뀌는 곳만)
+Vector3 t = target.gameObject.transform.position;
+IGiantPursuit pursuit = chase.Decide(pose.Position, t, !GiantRules.OtherFloor(pose.Position.y, t.y), ReachableOnFoot(pose.Position, t));
+Vector3 aim = pursuit.Goal(pose.Position, t, VelocityOf(target));   // 방장 화면 Rigidbody 속도(원격은 최근 두 위치 차이)
+if (!TryGoal(aim, out Vector3 goal, out float faceYaw)) return;
+...
+if (idle || GiantRules.FlatDistance(state.End, goal) > pursuit.RetargetDistance) Walk(now, pose, goal, faceYaw);
+```
+
+- 추격이 켜지는 순간 낮은 포효 + 약한 화면 흔들림으로 알린다(`GiantPresenter`가 방장이 쓴 `Seq` 변화와 거리로 판단 — 네트워크 추가 없음).
+
+#### 단계
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| G1 | `IGiantPursuit`·`GiantPursuit`·`FollowPursuit`·`InterceptPursuit`·`GiantChase` | EditMode: 30 m 안 켜짐·35 m 유지·41 m 꺼짐, 다른 층·못 가는 곳 꺼짐, 앞질러 갈 점 5 m 제한 — ✅ 2026-11-24 Giant/GiantPursuit.cs: IGiantPursuit·GiantPursuit·FollowPursuit·InterceptPursuit(다시 길 1.5 m — 1 m면 0.25초마다 방 속성을 써서 넉넉히)·GiantChase(대상 속도는 생각할 때 위치 차이로 — 원격도 같게). 시험 GiantChase_EntersAt30_HoldsTo40·InterceptPursuit_LeadsAheadOfTheRunner·GiantChase_ObservesVelocity 통과 |
+| G2 | `GiantBrain.Think` 연결(속도 곡선·`GiantState` 형식 그대로) | EditMode 전체 + 거대 괴물 기존 시험 통과 — ✅ 2026-11-24 GiantBrain.Think: 같은 층·바깥(거대 괴물 길 둘레)이면 GiantChase가 고른 목표, 속도 곡선·GiantState 형식 그대로. 포효·화면 흔들림은 넣지 않음(네트워크 신호 없이 판단할 근거가 약해 보류) |
+| G3 | Play Mode: 마녀 시간 뒤쪽 칸에서 걸어 도망 → 따라잡혀 몸 가운데 밟기 / 앞쪽 칸에서 꺾어 도망 → 가로막혀 밟힘 / 달리기로 곧게 → 벌어짐 / 건물 안·경사로 위는 예전처럼 | 기록(거리·시각) + 사진 + Console — ✅ 2026-11-24 사탕 숲(빈 들판, 20 m 앞에서 시작): 곡선 7~9 m/s 때 걸어 도망 → 7.1초에 몸 가운데에서 밟힘 / 곡선 6~8 m/s 때 달려 도망 → 14초 버팀(밟기 두 번 빗나감) / 곡선 3~5 m/s 때 소품에 막힌 쿠키는 12초에 밟힘. Console: 시험 순간이동 NetGuard·PC 메모리 경고만 |
+
+---
+
+### §101.3 화면 알림(TextMeshPro) 재사용과 겹침 정리
+
+#### 지금 코드(확인 결과 — 같은 자리에 여러 개)
+
+| 무엇 | 만드는 곳 | 자리(화면 위 가운데 기준) | 문제 |
+|---|---|---|---|
+| 가운데 위 알림(마녀 등장 `witchComing`, 상자 다시 채움 `chestsRefilled`, 잡힘, 건물 가동, 무지개 등 **13종**) | `EscapeHud.Build`(`EscapeHud.cs:196`) `Toast` | y −170, 1100×60 | **한 칸뿐**: `ShowToast`(`:423`)가 앞 알림을 즉시 덮어쓴다 — 마녀 등장과 상자 채움이 몇 초 안에 오면 앞의 것이 사라진다 |
+| 하늘 빵집 낙하 경고 | `FallWarningHud.Init`(`FallWarningHud.cs:25`) | **y −170**, 900×60 | 알림과 **정확히 같은 자리** — 경고가 떠 있을 때 알림이 오면 두 글이 겹쳐 읽을 수 없다 |
+| 마녀 타이머(빨강) | `EscapeHud.Build`(`:231`) | y −110, 400×60(−80 ~ −140) | |
+| 화면 알림(대기실용) `ScreenToast` | `ScreenToast.Create`(`ScreenToast.cs:28`) — **게임 맵에서도 쓰임**(요청 실패 `EscapeManager.cs:514`, 던지기 거절 `ProjectileSystem.cs:134`, 사이렌 함정 놓기 실패 `NoiseBombPresenter.cs:75`, 방장 느림 `MasterFrameWatch.cs:54`) | 위 고정 −90 ~ −146 | 마녀 타이머(−80 ~ −140)와 **겹친다**, 캔버스도 따로(정렬 600) |
+| 들렸을 때 연타 안내 | `CarryStruggleHud`(`:20`) | 화면 가운데 기준 −170 | 위 셋과는 안 겹침 |
+| 사이렌 철창 게이지 | `SirenTrapPresenter`(`:207`) | 화면 32 % 높이, 캔버스 따로 | 안 겹침 |
+
+- 글 상자 만들기는 `EscapeHud.NewText`로 이미 한 곳에 모여 있으나(재사용 O), **자리·보이는 시간·겹침 관리**가 클래스마다 따로다.
+
+#### 설계 — `HudNoticeBoard`(알림판)
+
+화면 위 가운데를 **줄(Lane)** 로 나누고, 모든 글 알림은 알림판을 거친다.
+
+| 줄 | 자리(위에서) | 내용 | 동작 |
+|---|---|---|---|
+| `TimerLane` | −60 | 마녀 타이머 | 고정 글(값만 바꿈) |
+| `ToastLane` | −130부터 아래로 64씩, **최대 3줄** | 기존 `EscapeHud.Toast` 13종 + 게임 맵의 `ScreenToast.Show` | 새 알림은 맨 위, 앞의 것은 아래로 밀림(0.15초 미끄러짐), 각자 2.5초 뒤 사라짐. 같은 글이 1초 안에 또 오면 하나로 합침(“×2”). 경고(alert)는 노란 테두리 |
+| `WarningLane` | −340 | 낙하 경고(지속형) | 켜져 있는 동안 계속, 알림과 따로 |
+
+- **재사용(풀)**: `ToastLane`은 `NoticeRow`(배경 + TMP 하나) 3개를 처음에 만들어 돌려 쓴다 — 알림마다 새 TMP를 만들지 않는다.
+- `ScreenToast.Show`는 알림판이 있으면 알림판으로 보내고(게임 맵), 없으면 예전처럼 자기 캔버스(대기실).
+- **추상화** `INoticeSink`(글 알림을 받는 곳), **상속** `NoticeLane`(보이기·사라지기·자리 공통) → `StackLane`·`StickyLane`·`ValueLane`, **다형성** `lane.Show(notice)`가 줄 종류마다 다르게, **캡슐화** 줄 자리·풀·합치기 규칙은 알림판 안에만.
+
+```csharp
+// UI/Notices/INoticeSink.cs (새) — 추상화
+public enum NoticeLaneKind { Toast, Warning, Timer }
+public readonly struct Notice
+{
+    public readonly string Text; public readonly bool Alert; public readonly float Hold;
+    public Notice(string text, bool alert = false, float hold = 2.5f) { Text = text; Alert = alert; Hold = hold; }
+}
+public interface INoticeSink
+{
+    void Post(NoticeLaneKind lane, Notice notice);
+    void Clear(NoticeLaneKind lane);
+}
+
+// UI/Notices/NoticeLane.cs (새) — 상속: 줄 하나의 공통 틀
+public abstract class NoticeLane
+{
+    protected readonly RectTransform Root;
+    protected NoticeLane(RectTransform root) => Root = root;
+    public abstract void Show(Notice n);          // 다형성
+    public virtual void Hide() { }
+    public abstract void Tick(float dt);          // 사라지기·미끄러짐
+    protected static NoticeRow NewRow(Transform parent, float width, float fontSize) => NoticeRow.Create(parent, width, fontSize); // EscapeHud.NewText 재사용
+}
+
+// 쌓이는 알림 3줄(풀 재사용)
+public sealed class StackLane : NoticeLane
+{
+    public const int Rows = 3; public const float RowStep = 64f; public const float MergeSeconds = 1f;
+    private readonly NoticeRow[] pool = new NoticeRow[Rows];
+    private readonly List<NoticeRow> shown = new List<NoticeRow>(Rows);
+
+    public StackLane(RectTransform root) : base(root) { for (int i = 0; i < Rows; i++) pool[i] = NewRow(root, 1100f, 30f); }
+
+    public override void Show(Notice n)
+    {
+        NoticeRow same = shown.Find(r => r.Text == n.Text && r.Age < MergeSeconds);
+        if (same != null) { same.Bump(); return; }                 // 같은 글 합치기(“×2”)
+        NoticeRow row = shown.Count < Rows ? FreeRow() : Oldest(); // 꽉 차면 가장 오래된 줄을 다시 씀
+        shown.Remove(row); shown.Insert(0, row);
+        row.Set(n.Text, n.Alert, n.Hold);
+        for (int i = 0; i < shown.Count; i++) shown[i].SlideTo(-i * RowStep);
+    }
+
+    public override void Tick(float dt) { /* 각 줄 나이 → 투명도, 다 사라진 줄은 shown에서 빼고 위로 당김 */ }
+    private NoticeRow FreeRow() { foreach (var r in pool) if (!shown.Contains(r)) return r; return pool[0]; }
+    private NoticeRow Oldest() => shown[shown.Count - 1];
+}
+
+public sealed class StickyLane : NoticeLane { /* 낙하 경고: Show = 켜기(0.3초 서서히), Hide = 끄기 */ }
+public sealed class ValueLane : NoticeLane  { /* 마녀 타이머: 글만 바꿈, 깜빡임 없음 */ }
+
+// UI/Notices/HudNoticeBoard.cs (새) — 캡슐화: 줄 자리·풀·합치기를 숨김
+public sealed class HudNoticeBoard : MonoBehaviour, INoticeSink
+{
+    public static INoticeSink Current { get; private set; }
+    private readonly Dictionary<NoticeLaneKind, NoticeLane> lanes = new Dictionary<NoticeLaneKind, NoticeLane>();
+
+    public static HudNoticeBoard Create(Transform hudCanvas)
+    {
+        var board = hudCanvas.gameObject.AddComponent<HudNoticeBoard>();
+        board.lanes[NoticeLaneKind.Timer]   = new ValueLane(Lane(hudCanvas, "TimerLane", -60f));
+        board.lanes[NoticeLaneKind.Toast]   = new StackLane(Lane(hudCanvas, "ToastLane", -130f));
+        board.lanes[NoticeLaneKind.Warning] = new StickyLane(Lane(hudCanvas, "WarningLane", -340f));
+        Current = board;
+        return board;
+    }
+
+    public void Post(NoticeLaneKind lane, Notice n) { lanes[lane].Show(n); if (lane == NoticeLaneKind.Toast) UiSoundCues.Toast(n.Alert); }
+    public void Clear(NoticeLaneKind lane) => lanes[lane].Hide();
+    private void Update() { foreach (var l in lanes.Values) l.Tick(Time.unscaledDeltaTime); }
+    private void OnDestroy() { if (ReferenceEquals(Current, this)) Current = null; }
+    private static RectTransform Lane(Transform parent, string name, float y) =>
+        EscapeHud.NewRect(name, parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(1100f, 60f));
+}
+```
+
+```csharp
+// 바뀌는 호출부(겉모양은 그대로 — 부르는 13곳은 고치지 않는다)
+public static void Toast(string message, bool alert = false)          // EscapeHud
+{
+    if (instance == null || string.IsNullOrEmpty(message)) return;
+    HudNoticeBoard.Current?.Post(NoticeLaneKind.Toast, new Notice(message, alert));
+}
+
+public static void Show(string message, float durationSeconds = 3f)   // ScreenToast
+{
+    if (string.IsNullOrEmpty(message)) return;
+    if (HudNoticeBoard.Current != null) { HudNoticeBoard.Current.Post(NoticeLaneKind.Toast, new Notice(message, false, durationSeconds)); return; }
+    /* 대기실: 예전 자기 캔버스 그대로 */
+}
+
+// FallWarningHud: 자기 글 상자를 만들지 않고 Warning 줄에 켜고 끈다
+if (want) HudNoticeBoard.Current?.Post(NoticeLaneKind.Warning, new Notice(text));
+else HudNoticeBoard.Current?.Clear(NoticeLaneKind.Warning);
+```
+
+- 지우는 것: `EscapeHud`의 `toastText`·`toastGroup`·`toastRoutine`·`ShowToast`·`FadeToast`, `FallWarningHud`의 글 상자, `timeAttackText`(→ `ValueLane`).
+- 겹침 검사 시험: 알림판의 세 줄 사각형과 `CarryStruggle`·`SirenCage`·스파이 표시·오른쪽 위 재료 목록 사각형이 1920×1080 기준으로 서로 겹치지 않는지 계산(EditMode).
+
+#### 결정(2026-11-24 사용자 답)
+
+- 여러 알림이 함께 오면 **최대 3줄 쌓기**(새 알림 맨 위, 각자 2.5초 뒤 사라짐).
+
+#### 단계
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| N1 | `INoticeSink`·`Notice`·`NoticeLane`·`StackLane`·`StickyLane`·`ValueLane`·`NoticeRow`·`HudNoticeBoard` | 컴파일 — ✅ 2026-11-24 UI/Notices: NoticeRow(풀 줄)·NoticeLanes(INoticeSink·HudNotice·NoticeLane·StackLane·StickyLane·ValueLane)·HudNoticeBoard. 구조체 이름은 EscapeHud.Notice(...)와 겹쳐 HudNotice로 |
+| N2 | `EscapeHud.Toast`·`ScreenToast.Show`·`FallWarningHud`·마녀 타이머를 알림판으로, 옛 글 상자 지움 | EditMode: 3줄 넘게 오면 가장 오래된 줄 재사용(TMP 개수 그대로 3), 같은 글 1초 안 합치기, 줄 사각형 안 겹침 — ✅ 2026-11-24 EscapeHud 알림·스파이 알림·마녀 타이머 → 알림판, FallWarningHud 글 상자 없앰(경고 줄), ScreenToast는 알림판이 있으면 그쪽으로. 시험 NoticeBoard_StacksThreeAndReusesRows·NoticeBoard_LanesDoNotOverlap 통과. 경고 알림은 노란 테두리 대신 어두운 빨강 배경 + 노란 글(테두리가 금색 칠처럼 보였음) |
+| N3 | Play Mode: 마녀 등장 직후 상자 채움 → 두 줄이 위아래로 모두 보임, 하늘 빵집 가장자리에서 낙하 경고 + 알림이 동시에 읽힘, 타이머와 겹침 없음 | 사진 + Console — ✅ 2026-11-24 빵집: 마녀 등장 → 상자 채움 → 낙하 안내가 3줄로 모두 보임(마녀 = 경고 색), 낙하 경고는 그 아래 따로, 마녀 타이머 00:52는 맨 위(겹침 없음), 4개째가 오면 가장 오래된 줄을 다시 씀. 사진 shots/notices*.png, Console 깨끗(PC 메모리·시험 순간이동 경고만) |
+
+---
+
+### §101.4 스파이가 로켓에 재료를 넣어도 하늘 빵집이 지옥으로 바뀐다
+
+#### 지금 코드
+
+- 지옥 정도: `HellShift.Level(EscapeState s)`(`Escape/Hell/HellShift.cs`) = `MaxRepairedCount / (RequiredBuildings − 1)` — **쿠키가 건물에 넣은 재료만** 센다(§99.3·§99.18). `MaxRepairedCount`는 `EscapeAuthority`(`:963`)에서 건물 가동 때만 올라간다.
+- 보이기: `HellShiftPresenter.Update`가 매 프레임 상태에서 목표 정도를 읽어 한 단계를 12초에 걸쳐 다가간다. 한 단계 크기 `stepSize = 1 / (RequiredBuildings − 1)`.
+- 로켓: `EscapeAuthority.RocketInsert`(`:1041`) — 칸의 `RocketFilled = true`(수리키트는 `KitHalf` 50 %). **`RocketFilled`를 되돌리는 코드는 없다**(검색 결과 쓰는 곳 하나) → 로켓 진행은 내려가지 않으므로 **새 상태 값 없이** 바로 셀 수 있다. 상태는 이미 모든 화면에 동기화된다.
+
+#### 결정(2026-11-24 사용자 답)
+
+> 로켓 완성이 되면 바로 지옥으로 바뀝니다.
+
+→ 로켓 칸마다 오르지 않는다. **로켓이 완성되는 순간(`EscapeState.RocketComplete`) 지옥 정도 = 1**(쿠키 진행과 상관없이). 완성 전에는 예전 규칙(쿠키 재료만).
+→ "바로": 한 단계 12초가 아니라 **완성 전환은 `RocketRushSeconds` 4초**에 걸쳐 완전한 지옥까지 간다(한 프레임에 확 바뀌면 하늘·안개가 튀어 보여서 — 0으로 하면 즉시).
+
+#### 설계
+
+- **추상화·다형성 — `IHellTrigger`**: "지옥 정도를 정하는 원천". `CookieBuildingTrigger`(쿠키 재료 단계, 예전 계산)·`RocketCompleteTrigger`(완성이면 1, 아니면 0). `HellShift.Level`은 원천들 중 가장 큰 값. 나중에 다른 원천이 생겨도 `HellShift`를 고치지 않는다.
+- 원천마다 **전환 빠르기**도 함께 낸다: 쿠키 = 한 단계 12초, 로켓 완성 = 4초. `HellShiftPresenter`는 지금 가장 큰 값을 낸 원천의 빠르기로 다가간다.
+- **캡슐화**: 원천 목록·최댓값 고르기는 `HellShift` 안. `HellShiftPresenter`는 `HellShift.Evaluate(s)` 하나만 부른다.
+- **상속**: 보이는 쪽은 기존 `MoodLayer`(하늘·구름·불꽃) 그대로.
+- 로켓 완성은 되돌아가지 않으므로(`RocketFilled`를 끄는 코드 없음) 새 상태 값·네트워크 변경이 없다.
+- 연출(선택): 완성 순간 로켓 둘레에 붉은 불기둥 한 번(`SpyRocket.Refresh`가 완성 변화를 보고). 쿠키 화면에도 하늘이 확 바뀌므로 "로켓이 완성됐다"는 큰 신호가 된다 — 스파이가 누구인지는 드러나지 않는다.
+
+```csharp
+// Escape/Hell/IHellTrigger.cs (새) — 추상화
+public readonly struct HellTarget
+{
+    public readonly float Level;          // 0~1
+    public readonly float SecondsPerUnit; // 0 → 1을 가는 데 걸리는 시간(전환 빠르기)
+    public HellTarget(float level, float secondsPerUnit) { Level = level; SecondsPerUnit = secondsPerUnit; }
+}
+
+public interface IHellTrigger
+{
+    HellTarget Evaluate(EscapeState s);
+}
+
+public sealed class CookieBuildingTrigger : IHellTrigger      // 예전 규칙
+{
+    public const float StepSeconds = 12f;                     // §99.18 한 단계 12초
+    public HellTarget Evaluate(EscapeState s)
+    {
+        int steps = Mathf.Max(1, s.RequiredBuildings - 1);
+        return new HellTarget(HellShift.Level(s.MaxRepairedCount, s.RequiredBuildings), StepSeconds * steps);
+    }
+}
+
+public sealed class RocketCompleteTrigger : IHellTrigger      // §101.4 로켓 완성 = 바로 지옥
+{
+    public const float RocketRushSeconds = 4f;
+    public HellTarget Evaluate(EscapeState s) => new HellTarget(s.RocketComplete ? 1f : 0f, RocketRushSeconds);
+}
+
+// HellShift — 캡슐화: 원천 목록과 고르기
+public static class HellShift
+{
+    public const string MapName = "HeavenOfBakery";
+    private static readonly IHellTrigger[] Triggers = { new CookieBuildingTrigger(), new RocketCompleteTrigger() };
+
+    public static bool MapHasHell(string mapName) => mapName == MapName;
+
+    public static float Level(int inserted, int required)       // 예전 함수(시험이 쓴다) 그대로
+    {
+        if (required <= 1) return inserted >= required ? 1f : 0f;
+        return Mathf.Clamp01((float)inserted / (required - 1));
+    }
+
+    public static HellTarget Evaluate(EscapeState s)
+    {
+        if (s == null) return new HellTarget(0f, CookieBuildingTrigger.StepSeconds);
+        HellTarget best = Triggers[0].Evaluate(s);
+        for (int i = 1; i < Triggers.Length; i++)
+        {
+            HellTarget t = Triggers[i].Evaluate(s);                 // 다형성
+            if (t.Level > best.Level) best = t;
+        }
+        return best;
+    }
+
+    public static float Level(EscapeState s) => Evaluate(s).Level; // 음악·시험이 쓰는 예전 이름 유지
+}
+```
+
+```csharp
+// HellShiftPresenter.Update — 바뀌는 곳
+HellTarget target = HellShift.Evaluate(s);
+if (!synced && s != null) { shown = target.Level; synced = true; }
+shown = Mathf.MoveTowards(shown, target.Level, Time.deltaTime / target.SecondsPerUnit);
+```
+
+- 음악: `MusicDirector`가 `HellShiftPresenter.Shown`을 읽으므로(§99.3 록 음악 섞기) 로켓 완성 때 함께 바뀐다 — 고칠 곳 없음.
+
+#### 단계
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| R1 | `IHellTrigger`·`HellTarget`·두 원천·`HellShift.Evaluate`, `HellShiftPresenter` 세 줄 | EditMode: 로켓 미완성이면 예전 값과 같음(쿠키 0·1·2 / 필요 3 → 0·½·1), 로켓 완성 + 쿠키 0 → 1·4초, 쿠키 쪽이 이미 1이면 쿠키 빠르기, 수리키트 반 칸만으로는 0, 예전 `Feedback1123Tests` 지옥 시험 통과 — ✅ 2026-11-24 Request101Tests 2개 + Feedback1123Tests 7개 통과 |
+| R2 | Play Mode(빵집, 스파이로): 로켓 마지막 칸 → 4초에 걸쳐 완전한 지옥, 쿠키 화면도 같음, 음악 섞임 / 마지막 칸 전에는 변화 없음 | 사진(완성 전·후) + Console — ✅ 2026-11-24 빵집 스파이: 로켓 1칸 = 변화 없음, 완성 → Shown 0 → 1.0 약 4초, 빨간 하늘·불꽃 사진(shots/hell_rocket.png), Console 깨끗(NetGuard 경고는 시험 순간이동) |
+| R3 | 다른 맵(지옥 없음)에서는 로켓을 완성해도 변화 없음(`MapHasHell`) | Play Mode 한 맵 — ✅ 2026-11-24 사탕 숲: 로켓 완성해도 HellShiftPresenter 없음·안개 그대로 |
+
+---
+
+### §101.5 전체 순서와 시험
+
+| 순서 | 묶음 | 이유 |
+|---|---|---|
+| 1 | §101.4 지옥(R1~R3) | 가장 작고 독립적, 새 상태 값 없음(로켓 완성 = 바로 지옥) |
+| 2 | §101.1 모자(H1~H3) | 떨어뜨리기 분리(리팩터)가 먼저 — 동작 같음을 기존 시험으로 확인한 뒤 한 줄 추가 |
+| 3 | §101.3 알림판(N1~N3) | 화면만 바뀜, 네트워크 없음 |
+| 4 | §101.2 거대 괴물(G1~G3) | 속도 곡선·네트워크 형식은 그대로, Play Mode 조정(앞질러 가기·추격 거리)이 가장 많다 |
+
+- 각 묶음 뒤: C# 컴파일·Console, EditMode 전체(지금 561 통과 / 원래 실패 2), Play Mode 확인, 이 표에 ✅·날짜·결과 기록.
+- 사용자 결정(2026-11-24): 거대 괴물 속도 곡선 그대로(마녀 시간 / 10마다 +1), 모자 = 전부 떨어뜨림, 알림 최대 3줄 쌓기, 로켓 완성 = 바로 지옥.
+- **2026-11-24 구현 완료**: R1~R3·H1~H3·N1~N3·G1~G3 모두 ✅(위 표). EditMode 전체: 원래 실패 2(Request1107 SpawnChance, Request1122 BakeryPaint)만 남음 — Play Mode 시험 뒤 Photon 오프라인 방이 남아 있으면 Request1011·Request1114 마녀 시간 시험이 60초로 읽혀 실패하므로, 방을 나간 뒤 다시 돌려 통과 확인. 새 시험 `Request101Tests` 9개.
+- 정해 둔 값(바꾸고 싶으면 알려 주면 된다): 추격 거리 30/40 m, 앞질러 가기 0.6초·5 m, 로켓 완성 전환 4초.

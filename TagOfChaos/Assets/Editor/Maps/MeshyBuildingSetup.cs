@@ -66,6 +66,17 @@ public static class MeshyBuildingSetup
             { $"M_B5_{map}_Exterior", P91CannonSetup.TexturedStandard($"{dir}/M_B5_{map}_Exterior.mat", $"{dir}/B5_{map}_albedo.png", $"{dir}/B5_{map}_normal.png", $"{dir}/B5_{map}_ms.png") },
             { $"B5_{map}_Door", P91CannonSetup.TexturedStandard($"{dir}/M_B5_{map}_Door.mat", $"{dir}/B5_{map}_door.png", null, null) },
         };
+        if (map == "CursedCandyCarnival")   // §100.13 전구 유리: 겉 텍스처를 그대로 발광 맵으로(스스로 빛남)
+        {
+            Material glass = P91CannonSetup.TexturedStandard($"{dir}/M_B5_{map}_BulbGlass.mat", $"{dir}/B5_{map}_albedo.png", $"{dir}/B5_{map}_normal.png", null);
+            glass.EnableKeyword("_EMISSION");
+            glass.SetTexture("_EmissionMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/B5_{map}_albedo.png"));
+            glass.SetColor("_EmissionColor", BulbGlowFx.GlassIdle);
+            glass.SetFloat("_Glossiness", 0.85f);
+            glass.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            EditorUtility.SetDirty(glass);
+            remap[$"B5_{map}_BulbGlass"] = glass;
+        }
         foreach (var kv in InteriorDefaults)
         {
             Material mapMat = MapInterior.TryGetValue(map, out var table) && table.TryGetValue(kv.Key, out string mn) ? FindMaterial(mn) : null;
@@ -78,6 +89,7 @@ public static class MeshyBuildingSetup
         foreach (var kv in remap) imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
         imp.importAnimation = false; imp.animationType = ModelImporterAnimationType.None;
         imp.importCameras = false; imp.importLights = false; imp.globalScale = 1f; imp.useFileScale = true;
+        imp.isReadable = true;   // 빵집은 판 시작 때 NavMesh를 굽는다(RuntimeNavMeshBuilder가 충돌 메시를 읽는다)
         imp.SaveAndReimport();
 
         var root = new GameObject("B5_" + map);
@@ -180,7 +192,8 @@ public static class MeshyBuildingSetup
         var lgo = new GameObject("BulbLight"); lgo.transform.SetParent(at, false);
         var light = lgo.AddComponent<Light>(); light.type = LightType.Point; light.color = new Color(1f, 0.88f, 0.55f); light.range = 32f; light.intensity = 2.2f; light.shadows = LightShadows.None;
 
-        at.gameObject.AddComponent<BulbGlowFx>().EditorBind(halo, motes, light);
+        Renderer glass = at.root.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name.EndsWith("_BulbGlass"));
+        at.gameObject.AddComponent<BulbGlowFx>().EditorBind(halo, motes, light, glass);
     }
 
     // 계단: STAIRS_Pos(앞끝 가운데)에서 건물 뒤쪽으로 오르게. 프리팹은 로컬 0 → −Z 14.3 m로 뻗는다 — 높은 쪽이 뒤로 가게 돌린다.

@@ -16,7 +16,6 @@ public sealed class EscapeAuthority
     private const float InteractReach = 6f;       // 상자·로켓·무지개 상자 요청 검증 거리(m, 여유 포함)
     private const float RepairReach = 5.5f;       // 건물 수리 자리까지(건물 반 크기 7 m 안쪽)
     private const float ExitReach = 7f;           // 탈출구 트리거까지
-    private const float DropSpread = 0.6f;
     private const float RepairFinishTolerance = 0.1f; // 누르는 사람 화면과 방장 계산의 차이(요청 왕복 지연)
     private const float HoldTolerance = 0.5f;          // 해체 20초 검사 여유
     public const int DecoysPerPlayer = 10;             // 쿠키·스파이 1인당 맵에 깔리는 AI(§25.5 L)
@@ -69,6 +68,22 @@ public sealed class EscapeAuthority
         this.manager = manager;
         this.catalog = catalog;
         this.recipe = recipe;
+        dropper = new ItemDropper(() => State, new DropContext(this), pos => manager.SafeGroundPoint(pos, rng.Next()));
+    }
+
+    // ---------------- item drops (§101.1 ItemDropper) ----------------
+
+    private readonly IItemDropper dropper;
+
+    // 떨어뜨릴 자리를 정하는 데 쓰는 방장 정보(이 클래스의 비공개 기록을 읽기 전용으로만 내준다).
+    private sealed class DropContext : IDropContext
+    {
+        private readonly EscapeAuthority a;
+        public DropContext(EscapeAuthority authority) => a = authority;
+        public bool TryLastPosition(int actor, out Vector3 at) => a.lastPositions.TryGetValue(actor, out at);
+        public bool TryTakeoff(int actor, out Vector3 at) => a.takeoffPositions.TryGetValue(actor, out at);
+        public Vector3 Fallback() => a.manager.FallbackDropPoint(a.rng.Next());
+        public float Reach => PickUpReach;
     }
 
     // ---------------- setup ----------------
@@ -843,28 +858,10 @@ public sealed class EscapeAuthority
         return true;
     }
 
-    private bool Drop(int actor, int slot, Vector3 pos)
-    {
-        int item = State.HeldItemAt(actor, slot);
-        if (item < 0) return false;
-        PutOnGround(item, ValidDropPosition(actor, pos));
-        return true;
-    }
+    private bool Drop(int actor, int slot, Vector3 pos) => dropper.DropOne(actor, slot, DropSites.Requested(pos));
 
-    private bool DropAll(int actor, Vector3 pos, bool trusted = false)
-    {
-        bool any = false;
-        int n = 0;
-        Vector3 origin = trusted ? pos : ValidDropPosition(actor, pos);
-        for (int i = 0; i < State.Items.Count; i++)
-        {
-            if (State.Items[i].Loc != ItemLocation.Held || State.Items[i].A != actor) continue;
-            float angle = n++ * 90f;
-            PutOnGround(i, origin + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * DropSpread);
-            any = true;
-        }
-        return any;
-    }
+    private bool DropAll(int actor, Vector3 pos, bool trusted = false) =>
+        dropper.DropAll(actor, trusted ? DropSites.Fixed(pos) : DropSites.Requested(pos)) > 0;
 
     // ---------------- buildings (§25.5 E) ----------------
 
@@ -1177,6 +1174,7 @@ public sealed class EscapeAuthority
         UseUpTool(item);
         if (lastPositions.TryGetValue(actor, out Vector3 takeoff)) takeoffPositions[actor] = takeoff;
         State.Flights.Add(new EscapeState.Flight { Actor = actor, StartAt = PhotonNetwork.Time });
+        dropper.DropAll(actor, DropSites.Takeoff);   // §101.1 모자를 쓰면 들고 있던 것(재료·도구)을 모두 이륙 자리에
         return true;
     }
 
@@ -2018,20 +2016,7 @@ public sealed class EscapeAuthority
         return pool.Count > 0 ? pool[(roll & int.MaxValue) % pool.Count] : -1;
     }
 
-    private void PutOnGround(int item, Vector3 pos)
-    {
-        EscapeState.Item it = State.Items[item];
-        it.Loc = ItemLocation.Ground;
-        it.Pos = manager.SafeGroundPoint(pos, rng.Next()); // 술래방 안·맵 밖·닿지 않는 높이면 가까운 건물 옆으로(§26 C)
-        State.Items[item] = it;
-    }
-
-    private Vector3 ValidDropPosition(int actor, Vector3 requested)
-    {
-        // 요청 위치가 그 사람에게서 너무 멀면(조작) 그 사람 발밑으로.
-        if (lastPositions.TryGetValue(actor, out Vector3 at) && Vector3.Distance(at, requested) > PickUpReach) return at;
-        return requested;
-    }
+    private void PutOnGround(int item, Vector3 pos) => dropper.PutOnGround(item, pos); // 술래방 안·맵 밖·닿지 않는 높이면 가까운 건물 옆으로(§26 C)
 
     private const float MaxReachHeight = 4f; // 다른 층(지붕 위 등)에서는 닿지 않는다
 

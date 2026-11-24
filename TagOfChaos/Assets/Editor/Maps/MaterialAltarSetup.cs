@@ -15,7 +15,9 @@ public static class MaterialAltarSetup
     public const string PrefabFolder = "Assets/04. Prefabs/Environment/Altars";
     public const string AltarName = "MaterialAltar";
     public const float TopHeight = 1.12f;
-    public const float RepairAboveTop = 0.15f;
+    public const float RepairAboveTop = 0.15f;      // (예전) 수리 자리를 윗면 위로 — 이제는 ItemPoint가 윗면, 수리 자리는 손 높이
+    public const float RepairAboveFloor = 1.27f;    // 쿠키 손 높이(예전 수리 자리와 같다)
+    public const float RepairAboveDais = 0.1f;      // 초콜릿 공장 재료 건물은 가운데 단(1.2 m) 위 — 예전처럼 단 바로 위(미끼 AI 길에서 닿게)
     public static readonly string[] Maps = { "CandyForest", "GingerbreadVillage", "ChocolateFactory", "CursedCandyCarnival", "HeavenOfBakery" };
 
     // 맵 색(Main, Accent, Trim, Deco) — Blender 미리보기와 같다
@@ -69,6 +71,7 @@ public static class MaterialAltarSetup
         PrefabUtility.UnpackPrefabInstance(model, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         model.name = "Model";
         var box = root.AddComponent<BoxCollider>(); box.center = new Vector3(0f, TopHeight / 2f, 0f); box.size = new Vector3(1.7f, TopHeight, 1.7f);
+        var item = new GameObject(QuadrantBuilding.ItemPointName).transform; item.SetParent(root.transform, false); item.localPosition = new Vector3(0f, TopHeight + 0.05f, 0f);
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>()) if (!r.name.StartsWith("Socket_")) GameObjectUtility.SetStaticEditorFlags(r.gameObject, StaticEditorFlags.BatchingStatic);
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath(map));
         Object.DestroyImmediate(root);
@@ -110,7 +113,8 @@ public static class MaterialAltarSetup
                 g.transform.position = new Vector3(repair.position.x, floor, repair.position.z);
                 g.transform.rotation = q.transform.rotation;
                 Undo.RecordObject(repair, "repair height");
-                repair.position = new Vector3(repair.position.x, floor + TopHeight + RepairAboveTop, repair.position.z);
+                bool dais = map == "ChocolateFactory" && q.name != "Building_Q5" && floor - q.transform.position.y > 0.6f;
+                repair.position = new Vector3(repair.position.x, floor + (dais ? RepairAboveDais : RepairAboveFloor), repair.position.z);
                 PrefabUtility.RecordPrefabInstancePropertyModifications(repair);
                 placed++;
             }
