@@ -32,7 +32,9 @@ public static class UiSoundCues
         resultFrame = Time.frameCount;
         GameAudio.Play(id);
     }
-    public static void Toast(bool alert) => GameAudio.Play(alert ? SoundId.UiToastAlert : SoundId.UiToastInfo);
+    // 알림창 소리(2026-11-24 사용자 결정): 모든 알림(일반·경고)이 "AI가 모두 사라졌습니다" 알림창의 소리(경고 알림 UiToastAlert)를 공통으로 쓴다.
+    public const SoundId NoticeSound = SoundId.UiToastAlert;
+    public static void Toast(bool alert) => GameAudio.Play(NoticeSound);
 
     // 화면의 남은 초가 바뀔 때마다 부른다. 같은 프레임에 두 화면이 같은 초를 보여도 쿨다운으로 한 번만 난다.
     public static void CountdownTick(int secondsLeft)

@@ -17757,3 +17757,128 @@ shown = Mathf.MoveTowards(shown, target.Level, Time.deltaTime / target.SecondsPe
 - 사용자 결정(2026-11-24): 거대 괴물 속도 곡선 그대로(마녀 시간 / 10마다 +1), 모자 = 전부 떨어뜨림, 알림 최대 3줄 쌓기, 로켓 완성 = 바로 지옥.
 - **2026-11-24 구현 완료**: R1~R3·H1~H3·N1~N3·G1~G3 모두 ✅(위 표). EditMode 전체: 원래 실패 2(Request1107 SpawnChance, Request1122 BakeryPaint)만 남음 — Play Mode 시험 뒤 Photon 오프라인 방이 남아 있으면 Request1011·Request1114 마녀 시간 시험이 60초로 읽혀 실패하므로, 방을 나간 뒤 다시 돌려 통과 확인. 새 시험 `Request101Tests` 9개.
 - 정해 둔 값(바꾸고 싶으면 알려 주면 된다): 추격 거리 30/40 m, 앞질러 가기 0.6초·5 m, 로켓 완성 전환 4초.
+
+## §102 거대 괴물이 부순 건물 자리 바닥이 뚫려 보임(조사·고칠 계획) + 알림 소리 통일(2026-11-24)
+
+> 모든 맵 총틀어서 마녀가 소환한 괴물이 건물을 부셨을 때 바닥이 뚫리는것처럼 보이는 현상이 모든 건물이 아니지만 종종 있어. 오브젝트 전체를 검사하여 그런 현상이 있는 건물에 대하여 어떻게 고칠것인지에 대한 계획를 수립해줘
+> 그리고 알림창 뜰 때 알림 SFX는 ai가 사라질 때의SFX로 공통으로 적용해줘. (보충: AI가 부서질 때가 아니라 "AI가 모두 사라졌다" 알림창 소리)
+
+### §102.0 알림 소리 통일 — 구현 완료 ✅ 2026-11-24
+
+- "모든 AI가 사라졌다!" 알림(`EscapeHud.Notice(AllDecoysGone)` → `ToastLater` → `Toast(alert: true)`)의 소리 = `SoundId.UiToastAlert`.
+- `UiSoundCues.Toast(bool alert)` → 항상 `UiSoundCues.NoticeSound`(= `UiToastAlert`). 알림판(`EscapeHud.Toast`)·`ScreenToast`(대기실 포함)·스파이 알림 모두 이 한 곳을 거치므로 전부 같은 소리.
+- 처음에 AI가 부서질 때 소리(`CookieCrumble`)로 잘못 넣었다가 사용자 보충대로 고침.
+- 사이렌 함정·경보 등 맵 안 3D 경보(`SirenTrapPresenter`·`AlarmBeacon`·소음폭탄 도구)는 알림창이 아니라 그대로.
+- Play Mode(사탕 숲): 건물 가동 알림 → `UiToastAlert`(2D), "모든 AI가 사라졌다!" → `UiToastAlert`, Console 깨끗.
+
+### §102.1 조사 방법(모든 맵·모든 부서지는 물체)
+
+에디터에서 다섯 맵을 미리보기 씬으로 열어 `DestructibleCatalog.Build`(실제 게임과 같은 규칙)로 부서지는 물체를 모두 모은 뒤(사탕 숲 410 · 진저 611 · 초콜릿 625 · 카니발 571 · 빵집 452):
+1. 기존 충돌체를 모두 끄고 **보이는 메시마다 임시 메시 충돌체** — "보이는 면"만 맞게 한다.
+2. 물체마다 그 물체의 렌더러를 숨긴 것으로 치고(부서질 때 `DestructionNet.SetBroken`이 하는 일), 물체가 덮던 칸(0.75 m~)마다 위에서 쏴 **남아 보이는 맨 윗면**을 본다.
+3. 물체 둘레 3 m 고리 24곳의 맨 윗면(= 주변 바닥 종류·높이)과 비교 — 바닥 높이보다 0.6 m 넘게 낮거나, **주변 바닥 종류가 아닌 밑판**이 보이면 "뚫려 보이는 칸".
+4. Play Mode로 실제로 부숴 확인(초콜릿 공장 `Building_Q2`, `DestructionNet.Break`): 건물이 사라진 자리 가운데에 **계단 모양 가장자리의 어두운 구덩이**(타일 격자 모양) — 사진 `shots/broken_q2_mid.png`.
+
+### §102.2 결과 — 원인
+
+**원인 A(주원인): 맵 바닥 타일을 건물 아래에서 일부러 비웠다.** 건물(재료 건물 방·일반 건물·창고)은 제 바닥이 있어서 타일이 겹쳐 깜빡이지 않도록 빌더가 그 칸에 타일을 깔지 않았다. 건물이 부서지면 건물 바닥도 함께 숨으므로 **타일 아래 밑판**이 드러난다 — 밑판은 타일보다 낮거나 무늬·색이 달라 구멍처럼 보인다.
+
+| 맵 | 비우는 코드 | 드러나는 밑판 | 해당 물체(주변 바닥이 아닌 칸 비율) |
+|---|---|---|---|
+| 초콜릿 공장 | `ChocolateFactoryMapBuilder.BuildTiles` → `OwnFloor(c)`(재료·일반 건물 방, 창고 안) | `GroundUnder`(y −0.30 m, 타일 TileY 0.06 m보다 0.36 m 아래 → **움푹 꺼진 구덩이**) | 재료 건물 Building_Q1 33 %·Q2 27 %·Q3 16 %·Q4 57 %, 일반 건물 Landmark_Cauldron 30 %·Factory 40 %·Cogworks 44 %·ChocoBar 53 %, **창고 CHO_Shed 48채 전부 76~87 %** |
+| 저주 카니발 | `CarnivalMapBuilder`(566줄) `Covered` — 방 바닥(Interior)이 덮는 칸 | `Ground/Floor`(y 0, 무늬 없는 회청색 TM_Ground) | 재료 건물 Building_Q1 43 %·Q2 57 %·Q3 59 %·Q4 55 % |
+| 사탕 숲 | `CandyForestMapBuilder`(555줄) 이끼 타일: 건물 가운데 8 m 안은 깔지 않음 | `Ground/GrassDisc`(무늬 없는 진한 초록 원판) | 재료 건물 Building_Q4 73 %(나머지 재료 건물은 방 바닥 아래도 이끼가 남아 괜찮음), 술래집·텐트 몇 채 8~23 %(이웃 물체 바닥이 보이는 것 — 아래 B4에서 다시 확인) |
+| 진저브레드 | 걷는 바닥·밑판에 같은 구멍(`SquareWithHoles`)이지만 건물 자리는 아님 | — | 없음(지하 바닥은 타일 무늬 차이만) |
+| 천상의 빵집 | 섬 윗면이 건물 아래까지 이어짐 | — | 없음(소품 몇 개만 — 온실 위 포도 등, 문제 아님) |
+
+**원인 B(겹쳐 보이게 하는 것): 무너질 때 까는 "잔해 바닥" 원판(`DestructionPresenter.RubbleGround`).**
+- 조각 모델의 속 재질(`M_Fracture_Inner_*`)로 반지름 = 경계 상자 폭 × 0.42의 원판을 바닥 + 0.04 m에 깐다. 건물 속 재질이 어둡다(초콜릿 0.25/0.12/0.06, 카니발 0.36/0.24/0.15, 진저 0.42/0.22/0.09).
+- 경계 상자가 실행 중에 붙는 **지붕 표시 빛기둥(`RoofMarker/Pillar`, 높이 36~76 m)** 까지 품어 커진다 — 초콜릿 Building_Q2는 원판 반지름 **31.5 m**(건물보다 훨씬 큼).
+- 높이는 물리 바닥(y 0) + 0.04라서 초콜릿 타일(0.06)보다는 아래(가려짐), 카니발·사탕 숲처럼 타일이 없는 자리에서는 그대로 보이는 어두운 원 = 구멍처럼 보인다.
+
+**함께 찾은 것(같은 수정에서 처리):**
+- C. 재료 건물이 부서지면 **재료 제단(`MaterialAltar`) 몸체도 숨는다**(`Socket_`만 `KeepParts`라 고리만 공중에 남음) — 맵마다 4~5채(초콜릿 4·카니발 4·사탕 숲 5·진저 5·빵집 4).
+- D. 지붕 표시 빛기둥이 건물 렌더러 목록에 들어가 부서지면 같이 꺼진다(빛기둥은 가동 표시라 남아야 할 수 있음 — 지금 규칙 확인 필요).
+
+### §102.3 고칠 설계(객체지향 4가지)
+
+**핵심: 빌더가 비웠던 타일 칸을 "부서지면 켜지는 바닥 조각(FloorPatch)"으로 미리 만들어 두고, 부서질 때 건물을 숨기는 그 순간 켠다.** 평소에는 꺼져 있어 깜빡임(겹침)이 없고, 부서진 뒤에는 주변과 똑같은 타일이 이어진다. 늦게 들어온 화면·방장 바뀜도 `SetBroken`이 같은 길이라 그대로 맞는다.
+
+| 특성 | 적용 |
+|---|---|
+| 캡슐화 | 어떤 칸을 비웠는지는 각 빌더만 안다 → 빌더가 비운 칸을 **그 건물 아래 `FloorPatch` 자식**(꺼진 메시)으로 직접 남긴다. 런타임은 칸 계산을 모른다 |
+| 추상화 | `IBrokenGroundFill`(부서지면 바닥을 채우는 것): `Show(bool broken)` 하나 |
+| 상속 | 공통 기반 `BrokenGroundFill`(렌더러 켜고 끄기) → `TileFloorPatch`(타일 메시 조각) / `RubbleDisc`(잔해 원판) |
+| 다형성 | `DestructionNet.SetBroken`이 물체의 채움 목록을 돌며 `fill.Show(broken)` — 맵·종류마다 구현이 달라도 부르는 쪽은 같다 |
+
+```csharp
+// Escape/Giant/BrokenGroundFill.cs (새) — 추상화·상속
+public interface IBrokenGroundFill
+{
+    void Show(bool broken);
+}
+
+[DisallowMultipleComponent]
+public abstract class BrokenGroundFill : MonoBehaviour, IBrokenGroundFill
+{
+    [SerializeField] protected Renderer[] parts;
+    public virtual void Show(bool broken) { foreach (Renderer r in parts) if (r != null) r.enabled = broken; }
+}
+
+// 빌더가 비웠던 타일 칸(그 맵 타일 메시·재질 그대로, 평소 꺼짐)
+public sealed class TileFloorPatch : BrokenGroundFill
+{
+    public void EditorInit(Renderer[] renderers) { parts = renderers; Show(false); }
+}
+```
+
+```csharp
+// DestructibleCatalog.TryAdd — 물체마다 채움 목록(FloorPatch는 남기는 부분이라 숨김 목록·경계 상자에서 빠진다)
+unit.GroundFills = root.GetComponentsInChildren<BrokenGroundFill>(true);
+
+// DestructionNet.SetBroken — 숨김과 같은 순간(모든 화면 같음)
+public static void SetBroken(DestructibleUnit u, bool broken)
+{
+    foreach (Renderer r in u.Renderers) if (r != null) r.enabled = !broken;
+    foreach (Collider c in u.Colliders) if (c != null) c.enabled = !broken;
+    foreach (Light l in u.Lights) if (l != null) l.enabled = !broken;
+    foreach (IBrokenGroundFill f in u.GroundFills) f.Show(broken);   // §102 비웠던 바닥을 채운다
+}
+```
+
+```csharp
+// ChocolateFactoryMapBuilder.BuildTiles — 비운 칸을 버리지 않고 건물별로 모은다(캡슐화: 칸 계산은 빌더 안)
+void Add(int kind, int ix, int iz)
+{
+    var c = new Vector2(ix + 0.5f, iz + 0.5f);
+    if (OwnFloorOf(c, out Transform owner)) { patchCells.Add(owner, kind, c, rng.Next(4)); skipped++; return; }
+    ...
+}
+// 끝에서: 건물마다 "FloorPatch" 자식 = 같은 TileChunkMesh 방식으로 묶은 메시(꺼짐) + TileFloorPatch.EditorInit
+```
+
+- 카니발: `Covered(p, size)`가 참인 칸을 같은 방식으로 건물별 `FloorPatch`.
+- 사탕 숲: 건물 8 m 안에서 건너뛴 이끼 타일을 그 건물 아래 `FloorPatch`(이끼 타일 프리팹 그대로, 꺼짐).
+- `DestructionRulesSO.keepParts`·`GiantFractureKeep.Prefixes`에 `"FloorPatch"` 추가 — 조각 모델 내보내기·숨김·경계 상자에서 빠진다.
+
+**잔해 원판(원인 B):** `RubbleGround`를 `RubbleDisc : BrokenGroundFill` 방식으로 바꾼다.
+- 반지름 = **조각 모델(겉 모델) 렌더러만의 폭** × 0.3(빛기둥·제단 제외), 최대 12 m.
+- 높이 = 그 자리 **보이는 바닥 윗면**(타일 높이, FloorPatch가 켜진 뒤) + 0.02 m.
+- 재질 = 속 재질 복사본을 바닥색 쪽으로 밝게(주변 타일 평균색과 50 % 섞기) + 가장자리가 투명해지는 원형 그라데이션(Standard Fade, 이미 `FragmentFader`가 쓰는 변형) — "구멍"이 아니라 "흙먼지 자국"으로 보이게.
+
+**C·D:** `KeepParts`에 `MaterialAltarSetup.AltarName`·`RoofMarker` 추가(부서져도 제단과 가동 표시는 남는다 — 재료를 넣는 자리이므로 §66 사용자 결정 "재료 꽂는 곳은 부서지지 않는다"와 같은 규칙). 경계 상자도 이것들을 빼고 잰다.
+
+### §102.4 단계
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| F1 | `IBrokenGroundFill`·`BrokenGroundFill`·`TileFloorPatch`, `DestructibleUnit.GroundFills`, `SetBroken`에서 켜기, KeepParts에 `FloorPatch`·`MaterialAltar`·`RoofMarker` | 컴파일 + EditMode(채움이 평소 꺼짐·부서지면 켜짐·되돌리면 꺼짐) |
+| F2 | 초콜릿 빌더: 비운 칸 → 건물·창고마다 `FloorPatch`(타일 종류·회전 그대로, 32 m 조각 규칙 같음). 맵 다시 만들지 않고 패치만 붙이는 메뉴(`Tools/TagOfChaos/Maps/Build Broken Floor Patches`) | 위 §102.1 검사기를 EditMode 시험으로(`BrokenFloorTests`): "숨긴 뒤 + 패치 켠 뒤" 주변 바닥이 아닌 칸 5 % 미만 — 초콜릿 8채 + 창고 48채 |
+| F3 | 카니발 빌더 `Covered` 칸 → `FloorPatch` | 같은 시험 — 카니발 재료 건물 4채 |
+| F4 | 사탕 숲 이끼 타일 건너뛴 자리 → `FloorPatch`. 술래집·텐트 8~23 %는 이웃 물체 바닥(Shell/Floor/Inner)이 보이는 것인지 Play Mode로 보고 판단 | 같은 시험 — 사탕 숲 Building_Q4 + 해당 물체 |
+| F5 | `RubbleGround` → `RubbleDisc`(크기·높이·밝기·가장자리 투명) | Play Mode 사진: 부수기 전·후 같은 각도(맵마다 재료 건물 1·일반 건물 1·창고/텐트 1) |
+| F6 | 다섯 맵 Play Mode: `DestructionNet.Break`로 모든 건물·창고·텐트를 부순 뒤 위에서 맵 전체 사진 + 위 검사기를 실행 중 화면에 돌려 구멍 칸 0 확인, 제단·지붕 표시가 남는지, Console | 사진 + 기록 |
+| F7 | NavMesh(미끼·거대 괴물) 다시 굽기 — 패치는 겉모습만(충돌 없음)이라 바뀌지 않아야 정상, 확인만 | pointsOffMesh 0 |
+
+- 고치는 동안 바닥 겉모습 외 규칙(부서지는 횟수·숨는 판정·조각 모델)은 바꾸지 않는다.
+- 진저브레드·빵집은 이번 검사에서 해당 없음 — F6에서 부숴 보는 것으로만 확인.
