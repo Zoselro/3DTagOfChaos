@@ -5,7 +5,7 @@ using UnityEngine;
 // 무너질 때도 숨기지 않는다. 이름 규칙은 QuadrantBuilding(FindPrefix)과 같다. 조각 내보내기(FractureSourceExporter)와 실행 중 붕괴가 함께 쓴다.
 public static class GiantFractureKeep
 {
-    public static readonly string[] Prefixes = { "Socket_", "ESC_Glow", "Repair_Point", "COL_", "LIGHT_" };
+    public static readonly string[] Prefixes = { "Socket_", "ESC_Glow", "Repair_Point", "COL_", "LIGHT_", "FloorPatch", "MaterialAltar", "RoofMarker" };   // §102 바닥 조각·제단·가동 표시도
 
     // t 또는 root까지의 조상 중 하나라도 남길 이름이면 true.
     public static bool IsKept(Transform t, Transform root)

@@ -69,6 +69,66 @@ public sealed class EscapeAuthority
         this.catalog = catalog;
         this.recipe = recipe;
         dropper = new ItemDropper(() => State, new DropContext(this), pos => manager.SafeGroundPoint(pos, rng.Next()));
+        BuildLoot();
+    }
+
+    // ---------------- §103.2 상자 보상 미리 배정 ----------------
+
+    private ChestDealer dealer;
+    private IFillerTable cookieFiller, spyFiller;
+    private ILootReach reach;
+
+    private sealed class LootReach : ILootReach
+    {
+        private readonly EscapeAuthority a;
+        public LootReach(EscapeAuthority authority) => a = authority;
+        public int Reachable(string itemId, bool forSpy) => a.CountReachable(itemId, forSpy);
+        public bool SpyPlaying => a.SpyStillPlaying();
+        public int ActiveSpies
+        {
+            get
+            {
+                if (!RoomState.TryGetIntArray(NetKeys.SpyActorNumbers, out int[] spies)) return 0;
+                int n = 0;
+                foreach (int spy in spies) if (a.IsActiveEscaper(spy)) n++;
+                return n;
+            }
+        }
+    }
+
+    private void BuildLoot()
+    {
+        reach = new LootReach(this);
+        var sources = new List<ILootDemandSource>
+        {
+            new CookieMaterialDemand(),
+            new SpyRocketDemand(),
+            new SpyToolDemand(catalog.DismantleTool != null ? catalog.DismantleTool.ItemId : null, catalog.RepairKit != null ? catalog.RepairKit.ItemId : null),
+        };
+        dealer = new ChestDealer(sources, id => catalog.Find(id) is ItemSO def ? NewItem(def) : default,
+            c => manager.ChestPosition(State.Chests[c].Anchor), c => manager.ChestRegion(State.Chests[c].Anchor));
+        int kinds = 0;
+        foreach (ItemSO it in catalog.CookieItems) if (it != null) kinds++;
+        cookieFiller = new CookieFillerTable(() => PickWeighted(catalog.CookieItems, catalog.CookieItemWeights, recipe) is ItemSO x ? x.ItemId : null, kinds);
+        var tools = new List<string>();
+        foreach (ItemSO t in catalog.SpyRandomTools) if (t != null) tools.Add(t.ItemId);
+        spyFiller = new SpyFillerTable(tools);
+    }
+
+    // 판 시작·리셋: 필요한 것(도구 포함)을 닫힌 빈 상자에 무작위로. 안전장치: 탈출에 필요한 것만, 새로 만든 쿠키 재료는 알린다.
+    // 상자가 모자라 못 넣은 것은 바닥에(쿠키 재료 = 건물 옆, 스파이 것 = 빈 상자 → 바닥) — 실패는 없다.
+    private bool DealChests(bool essentialOnly, bool notify)
+    {
+        if (State == null || dealer == null) return false;
+        ChestDealer.Result r = dealer.Deal(State, reach, rng, essentialOnly);
+        foreach (LootDemand d in r.Leftovers) CreateMaterial(d.ItemId, d.Pool == ChestPool.Spy, notify);
+        if (notify)
+            foreach (ChestDealer.Placement p in r.Placed)
+                if (p.Demand.Pool == ChestPool.Normal && BuildingOf(p.Demand.ItemId) >= 0)
+                    SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.MaterialRestored, p.Demand.ItemId, State.ItemInChest(p.Chest), PhotonNetwork.Time });
+        if (r.Placed.Count + r.Leftovers.Count > 0)
+            Debug.Log($"[EscapeAuthority] Dealt {r.Placed.Count} into chests ({string.Join(", ", r.Placed.ConvertAll(p => p.Demand.ItemId + "@" + p.Chest))}), {r.Leftovers.Count} on the ground.");
+        return r.Placed.Count + r.Leftovers.Count > 0;
     }
 
     // ---------------- item drops (§101.1 ItemDropper) ----------------
@@ -133,9 +193,10 @@ public sealed class EscapeAuthority
 
         // §90 C8: 상자는 비어서 시작하고 여는 순간 내용을 정한다(ChestRules). 일반 = 쿠키 × 8, 스파이 = 스파이 × 8(하나에 하나씩).
         // 수리키트·해체 도구는 스파이 상자 차례로 옮겼고, 로켓 재료도 스파이 상자에서 필요한 만큼 나온다(§90.13 Q8·§90.14).
-        var anchors = new List<int>();
-        for (int i = 0; i < chestAnchorCount; i++) anchors.Add(i);
-        Shuffle(anchors);
+        // §103.4 구역(빵집 섬)이 있으면 구역마다 고르게 돌아가며, 없으면 예전처럼 섞기
+        var regions = new List<int>();
+        for (int i = 0; i < chestAnchorCount; i++) regions.Add(manager.ChestRegion(i));
+        List<int> anchors = ChestRules.RoundRobinAnchors(regions, rng);
         int spyChests = Mathf.Min(spies * ChestRules.SpyChestsPerSpy, anchors.Count);
         int normalChests = Mathf.Min(cookies * ChestRules.NormalChestsPerCookie, anchors.Count - spyChests);
         for (int i = 0; i < normalChests; i++) s.Chests.Add(new EscapeState.Chest { Anchor = anchors[i], Spy = false });
@@ -153,6 +214,7 @@ public sealed class EscapeAuthority
         }
 
         State = s;
+        DealChests(essentialOnly: false, notify: false);   // §103.2 필요한 재료·부품·도구를 무작위 상자에 미리
         Commit();
         Debug.Log($"[EscapeAuthority] Initialized {recipe.MapName}: cookies={cookies} spies={spies} buildings={Summary(s)} chests={s.Chests.Count} " +
                   $"items={s.Items.Count} rocketSpot={s.RocketAnchor} decoys={s.Decoys.Count}");
@@ -434,27 +496,8 @@ public sealed class EscapeAuthority
 
     // 수리 안 된 건물의 재료가 쿠키 손이 닿는 곳(일반 상자·바닥·쿠키 손)에 하나도 없으면, 그리고 로켓에 아직 필요한 재료가
     // 스파이 손이 닿는 곳(상자·바닥·스파이 손)에 하나도 없으면 빈 상자에 새로 만든다. 건물·로켓에 들어간 것, 없어진 것은 세지 않는다.
-    private bool RestoreMissingMaterials()
-    {
-        bool changed = false;
-        foreach (EscapeState.Building b in State.Buildings)
-        {
-            if (!b.Active || b.Repaired || string.IsNullOrEmpty(b.MaterialId)) continue;
-            if (CountReachable(b.MaterialId, forSpy: false) > 0) continue;
-            if (ChestRules.HasClosedUnfilled(State, spy: false)) continue;   // §90.14 R1 다음에 열리는 일반 상자에서 먼저 나온다
-            changed |= CreateMaterial(b.MaterialId, spyChest: false);
-        }
-        if (SpyStillPlaying())
-            foreach (EscapeState.Slot slot in State.RocketSlots)
-            {
-                if (slot.Filled || slot.Accepts == null || slot.Accepts.Length == 0) continue;
-                int found = 0;
-                foreach (string id in slot.Accepts) found += CountReachable(id, forSpy: true);
-                if (found == 0 && ChestRules.HasClosedUnfilled(State, spy: true)) continue;   // §90 C8 스파이 상자 차례가 필요한 부품을 준다
-                if (found == 0) changed |= CreateMaterial(slot.Accepts[0], spyChest: true);
-            }
-        return changed;
-    }
+    // §103.2 기다리지 않고 즉시: 탈출에 필요한 것이 닿는 곳(닫힌 상자 포함) 어디에도 없으면 닫힌 빈 상자 중 무작위에(없으면 바닥).
+    private bool RestoreMissingMaterials() => DealChests(essentialOnly: true, notify: true);
 
     private int CountReachable(string itemId, bool forSpy)
     {
@@ -485,7 +528,7 @@ public sealed class EscapeAuthority
         return false;
     }
 
-    private bool CreateMaterial(string itemId, bool spyChest)
+    private bool CreateMaterial(string itemId, bool spyChest, bool notify = true)
     {
         ItemSO def = catalog.Find(itemId);
         if (def == null) return false;
@@ -517,7 +560,7 @@ public sealed class EscapeAuthority
         {
             RespawnInEmptyChest(item);
         }
-        if (!spyChest) SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.MaterialRestored, itemId, item, PhotonNetwork.Time });
+        if (!spyChest && notify && BuildingOf(itemId) >= 0) SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.MaterialRestored, itemId, item, PhotonNetwork.Time });
         Debug.Log($"[EscapeAuthority] Material safety net: {itemId} was nowhere reachable — created again ({(spyChest ? "spy" : "cookie")}).");
         return true;
     }
@@ -785,40 +828,21 @@ public sealed class EscapeAuthority
 
     // ---------------- §90 C8 상자 내용·리셋 ----------------
 
+    // §103.2 배정이 없는 상자만 여기로 온다 — 필요한 재료는 열 때 나오지 않는다(미리 배정됨). 일반 = 쿠키 아이템(가중치), 스파이 = 스파이 도구.
     private void FillChest(int chest, int opener)
     {
         EscapeState.Chest c = State.Chests[chest];
-        string id = c.Spy ? SpyChestPick(opener) : NormalChestPick();
+        string id = (c.Spy ? spyFiller : cookieFiller).Pick(State, rng);
         ItemSO def = id != null ? catalog.Find(id) : null;
         if (def == null) return;
         var e = NewItem(def);
         e.Loc = ItemLocation.Chest;
         e.A = chest;
         State.Items.Add(e);
-        Debug.Log($"[EscapeAuthority] Chest {chest} ({(c.Spy ? "spy" : "normal")}) opened by {opener}: {id}");
+        Debug.Log($"[EscapeAuthority] Chest {chest} ({(c.Spy ? "spy" : "normal")}) opened by {opener}: {id} (filler)");
     }
 
-    private string NormalChestPick()
-    {
-        string need = ChestRules.NormalPick(State, id => CountReachable(id, forSpy: false), rng);
-        if (need != null) return need;
-        ItemSO extra = PickWeighted(catalog.CookieItems, catalog.CookieItemWeights, recipe);   // 이 맵에서 뺀 아이템·다른 맵 전용 아이템은 고르지 않는다
-        return extra != null ? extra.ItemId : null;
-    }
-
-    private string SpyChestPick(int spy)
-    {
-        int g = State.SpyGiftIndex(spy);
-        EscapeState.SpyGift gift = g >= 0 ? State.SpyGifts[g] : new EscapeState.SpyGift { Actor = spy };
-        var tools = new List<string>();
-        foreach (ItemSO t in catalog.SpyRandomTools) if (t != null) tools.Add(t.ItemId);
-        string id = ChestRules.SpyPick(ref gift, ChestRules.MissingRocketPart(State, x => CountReachable(x, forSpy: true)), ChestRules.RocketNeedsKit(State),
-            catalog.RepairKit != null ? catalog.RepairKit.ItemId : null, catalog.DismantleTool != null ? catalog.DismantleTool.ItemId : null, tools, rng);
-        if (g >= 0) State.SpyGifts[g] = gift; else State.SpyGifts.Add(gift);
-        return id;
-    }
-
-    // 상자 리셋(규칙 7): 모든 상자가 닫히고 비며, 닫힌 채 들어 있던 아이템은 없어진다(필요한 재료는 다시 열 때·안전장치가 다시 만든다).
+    // 상자 리셋(규칙 7): 모든 상자가 닫히고 비며, 닫힌 채 들어 있던 아이템은 없어진다 — 바로 다시 배정한다(§103.2).
     // 열린 상자 위에 떠 있던 아이템(바닥 아이템)은 그대로 둔다(§90 C8).
     private void ResetChests(string why)
     {
@@ -837,6 +861,7 @@ public sealed class EscapeAuthority
             State.Chests[c] = ch;
         }
         State.ChestResets++;
+        DealChests(essentialOnly: false, notify: false);   // §103.2 같은 순간에 다시 배정(재료가 아무 데도 없는 순간이 없다)
         SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.ChestsRefilled, string.Empty });
         Debug.Log($"[EscapeAuthority] Chests reset ({why}) — {State.Chests.Count} chests closed and empty, reset #{State.ChestResets}.");
     }

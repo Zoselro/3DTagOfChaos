@@ -28,6 +28,7 @@ public sealed class DestructibleUnit
     public Renderer[] Renderers;         // 무너질 때 숨김(남기는 부분 제외)
     public Collider[] Colliders;         // 무너질 때 끔(남기는 부분 제외)
     public Light[] Lights;
+    public IBrokenGroundFill[] GroundFills = new IBrokenGroundFill[0];   // §102 부서지면 켜지는 바닥(FloorPatch)
     public int Level;                    // 이 화면에 적용된 맞은 횟수
     public IDestructionSound Sound = LocalDestructionSound.Instance;   // §99.7 부서질 때 소리 내는 방법(술래방만 맵 전체)
 
@@ -126,6 +127,7 @@ public sealed class DestructibleCatalog
             Renderers = renderers.ToArray(),
             Colliders = colliders.ToArray(),
             Lights = lights.ToArray(),
+            GroundFills = root.GetComponentsInChildren<BrokenGroundFill>(true),
         };
         if (grade == DestructibleGrade.Stairs) unit.HasLink = NearestLink(b.center, rules.StairsLinkRadius, out unit.Link);
         unit.Zone = ZoneOf(unit);

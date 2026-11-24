@@ -52,7 +52,10 @@ public class DestructionRulesSO : ScriptableObject
     public string StairsLinkPrefix => stairsLinkPrefix;
     public float StairsLinkRadius => stairsLinkRadius;
     public string[] BuildingContainers => buildingContainers;
-    public string[] KeepParts => keepParts;
+    // §102 늘 남기는 부분: 부서지면 켜지는 바닥(FloorPatch), 재료 제단(MaterialAltar — 재료 꽂는 곳, §66 규칙), 가동 표시(RoofMarker)
+    public static readonly string[] AlwaysKeep = { BrokenGroundFill.ObjectName, "MaterialAltar", "RoofMarker" };
+    private string[] keepAll;
+    public string[] KeepParts => keepAll ??= System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Union(keepParts ?? new string[0], AlwaysKeep));
     public float LumpFootprint => lumpFootprint;
     public string[] FracturedNames => fracturedNames;
     public string[] PropFracturedNames => propFracturedNames ?? new string[0];

@@ -133,5 +133,6 @@ public class DestructionNet : MonoBehaviour
         foreach (Renderer r in u.Renderers) if (r != null) r.enabled = !broken;
         foreach (Collider c in u.Colliders) if (c != null) c.enabled = !broken;
         foreach (Light l in u.Lights) if (l != null) l.enabled = !broken;
+        if (u.GroundFills != null) foreach (IBrokenGroundFill f in u.GroundFills) if (f as Object != null) f.Show(broken);   // §102 비웠던 바닥을 채운다
     }
 }

@@ -732,6 +732,7 @@ public static class HeavenOfBakeryMapBuilder
             localUsed[2].Add((new Vector3(0f, 0f, 24f), 5f));
         }
         n += BuildFlourDecor(flour, rng);   // §89.19 건물 앞 밀가루 타일 마당·자루 군집·흙길 울타리/깃발/가로등(밀밭은 FillWheat가 이들 둘레를 비우고 깖)
+        n += BuildTileFloor(flour, "Flour");   // §103.5 밀가루 섬도 전체 FlourPlain(마당 타일은 이것이 대신한다)
         // n += BuildThemeGround(flour, 2, "Flour", "HOB_WheatBanner");
         // n += Scatter(flour, 2, rng, new[] { ("HOB_WheatBundle", 5, 0.6f), ("HOB_FlourSack", 4, 0.7f), ("HOB_FlourScoop", 2, 0.8f), ("HOB_Bench", 2, 1.0f),
         //                                     ("HOB_PinkFlowerBush", 2, 1.1f), ("HOB_FlowerBed", 2, 1.1f), ("HOB_WoodFootbridge", 1, 3.2f) });   // 예전: 자루 6·표지판·다리·벤치·꽃밭
@@ -1040,23 +1041,9 @@ public static class HeavenOfBakeryMapBuilder
         return m;
     }
 
-    // 아몬드: 건물 자리 밖을 3 m 아몬드 타일로 모두 덮는다(네 모서리가 바닥 원판 안인 칸만, 4칸마다 무늬 타일). 부서지지 않는 "Tiles" 묶음.
-    internal static int BuildTileFloor(Transform content, string theme)
-    {
-        Transform tiles = Env(content, "GroundTiles");   // §89.19 예전 "Tiles"
-        const float T = 3f;
-        int n = 0;
-        for (int i = -10; i <= 10; i++)
-            for (int j = -10; j <= 10; j++)
-            {
-                float x = i * T, z = j * T;
-                if (new Vector2(Mathf.Abs(x) + T / 2f, Mathf.Abs(z) + T / 2f).magnitude > SubGroundR) continue;
-                if (x + T / 2f > BuildingRect.xMin && x - T / 2f < BuildingRect.xMax && z + T / 2f > BuildingRect.yMin && z - T / 2f < BuildingRect.yMax) continue;
-                bool emblem = ((i % 2) + 2) % 2 == 0 && ((j % 2) + 2) % 2 == 0 && ((i + j) / 2 % 2 + 2) % 2 == 0;
-                if (PutLocal($"HOB_Tile_{theme}{(emblem ? "" : "Plain")}", tiles, new Vector3(x, 0.03f, z), 0f, false) != null) n++;
-            }
-        return n;
-    }
+    // 섬 바닥 타일(§103.5 IslandTileFloor — 아몬드·밀가루·버터, 초콜릿 제외). 메뉴 §103 Island Plain Tiles로 지금 씬에도 다시 깐다.
+    internal static int BuildTileFloor(Transform content, string theme) =>
+        IslandTileFloor.Build(content, new PlainPattern(theme), theme);   // §103.5 섬 전체(r 66 m)를 Plain 타일로 — 예전 ±30 m·4칸마다 무늬는 없앰
 
     // 초콜릿: 녹은 초콜릿 웅덩이(밟고 지나감, 부서지지 않는 "Tiles" 묶음, 충돌체 없음) — 소품을 비워 두는 앞쪽(경사로·다리가 닿는 곳)에도 깐다
     private static int ChocoPuddles(Transform content, int s, System.Random rng)

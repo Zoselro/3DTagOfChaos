@@ -17872,13 +17872,355 @@ void Add(int kind, int ix, int iz)
 
 | 단계 | 내용 | 확인 |
 |---|---|---|
-| F1 | `IBrokenGroundFill`·`BrokenGroundFill`·`TileFloorPatch`, `DestructibleUnit.GroundFills`, `SetBroken`에서 켜기, KeepParts에 `FloorPatch`·`MaterialAltar`·`RoofMarker` | 컴파일 + EditMode(채움이 평소 꺼짐·부서지면 켜짐·되돌리면 꺼짐) |
-| F2 | 초콜릿 빌더: 비운 칸 → 건물·창고마다 `FloorPatch`(타일 종류·회전 그대로, 32 m 조각 규칙 같음). 맵 다시 만들지 않고 패치만 붙이는 메뉴(`Tools/TagOfChaos/Maps/Build Broken Floor Patches`) | 위 §102.1 검사기를 EditMode 시험으로(`BrokenFloorTests`): "숨긴 뒤 + 패치 켠 뒤" 주변 바닥이 아닌 칸 5 % 미만 — 초콜릿 8채 + 창고 48채 |
-| F3 | 카니발 빌더 `Covered` 칸 → `FloorPatch` | 같은 시험 — 카니발 재료 건물 4채 |
-| F4 | 사탕 숲 이끼 타일 건너뛴 자리 → `FloorPatch`. 술래집·텐트 8~23 %는 이웃 물체 바닥(Shell/Floor/Inner)이 보이는 것인지 Play Mode로 보고 판단 | 같은 시험 — 사탕 숲 Building_Q4 + 해당 물체 |
-| F5 | `RubbleGround` → `RubbleDisc`(크기·높이·밝기·가장자리 투명) | Play Mode 사진: 부수기 전·후 같은 각도(맵마다 재료 건물 1·일반 건물 1·창고/텐트 1) |
-| F6 | 다섯 맵 Play Mode: `DestructionNet.Break`로 모든 건물·창고·텐트를 부순 뒤 위에서 맵 전체 사진 + 위 검사기를 실행 중 화면에 돌려 구멍 칸 0 확인, 제단·지붕 표시가 남는지, Console | 사진 + 기록 |
-| F7 | NavMesh(미끼·거대 괴물) 다시 굽기 — 패치는 겉모습만(충돌 없음)이라 바뀌지 않아야 정상, 확인만 | pointsOffMesh 0 |
+| F1 | `IBrokenGroundFill`·`BrokenGroundFill`·`TileFloorPatch`, `DestructibleUnit.GroundFills`, `SetBroken`에서 켜기, KeepParts에 `FloorPatch`·`MaterialAltar`·`RoofMarker` | 컴파일 + EditMode(채움이 평소 꺼짐·부서지면 켜짐·되돌리면 꺼짐) — ✅ 2026-11-24 Escape/Giant/BrokenGroundFill.cs(IBrokenGroundFill·BrokenGroundFill)·TileFloorPatch.cs(파일 이름이 클래스와 같아야 씬에 저장된다 — 처음 한 파일에 넣었다가 다시 연 씬에서 컴포넌트가 사라져 나눔), DestructibleUnit.GroundFills, SetBroken에서 Show(broken), DestructionRulesSO.KeepParts에 늘 FloorPatch·MaterialAltar·RoofMarker(AlwaysKeep 합치기 — 기존 SO 값을 안 바꿔도 적용), GiantFractureKeep도. 시험 FloorPatch_OffUntilBroken_AndBackOnReset·KeepParts_IncludeFloorPatchAltarAndRoofMarker 통과 |
+| F2 | 초콜릿 빌더: 비운 칸 → 건물·창고마다 `FloorPatch`(타일 종류·회전 그대로, 32 m 조각 규칙 같음). 맵 다시 만들지 않고 패치만 붙이는 메뉴(`Tools/TagOfChaos/Maps/Build Broken Floor Patches`) | 위 §102.1 검사기를 EditMode 시험으로(`BrokenFloorTests`): "숨긴 뒤 + 패치 켠 뒤" 주변 바닥이 아닌 칸 5 % 미만 — 초콜릿 8채 + 창고 48채 — ✅ 2026-11-24 맵을 다시 만들지 않는 도구 Editor/Maps/BrokenFloorPatches.cs(메뉴 Tools/TagOfChaos/Maps/Build Broken Floor Patches (§102)): IPatchTiles → PatchTilesBase → ChocolatePatchTiles(1 m CHO_FL_Basic, 0.06 m)·CarnivalPatchTiles·CandyMossPatchTiles, 구멍 판정 HoleFinder(§102.1 검사와 같은 규칙 + 소품 아래 이미 타일이 있으면 건너뜀 — 처음엔 잎 장식 아래 타일 위에 겹쳐 깔려 고침). 초콜릿 56채(재료 4·일반 4·창고 48) 4,876칸. 시험 Maps_PatchesCoverEveryHole(0): 패치 켠 뒤 남은 구멍 0, 패치는 평소 꺼짐·충돌 없음·숨김 목록 밖 |
+| F3 | 카니발 빌더 `Covered` 칸 → `FloorPatch` | 같은 시험 — 카니발 재료 건물 4채 — ✅ 2026-11-24 카니발 재료 건물 4채 250칸(2 m 사각, M_FL_Basic). 같은 시험(1) 남은 구멍 0 |
+| F4 | 사탕 숲 이끼 타일 건너뛴 자리 → `FloorPatch`. 술래집·텐트 8~23 %는 이웃 물체 바닥(Shell/Floor/Inner)이 보이는 것인지 Play Mode로 보고 판단 | 같은 시험 — 사탕 숲 Building_Q4 + 해당 물체 — ✅ 2026-11-24 사탕 숲 4채에 풀밭 타일 6장(Building_Q4 등). 술래집·텐트 8~23 %는 같은 자리에 겹쳐 놓인 다른 사본의 바닥(Shell/Floor/Inner)이 보인 것이라 구멍 아님 — 그 사본도 부서지면 같이 사라지고 아래는 풀밭(GrassDisc). 같은 시험(2) 남은 구멍 0 |
+| F5 | `RubbleGround` → `RubbleDisc`(크기·높이·밝기·가장자리 투명) | Play Mode 사진: 부수기 전·후 같은 각도(맵마다 재료 건물 1·일반 건물 1·창고/텐트 1) — ✅ 2026-11-24 Escape/Giant/RubbleDisc.cs(RubbleDisc : BrokenGroundFill): 반지름 = 남는 부분을 뺀 건물 폭 × 0.3(2~12 m, 예전 × 0.42·최대 31.5 m), 바닥 + 0.1 m(타일 위), 속 재질 색을 흙빛과 50 % 섞어 밝게(초콜릿 0.25/0.12/0.06 → 0.46/0.35/0.28), Standard Fade + 가장자리 투명 그라데이션, 한 물체에 한 번만·되돌리면 꺼짐. 시험 RubbleDisc_SmallerLighterAndFadedEdge 통과 |
+| F6 | 다섯 맵 Play Mode: `DestructionNet.Break`로 모든 건물·창고·텐트를 부순 뒤 위에서 맵 전체 사진 + 위 검사기를 실행 중 화면에 돌려 구멍 칸 0 확인, 제단·지붕 표시가 남는지, Console | 사진 + 기록 — ✅ 2026-11-24 다섯 맵 Play Mode에서 건물·창고·천막을 모두 부숨: 초콜릿 56·카니발 24·사탕 숲 50·진저 23·빵집 5 — 패치 모두 켜짐(56/56·4/4·4/4), 실행 중 검사 남은 구멍 0, 제단 5/5 남음(맵마다), 사진 shots f6_cho.png(부서진 자리에 타일이 이어지고 흐린 흙먼지 자국). 이때 찾은 다른 문제: 초콜릿·사탕 숲·진저의 상자 자리 목록에 지워진 상자 빈 칸 하나씩(UnassignedReferenceException) → 씬에서 빈 칸 제거 + EscapeManager.Awake에서 ChestRules.Compact, 시험 ChestAnchors_NoEmptySlots 5맵 통과. Console: 검사용 임시 충돌체의 큰 삼각형 경고·PC 메모리 경고 외 없음 |
+| F7 | NavMesh(미끼·거대 괴물) 다시 굽기 — 패치는 겉모습만(충돌 없음)이라 바뀌지 않아야 정상, 확인만 | pointsOffMesh 0 — ✅ 2026-11-24 미끼·거대 괴물 NavMesh 다시 굽기: 초콜릿·카니발·사탕 숲 pointsOffMesh 0, coverage 99/99/97 %(패치는 겉모습만이라 그대로) |
 
+- ✅ 2026-11-24 마무리 확인: EditMode 전체 595 통과(실패는 원래 있던 Request1107 SpawnChance·Request1122 BakeryPaint 2개뿐).
+  - 전체 실행에서 상자 수 시험 3개가 실패 — 초콜릿 CHEST_Slot_32·사탕 숲 26·진저 07이 씬에서 사라져 있었다(상자 자리 목록엔 빈 칸). 언제 지워졌는지는 찾지 못함(이번 패치 도구는 FloorPatch만 지운다).
+    기존 상자에서 가장 먼 빈 땅(평평·건물 밖·비어 있음, 가장 가까운 상자 45~74 m — 원래 상자가 있던 구역)에 같은 이름으로 되살리고 자리 목록 끝에 다시 묶음, 미끼·거대 괴물 NavMesh 다시 굽기(pointsOffMesh 0), Play Mode 초콜릿: 40칸으로 시작·예외 없음.
+  - Request1122 `RampLandings_AreLiftedOffThePlateauTop_InAllThreeRamps`: §103 R2에서 장면이 `_Trim` 메시(들어 올린 메시와 꼭짓점이 같고 섬 위 판 삼각형만 뺌)를 쓰게 된 것을 인정하도록 시험을 고침.
 - 고치는 동안 바닥 겉모습 외 규칙(부서지는 횟수·숨는 판정·조각 모델)은 바꾸지 않는다.
 - 진저브레드·빵집은 이번 검사에서 해당 없음 — F6에서 부숴 보는 것으로만 확인.
+
+## §103 술래 재료 체크 · 상자 보상 개편 · 빵집 경사로 막힘/z-fighting · 빵집 상자 배분 · 빵집 섬 타일(2026-11-24, 계획 — 작업은 §103을 먼저, 그다음 §102 F1~F7)
+
+> 1. 술래 시점에서 플레이어가 어떤 재료를 넣었는지 체크 표시가 돼야 됨
+> 2. (상자) 스파이 또는 일반 상자에서는 내가 필요한 재료가 무조건적으로 들어있어 … 일반 플레이어도 … 무조건 상자 1~4번째를 열었을 때 필요한 재료 4개가 확정적으로 나와 … 개선하기 위한 md 파일(「3DTagOfChaos 상자 보상 시스템 개선안」) … 스파이 또는 일반 플레이어가 탈출이 불가능한 상황이 나와서는 절대 안돼
+> 3. (사진) 동그라미 친 부분 때문에 지나갈 수가 없어. 네모 친 부분은 z-fighting
+> 4. HeavenOfBakery의 아몬드 공장과 밀 공장에 상자가 너무 모여있어. 1층 딸기잼 건물 섬을 제외한 2층 섬 4개에 고르게 배분
+> 5. HeavenOfBakery 4개 맵 각각 타일을 그에 맞는 타일로 전체에 — 아몬드 = HOB_Tile_AlmondPlain, 밀 = 밀 타일(HOB_Tile_FlourPlain), 버터 = HOB_Tile_ButterPlain, 초콜릿 공장은 제외
+> (소스 파일을 읽고 실제 코드 기반으로, 객체지향 4가지 특성, 코드 스니펫 포함. 작업에 들어가면 이것을 먼저 고친 뒤 §102 F1~F7)
+
+### §103.1 술래 화면: 넣은 재료 체크 표시
+
+**지금 코드** — `EscapeHud.RefreshRequirements`(`Escape/EscapeHud.cs:321`): 술래는 재료 그림·이름만 보고(§74 P4 "진행도 없음") `done` 표시를 일부러 끈다.
+```csharp
+string label = monster ? item.DisplayName : $"{item.DisplayName}  {state}";
+entries.Add((icon, color, label, !monster && done));   // 술래는 넣어도 초록·OK가 안 뜬다
+```
+**바꿀 것** — 술래는 진행 %는 그대로 숨기되 **넣은(가동된) 재료에는 ✓와 초록 글자**. 스파이가 재료를 빼서 가동이 풀리면 ✓도 사라진다(`b.Repaired`를 그대로 따름 — 이미 모든 화면에 동기화된 값, 네트워크 추가 없음).
+
+**설계(객체지향)** — 역할마다 줄 만드는 규칙을 클래스로 나눈다.
+| 특성 | 적용 |
+|---|---|
+| 추상화 | `IRequirementView` — `void Fill(EscapeState s, List<RequirementEntry> into)` |
+| 상속 | `RequirementViewBase`(공통: 재료 아이콘·색 고르기, "필요 n/m" 머리 줄) |
+| 다형성 | `CookieRequirementView`(이름 + % / OK) · `MonsterRequirementView`(이름 + ✓만) · `SpyRequirementView`(예전 `AddRocketEntries`) — `EscapeHud`는 역할로 하나를 골라 `Fill`만 부른다 |
+| 캡슐화 | 줄 표시 규칙(무엇을 숨기고 무엇을 보일지)은 각 뷰 안. `EscapeHud`는 줄 UI만 |
+
+```csharp
+public readonly struct RequirementEntry
+{
+    public readonly Sprite Icon; public readonly Color Color; public readonly string Label; public readonly bool Done;
+    public RequirementEntry(Sprite icon, Color color, string label, bool done) { Icon = icon; Color = color; Label = label; Done = done; }
+}
+
+public interface IRequirementView { void Fill(EscapeState s, List<RequirementEntry> into); }
+
+public abstract class RequirementViewBase : IRequirementView
+{
+    protected readonly EscapeCatalogSO Catalog; protected readonly EscapeTextsSO Texts;
+    protected RequirementViewBase(EscapeCatalogSO c, EscapeTextsSO t) { Catalog = c; Texts = t; }
+    public abstract void Fill(EscapeState s, List<RequirementEntry> into);
+    protected RequirementEntry MaterialRow(ItemSO item, string label, bool done) =>
+        new RequirementEntry(item.Icon != null ? item.Icon : EscapeHud.WhiteSprite(), item.Icon != null ? Color.white : item.Tint, label, done);
+}
+
+public sealed class MonsterRequirementView : RequirementViewBase
+{
+    public MonsterRequirementView(EscapeCatalogSO c, EscapeTextsSO t) : base(c, t) { }
+    public override void Fill(EscapeState s, List<RequirementEntry> into)
+    {
+        foreach (EscapeState.Building b in s.Buildings)
+        {
+            if (!b.Active || Catalog.Find(b.MaterialId) is not ItemSO item) continue;
+            into.Add(MaterialRow(item, b.Repaired ? $"{item.DisplayName}  ✓" : item.DisplayName, b.Repaired));   // %는 숨김, 넣었는지만
+        }
+    }
+}
+```
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| M1 | `IRequirementView` 3종으로 `RefreshRequirements`·`AddRocketEntries` 나누기(쿠키·스파이 화면은 지금과 똑같이) | EditMode: 쿠키 줄(이름 %/OK)·스파이 줄 예전과 같은 문자열, 술래 줄은 넣은 재료만 ✓·Done — ✅ 2026-11-24 Escape/RequirementViews.cs(IRequirementView·RequirementViewBase·Cookie/Monster/SpyRequirementView), EscapeHud는 역할로 뷰 하나를 골라 Fill만. 시험 MonsterView_ChecksInsertedMaterialsOnly·CookieView_KeepsPercentAndOk 통과 |
+| M2 | Play Mode(술래로): 재료를 넣으면 ✓·초록, 스파이가 빼면 ✓ 사라짐 | 사진 + Console — ✅ 2026-11-24 사탕 숲 술래: 재료 넣기 → '노란 막대사탕  ✓' 초록, %는 안 보임 / 재료를 빼면 ✓ 사라짐. Console 깨끗 |
+
+### §103.2 상자 보상 개편 — "필요한 재료는 반드시 상자에 있다, 하지만 어느 상자인지는 무작위"
+
+**지금 코드(실제 동작)**
+- 상자는 비어서 시작하고 **여는 순간** 내용을 정한다 — `EscapeAuthority.OpenChest`(`:606`) → `FillChest`(`:788`).
+- 일반 상자 `ChestRules.NormalPick`(`Escape/ChestRules.cs`): 수리 안 된 건물 재료 중 쿠키가 닿는 곳(상자·바닥·쿠키 손)에 **2개 미만(`NeedThreshold`)인 것을 먼저** → 필요한 재료가 남아 있는 동안 여는 상자마다 재료가 나온다(첫 상자들 = 재료 확정).
+- 스파이 상자 `ChestRules.SpyPick`: 그 스파이의 첫 상자 = 해체 도구, 그다음 "로켓 빈 칸 재료 중 스파이 손이 닿는 곳에 없는 것"을 부품 2 : 수리키트 1로 → 부품도 확정.
+- 안전장치 `RestoreMissingMaterials`(`:432`, 매 `MaterialCheckSeconds`): 닿는 곳에 하나도 없으면 다시 만든다. 닫히고 정해지지 않은 상자가 있으면 "다음에 열리는 상자가 줄 것"이라 기다린다(`HasClosedUnfilled`) — 이것도 "여는 순간 재료 확정"에 기대고 있다.
+- 리셋 `ResetChests`(`:823`): 모든 상자가 열렸을 때마다 + 사냥 시작 8분에 한 번 — 닫힌 상자 안 아이템은 없애고 모두 닫힘·빔. 리셋 뒤에는 수리 끝난 재료도 다시 나올 수 있다(`ChestResets > 0`).
+- 로켓에 넣은 재료·해체로 뺀 재료는 빈 일반 상자에 다시 생긴다(`RespawnInEmptyChest`, `:1982`).
+- 상자 수: 일반 = 쿠키 × 8(`NormalChestsPerCookie`), 스파이 = 스파이 × 8 — 앵커를 맵 전체에서 섞어 고른다(`Initialize`, `:134`).
+
+**새 규칙(개선안 md §3·§11을 이 코드에 맞춤)**
+1. **미리 배정(Deal)**: 판 시작(`Initialize`)·상자 리셋(`ResetChests`) 순간에 방장이 "필요한 것" 목록을 계산해 **닫힌 빈 상자 중 무작위**에 넣어 둔다(`Item.Loc = Chest`, `Chest.Filled = true`, `Opened = false` — 지금 `RespawnInEmptyChest`가 이미 쓰는 상태라 동기화·방장 바뀜·늦게 들어온 화면이 그대로 맞는다).
+   - 쿠키: 활성·미수리 건물 재료마다 **1개씩**, 서로 다른 일반 상자.
+   - 스파이(로켓 빈 칸 n개): 부품을 **스파이 상자와 일반 상자에 번갈아**(개선안 §4.2 — 2칸이면 A = 스파이 상자, B = 일반 상자), 해체 도구 1(스파이 상자), 수리키트 1(스파이 상자).
+   - 이미 손에 있거나 바닥(닿는 곳)에 있는 재료는 빼고 배정(중복·복제 없음 — 개선안 §7 "복제 금지").
+2. **여는 순간에는 새로 뽑지 않는다**: 배정된 것이 있으면 그것을, 없으면 **채우기 표(가중치 무작위)** — 일반 = 쿠키 아이템(`catalog.CookieItems` 가중치, 지금 그대로), 스파이 = 스파이 무작위 도구. **필요한 재료는 열 때 나오지 않는다**(`NormalPick`의 "필요 재료 먼저"를 없앰).
+3. **리셋 뒤 수리 끝난 재료**(사용자가 말한 지금 동작 "끼운 재료도 다시 나올 수 있음"): 필수 배정에는 넣지 않고 **채우기 표에 낮은 가중치로**(쿠키 아이템 하나와 같은 무게) — 다시 나올 수는 있지만 확정은 아님.
+4. **탈출 불가 방지(절대 조건)** — 안전장치를 "기다리기"에서 "**즉시 무작위 배정**"으로 바꾼다:
+   - 필요한 재료가 쿠키(또는 스파이)가 닿는 곳(닫힌 상자 포함)에 하나도 없으면 → 닫힌 빈 **해당 종류 상자 중 무작위**에 바로 넣는다 → 없으면(전부 열림) 지금처럼 건물 옆 바닥(쿠키) / 빈 일반 상자 → 바닥(스파이).
+   - 다른 편이 집어 든 재료(쿠키가 스파이 부품을, 스파이가 쿠키 재료를)는 지금처럼 "닿는 곳"에서 빼고 세므로 안전장치가 새로 만든다(개선안 §8 "다른 역할이 열었을 때").
+   - 리셋은 "닫힌 상자 안 아이템 없앰 → 즉시 다시 배정"을 **한 함수 안에서**(원자적 — 개선안 §7) 처리해 리셋과 배정 사이에 "재료가 아무 데도 없는 순간"이 생기지 않는다.
+   - 배정할 상자가 모자라면(닫힌 빈 상자 < 필요 수) 모자란 것만 바닥(건물 옆)으로 — 배정 실패는 없다.
+5. **"첫 상자들 연속 재료" 완화**: 쿠키 재료끼리 같은 서브 맵·12 m 안 상자에 몰리지 않게 고른다(가능할 때만, 안 되면 아무 데나 — 보장이 우선).
+
+**설계(객체지향)**
+| 특성 | 적용 |
+|---|---|
+| 추상화 | `ILootDemandSource`(무엇이 몇 개 필요한가) · `IFillerTable`(배정 없는 상자에서 무엇이 나오나) · `IChestDealer`(필요한 것을 어느 상자에) |
+| 상속 | `LootDemandSourceBase`(공통: "닿는 곳에 이미 있으면 빼기") → `CookieMaterialDemand` / `SpyRocketDemand` / `SpyToolDemand` |
+| 다형성 | `ChestDealer.Deal`은 원천 목록을 돌며 `Demands(state)`만 부르고, 각 원천이 어느 상자 종류(`ChestPool`)에 넣을지 정한다 · `FillChest`는 상자 종류로 `IFillerTable`을 골라 `Pick` |
+| 캡슐화 | 배정·채우기 규칙은 `Escape/Loot/` 클래스 안(순수 계산 — EditMode 시험). `EscapeAuthority`는 "배정해" / "열린 상자 채워" 두 줄만 부른다. 상태 쓰기는 `ChestDealer`가 `EscapeState` 한 곳에서 |
+
+```csharp
+// Escape/Loot/LootDemand.cs — 무엇이, 어느 상자 종류에
+public enum ChestPool { Normal, Spy }
+public readonly struct LootDemand
+{
+    public readonly string ItemId; public readonly ChestPool Pool; public readonly bool Essential;
+    public LootDemand(string id, ChestPool pool, bool essential = true) { ItemId = id; Pool = pool; Essential = essential; }
+}
+
+public interface ILootDemandSource
+{
+    IEnumerable<LootDemand> Demands(EscapeState s, ILootReach reach);   // reach: 쿠키/스파이가 닿는 곳의 수(EscapeAuthority.CountReachable 감싼 것)
+}
+
+public interface ILootReach { int Reachable(string itemId, bool forSpy); }
+
+public abstract class LootDemandSourceBase : ILootDemandSource
+{
+    public abstract IEnumerable<LootDemand> Demands(EscapeState s, ILootReach reach);
+    protected static bool AlreadyReachable(ILootReach reach, string id, bool forSpy) => reach.Reachable(id, forSpy) > 0;
+}
+
+// 쿠키: 활성·미수리 건물 재료 하나씩(이미 닿는 곳에 있으면 빼기), 일반 상자
+public sealed class CookieMaterialDemand : LootDemandSourceBase
+{
+    public override IEnumerable<LootDemand> Demands(EscapeState s, ILootReach reach)
+    {
+        var seen = new HashSet<string>();
+        foreach (EscapeState.Building b in s.Buildings)
+            if (b.Active && !b.Repaired && !string.IsNullOrEmpty(b.MaterialId) && seen.Add(b.MaterialId) && !AlreadyReachable(reach, b.MaterialId, false))
+                yield return new LootDemand(b.MaterialId, ChestPool.Normal);
+    }
+}
+
+// 스파이 로켓: 빈 칸 부품 — 스파이 상자·일반 상자에 번갈아(개선안 §4.2)
+public sealed class SpyRocketDemand : LootDemandSourceBase
+{
+    public override IEnumerable<LootDemand> Demands(EscapeState s, ILootReach reach)
+    {
+        int k = 0;
+        foreach (EscapeState.Slot slot in s.RocketSlots)
+        {
+            if (slot.Filled || slot.Accepts == null || slot.Accepts.Length == 0) continue;
+            string id = slot.Accepts[0];
+            if (AlreadyReachable(reach, id, true)) continue;
+            yield return new LootDemand(id, k++ % 2 == 0 ? ChestPool.Spy : ChestPool.Normal);
+        }
+    }
+}
+
+// 스파이 도구: 해체 도구 1(아직 받지 않았으면), 수리키트 1(로켓이 비어 있으면) — 스파이 상자, 필수 아님(없어도 탈출 가능)
+public sealed class SpyToolDemand : LootDemandSourceBase { /* SpyGift.Dismantle·Kits로 판단 */ }
+```
+
+```csharp
+// Escape/Loot/ChestDealer.cs — 캡슐화: 상자 고르기·상태 쓰기
+public sealed class ChestDealer
+{
+    public const float SpreadMeters = 12f;
+    private readonly IReadOnlyList<ILootDemandSource> sources;
+    private readonly System.Func<string, EscapeState.Item> newItem;
+    private readonly System.Func<int, Vector3> chestPos;
+
+    public ChestDealer(IReadOnlyList<ILootDemandSource> sources, System.Func<string, EscapeState.Item> newItem, System.Func<int, Vector3> chestPos)
+    { this.sources = sources; this.newItem = newItem; this.chestPos = chestPos; }
+
+    // 필요한 것을 닫힌 빈 상자에 무작위로. 상자가 모자라 못 넣은 것을 돌려준다(부른 쪽이 바닥에 놓는다 — 실패는 없다).
+    public List<LootDemand> Deal(EscapeState s, ILootReach reach, System.Random rng)
+    {
+        var leftovers = new List<LootDemand>();
+        var used = new List<Vector3>();
+        foreach (ILootDemandSource src in sources)
+            foreach (LootDemand d in src.Demands(s, reach))
+            {
+                int chest = PickClosedEmpty(s, d.Pool, used, rng);
+                if (chest < 0) { leftovers.Add(d); continue; }
+                EscapeState.Item it = newItem(d.ItemId);
+                it.Loc = ItemLocation.Chest; it.A = chest;
+                s.Items.Add(it);
+                EscapeState.Chest c = s.Chests[chest]; c.Filled = true; c.Opened = false; s.Chests[chest] = c;
+                used.Add(chestPos(chest));
+            }
+        return leftovers;
+    }
+
+    // 닫히고 빈 그 종류 상자 중 무작위 — 앞에 고른 상자들에서 SpreadMeters 넘게 떨어진 것을 먼저(없으면 아무 것)
+    private int PickClosedEmpty(EscapeState s, ChestPool pool, List<Vector3> used, System.Random rng) { /* ... */ return -1; }
+}
+```
+
+```csharp
+// Escape/Loot/FillerTables.cs — 배정 없는 상자를 열 때(다형성)
+public interface IFillerTable { string Pick(EscapeState s, System.Random rng); }
+public sealed class CookieFillerTable : IFillerTable { /* catalog.CookieItems 가중치 + (리셋 뒤) 수리 끝난 재료 낮은 가중치 */ }
+public sealed class SpyFillerTable : IFillerTable { /* catalog.SpyRandomTools */ }
+```
+
+```csharp
+// EscapeAuthority — 바뀌는 곳(요약)
+public void Initialize(int chestAnchorCount) { ...; State = s; DealChests(); Commit(); }
+
+private void ResetChests(string why)
+{
+    /* 닫힌 상자 안 아이템 Gone, 상자 닫힘·빔(지금 그대로) */
+    State.ChestResets++;
+    DealChests();   // 같은 함수 안에서 바로 — 재료가 아무 데도 없는 순간이 없다
+    ...
+}
+
+private void DealChests()
+{
+    foreach (LootDemand d in dealer.Deal(State, reach, rng)) PlaceOnGroundFor(d);   // 상자가 모자라면 바닥(건물 옆/로켓 옆)
+}
+
+private void FillChest(int chest, int opener)   // 배정이 없는 상자만 여기로 온다
+{
+    IFillerTable table = State.Chests[chest].Spy ? spyFiller : cookieFiller;
+    string id = table.Pick(State, rng);
+    ...
+}
+
+private bool RestoreMissingMaterials()   // 기다리지 않고 즉시 무작위 배정
+{
+    int before = State.Items.Count;
+    foreach (LootDemand d in dealer.Deal(State, reach, rng)) PlaceOnGroundFor(d);
+    return State.Items.Count != before;
+}
+```
+- `ChestRules.NormalPick`·`SpyPick`·`HasClosedUnfilled`·`NeedThreshold`는 쓰지 않게 되므로 지우거나 `[Obsolete]` — 관련 옛 시험은 새 규칙 시험으로 바꾼다.
+- 스파이 상자 "첫 상자 = 해체 도구"는 "해체 도구 1개를 스파이 상자 중 무작위에"로 바뀐다(첫 상자 확정이 아님) — 스파이에게 해체 도구가 꼭 필요하지는 않으므로(로켓은 부품·수리키트로 채움) 탈출 보장에는 영향 없음.
+
+**탈출 불가 검사(시험으로 보장)** — `LootGuaranteeTests`(EditMode, 순수 계산 + 가짜 `ILootReach`):
+1. 배정 직후: 미수리 재료 각각이 "닿는 곳"(닫힌 일반 상자 포함)에 ≥ 1, 로켓 빈 칸 부품 각각이 스파이가 닿는 곳에 ≥ 1.
+2. 무작위 1,000판: 여는 순서를 무작위로 해도 첫 4개 상자에서 재료 4개가 다 나오는 판 비율 ≤ 5 %(지금은 100 %).
+3. 리셋(모두 열림·8분) 직후 1과 같은 조건.
+4. 쿠키가 스파이 부품을 들고 있음 / 스파이가 쿠키 재료를 들고 있음 → 안전장치가 다시 배정.
+5. 닫힌 빈 상자 0개 → 모자란 것은 바닥(건물 옆)·로켓 옆 바닥, 개수 그대로(복제·누락 없음).
+6. 같은 재료가 상자와 손에 동시에 있는 경우 없음(복제 없음) — 배정은 "닿는 곳에 없는 것"만.
+7. 방장 바뀜: 배정은 `EscapeState`(방 속성)에만 있으므로 새 방장이 같은 상태를 이어받는다(직렬화 왕복 시험).
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| L1 | `Escape/Loot/`: `LootDemand`·`ILootDemandSource`·`ILootReach`·3 원천·`ChestDealer`·`IFillerTable` 2종 | 컴파일 + `LootGuaranteeTests` 1~7 — ✅ 2026-11-24 Escape/Loot/ChestLoot.cs(LootDemand·ILootReach·ILootDemandSource·LootDemandSourceBase·CookieMaterialDemand·SpyRocketDemand·SpyToolDemand·ChestDealer·IFillerTable·CookieFillerTable·SpyFillerTable). 시험 Deal_PutsEveryNeedIntoDistinctRandomChests·Deal_FirstFourChestsRarelyHoldAllMaterials(1,000판 ≤ 5 %)·SafetyNet_RecreatesWhatTheOtherSideHolds_AndLeftoversWhenNoChest·Reset_RedealsAndSurvivesSerialization·Fillers_NeverGiveNeededMaterials 통과 |
+| L2 | `EscapeAuthority`: `Initialize`·`ResetChests`에서 `DealChests`, `FillChest`는 채우기 표만, `RestoreMissingMaterials` 즉시 배정, 옛 `NormalPick`·`SpyPick` 정리 | EditMode 전체(옛 상자 시험은 새 규칙으로 고침) — ✅ 2026-11-24 EscapeAuthority: BuildLoot·DealChests(판 시작·리셋 같은 순간·안전장치는 필수만+알림), FillChest = 채우기 표만, RestoreMissingMaterials = 즉시 배정, 앵커 = 구역 돌아가며(ChestRules.RoundRobinAnchors). 옛 NormalPick·SpyPick은 예전 시험용으로만 남김. EditMode 579 통과 / 원래 실패 2 |
+| L3 | Play Mode(쿠키 3·스파이 1 흉내, 사탕 숲·빵집): 상자를 무작위 순서로 열며 기록 — 재료가 첫 상자들에 몰리지 않음, 모두 열면 리셋 후 다시 배정, 끝까지 열면 필요한 재료·부품을 다 얻음 | 기록 + Console — ✅ 2026-11-24 사탕 숲 쿠키: 시작 때 'Dealt 3 into chests' → 무작위 순서로 열자 재료가 2·6·7번째에, 나머지는 쿠키 아이템 / 다 열자 리셋, 바닥에 있던 재료는 다시 만들지 않음(복제 없음) / 재료 하나를 없애자 2초 안에 닫힌 상자 하나에 다시 배정. 스파이: 부품 A = 스파이 상자, B는 쿠키 재료와 같은 것이라 일반 상자 것을 함께 씀(쿠키가 쓰면 안전장치가 다시), 수리키트·해체 도구 = 스파이 상자. Console: 글꼴 가져오기 경고 1개(관련 없음) |
+
+### §103.3 빵집 경사로 꼭대기 막힘(동그라미) · z-fighting(네모)
+
+**조사(씬 검사 — 경사로·다리 가운데 줄을 쿠키 크기 캡슐로 훑음)**
+- 막힘: `Ramp_N`(초콜릿 섬)·`Ramp_S`(버터 섬) 꼭대기(48.5 m, z ±124.8)에서 **섬 둘레 울타리 충돌체 `RimFence/COL_Rim_089·090`(N)·`COL_Rim_029·030`(S)** 가 길을 막는다. 둘레 울타리(311개, 크림 울타리 + 꽃 바위)는 네 섬이 **같은 각도에만 입구를 비운** 같은 모양이라, SW·SE 경사로는 입구와 맞지만 N·S는 입구가 아닌 곳에 경사로가 닿는다(버터 섬은 이번에 새로 붙인 섬, 초콜릿 섬은 섬 순서를 섞을 때 자리가 바뀐 경우).
+- z-fighting: `Ramp_N` 모델(`HOB_SwitchRamp_Wide_48m_P93`)이 z 129.8까지 — **꼭대기 판이 섬 윗면(48.0 m) 위로 약 5 m 같은 높이로 겹친다**(같은 높이 두 면 → 깜빡임). `Ramp_S`도 같은 메시라 같은 겹침.
+
+**설계**
+- `RimGate`(캡슐화): 섬 둘레 울타리를 만들 때 "그 섬에 닿는 모든 경사로·다리의 끝점"을 받아 **그 각도 ± 입구 반폭(경사로 폭/2 + 1 m)** 의 울타리·바위·충돌체를 만들지 않는다. 섬 순서를 섞어도(`MapLayoutRandomizer`) 경사로는 자리(Slot)에 붙어 있으므로 입구도 Slot 기준으로 정한다 — 이미 있는 씬은 `RimGate.Apply(slot, rampEnds)`로 그 구간 자식을 지운다.
+- `IRampLanding`(추상화) — 경사로 꼭대기가 섬 윗면과 만나는 방법: `FlushLanding`(꼭대기 판을 섬 가장자리에서 자른 메시 — 겹침 없음) / `OverlapLanding`(예전). `HOB_SwitchRamp_*`는 Blender에서 꼭대기 평판을 섬 가장자리(r 68 − 0.3)까지만 남기고 다시 내보낸다(또는 Unity에서 섬 반지름 밖 꼭짓점만 남기는 메시 자르기 — `MeshClip.KeepOutsideRadius`). 임시로라도 겹침이 남으면 경사로 쪽을 +0.03 m 올리고 Offset이 다른 재질은 쓰지 않는다(빌드 셰이더 변형 늘리지 않게).
+- 검사 시험 `HobRampAccessTests`: 네 경사로 꼭대기에서 섬 안쪽 6 m까지 캡슐 통과(충돌 없음) + 섬 윗면과 경사로 판이 같은 높이(±0.01 m)로 겹치는 면적 0.
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| R1 | `RimGate`: N·S(모든 Slot) 경사로 끝 각도에 입구, 울타리·꽃 바위·`COL_Rim_*` 제거 | 위 시험 통과 + 사진(동그라미 자리) — ✅ 2026-11-24 원인 다시 확인: 둘레 울타리 입구(12.5°)는 네 경사로 모두 맞았고, 사진의 바위는 고원 메시(HOB_Plateau_Sky68)에 붙은 꽃 바위 — 버터 섬(Plateau_S)만 바위를 치운 _RampClear 메시가 아니었다(§93 P93RampEntryClear가 버터 섬보다 먼저 만들어짐). P93RampEntryClear를 다시 돌려 네 고원 모두 _RampClear(입구 4곳, 3,200 삼각형 제거). 시험 HobRamps_EntriesOpenAndDecksDoNotOverlapIslands(입구 가운데·양옆 2 m 캡슐 통과) 통과 |
+| R2 | 경사로 꼭대기 판 자르기(Blender 재내보내기 또는 메시 자르기) — N·S·SW·SE 모두 검사 | 시험 + 사진(네모 자리, 가까이·멀리) — ✅ 2026-11-24 Editor/Maps/HobRampDeckTrim.cs: 경사로 메시 복사본에서 섬 원 안·섬 윗면 ±0.6 m 띠의 삼각형 252개 제거 → HOB_SwitchRamp_Wide_48m_P93_Trim을 네 경사로 MeshFilter·MeshCollider에. 처음엔 높이 아래쪽을 다 지워 섬 아래를 지나는 아래 줄 경사로까지 잘려 거대 괴물 경사로 연결 경고([GiantRamp] … no giant path)가 났다 — 띠로 좁혀 고침. 같은 시험에서 겹침 삼각형 0, 사진 shots/rampN_deck2.png·rampS_top2.png |
+| R3 | Play Mode: 쿠키·술래가 N·S 경사로로 섬에 올라감, 거대 괴물 경사로 연결(`GiantRampLinks`) 그대로 | 기록 + Console — ✅ 2026-11-24 Play Mode: 쿠키·술래가 N·S 경사로에서 섬 윗면(48.00 m)으로 올라감(묻히지 않음), 입구 9 m 안쪽 하늘 대포 앞까지 막힘 없음, GiantRamp 경고 없음, Console 깨끗. 상자 자리도 실제 경사로 꼭대기에서 16 m 밖으로 다시 놓음(SW 입구 11 m 안 상자 치움) |
+
+### §103.4 빵집 상자 배분(1층 섬 제외, 2층 섬 4개에 고르게)
+
+**지금** — 상자 자리 47곳: 1층 큰 섬 15(`EscapeSetup/CHEST_Slot_00~15`, 03 없음), 섬마다 8(`SubMap_<테마>/Chests`). 아몬드·밀가루 섬의 8곳이 **공장 앞뒤로 몰려 있다**(아몬드 x −213~−161·z −134~−51, 밀가루 x 133~215). 판 시작 때 47곳을 한꺼번에 섞어 필요한 수(쿠키 × 8 + 스파이 × 8)만 고르므로 섬마다 개수도 들쭉날쭉. **`CHEST_Slot_39`가 밀가루·버터 섬에 둘** 있다(이름 겹침).
+
+**설계**
+- `ChestSpotPlanner`(캡슐화, 에디터): 섬마다 **12곳**(4섬 = 48, 5인 판 최대 필요 32보다 넉넉) — 섬 윗면 걷는 길(미끼 NavMesh) 위 후보 중 **멀리 떨어진 점 고르기(farthest-point)**: 섬 가운데에서 r 10~60 m, 서로 12 m 이상, 건물 문·경사로/다리 입구·하늘 대포 6 m 밖, 상자 크기(1.2 m) 겹침 없음. 이름 `CHEST_Slot_00~47`(겹침 없음). 1층 큰 섬 15곳은 지운다.
+- `IChestAnchorPicker`(추상화) — 판 시작 때 앵커 고르기: `UniformAnchorPicker`(예전, 다른 맵) / `RegionRoundRobinPicker`(빵집: 섬마다 섞은 뒤 섬 순서대로 하나씩 돌아가며 → 섬마다 같은 수). 앵커가 어느 섬인지는 앵커의 `SubMap_*` 조상으로(섬 순서를 섞어도 상자는 섬을 따라 움직임).
+- §103.2의 배정도 이 섬 고르게 규칙 위에서 돈다(재료가 한 섬에 몰리지 않게 `SpreadMeters`).
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| C1 | `ChestSpotPlanner`로 4섬 × 12 다시 놓기, 1층 15곳 삭제, 이름 겹침 제거 | 씬 검사: 섬마다 12, 서로 12 m 이상, NavMesh 위(pointsOffMesh 0) + 섬별 사진 — ✅ 2026-11-24 Editor/Maps/HobChestSpots.cs(메뉴 HOB Spread Chests): 47곳 지우고(1층 15 포함, 이름 겹침 _39 해소) 섬마다 12곳 = 48 — 섬 윗면 평평·빈 곳, r 10~60 m, 건물 +4 m·경사로/다리 끝 9 m·하늘 대포 7 m 밖, farthest-point(섬별 최소 간격 25.6~31.6 m), 섬 가운데를 바라봄. EscapeManager 앵커 48로 다시 묶음, NavMesh 다시 굽기(pointsOffMesh 0). 사진 shots/chests_all.png |
+| C2 | `RegionRoundRobinPicker`(빵집만) — `EscapeManager`가 맵마다 고름 | EditMode: 쿠키 3·스파이 1 → 32개가 섬마다 8개 — ✅ 2026-11-24 ChestRules.RoundRobinAnchors + EscapeManager.ChestRegion(조상 SubMap_*), Initialize가 씀(다른 맵은 구역 하나 = 예전처럼 섞기). 시험 RoundRobinAnchors_SpreadEvenlyAcrossRegions(32개 → 섬마다 8) |
+| C3 | Play Mode: 상자 위치 사진(섬마다), 열어 보기 | 사진 + Console — ✅ 2026-11-24 빵집 Play Mode(쿠키 1·스파이 1 흉내): 일반 8 = 섬마다 2, 스파이 8 = 섬마다 2, 미리 배정된 재료·도구도 네 섬에 흩어짐. Console 깨끗 |
+
+### §103.5 빵집 섬 바닥 타일 전체 깔기(초콜릿 제외)
+
+**지금** — `HeavenOfBakeryMapBuilder.BuildTileFloor(content, theme)`(`:1044`): 3 m 타일을 **i, j = −10~10(±30 m)** 만, 4칸마다 무늬 타일(`HOB_Tile_{theme}`) — 섬 반지름 68 m 중 가운데만 덮인다. 아몬드 156장(무늬 25), 버터 331장(무늬 48, `HobButterIsland`), **밀가루 6장**(`BuildFlourDecor` 건물 앞 마당만), 초콜릿 6장.
+
+**설계** — `IslandTileFloor`(캡슐화) + `ITilePattern`(추상화·다형성):
+- `PlainPattern(theme)`: 모든 칸 `HOB_Tile_{theme}Plain` — 아몬드 `AlmondPlain`, 밀 `FlourPlain`, 버터 `ButterPlain`(사용자 지정: 무늬 없이 Plain 전체). 초콜릿은 원천 목록에 넣지 않는다.
+- 범위: 섬 윗면 r ≤ 66 m(둘레 울타리 안쪽 0.5 m까지), 건물 자리(`BuildingRect`)·경사로 입구 판·하늘 대포 받침·상자 밑은 비움.
+- 높이: 칸마다 섬 윗면을 위에서 쏴서 + 0.03 m(섬 윗면이 기울거나 울퉁불퉁한 곳도 붙게), 기울기 8° 넘는 칸은 깔지 않음.
+- 같은 높이에 깔린 다른 평면(버터 섬 크림 바닥·밀밭 고리·초콜릿 웅덩이 등)과 **같은 높이 겹침을 찾아** 타일을 +0.01 m 더 올리거나 그 장식 아래 칸을 비운다(새 z-fighting 방지 — §103.3과 같은 검사기).
+- 타일이 많아지므로(섬마다 약 1,500장) 지금처럼 프리팹 하나씩이 아니라 **32 m 조각마다 메시 하나로 묶는다**(초콜릿 공장 `TileChunkMesh`와 같은 방식, 정적 배칭) — 그리기 호출을 늘리지 않게.
+- 예전 무늬 타일·마당 타일은 지우고 새 바닥으로 바꾼다(밀밭 고리 `FillWheat`의 밀 소품은 타일 위에 그대로).
+
+```csharp
+public interface ITilePattern { string TileFor(int i, int j); }
+public sealed class PlainPattern : ITilePattern
+{
+    private readonly string prefab;
+    public PlainPattern(string theme) => prefab = $"HOB_Tile_{theme}Plain";
+    public string TileFor(int i, int j) => prefab;
+}
+
+public static class IslandTileFloor
+{
+    public const float Tile = 3f, TopRadius = 66f, Lift = 0.03f, MaxSlope = 8f;
+    public static readonly (string subMap, string theme)[] Themes = { ("SubMap_Almond", "Almond"), ("SubMap_Flour", "Flour"), ("SubMap_Butter", "Butter") }; // 초콜릿 제외
+
+    public static int Build(Transform content, ITilePattern pattern, System.Func<Vector2, bool> blocked) { /* 칸 → 높이 → 32 m 조각 메시 */ return 0; }
+}
+```
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| T1 | `IslandTileFloor`·`PlainPattern`, 아몬드·밀가루·버터 섬 다시 깔기(예전 타일 지움), 초콜릿 그대로 | 섬별 위에서 본 사진 — 가장자리까지 덮임, 건물·입구 비움 — ✅ 2026-11-24 Editor/Maps/IslandTileFloor.cs(ITilePattern·PlainPattern·IslandTileFloor) + 메뉴 §103 Island Plain Tiles: 아몬드 AlmondPlain 약 1,320장·밀가루 FlourPlain 약 1,230장·버터 ButterPlain 약 1,395장, 섬 r 66 m까지(재료 건물 충돌체 밑만 비움), 초콜릿 그대로. 예전 타일 프리팹·밀가루 마당 타일 지움. 빌더 BuildTileFloor가 이것을 부르고 밀가루 섬에도 호출 추가(다시 만들어도 같음). 사진 shots/tiles_all.png·tiles_butter_close.png |
+| T2 | 같은 높이 겹침 검사(타일 vs 다른 바닥 장식·경사로 판) 0, 32 m 조각 수·삼각형 수 기록 | 검사 시험 + 프로파일(그리기 호출 전후) — ✅ 2026-11-24 같은 높이 겹침 검사: 타일 윗면(+0.20 m) 근처의 다른 평평한 면 0(SubGround +0.05 m와는 15 cm 떨어짐). 타일 원본 2,456 삼각형 중 위를 보는 408개만(바닥에 붙어 밑면·옆면이 안 보임, 셰이더가 삼면 투영이라 UV 무관) → 섬마다 약 50만~57만 삼각형, 32 m 조각 16개(정적 배칭). 시험 HobIslands_FullPlainTilesExceptChocolate 통과 |
+| T3 | Play Mode: 섬 순서 섞기(`MapLayoutRandomizer`) 뒤에도 타일이 섬을 따라감, 미끼 NavMesh·거대 괴물 길 그대로(타일은 충돌 없음) | 사진 + pointsOffMesh 0 + Console — ✅ 2026-11-24 Play Mode: 섬 순서 섞기(아몬드↔밀가루 바뀜) 뒤에도 타일 중심이 섬 중심과 0.0 m, 타일은 충돌 없음(NavMesh 그대로), Console 깨끗 |
+
+### §103.7 빵집 재료 건물 입구 계단에서 몸이 묻혀 보임(사용자 추가 보고, 2026-11-24)
+
+**원인(실측):** 건물 충돌 메시(`COL_HOB_BLD_*_Room`)의 입구 경사가 보이는 계단보다 훨씬 완만하고 길다. 아몬드 공장은 계단이 3.5 m 안에 0.65 → 2.14 m 오르는데
+충돌 경사는 10 m에 걸쳐 0.11 → 2.07 m라, 계단 위에서 발이 최대 1.35 m 계단 속에 있었다(초콜릿 1.22 m, 잼 1.32 m — 잼은 계단이 4.9 m까지 오른다).
+층계참 안쪽도 충돌 경사가 계속 낮아(아몬드: 층계참 안쪽 1.4 m에서 1 m 낮음) 내려올 때 그 구덩이에 빠졌다. 밀 공장(Shell 충돌체가 계단을 따라감)·버터 공장(따로 만든 계단 상자)은 묻히지 않는다.
+
+**고침:** `Editor/Maps/HobEntryRamps.cs`(메뉴 §103 Entry Stair Ramps) — 건물마다 보이는 메시에 임시 충돌체를 씌워 네 방향 × 옆으로 0.5 m 간격 줄을 "걷듯이"(직전 걷는 면 + 2.2 m에서 아래로) 재고,
+턱 앞 모서리 점에 직선을 맞춘다(최소제곱). "턱 3개 이상, 길이 2~10 m, 15~40°, 0.25 m 넘게 묻힘"인 줄 중 같은 계단(턱 수·높이·시작이 같은) 이웃 줄을 묶어 폭을 정하고,
+그 선 위에 보이지 않는 경사판 `COL_EntryRamp`(두께 1 m)와 층계참 평판 `COL_EntryRamp_Top`(충돌 바닥이 층계참 높이에 닿는 곳까지)을 건물 아래에 둔다 — 건물이 부서지면 함께 꺼진다(`DestructibleCatalog`가 건물 자식 충돌체를 모은다).
+순수 계산(`Evaluate`·`FitNosing`·`SameStair`·`LandingLength`)은 시험한다.
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| E1 | 입구 계단 실측 → 묻히는 건물(아몬드·초콜릿·잼)에만 경사판·층계참 평판, 밀·버터는 그대로 | 메뉴 보고 + 사진 — ✅ 2026-11-24 아몬드: 5턱 2.14 m(21°) 폭 6.5 m, 층계참 7.0 m / 초콜릿: 4턱 2.64 m(23°) 폭 4.0 m, 층계참 3.5 m / 잼: 5턱 4.89 m(30°) 폭 6.5 m, 층계참 2.7 m / 밀·버터: 묻힘 없음. 묻힘 1.22~1.35 m → 0.00~0.22 m(턱 뒤쪽이 경사선보다 조금 높은 만큼). 씬 저장, 미끼·거대 괴물 NavMesh 다시 굽기 |
+| E2 | 시험 | ✅ 2026-11-24 Request103Tests `HobEntryStairs_NotBuriedAndBreakWithBuilding`(다섯 건물 묻힘 < 0.3 m, 경사판 보이지 않음·15~40°), `HobEntryRamps_EvaluateRejectsFlatAndKeepsBuriedStairs`(계단 판정·같은 계단 묶기·층계참 길이) 통과, Request103·Fifth1124 26/26 |
+| E3 | Play Mode: 쿠키·술래가 아몬드·초콜릿·잼 입구를 오르고 내려오기 | ✅ 2026-11-24 여섯 경우 모두 끝까지 오르고 내려옴, 걷는 동안 보이는 계단보다 발이 아래인 최대값 0.10~0.17 m(예전 1.0 m 넘게 묻히고, 아몬드 층계참 안쪽 구덩이에 빠져 멈춤 — 고침). Console 경고·오류 없음 |
+
+### §103.6 작업 순서
+
+| 순서 | 묶음 | 이유 |
+|---|---|---|
+| 1 | §103.1 술래 ✓(M1~M2) | 작고 독립 |
+| 2 | §103.2 상자 보상(L1~L3) | 탈출 보장 규칙 — 시험 먼저 |
+| 3 | §103.4 빵집 상자 배분(C1~C3) | §103.2 위에서 섬별 고르게 |
+| 4 | §103.3 경사로 막힘·z-fighting(R1~R3) | 섬 입구가 열려야 섬 상자에 갈 수 있다 |
+| 5 | §103.5 섬 타일(T1~T3) | 경사로 판 자르기 뒤에 같은 겹침 검사로 함께 확인 |
+| 5.5 | §103.7 입구 계단 묻힘(E1~E3) | 사용자 추가 보고 — §102 전에 |
+| 6 | §102 F1~F7(부서진 건물 바닥) | 사용자 지정: §103 뒤 |

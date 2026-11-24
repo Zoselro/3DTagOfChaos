@@ -470,23 +470,22 @@ public class DestructionPresenter : MonoBehaviour
         }
     }
 
-    // 무너진 자리 바닥: 건물 바닥까지 숨겨 맵 바탕이 드러나므로, 조각 단면 재질(흙빛)의 들쭉날쭉한 판을 깐다.
+    // 무너진 자리 흙먼지 자국(§102 F5 RubbleDisc): 남는 부분을 뺀 건물 폭 × 0.3(최대 12 m), 바닥 + 0.1 m, 밝고 가장자리가 투명.
+    // 빌더가 비웠던 타일 칸은 FloorPatch가 SetBroken에서 이미 채웠다. 한 물체에 한 번만 만들고 되돌리면(SetBroken false) 함께 꺼진다.
     private void RubbleGround(DestructibleUnit u)
     {
+        foreach (IBrokenGroundFill f in u.GroundFills) if (f is RubbleDisc existing && existing != null) { existing.Show(true); return; }
         Material mat = InnerMaterial(u);
         if (mat == null) return;
-        float radius = Mathf.Max(u.Bounds.size.x, u.Bounds.size.z) * 0.42f;
+        float radius = RubbleDisc.RadiusFor(u.Bounds);
         Vector3 c = new Vector3(u.Center.x, u.Bounds.min.y, u.Center.z);
         float y = u.Bounds.min.y;
+        bool hit = false;
         foreach (RaycastHit h in Physics.RaycastAll(c + Vector3.up * 3f, Vector3.down, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-            if (h.collider.GetComponentInParent<IGameCharacter>() == null) y = Mathf.Max(y, h.point.y);
-        var go = new GameObject("RubbleGround");
-        go.transform.SetParent(transform, false);
-        go.transform.SetPositionAndRotation(new Vector3(c.x, y + 0.04f, c.z), Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
-        go.AddComponent<MeshFilter>().sharedMesh = Disc(radius, u.Id);
-        var mr = go.AddComponent<MeshRenderer>();
-        mr.sharedMaterial = mat;
-        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (h.collider.enabled && h.collider.GetComponentInParent<IGameCharacter>() == null) { y = hit ? Mathf.Max(y, h.point.y) : h.point.y; hit = true; }
+        RubbleDisc disc = RubbleDisc.Create(transform, new Vector3(c.x, y + RubbleDisc.Lift, c.z), radius, mat, Disc(radius, u.Id));
+        var fills = new List<IBrokenGroundFill>(u.GroundFills) { disc };
+        u.GroundFills = fills.ToArray();
     }
 
     private static Material InnerMaterial(DestructibleUnit u)

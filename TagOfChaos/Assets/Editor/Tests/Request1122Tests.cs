@@ -369,10 +369,20 @@ public class Request1122Tests
         }
         Assert.Greater(moved, 0, "the landing top was lifted");
         Assert.Less(P93RampEntryClear.LandingLift, HeavenOfBakeryMapBuilder.SubGroundLift, "still under the sky floor");
-        string guid = AssetDatabase.AssetPathToGUID(P93RampEntryClear.RampMeshPath);
+        // §103 R2: 장면은 들어 올린 메시에서 섬 위 바닥 판 삼각형만 잘라 낸 _Trim 메시를 쓴다(꼭짓점은 같다 — 들어 올림 그대로)
+        var trim = AssetDatabase.LoadAssetAtPath<Mesh>(HobRampDeckTrim.TrimPath);
+        Assert.IsNotNull(trim, "trimmed ramp mesh");
+        Assert.AreEqual(b.Length, trim.vertexCount);
+        Vector3[] t = trim.vertices;
+        for (int i = 0; i < b.Length; i++) Assert.Less((t[i] - b[i]).sqrMagnitude, 1e-10f, "trim keeps the lifted vertices");
         string scene = System.IO.File.ReadAllText("Assets/Scenes/Maps/HeavenOfBakery.unity");
-        int uses = 0; for (int k = scene.IndexOf(guid); k >= 0; k = scene.IndexOf(guid, k + 1)) uses++;
-        Assert.GreaterOrEqual(uses, 6, "Ramp_SW/N/SE MeshFilter + MeshCollider use the lifted mesh");
+        int uses = 0;
+        foreach (string path in new[] { P93RampEntryClear.RampMeshPath, HobRampDeckTrim.TrimPath })
+        {
+            string guid = AssetDatabase.AssetPathToGUID(path);
+            for (int k = scene.IndexOf(guid); k >= 0; k = scene.IndexOf(guid, k + 1)) uses++;
+        }
+        Assert.GreaterOrEqual(uses, 6, "Ramp_SW/N/SE MeshFilter + MeshCollider use the lifted (trimmed) mesh");
     }
 
     // ---------------- §93-8 HeavenOfBakery 하프 곡(TwinHands 시작 → Cascade, 페르마타로 끝) ----------------

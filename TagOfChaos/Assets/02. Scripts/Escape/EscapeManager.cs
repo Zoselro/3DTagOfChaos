@@ -128,6 +128,15 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     public int RainbowAnchorCount => rainbowAnchors.Length;
 
     public Vector3 ChestPosition(int anchor) => anchor >= 0 && anchor < chestAnchors.Length ? chestAnchors[anchor].position : transform.position;
+    public int ChestAnchorCount => chestAnchors != null ? chestAnchors.Length : 0;
+
+    // 상자 자리의 구역(§103.2·§103.4): 조상 중 서브 맵(SubMap_*, 빵집 섬)이 있으면 그 이름으로 정한 번호(1~), 없으면 0.
+    // 섬 순서를 섞어도 상자 자리는 섬을 따라 움직이므로 구역은 그대로다.
+    public int ChestRegion(int anchor)
+    {
+        if (anchor < 0 || chestAnchors == null || anchor >= chestAnchors.Length || chestAnchors[anchor] == null) return 0;
+        return ChestRules.RegionOf(chestAnchors[anchor]);
+    }
     public Vector3 ChestFront(int anchor) =>
         anchor >= 0 && anchor < chestAnchors.Length ? chestAnchors[anchor].position + chestAnchors[anchor].forward * 1.2f : transform.position;
     public Transform BuildingTransform(int b) => b >= 0 && b < buildings.Length && buildings[b] != null ? buildings[b].transform : null;
@@ -199,6 +208,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     private void Awake()
     {
         Instance = this;
+        chestAnchors = ChestRules.Compact(chestAnchors);   // 지워진 상자 자리(빈 칸)는 뺀다 — 모든 화면이 같은 순서로 빼므로 번호가 맞다
         catalog = EscapeCatalogSO.Current;
         string map = SceneNames.MapOf(SceneManager.GetActiveScene().name);
         recipe = recipeOverride != null ? recipeOverride : catalog != null ? catalog.RecipeFor(map) : null;

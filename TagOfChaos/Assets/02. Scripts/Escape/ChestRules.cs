@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-// §90 C8 상자 아이템 규칙(순수 계산 — 시험). 상자는 판 시작 때 비어 있고, 여는 순간 지금 게임 상태를 보고 내용을 정한다.
+// §90 C8 상자 아이템 규칙(순수 계산 — 시험). §103.2부터 필요한 재료는 열 때 고르지 않고 미리 배정한다(Escape/Loot/ChestLoot.cs) — NormalPick·SpyPick은 예전 규칙(시험 보존용)으로만 남는다. 상자는 판 시작 때 비어 있고, 여는 순간 지금 게임 상태를 보고 내용을 정한다.
 // 일반 상자: 수리 안 된 건물의 재료 중 쿠키가 닿는 곳(상자 위·바닥·쿠키 손)에 2개 미만인 것 → 가장 모자란 것, 없으면 쿠키 아이템.
 // 스파이 상자(하나에 하나): 그 스파이의 첫 상자 = 해체 도구, 그 뒤 로켓 부품 2 : 수리키트 1, 둘 다 필요 없으면 스파이 무작위 도구.
 // 리셋: 상자가 모두 열렸을 때마다 + 사냥 시작 8분에 한 번 — 모든 상자가 닫히고 비며, 그 뒤에는 수리 끝난 재료도 다시 나온다.
@@ -10,6 +10,40 @@ public static class ChestRules
     public const float ResetSeconds = 480f;    // 사냥 시작(준비 끝) 8분 뒤 한 번
     public const int NormalChestsPerCookie = 8;
     public const int SpyChestsPerSpy = 8;      // §90.13 Q8 스파이 × 5 → × 8(하나에 하나씩)
+
+    public const string RegionPrefix = "SubMap_";   // §103.4 빵집 섬(서브 맵) — 상자 구역
+
+    // 빈 칸(씬에서 지워진 상자)을 뺀 자리 목록 — 순서 그대로(모든 화면이 같은 번호)
+    public static UnityEngine.Transform[] Compact(UnityEngine.Transform[] anchors) => anchors == null ? new UnityEngine.Transform[0] : System.Array.FindAll(anchors, a => a != null);
+
+    // 상자 자리 Transform → 구역 번호(조상 SubMap_* 이름의 안정된 번호, 없으면 0).
+    public static int RegionOf(UnityEngine.Transform slot)
+    {
+        for (UnityEngine.Transform t = slot; t != null; t = t.parent)
+            if (t.name.StartsWith(RegionPrefix)) return 1 + StableHash(t.name) % 1000;
+        return 0;
+    }
+
+    private static int StableHash(string s) { unchecked { int h = 17; foreach (char c in s) h = h * 31 + c; return h & int.MaxValue; } }
+
+    // 판 시작 때 앵커 고르기(§103.4): 구역이 여럿이면 구역마다 섞은 뒤 구역을 돌아가며 하나씩 → 구역마다 같은 수. 구역이 하나면 그냥 섞기(예전과 같음).
+    public static List<int> RoundRobinAnchors(IReadOnlyList<int> regions, System.Random rng)
+    {
+        var byRegion = new SortedDictionary<int, List<int>>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (!byRegion.TryGetValue(regions[i], out var list)) byRegion[regions[i]] = list = new List<int>();
+            list.Add(i);
+        }
+        var lists = new List<List<int>>(byRegion.Values);
+        foreach (var l in lists)
+            for (int i = l.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (l[i], l[j]) = (l[j], l[i]); }
+        for (int i = lists.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (lists[i], lists[j]) = (lists[j], lists[i]); }   // 어느 구역부터 시작할지도 무작위
+        var order = new List<int>(regions.Count);
+        for (int k = 0; order.Count < regions.Count; k++)
+            foreach (var l in lists) if (k < l.Count) order.Add(l[k]);
+        return order;
+    }
 
     // 일반 상자에서 줄 재료(없으면 null → 쿠키 아이템). reachable = 쿠키가 닿는 곳에 있는 수.
     public static string NormalPick(EscapeState s, System.Func<string, int> reachable, System.Random rng)

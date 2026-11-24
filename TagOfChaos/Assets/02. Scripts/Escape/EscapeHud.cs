@@ -318,67 +318,38 @@ public class EscapeHud : MonoBehaviour
 
     // 건물 4곳(활성만): 쿠키 = 재료 그림·이름·게이지 %, 괴물 = "?"·가동 여부.
     // 스파이는 건물 대신 "스파이 로켓" 제목 + 칸마다 재료 그림·이름·%(✓) + 넣은 수리키트 수(§26 H4).
+    private readonly List<RequirementEntry> entries = new List<RequirementEntry>();
+    private IRequirementView cookieView, monsterView, spyView;
+
+    // 역할마다 줄 규칙(§103.1 IRequirementView) — 쿠키: 이름 + %, 술래: 이름 + 넣었으면 ✓, 스파이: 로켓 칸
+    private IRequirementView ViewForLocal()
+    {
+        if (cookieView == null)
+        {
+            cookieView = new CookieRequirementView(manager.Catalog, texts, WhiteSprite());
+            monsterView = new MonsterRequirementView(manager.Catalog, texts, WhiteSprite());
+            spyView = new SpyRequirementView(manager.Catalog, texts, WhiteSprite(), MaxRequirementRows);
+        }
+        return RoomState.IsLocalSpy() ? spyView : RoomState.IsLocalMonster() ? monsterView : cookieView;
+    }
+
     private void RefreshRequirements()
     {
         RefreshHotbar();
         EscapeState s = manager.State;
-        var entries = new List<(Sprite icon, Color color, string label, bool done)>();
-        if (s != null && RoomState.IsLocalSpy()) AddRocketEntries(s, entries);
-        else if (s != null)
-        {
-            bool monster = RoomState.IsLocalMonster();
-            bool seesMaterials = !RoomState.IsLocalSpy(); // 괴물도 어떤 재료가 필요한지 안다(§74 P4 — 그림·이름만, 진행도 없음)
-            double now = PhotonNetwork.Time;
-            if (s.RequiredBuildings > 0) entries.Add((WhiteSprite(), new Color(0.95f, 0.8f, 0.35f), string.Format(texts.materialsProgress, s.RepairedCount, s.RequiredBuildings), BuildingRules.ExitsShouldOpen(s)));   // §99.5
-            foreach (EscapeState.Building b in s.Buildings)
-            {
-                if (!b.Active) continue;
-                ItemSO item = manager.Catalog.Find(b.MaterialId);
-                bool done = b.Repaired;
-                if (seesMaterials && item != null)
-                {
-                    string state = done ? "OK" : $"{Mathf.RoundToInt(b.ProgressAtTime(now) * 100f)}%";
-                    string label = monster ? item.DisplayName : $"{item.DisplayName}  {state}";
-                    entries.Add((item.Icon != null ? item.Icon : WhiteSprite(), item.Icon != null ? Color.white : item.Tint, label, !monster && done));
-                }
-                else entries.Add((WhiteSprite(), new Color(0.5f, 0.5f, 0.55f), $"{texts.unknownMaterial}  {(done ? "OK" : "...")}", done));
-            }
-        }
+        entries.Clear();
+        if (s != null) ViewForLocal().Fill(s, PhotonNetwork.Time, entries);
         for (int i = 0; i < rows.Count; i++)
         {
             bool show = i < entries.Count;
             if (rows[i].Root.activeSelf != show) rows[i].Root.SetActive(show);
             if (!show) continue;
-            var e = entries[i];
-            rows[i].Icon.sprite = e.icon;
-            rows[i].Icon.color = e.color;
-            rows[i].Label.text = e.label;
-            rows[i].Label.color = e.done ? new Color(0.5f, 1f, 0.5f) : Color.white;
+            RequirementEntry e = entries[i];
+            rows[i].Icon.sprite = e.Icon;
+            rows[i].Icon.color = e.Color;
+            rows[i].Label.text = e.Label;
+            rows[i].Label.color = e.Done ? new Color(0.5f, 1f, 0.5f) : Color.white;
         }
-    }
-
-    private void AddRocketEntries(EscapeState s, List<(Sprite icon, Color color, string label, bool done)> entries)
-    {
-        if (s.RocketSlots.Count == 0) return;
-        Color rocketColor = new Color(1f, 0.55f, 0.2f);
-        entries.Add((WhiteSprite(), rocketColor, texts.rocketTitle, s.RocketComplete));
-        foreach (EscapeState.Slot slot in s.RocketSlots)
-        {
-            if (entries.Count >= MaxRequirementRows - 1) break;
-            ItemSO item = slot.Accepts != null && slot.Accepts.Length > 0 ? manager.Catalog.Find(slot.Accepts[0]) : null;
-            bool single = slot.Accepts != null && slot.Accepts.Length == 1;
-            string name = item != null ? item.DisplayName : slot.Label;
-            string state = slot.Filled ? "✓" : slot.KitHalf ? texts.rocketKitHalf : "0%";
-            Sprite icon = single && item != null && item.Icon != null ? item.Icon : WhiteSprite();
-            Color color = icon != WhiteSprite() ? Color.white : single && item != null ? item.Tint : new Color(0.85f, 0.85f, 0.9f);
-            entries.Add((icon, color, $"{name}  {state}", slot.Filled));
-        }
-        int kitsUsed = 0;
-        if (manager.Catalog.RepairKit != null)
-            foreach (EscapeState.Item it in s.Items) if (it.Id == manager.Catalog.RepairKit.ItemId && it.Loc == ItemLocation.Gone) kitsUsed++;
-        ItemSO kit = manager.Catalog.RepairKit;
-        entries.Add((kit != null && kit.Icon != null ? kit.Icon : WhiteSprite(), kit != null && kit.Icon != null ? Color.white : rocketColor,
-            string.Format(texts.rocketKits, kitsUsed), false));
     }
 
     // 마녀 타이머 알림과 같은 순간에 오므로 그 알림이 지나간 뒤 띄운다.
