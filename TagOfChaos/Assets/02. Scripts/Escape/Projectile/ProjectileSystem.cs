@@ -136,10 +136,13 @@ public class ProjectileSystem : MonoBehaviour
     }
 
     // ToolHit에 투사체 번호가 있으면: 그 자리로 옮겨 지운다. 효과는 ToolHitReceiver가 이어서 처리한다.
+    public static event System.Action<ItemSO, int> Finished; // §109 B 투사체가 끝났다(아이템, 던진 사람) — 바주카 발사 잠금을 푼다
+
     public void OnFinished(int id, Vector3 at)
     {
         Live p = Find(id);
         if (p == null) return;
+        Finished?.Invoke(p.Item, p.Owner);
         Remove(p);
     }
 

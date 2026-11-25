@@ -804,7 +804,7 @@ public sealed class EscapeAuthority
             if (d.Caught || KillRules.IsDecoyShielded(manager, d.Id, now)) continue; // 하늘 대포 비행 중인 AI도 보호(V-04)
             Vector3 body = manager.Routes.PositionOf(d, now) + Vector3.up * 0.9f;
             BazookaRules.Effect e = BazookaRules.EffectAt(Vector3.Distance(at, body), Blocked(at, body));
-            if (e == BazookaRules.Effect.Kill) { d.CaughtBy = monster; d.CaughtAt = now - DecoyCatchSeconds; State.Decoys[i] = d; decoys++; }   // 잡힌 AI처럼 바로 사라진다(다음 Tick)
+            if (e == BazookaRules.Effect.Kill) { d.CaughtBy = -monster; d.CaughtAt = now - DecoyCatchSeconds; State.Decoys[i] = d; decoys++; }   // 잡힌 AI처럼 바로 사라진다(다음 Tick) — §109 B1 음수 = 폭발(처형 동작 없음)
             else if (e == BazookaRules.Effect.Stun) stunned.Add(DecoyHit.ToTarget(d.Id));
         }
         Debug.Log($"[Bazooka] Actor {monster} rocket at {at}: broke {blastUnits.Count}, caught {kills} player(s) + {decoys} AI, stunned {stunned.Count}.");

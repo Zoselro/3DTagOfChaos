@@ -72,7 +72,7 @@ public class SkillHud : MonoBehaviour
             if (!slots[4].Root.activeSelf) { for (int i = 2; i < slots.Length; i++) slots[i].Root.SetActive(true); Width(5); }
             Set(slots[2], texts.skillSearch, KeyAction.MonsterSearch, NoiseBombPresenter.SearchReadyAt - Time.time, EscapeAuthority.SearchCooldown, null);
             Set(slots[3], texts.skillWarp, KeyAction.MonsterWarp, MonsterWarpPresenter.ReadyAt - Time.time, MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown), null);          // §90 T2
-            Set(slots[4], texts.skillBazooka, KeyAction.CameraRotate, BazookaSkill.ReadyAt - Time.time, MonsterModifiers.Cooldown(BazookaRules.Cooldown), null);                 // §90 B3 우클릭 조준
+            Set(slots[4], texts.skillBazooka, KeyAction.MonsterAim, BazookaSkill.ReadyAt - Time.time, MonsterModifiers.Cooldown(BazookaRules.Cooldown), null);                 // §90 B3 우클릭 조준
         }
         else if (me is HideOrSeekPlayer cookie)
         {

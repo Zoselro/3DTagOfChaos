@@ -28,7 +28,8 @@ public class DestructionNet : MonoBehaviour
     {
         Instance = this;
         Catalog = DestructibleCatalog.Build(DestructibleCatalog.FindMap(gameObject.scene), DestructionRulesSO.Current);
-        Debug.Log($"[Destruction] {gameObject.scene.name}: {Catalog.Count} destructibles.");
+        Debug.Log($"[Destruction] {gameObject.scene.name}: {Catalog.Count} destructibles, fingerprint {CatalogFingerprint.Of(Catalog.Units)}."); // §109 D3 PC마다 같아야 한다
+        FracturePreloader.Run(this, Catalog.Units); // §109 D1 조각 모델 미리 읽기
     }
 
     private void OnDestroy()

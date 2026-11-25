@@ -13,6 +13,7 @@ public class RoofMarker : MonoBehaviour
     private static readonly Color DoneColor = new Color(0.3f, 1f, 0.4f);
 
     private static Sprite checkSprite;
+    private static readonly IIconBackdropPolicy backdrop = new ContrastBackdropPolicy(); // §109 G1
     private SpriteRenderer icon;
     private SpriteRenderer iconBack;
     private Renderer pillar;
@@ -93,6 +94,7 @@ public class RoofMarker : MonoBehaviour
         icon.sprite = done ? CheckSprite() : material != null ? material.Icon : null;
         Fit(icon, IconSize * 0.8f);
         Fit(iconBack, IconSize);
+        iconBack.color = backdrop.BackColor(icon.sprite); // §109 G1 어두운 아이콘(기어)은 밝은 뒤판
         Color c = done ? DoneColor : material != null ? material.Tint : Color.white;
         EscapeVisuals.Tint(pillar.gameObject, c, 2.5f);
     }

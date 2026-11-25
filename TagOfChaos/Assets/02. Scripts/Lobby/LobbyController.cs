@@ -67,6 +67,9 @@ public class LobbyController : MonoBehaviourPunCallbacks
         PhotonNetwork.GameVersion = GameVersion;
         // 마녀 타이머 줄은 없앴다(§79 — 10분 고정, RoomState.WitchTimerMinutes)
         if (spyCountField != null) spyCountField.gameObject.SetActive(false); // §99.4 스파이는 늘 1명 — 고르는 칸을 숨긴다
+        // §109 S1 방 목록 휠 스크롤이 느렸다(유니티 기본 1) — 설정 창과 같은 빠르기로
+        ScrollRect roomScroll = roomListContent != null ? roomListContent.GetComponentInParent<ScrollRect>(true) : null;
+        if (roomScroll != null) ScrollSensitivityApplier.Apply(roomScroll, new FixedScrollSpeed(UiScrollTuning.RoomList));
         Debug.Log($"[Lobby] Game version {GameVersion} — only players with the same build version can see and join each other's rooms.");
     }
 

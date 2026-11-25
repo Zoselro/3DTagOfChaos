@@ -136,6 +136,7 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
                                     || IsGliding // §90 P5 패러글라이더는 GliderFlight가 움직인다
                                     || (pv != null && pv.Owner != null && EscapeManager.IsRidingVehicle(pv.Owner.ActorNumber)); // 호박 마차·콜라 대포에 타는 중(§68.7·§68.9)
     private StunReceiver stun; // 도구에 맞아 기절(EscapePlan.md §1.8)
+    private readonly IMotionOverride flightMotion = new FlightIdleOverride(); // §109 H1
     private PlayerActionPose actionPose;
 
     // 외부에서 "이 인스턴스가 내 캐릭터인지" 판별할 수단 (GameManager의 채팅 이동잠금이 참조)
@@ -341,6 +342,17 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
     }
 
     // 들린 본인: 좌·우를 번갈아 누른 시각을 모은다(같은 쪽을 거듭 누르면 세지 않는다). 다 모이면 드는 쪽 주인에게 내려 달라고 한다.
+    private const float StruggleFxInterval = 0.15f;
+    private float struggleFxSentAt = -10f;
+
+    // §109 K 남의 화면: 업힌 쿠키 주인이 보낸 버둥 동작(0 = 왼쪽, 1 = 오른쪽). 주인이 보낸 것만.
+    [PunRPC]
+    private void StruggleMotion(byte side, PhotonMessageInfo info)
+    {
+        if (pv == null || info.Sender != pv.Owner) return;
+        StruggleFx.On(gameObject).Play(side == 0 ? -1 : 1);
+    }
+
     private void TickStruggle()
     {
         if (!IsCarriedByCookie)
@@ -353,6 +365,13 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         int side = PlayerInput.MoveLeftPressed ? -1 : PlayerInput.MoveRightPressed ? 1 : 0;
         if (side == 0 || side == struggleLastSide) return;
         struggleLastSide = side;
+        // §109 K 누를 때마다 버둥 동작(Blender Carried_StruggleL/R) — 내 화면은 바로, 남의 화면에는 동작 번호만(0.15초에 한 번까지)
+        StruggleFx.On(gameObject).Play(side);
+        if (Time.time >= struggleFxSentAt + StruggleFxInterval)
+        {
+            struggleFxSentAt = Time.time;
+            pv.RPC(nameof(StruggleMotion), RpcTarget.Others, (byte)(side < 0 ? 0 : 1));
+        }
         strugglePressTimes.Enqueue(Time.time);
         if (strugglePressTimes.Count < StrugglePresses || Time.time - breakFreeSentAt < BreakFreeRetry) return;
         PhotonView carrierView = PhotonView.Find(carryFollower.CarrierViewId);
@@ -541,6 +560,13 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         if (isDodge) DodgeOut();
         jumpRequested = false;
         if (IsGliding) return;   // §90 P5
+        // §109 H1 헬리콥터 모자로 나는 동안은 덮어쓰는 동작(Idle) — 예전에는 쓰기 직전의 뛰기 등이 그대로 남았다(동기화로 다른 화면도 같게)
+        if (IsFlying && !IsBroken && !carryFollower.IsCarried)
+        {
+            animationDriver.ResumePlayback();
+            animationDriver.ChangeState(flightMotion.State);
+            return;
+        }
         if (stun != null && stun.IsStunned && !IsBroken && !carryFollower.IsCarried)
         {
             animationDriver.ResumePlayback();

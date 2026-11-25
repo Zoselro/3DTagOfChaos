@@ -81,10 +81,18 @@ public class DestructionPresenter : MonoBehaviour
         }
     }
 
+    private static readonly ICameraSource view = new MainOrLastCamera(); // §109 D2 Camera.main이 없는 순간에도 마지막 카메라 자리로
+
     private static bool IsFar(DestructibleUnit u)
     {
-        Camera cam = Camera.main;
-        return cam == null || Vector3.Distance(cam.transform.position, u.Center) > FarDistance + u.Bounds.extents.magnitude;
+        if (!view.TryGetPosition(out Vector3 eye)) return true;
+        return Vector3.Distance(eye, u.Center) > FarDistance + u.Bounds.extents.magnitude;
+    }
+
+    // §109 D0 멀티 진단: 부서질 때 왜 조각이 났는지/안 났는지 한 줄.
+    private static void LogFx(DestructibleUnit u, string kind, FracturedModelSO set, bool far, float waited)
+    {
+        Debug.Log($"[DestructionFx] {kind} id={u.Id} {u.Root?.name} grade={u.Grade} far={far} cam={(Camera.main != null)} set={(set != null ? "ok" : string.IsNullOrEmpty(u.FractureName) ? "none" : "missing")} clips={(set != null ? set.ClipCount : 0)} waited={waited:F2}s");
     }
 
     private void OnLevel(DestructibleUnit u, int from, int to, bool animate)
@@ -237,9 +245,11 @@ public class DestructionPresenter : MonoBehaviour
     // 소품·텐트(§82): 원본을 숨기고 그 자리에서 조각 모델이 바깥으로 터진다 → hold초 뒤 작아지며 사라짐.
     private IEnumerator SmallBreak(DestructibleUnit u, float hold, float shake)
     {
+        float t0 = Time.time;
         yield return WaitSet(u);
         ClearDecals(u);
         FracturedModelSO set = u.FractureSet;
+        LogFx(u, "break", set, IsFar(u), Time.time - t0); // §109 D0
         DestructionNet.SetBroken(u, true);
         u.Sound.Play(u, set);   // §99.7 IDestructionSound
         float wide = Mathf.Max(u.Bounds.size.x, u.Bounds.size.z);
@@ -367,10 +377,12 @@ public class DestructionPresenter : MonoBehaviour
         collapsing++;
         try
         {
+            float t0 = Time.time;
             yield return WaitSet(u);
             ClearDecals(u);
             bool far = IsFar(u);
             FracturedModelSO set = u.FractureSet;
+            LogFx(u, "collapse", set, far, Time.time - t0); // §109 D0
             GameObject inst = null;
             FracturePlayer player = null;
             if (!far && set != null && set.ClipCount > 0)

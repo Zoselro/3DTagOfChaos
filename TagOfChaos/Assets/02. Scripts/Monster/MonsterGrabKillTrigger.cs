@@ -160,6 +160,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
     private bool TryGrabDecoy(DecoyView decoy)
     {
         if (onCooldown || decoy == null || !decoy.IsCatchable || !monsterPv.IsMine) return false;
+        if (!monsterController.Actions.TryEnter(MonsterActionKind.Grab, Time.time, GrabGateSeconds)) return false; // §109 B 로켓 비행 중·직후에는 잡지 않는다
         onCooldown = true;
         monsterController.PlayGrabKill();
         decoy.RequestCatch();
@@ -167,6 +168,8 @@ public class MonsterGrabKillTrigger : MonoBehaviour
     }
 
     // 처형 시작의 단일 진입점. 처형을 시작했으면 true.
+    private float GrabGateSeconds => monsterController.GrabKillDuration + 1f; // 처형 동작 끝(또는 취소)을 못 받아도 이 뒤에는 풀린다
+
     public bool TryGrabKill(HideOrSeekPlayer cookie) => TryGrabKill(cookie, monsterPv != null ? monsterPv.transform.position : Vector3.zero);
 
     // monsterAt: 방장에게 알릴 술래 위치(보통은 지금 위치, 돌진 접촉이면 멈출 자리).
@@ -180,6 +183,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
 
         // 이미 파괴된 쿠키(렌더러만 꺼진 시체)가 쿨다운을 소모하지 않도록 제외한다(research.md §8.11).
         if (RoomState.IsBroken(cookiePv.Owner)) return false;
+        if (!monsterController.Actions.TryEnter(MonsterActionKind.Grab, Time.time, GrabGateSeconds)) return false; // §109 B 로켓 비행 중·직후에는 잡지 않는다
 
         onCooldown = true;
         monsterController.PlayGrabKill(); // 상태 동기화로 전원에게 GrabKill 애니메이션 전파(진행 중인 돌진은 여기서 끊긴다)

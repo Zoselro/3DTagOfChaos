@@ -18508,3 +18508,772 @@ public static class IslandTileFloor
 | 게임 버전 | **v026 → v027**(모든 PC가 같은 새 빌드여야 서로 방이 보인다) |
 
 단계 보정: L2 = "값이 올 때까지 로딩 화면에서 기다림(모든 맵, 시간 제한 없음)", L3 = "시작 값 기다리기를 공통으로(`IRoundStartValues` — 맵마다 필요한 값 목록) + 방장 교체 시 새 방장이 빈 값을 채움", L4에 "방장이 값 쓰기 전 튕김 → 새 방장 값으로 모두 같은 배치" 재현 추가, L5에 버전 v027.
+
+---
+
+## §109 요청 11건(2026-11-25) — 로비 스크롤·Alt 안내·업힌 채 저항·대기실 접착 녹음기·기어 표시·달리기 소리·캐릭터별 기침·헬리 모자 Idle·스파이 출구 막기·멀티 파편·바주카 뒤 처형 + 키 설정 탭 — ✅ 구현 완료(게임 버전 v028)
+
+> 원칙: 실제 코드(아래 파일·줄)를 읽고 세운 계획. 객체지향 4가지 특성을 단계마다 적는다
+> — **캡슐화**(상태·규칙을 한 클래스 안에 숨김), **추상화**(인터페이스로 "무엇"만 드러냄), **상속**(공통 뼈대 → 구체 클래스), **다형성**(같은 호출, 종류별 다른 동작).
+> 각 단계 끝나면 ✅. 코드 수정 뒤 컴파일·Console 예외/경고·Play Mode 확인.
+
+### 109.1 LobbyScene 방 목록 마우스 휠 스크롤이 너무 느림 (S1) ✅
+
+**현재 코드**: LobbyScene `RoomListScrollView`의 `ScrollRect.scrollSensitivity = 1`(유니티 기본값). 설정 창 스크롤은 30이라 둘이 다르다.
+
+**설계**
+- 숫자를 씬에 흩어 두지 않고 `UiScrollTuning`(정적 규칙)에 모은다(캡슐화). 목록 스크롤 = 30, 설정 창 = 30(지금 값 유지).
+- `ScrollSensitivityApplier : MonoBehaviour`(추상 `ScrollSpeedSource`를 받음) — 씬을 고치지 않고 `Awake`에서 값을 넣는다. 나중에 설정 창에서 "스크롤 속도" 옵션을 만들면 `ScrollSpeedSource`만 바꾸면 된다(다형성).
+
+```csharp
+// Lobby/UiScrollTuning.cs
+public static class UiScrollTuning
+{
+    public const float RoomList = 30f;   // §109 S1 — 1 → 30(설정 창과 같게)
+    public const float Settings = 30f;
+}
+
+public abstract class ScrollSpeedSource { public abstract float Sensitivity { get; } }
+public sealed class FixedScrollSpeed : ScrollSpeedSource
+{
+    private readonly float value; public FixedScrollSpeed(float v) => value = v;
+    public override float Sensitivity => value;
+}
+
+[RequireComponent(typeof(ScrollRect))]
+public class ScrollSensitivityApplier : MonoBehaviour
+{
+    public ScrollSpeedSource Source = new FixedScrollSpeed(UiScrollTuning.RoomList);
+    private void Awake() => GetComponent<ScrollRect>().scrollSensitivity = Source.Sensitivity;
+}
+```
+- 적용: `LobbyController`(방 목록 만드는 곳)에서 `RoomListScrollView`에 `AddComponent<ScrollSensitivityApplier>()`. 씬 값도 30으로 바꿔 저장(둘 다 — 코드가 실패해도 기본이 빠르게).
+- 확인: Play Mode에서 방 20개 가짜 목록 → 휠 한 칸에 1행 이상 이동.
+
+### 109.2 GameLobbyScene 입장 5초 뒤 "Alt를 누르고 있으면 마우스가 보입니다" 안내(5초) (N1) ✅
+
+**현재 코드**: 커서 표시 키는 `KeyAction.ShowCursor`(기본 Alt, `CursorPolicy` + `PlayerInput.ShowCursorHeld`). GameLobby에는 `HudNoticeBoard`가 없고(게임 맵 전용) `ScreenToast.Show(text, duration)`가 있다(`GameLobbyController`).
+
+**설계 — 순서 있는 안내(109.4와 같이 씀)**
+- `ILobbyNotice`(추상화): `Text`, `Duration`, `ShouldShow()`.
+- `LobbyNoticeBase`(상속 뼈대): 문구·시간 보관(캡슐화). 구체: `KeyHintNotice`(키 이름을 키 설정에서 읽어 문구에 넣음 — 사용자가 Alt를 다른 키로 바꿨으면 그 키 이름), `PlainNotice`(고정 문구).
+- `LobbyNoticeSequencer : MonoBehaviour` — 입장 후 `StartDelay`(5초) 기다린 뒤 목록을 차례로 `ScreenToast`에 띄운다. 방장이 판을 시작하면(`PrepareEndTime`) 멈춘다. 판이 끝나 돌아왔을 때도 다시 보여 줄지 → **질문 Q2**(기본안: 매번).
+
+```csharp
+// Lobby/LobbyNotices.cs
+public interface ILobbyNotice { string Text { get; } float Duration { get; } bool ShouldShow(); }
+
+public abstract class LobbyNoticeBase : ILobbyNotice
+{
+    protected LobbyNoticeBase(float duration) { Duration = duration; }
+    public abstract string Text { get; }
+    public float Duration { get; }
+    public virtual bool ShouldShow() => true;
+}
+
+public sealed class KeyHintNotice : LobbyNoticeBase   // "{0}를 누르고 있으면 마우스가 보입니다"
+{
+    private readonly KeyAction action; private readonly string format;
+    public KeyHintNotice(KeyAction a, string fmt, float d) : base(d) { action = a; format = fmt; }
+    public override string Text => string.Format(format, KeyBindings.DisplayName(action));
+}
+
+public sealed class PlainNotice : LobbyNoticeBase
+{
+    private readonly string text; public PlainNotice(string t, float d) : base(d) { text = t; }
+    public override string Text => text;
+}
+
+public class LobbyNoticeSequencer : MonoBehaviour
+{
+    public const float StartDelay = 5f, EachSeconds = 5f;
+    private readonly List<ILobbyNotice> notices = new List<ILobbyNotice>();
+    public void Add(ILobbyNotice n) => notices.Add(n);
+
+    private IEnumerator Start()
+    {
+        yield return new WaitForSecondsRealtime(StartDelay);
+        foreach (ILobbyNotice n in notices)
+        {
+            if (RoomState.TryGetDouble(NetKeys.PrepareEndTime, out _)) yield break; // 판 시작 — 그만
+            if (!n.ShouldShow()) continue;
+            ScreenToast.Show(n.Text, n.Duration);
+            yield return new WaitForSecondsRealtime(n.Duration);
+        }
+    }
+}
+```
+- 문구는 `EscapeTextsSO`에 새 칸: `cursorKeyHint = "{0} 키를 누르고 있으면 마우스가 보입니다"`.
+- `GameLobbyController.Start`에서 Sequencer를 만들고 109.2 → 109.4의 두 줄 순서로 넣는다.
+- 시간표: 입장 5초 → Alt 안내(5~10초) → 녹음기 1줄(10~15초) → 녹음기 2줄(15~20초).
+- `ScreenToast`가 한 번에 하나만 보이는지 확인하고, 겹치면 앞의 것을 바꿔 쓰도록(지금 동작 확인 후 결정).
+
+### 109.3 다른 플레이어에게 업혀 있을 때 A/D를 누를 때마다 버둥거리는 동작 (K1~K3, Blender) ✅
+
+**현재 코드**: `HideOrSeekPlayer.TickStruggle`(344줄) — 업힌 쿠키(`IsCarriedByCookie`)가 왼쪽·오른쪽을 번갈아 누르면 `strugglePressTimes`에 쌓고, `StrugglePresses`번이 되면 `RpcRequestBreakFree`. 누를 때 보이는 동작은 없다(업힌 자세 그대로).
+
+**설계**
+- K1(Blender): 업힌 자세(Carried) 기준 **좌/우로 몸을 비트는 짧은 동작 2개**(`Carried_StruggleL`, `Carried_StruggleR`, 각 0.35초, 몸통·팔다리만 — 뿌리 위치는 그대로). 모든 캐릭터 같은 뼈대라 하나만 만들어 공유. → **질문 Q3**(좌우 2개 vs 하나를 좌우 반전, 세기).
+- K2(Unity): Animator에 트리거 `StruggleL/StruggleR` + 위 레이어(Additive, 가중치 1, Carried일 때만). 
+- K3(네트워크): 누름은 본인 화면에서 바로 보이고, 남에게는 **동작 번호만**(byte) 보낸다. 잦은 RPC를 피하려 0.15초에 한 번까지(`StruggleFx` 안에 캡슐화).
+
+```csharp
+// Unit/StruggleFx.cs — 버둥 동작을 보여 주는 것만 맡는다(판정은 TickStruggle 그대로)
+public interface IStrugglePresenter { void Play(int side); }
+
+public sealed class AnimatorStrugglePresenter : IStrugglePresenter
+{
+    private static readonly int L = Animator.StringToHash("StruggleL"), R = Animator.StringToHash("StruggleR");
+    private readonly Animator animator;
+    public AnimatorStrugglePresenter(Animator a) { animator = a; }
+    public void Play(int side) { if (animator != null) animator.SetTrigger(side < 0 ? L : R); }
+}
+
+// HideOrSeekPlayer.TickStruggle — side가 바뀐 순간에 한 줄 추가
+struggleLastSide = side;
+strugglePresenter.Play(side);                           // 내 화면 바로
+if (Time.time >= struggleSentAt + StruggleFxInterval)    // 남의 화면(0.15초에 한 번까지)
+{ struggleSentAt = Time.time; pv.RPC(nameof(StruggleMotion), RpcTarget.Others, (sbyte)side); }
+
+[PunRPC] private void StruggleMotion(sbyte side, PhotonMessageInfo info)
+{ if (info.Sender == pv.Owner && IsCarriedByCookie) strugglePresenter.Play(side); } // 주인만, 업힌 동안만
+```
+- 사용자 결정 대기: Blender 작업(K1)은 사용자가 정하면 진행.
+
+### 109.4 GameLobbyScene에서 '접착 녹음기' 지급 — 손에 들고 써서 녹음 (R1~R5) ✅
+
+**현재 코드**
+- `Escape/VoiceRecorderPanel.cs`: 대기실 입장 시 코드로 캔버스를 만들고 버튼 2개 — `RecordVoice`(`StartRecording` → `RecordWhenMicFree` → 5초 `Microphone.Start` → `Update`에서 끝내고 `VoiceStore.SetLocal` + `HasVoice` 속성) 와 `ListenVoice`(`Listen`).
+- 녹음하는 동안 `VoiceRecorderPanel.IsRecording`이 true → `VoiceChat`이 마이크를 놓아 **남에게 내 목소리가 안 들림**(유지해야 하는 기존 명세).
+- 대기실에는 인벤토리·`ToolUser`가 없다(탈출 모드 전용). 게임 녹음기는 `ToolKind.Recorder`(손 모델 = ItemSO.Model).
+
+**설계**
+- R1 녹음 로직을 패널에서 떼어낸다(캡슐화): `VoiceRecordingSession`(마이크 고르기·음성 채팅이 마이크 놓을 때까지 기다림·5초 녹음·다운샘플·정규화·`VoiceStore.SetLocal`·`HasVoice`). 패널과 새 손 도구가 **같은 세션**을 쓴다. `IsRecording`은 세션이 가진다(`VoiceChat`은 `VoiceRecordingSession.IsRecording`을 보도록 한 줄 교체, 옛 이름은 세션으로 넘기는 속성으로 남김).
+- R2 `ILobbyTool`(추상화) — 대기실 손 도구. `LobbyToolBase`(손에 모델 붙이기·버리기 공통, 상속) → `LobbyRecorderTool`(사용 = 녹음 시작, 녹음 중 손 모델 빨간 불 깜빡임) — 다형성: 나중에 대기실 도구를 더 넣을 수 있음.
+- R3 지급: 대기실에서 **내 캐릭터가 생기면** 녹음기를 손에 쥐어 준다(인벤토리 없이 손 표시만). 사용 키 = 게임과 같은 `KeyAction.UseTool`(`PlayerInput.UseToolPressed`). 커서가 보이는 중(Alt)·채팅 입력 중(`IsGameplaySuppressed`)에는 쓰지 않는다. → **질문 Q1**(사용 키·지급 방식)
+- R4 `VoiceRecorderPanel`: **"목소리 녹음(5초)" 버튼 삭제**, "들어보기"만 남김(왼쪽 아래 자리 그대로). 녹음 중에는 화면 가운데 위에 "녹음 중… n초" 표시(세션 상태를 패널이 그림).
+- R5 안내 두 줄(109.2 Sequencer에 이어서, 각 5초):
+  1) "게임에서 '접착 녹음기' 아이템을 사용하면 미리 녹음한 목소리를 분신에게 부착 시킬 수 있습니다."
+  2) "실제 게임에서 사용할 목소리를 지금 녹음해 주세요!"
+  — 문구는 `EscapeTextsSO.lobbyRecorderHint1/2`.
+- 그대로 둠: 판 시작 전까지 몇 번이든 다시 녹음(마지막 것 사용), 녹음 중 음성 채팅 끊김, 판 시작 시 숨김(`PrepareEndTime`) — 손 도구도 판 시작 시 치운다.
+
+```csharp
+// Escape/VoiceRecordingSession.cs — 패널에 있던 녹음 순서를 그대로 옮긴다(동작 같음)
+public sealed class VoiceRecordingSession
+{
+    public static VoiceRecordingSession Current { get; } = new VoiceRecordingSession();
+    public static bool IsRecording => Current.recordUntil > 0f || Current.preparing;
+    public float SecondsLeft => recordUntil > 0f ? Mathf.Max(0f, recordUntil - Time.unscaledTime) : 0f;
+    public event System.Action Finished;
+
+    private string device; private AudioClip clip; private float recordUntil = -1f; private bool preparing;
+
+    public bool TryStart(MonoBehaviour host, out string error)   // 코루틴은 부른 쪽(host)에서 돈다
+    {
+        error = null;
+        if (IsRecording) return false;
+        device = InputDevices.Selected;
+        if (device == null) { error = EscapeTextsSO.Current.noMicrophone; return false; }
+        host.StartCoroutine(RecordWhenMicFree());   // 기존 VoiceRecorderPanel.RecordWhenMicFree 그대로
+        return true;
+    }
+    public void Tick()  // 기존 VoiceRecorderPanel.Update 뒷부분 그대로(끝나면 SetLocal + HasVoice + Finished)
+    { /* ... */ }
+}
+
+// Escape/Lobby/LobbyTools.cs
+public interface ILobbyTool { ItemSO Item { get; } void Use(); void Tick(); void Drop(); }
+
+public abstract class LobbyToolBase : ILobbyTool
+{
+    protected readonly Transform hand; protected GameObject model;
+    protected LobbyToolBase(Transform hand, ItemSO item) { this.hand = hand; Item = item; Attach(); }
+    public ItemSO Item { get; }
+    public abstract void Use();
+    public virtual void Tick() { }
+    public void Drop() { if (model != null) Object.Destroy(model); }
+    private void Attach() { if (Item != null && Item.Model != null) model = Object.Instantiate(Item.Model, hand, false); } // 그립 보정은 HeldItemPresenter 규칙 재사용
+}
+
+public sealed class LobbyRecorderTool : LobbyToolBase
+{
+    private readonly MonoBehaviour host;
+    public LobbyRecorderTool(Transform hand, ItemSO item, MonoBehaviour host) : base(hand, item) { this.host = host; }
+    public override void Use()
+    {
+        if (!VoiceRecordingSession.Current.TryStart(host, out string error) && error != null) ScreenToast.Show(error, 2f);
+        else GameAudio.Play(SoundId.UiConfirm);
+    }
+    public override void Tick() => VoiceRecordingSession.Current.Tick();
+}
+
+// Escape/Lobby/LobbyToolHolder.cs — 대기실 내 캐릭터에 붙는다(내 것만)
+public class LobbyToolHolder : MonoBehaviour
+{
+    private ILobbyTool tool;
+    public void Give(ILobbyTool t) { tool?.Drop(); tool = t; }
+    private void Update()
+    {
+        if (tool == null) return;
+        if (RoomState.TryGetDouble(NetKeys.PrepareEndTime, out _)) { tool.Drop(); tool = null; return; } // 판 시작 — 치움
+        tool.Tick();
+        if (PlayerInput.UseToolPressed && !PlayerInput.ShowCursorHeld) tool.Use();
+    }
+}
+```
+- 남의 화면에 녹음기를 든 모습도 보일지 → 기본안: **내 화면만**(대기실 손 표시는 네트워크 없음). Q1에 포함.
+- 시험(EditMode): `VoiceRecordingSession`이 녹음 중 `IsRecording` true, 끝나면 `Finished` 1번; 판 시작 시 `LobbyToolHolder`가 도구를 치움. Play Mode: `EditorFakeRecording` 경로로 손 도구 → 들어보기 활성.
+
+### 109.5 초콜릿 공장 기어 건물의 기어 표시가 어두워 안 보임 (G1~G2) ✅
+
+**현재 코드**: `Escape/RoofMarker.cs` — 아이콘 뒤에 **검정 0.55 투명 원**(`iconBack`, 59줄)을 깔고 기둥은 `material.Tint`. `Item_Gear.asset`의 아이콘 `Icon_Gear.png`는 불투명 부분 평균 밝기 **0.23**(짙은 회색) → 검정 배경 위에서 안 보인다.
+
+**설계**
+- `IIconBackdropPolicy`(추상화): 아이콘 밝기를 보고 뒤판 색을 정한다. `ContrastBackdropPolicy`(기본) — 아이콘 평균 밝기 < 0.45면 **밝은 뒤판**(흰색 0.8 + 재료 색 테두리), 아니면 지금처럼 검정 0.55. 밝기는 아이콘마다 한 번만 재서 캐시(캡슐화 — `IconLuminanceCache`). 아이콘 텍스처가 읽기 불가면 `ItemSO`에 미리 구운 값(`IconLuminance`, 에디터 도구가 채움)을 쓴다.
+- 추가로 아이콘 자체 외곽선(흰 1px 테두리 스프라이트)을 겹쳐 그림 — 어두운 하늘·밤 맵에서도 보이게.
+
+```csharp
+public interface IIconBackdropPolicy { Color BackColor(Sprite icon, Color tint); }
+
+public sealed class ContrastBackdropPolicy : IIconBackdropPolicy
+{
+    public const float DarkIcon = 0.45f;
+    public Color BackColor(Sprite icon, Color tint) =>
+        IconLuminanceCache.Get(icon) < DarkIcon ? new Color(1f, 1f, 1f, 0.8f) : new Color(0f, 0f, 0f, 0.55f);
+}
+
+// RoofMarker.Refresh(95줄 근처)
+iconBack.color = backdrop.BackColor(icon.sprite, c);
+```
+- G2 확인: 초콜릿 공장 기어 건물 지붕 표시를 20/40/60 m에서 스크린샷(전·후), 다른 재료 아이콘(밝은 것)은 지금과 같은지.
+
+### 109.6 달리기 소리가 끈적한 바닥 소리처럼 들림 → `효과음\달리기 sfx.mp3`로 모든 달리는 캐릭터 통일 (F1~F3) ✅
+
+**현재 코드**: `CookieAudio` — `SoundId.CookieStep`(클립 `CookieStep_1..4`)을 `FootstepClock(FootGaits.CookieRun)` 박자로 친다. 스파이·AI(`DecoyView`)도 같은 `CookieStep`. 소리 목록은 `Resources/Audio/SoundCatalog.asset`(`SoundCatalogSO`). 예전 교체 절차는 §97(`SfxReplace1123Tests`, `AudioCatalogBuilder`, `AudioImportPostprocessor`).
+
+**설계**
+- F1 소리 자르기: `F:\3DTagOfChaos\효과음\달리기 sfx.mp3`(235 KB)는 **여러 발소리가 이어진 녹음**으로 보고, 발소리마다 잘라 `CookieStep_1..N`(N = 발 개수, 최대 6)로 만든다(무음 구간 기준 자르기, 앞뒤 5 ms 페이드, 피크 -3 dB 맞춤). 만약 한 발짝짜리 소리면 그대로 1개 + 음높이 ±6% 변화로 반복감을 줄인다. → 파일을 열어 보고 결정, 결과를 들려 드림.
+- F2 카탈로그: `CookieStep` 항목의 클립 목록만 바꾼다(이름 같게 → 쿠키·스파이·AI가 모두 자동으로 바뀜 — 다형성 없이도 한 곳만 고침). 박자(`FootGaits.CookieRun`)는 그대로. 걷기 소리는 따로 있으면 그대로(확인).
+- 원본 백업: 옛 `CookieStep_1..4`는 `Audio/_Replaced/§109`로 옮김.
+- F3 시험: `SoundCatalog`의 `CookieStep` 클립이 새 파일에서 왔는지(이름·길이), Play Mode에서 뛰기 녹음.
+
+### 109.7 수색 폭탄 기침을 캐릭터별 기침 소리로 (C1~C3) ✅
+
+**현재 코드**: `SearchBombFx.Cough(target, delay)` → `Update`에서 `GameAudio.PlayAt(SoundId.Cough, head)`(+ 술래 본인은 멀면 2D). 캐릭터 번호는 `SkinCatalog` 순서: 0 기본 쿠키, 1 마카롱 할아버지, 2 몽블랑 백작, 3 에이드 공주, 4 붕어빵 소년. 사람의 캐릭터는 `CharacterAssignment.TryGet(assignments, actor, out character)`.
+
+**설계**
+- C1 소리: `효과음` 폴더의 5개 파일을 `Cough_Cookie / Cough_Macaron / Cough_MontBlanc / Cough_Ade / Cough_Bungeo`로 가져와 `SoundId` 5개 추가(옛 `Cough`는 남겨 기본값).
+- C2 `ICoughVoice`(추상화) + `CharacterCoughVoice`(캐릭터 번호 → SoundId 표, 캡슐화). `SearchBombFx`는 "누구 기침"만 묻고 SoundId를 받는다.
+
+```csharp
+public interface ICoughVoice { SoundId For(Transform body); }
+
+public sealed class CharacterCoughVoice : ICoughVoice
+{
+    private static readonly SoundId[] ByCharacter =
+        { SoundId.Cough_Cookie, SoundId.Cough_Macaron, SoundId.Cough_MontBlanc, SoundId.Cough_Ade, SoundId.Cough_Bungeo };
+
+    public SoundId For(Transform body)
+    {
+        var view = body != null ? body.GetComponentInParent<PhotonView>() : null;
+        if (view == null || view.Owner == null) return SoundId.Cough;
+        int ch = CharacterAssignment.Current(view.Owner.ActorNumber, CharacterAssignment.Unselected);
+        return ch >= 0 && ch < ByCharacter.Length ? ByCharacter[ch] : SoundId.Cough;
+    }
+}
+
+// SearchBombFx.Update
+SoundId cough = Voice.For(body);
+GameAudio.PlayAt(cough, head);
+if (RoomState.IsLocalMonster() && Vector3.Distance(AudioListenerPosition(), head) > MonsterHearAt) GameAudio.Play(cough);
+```
+- 스파이도 자기가 고른 캐릭터 소리. 3D 거리(35 m)는 옛 `Cough`와 같게.
+- C3 시험: 캐릭터 번호마다 SoundId가 맞는지(5개 + 모름 → 기본), 카탈로그에 5개 클립 존재.
+
+### 109.8 뛰는 중·다른 동작 중에 헬리콥터 모자를 쓰면 그 동작이 계속됨 → Idle로 (H1~H2) ✅
+
+**현재 코드**: `HatFlight` — 날기 시작하면 주인이 물리를 끄고(키네마틱, 88줄) 몸을 직접 옮긴다. `HideOrSeekPlayer` 135줄은 `IsFlying`이면 이동 갱신을 건너뛴다 → 애니메이션 상태(`PlayerAnimationDriver.ChangeState`)가 **마지막 것(Run 등)으로 멈춘 채** 남는다. 상태는 동기화되므로 남의 화면도 같은 동작.
+
+**설계**
+- `IMotionOverride`(추상화) — "지금 몸 동작을 정하는 쪽". `HatFlight`가 날기 시작할 때 `MotionOverrideStack`에 `FlightIdleOverride`(Idle)를 넣고 끝날 때 뺀다. `HideOrSeekPlayer`는 덮어쓰기가 있으면 그 상태를 쓴다(다형성 — 나중에 다른 탈것도 같은 방법).
+
+```csharp
+public interface IMotionOverride { PlayerMoveState State { get; } }
+public sealed class FlightIdleOverride : IMotionOverride { public PlayerMoveState State => PlayerMoveState.Idle; }
+
+// HideOrSeekPlayer 이동 갱신(135줄 분기)
+if (IsFlying)
+{
+    animationDriver.ChangeState(motionOverride != null ? motionOverride.State : PlayerMoveState.Idle); // §109 H1
+    return;
+}
+```
+- 손에 든 동작(던지기 등 위 레이어)은 그대로 둔다. 모자 벗고 내려오면 평소 갱신으로 돌아온다.
+- H2 Play Mode: 뛰는 중 모자 사용 → 1프레임 안에 Idle, 착지 후 걷기 정상.
+
+### 109.9 스파이가 열린 출구에 서 있으면 마녀가 부른 괴물이 못 들어옴 → 스파이는 열린 출구에 들어갈 수 없게 (X1~X3) ✅
+
+**현재 코드**: `EscapeGate` — 열린 문은 땅으로 내려가 충돌을 끈다(`UpdateVisuals`). 스파이는 탈출 요청을 안 보낼 뿐(`RoomState.IsLocalSpy()` → return, §25.3.1 R10) **몸은 문 안으로 들어갈 수 있다**. 그래서 스파이가 문 안(맵 경계 밖 좁은 통로)에 숨으면 쫓아오는 큰 괴물(거대 괴물 — `GiantBrain.CollectTargets`가 스파이도 대상으로 함, 몸 반지름 3 m라 통로에 못 들어옴)이 거기서 막힌다. → **질문 Q4**("마녀가 소환한 괴물" = 거대 괴물이 맞는지)
+
+**설계**
+- X1 `ExitBarrier`(캡슐화): 열린 출구마다 문 자리(`doorCenter`·`outward`·`doorHalfWidth` — 이미 `EscapeGate.Bind`가 잼)에 보이지 않는 벽 콜라이더. **스파이 본인 화면에서만** 켠다(몸을 움직이는 건 주인 화면이므로 거기서만 막으면 충분, 남의 화면에는 영향 없음 — 쿠키·괴물은 그대로 통과).
+- `IExitPassRule`(추상화) — 누가 통과할 수 있나. `SpyBlockedRule`(스파이 = 못 지나감). 나중에 규칙이 바뀌면 이 클래스만 바꿈.
+- X2 방장 확인(이중 안전): 방장이 위치 기록으로 스파이 발이 `EscapeGate.InExit` 안이면 경고 로그 + 문 앞 맵 안쪽 자리로 되돌림(`TeleportOwner` RPC — 기존 낙하 복귀와 같은 경로 사용).
+- 이미 문 안에 있을 때 문이 열리면? 문은 열리기 전엔 닫혀(충돌 있음) 있어 안에 있을 수 없다. 열린 뒤 들어가는 것만 막으면 된다.
+
+```csharp
+public interface IExitPassRule { bool CanPass(); }
+public sealed class SpyBlockedRule : IExitPassRule { public bool CanPass() => !RoomState.IsLocalSpy(); }
+
+// Escape/ExitBarrier.cs — EscapeGate가 Bind 때 만든다
+public class ExitBarrier : MonoBehaviour
+{
+    private BoxCollider wall; private IExitPassRule rule;
+    public static ExitBarrier Create(Transform gate, Vector3 center, Vector3 outward, float halfWidth, IExitPassRule rule)
+    {
+        var go = new GameObject("ExitBarrier"); go.transform.SetParent(gate, true);
+        go.transform.SetPositionAndRotation(center, Quaternion.LookRotation(outward));
+        var b = go.AddComponent<ExitBarrier>(); b.rule = rule;
+        b.wall = go.AddComponent<BoxCollider>();
+        b.wall.size = new Vector3(halfWidth * 2f + EscapeGate.DoorwaySideMargin * 2f, 8f, 0.6f);
+        b.wall.enabled = false;
+        return b;
+    }
+    public void SetOpen(bool open) { bool on = open && !rule.CanPass(); if (wall.enabled != on) wall.enabled = on; }
+}
+
+// EscapeGate.UpdateVisuals
+barrier?.SetOpen(open);
+```
+- 돌진 통과(`DashPassable`)·거대 괴물 NavMesh에는 넣지 않는다(벽은 레이어 `Default`, NavMesh 굽기 이후 런타임에만 생김).
+- X3 시험: EditMode — 스파이면 막힘/쿠키면 통과. Play Mode — 스파이로 열린 출구로 걸어가 문 평면에서 멈춤, 쿠키는 탈출됨.
+
+### 109.10 멀티에서 건물·물체 부서질 때 파편이 안 날아감(오프라인은 됨) (D0~D4) ✅
+
+**현재 코드**
+- `DestructionNet`(방장) `Hit` → `Apply(u, next, animate: true)` 바로, 다른 PC는 `ReadRoom`에서 방 속성 `GD`(byte[])가 바뀌면 `Apply`(첫 읽기만 `animate=false`).
+- `DestructionPresenter.OnLevel` → 소품 `SmallBreak` / 건물 `Collapse`. 둘 다 `WaitSet(u)`로 조각 모델을 **처음 맞은 순간에 비동기로 읽기 시작**(`FracturedModels.Request` → `Resources.LoadAsync`), 최대 `ModelWaitSeconds = 3초` 기다린다. 3초 안에 못 읽으면 `set == null` → **조각 없이 먼지만**.
+- `IsFar(u)`: `Camera.main == null`이면 "멀다"로 보고 조각 없이 먼지만.
+
+**원인 후보(코드로 확인한 것)**
+1. **느린 PC 빌드에서 조각 모델 읽기가 3초를 넘김**(가장 유력): 오프라인 시험은 에디터(에셋이 이미 메모리)라 바로 읽힌다. 빌드·약한 PC에서는 조각 모델(메시 수백 개 + 애니메이션 클립)이 처음 읽힐 때 수 초 걸리고, 소품은 한 번에 부서지므로 기다릴 여유가 없다.
+2. `Camera.main`이 멀티 카메라 구성(관전·술래 1인칭 전환)에서 null인 순간 → 모두 "멂".
+3. 방장·참가자의 물체 목록 수가 다름 — 로그에 같은 캔디숲이 **410 / 411**(다른 빌드의 로그였음). 목록 번호(id)가 어긋나면 엉뚱한 물체가 부서지거나 이미 숨겨진 것이 부서져 안 보인다.
+
+**설계**
+- D0 진단 로그(먼저): 부서질 때 한 줄 — `[DestructionFx] id grade animate far cam set loading clips waited` . 사용자 멀티 시험 로그로 1~3 중 무엇인지 확정.
+- D1 미리 읽기(`FracturePreloader`, 캡슐화): 맵이 열리면(로딩 화면 동안) 이 맵 목록의 조각 모델 이름을 모아 전부 `Request` — 로딩 화면이 끝나기 전 다 읽음. `IPreloadStep`(추상화)로 `LoadingOverlay`의 진행 표시에 끼운다(§108 `IRoundStartRequirement`와 같은 방식, 다형성).
+- D2 `IsFar`는 `ICameraSource`로 — `Camera.main`이 없으면 마지막으로 쓴 카메라/AudioListener 위치를 쓴다(null을 "멂"으로 보지 않음).
+- D3 목록 지문: `DestructibleCatalog`가 이름 목록으로 짧은 해시를 만들고, 방장이 방 속성 `GDH`로 쓴다. 다른 PC는 다르면 경고 로그 `[Destruction] catalog mismatch`(버전이 같으면 같아야 함 — 다르면 버그로 따로 추적).
+- D4 확인: 에디터에서 `FracturedModels`를 비우고 느린 읽기를 흉내(`DebugLoadDelay = 4초`)해 지금은 먼지만 나오는 것 재현 → 미리 읽기 후 조각이 나는 것 확인. 멀티 로그에 `[DestructionFx] set=ok`.
+
+```csharp
+public interface IPreloadStep { string Label { get; } float Progress { get; } bool Done { get; } void Begin(); }
+
+public sealed class FracturePreloadStep : IPreloadStep
+{
+    private readonly List<string> names = new List<string>(); private int done;
+    public FracturePreloadStep(DestructibleCatalog c)
+    { foreach (DestructibleUnit u in c.Units) if (!string.IsNullOrEmpty(u.FractureName) && !names.Contains(u.FractureName)) names.Add(u.FractureName); }
+    public string Label => "Fracture";
+    public void Begin() { foreach (string n in names) FracturedModels.Request(n); }
+    public float Progress { get { done = 0; foreach (string n in names) { FracturedModels.GetSet(n, out bool loading); if (!loading) done++; } return names.Count == 0 ? 1f : (float)done / names.Count; } }
+    public bool Done => Progress >= 1f;
+}
+
+public interface ICameraSource { bool TryGetPosition(out Vector3 p); }
+public sealed class MainOrLastCamera : ICameraSource
+{
+    private Vector3 last; private bool has;
+    public bool TryGetPosition(out Vector3 p)
+    {
+        Camera c = Camera.main;
+        if (c != null) { last = c.transform.position; has = true; }
+        p = last; return has;
+    }
+}
+```
+- 메모리: 맵 하나 조각 모델 수(캔디숲 기준) 메모리 증가를 프로파일러로 재서 기록. 크면 "건물·텐트만 미리, 작은 소품은 같은 종류 하나만" 으로 줄인다.
+
+### 109.11 술래가 가까운 AI·플레이어를 바주카로 잡으면 뒤이어 처형(잡기 킬)도 일어남 (B1~B3) ✅
+
+**현재 코드(원인 확인)**
+- `EscapeAuthority.BazookaExplode`(807줄): 폭발로 AI를 잡으면 `d.CaughtBy = monster; d.CaughtAt = now - DecoyCatchSeconds` — **손으로 잡힌 AI와 같은 표시**를 쓴다(다음 Tick에 지우려는 의도).
+- `DecoyView.TickCaught`(238줄 이후): `CaughtBy`를 받으면 **그 괴물 손을 따라가고**, 술래 본인 화면이면 `monster.PlayGrabKill()`을 부른다 → 바주카로 잡았는데 **처형 동작이 시작**되고 AI가 손에 붙어 눌린다. 지우기(다음 Tick)보다 상태 전달이 먼저 도착하는 동안 이 연출이 보인다.
+- 플레이어: 바주카 처치는 `HitCount=2, DeathCause=Bazooka`만 쓰고 잡기 RPC는 없다. 다만 발사 키 = 잡기 키(왼쪽 클릭, `BazookaFirePressed`·`MonsterGrabPressed` 둘 다 `KeyAction.MonsterGrab`)이고, 잡기는 `BazookaAiming`으로만 막는다. 조준이 풀리는 프레임(우클릭을 뗀 그 프레임·`CanAim`이 거짓이 된 프레임)에 클릭하면 잡기가 함께 들어갈 수 있다. → **질문 Q5**(사람도 술래 손에 잡히는 동작이 보였는지)
+
+**설계**
+- B1 잡힘 종류 분리(캡슐화 — 상태 형식은 그대로): `CaughtBy`를 **음수**(`-monster`)로 쓰면 "폭발로 잡힘". `EscapeState.Decoy`에 읽기 전용 `CaughtByBlast => CaughtBy < 0`, `Catcher => Mathf.Abs(CaughtBy)`. 직렬화 형식(int) 그대로라 버전 안 바뀜. 결과·잡은 횟수는 `Catcher`로.
+- B2 `DecoyView`의 잡힘 연출을 종류별로(다형성): `ICatchPresentation` — `GrabCatchPresentation`(지금 `TickCaught` 그대로) / `BlastCatchPresentation`(그 자리에서 부서져 가루 + 날아감, 처형 동작 없음).
+- B3 입력 한 번은 한 곳만(캡슐화): `PlayerInput.ClaimPrimary(owner)` — 같은 프레임에 왼쪽 클릭을 먼저 쓴 쪽(바주카 발사)이 가져가면 잡기는 그 프레임 무시. 조준이 끝난 뒤 **0.25초**도 잡기 막음(`BazookaSkill.AimEndedAt`).
+
+```csharp
+// EscapeState.Decoy
+public bool CaughtByBlast => CaughtBy < 0;
+public int Catcher => CaughtBy < 0 ? -CaughtBy : CaughtBy;
+
+// EscapeAuthority.BazookaExplode(807줄)
+if (e == BazookaRules.Effect.Kill) { d.CaughtBy = -monster; d.CaughtAt = now - DecoyCatchSeconds; State.Decoys[i] = d; decoys++; }
+
+// DecoyView
+public interface ICatchPresentation { void Tick(DecoyView view, EscapeState.Decoy d); }
+private ICatchPresentation catchFx;
+private void TickCaught(EscapeState.Decoy d)
+{
+    catchFx ??= d.CaughtByBlast ? (ICatchPresentation)new BlastCatchPresentation() : new GrabCatchPresentation();
+    catchFx.Tick(this, d);
+}
+
+// PlayerInput — 같은 프레임 한 번만
+private static int primaryClaimFrame = -1; private static object primaryOwner;
+public static bool ClaimPrimary(object owner)
+{
+    if (primaryClaimFrame == Time.frameCount) return ReferenceEquals(primaryOwner, owner);
+    primaryClaimFrame = Time.frameCount; primaryOwner = owner; return true;
+}
+// BazookaSkill.UpdateLocal:   if (aiming && PlayerInput.BazookaFirePressed && PlayerInput.ClaimPrimary(this)) TryFire();
+// MonsterGrabKillTrigger:     if (PlayerInput.MonsterGrabPressed && !BazookaSkill.RecentlyAimed && PlayerInput.ClaimPrimary(this)) TryGrabAimTarget();
+```
+- 스크립트 실행 순서: `BazookaSkill`을 `MonsterGrabKillTrigger`보다 먼저(`[DefaultExecutionOrder(-10)]`) — 같은 프레임에 바주카가 먼저 가져간다.
+- `CaughtBy` 쓰는 다른 곳(결과 화면·잡은 횟수·`Caught` 검사) 전부 `Catcher`/`Caught`로 확인(grep 목록 시험).
+- 시험(EditMode): 폭발 잡힘 → `CaughtByBlast`, `Catcher == monster`; 손 잡힘 → false. 같은 프레임 `ClaimPrimary` 두 번째는 false. Play Mode: 가까운 AI에 바주카 → 처형 동작 없음, 가루만.
+
+### 109.12 순서·버전
+
+| 단계 | 내용 | 비고 |
+|---|---|---|
+| S1 | 로비 스크롤 30 | 작음 |
+| N1 | GameLobby 안내 순서(Alt) | R5와 같이 |
+| R1~R5 | 대기실 손 녹음기 + 패널 녹음 버튼 삭제 + 안내 2줄 | Q1 답 후 |
+| G1~G2 | 기어 아이콘 뒤판 대비 | |
+| F1~F3 | 달리기 소리 교체 | 파일 듣고 자르기 |
+| C1~C3 | 캐릭터별 기침 | |
+| H1~H2 | 헬리 모자 Idle | |
+| X1~X3 | 스파이 출구 막기 | Q4 |
+| D0~D4 | 멀티 파편(진단 → 미리 읽기) | 사용자 멀티 시험 로그 필요 |
+| B1~B3 | 바주카 뒤 처형 | Q5 |
+| K1~K3 | 업힌 채 버둥(Blender) | 사용자 결정 후 |
+| V | 게임 버전 v027 → **v028**(네트워크 동작이 바뀜: 버둥 RPC·폭발 잡힘·출구) | |
+
+### 109.13 질문 → 답변(2026-11-25)
+
+| 질문 | 답변 |
+|---|---|
+| Q1 대기실 녹음기 | **왼쪽 클릭으로 녹음 시작**. 녹음기를 든 모습은 **상대방 화면에도 보인다**. 녹음기를 입에 대고 있는 **애니메이션을 Blender로 만든다** |
+| Q2 안내 문구 | **처음 한 번만**(이 실행에서 대기실에 처음 들어왔을 때) |
+| Q3 버둥 동작 | **권장대로**: 좌·우 따로 2개(누른 쪽으로 비틈), 세기 = 살짝 비틀기(몸통 ±20°, 0.35초) |
+| Q4 마녀가 부른 괴물 | **거대 괴물이 맞음** → 109.9 그대로 |
+| Q5 바주카 뒤 처형 | **AI·사람 둘 다**. 우클릭 꾹(조준) + 왼쪽 클릭 발사 → 다시 왼쪽 클릭 하면 ① 바주카로 죽였는데 처형이 나가거나 ② 처형이 나간 뒤 바주카가 나감 |
+
+### 109.14 답변 반영 — 바뀐 설계
+
+#### 109.2 보정 — 안내는 처음 한 번만 (N1)
+- `LobbyNoticeSequencer`에 `IShownOnce`(추상화) 저장소를 준다: `SessionShownOnce`(정적 bool — 게임을 껐다 켜면 다시 보임). 판이 끝나 돌아온 대기실에서는 시작하지 않는다.
+```csharp
+public interface IShownOnce { bool Shown { get; } void Mark(); }
+public sealed class SessionShownOnce : IShownOnce
+{
+    private static bool shown;                  // 이 실행 동안
+    public bool Shown => shown; public void Mark() => shown = true;
+}
+// LobbyNoticeSequencer.Start 맨 앞
+if (once.Shown) yield break;
+once.Mark();
+```
+- 시험: 대기실 두 번째 입장 → 안내 없음.
+
+#### 109.3 보정 — 권장안 확정 (K1~K3)
+- K1 Blender: `Carried_StruggleL` / `Carried_StruggleR`(업힌 자세에서 몸통 ±20° 비틀고 다리 차기, 0.35초). 나머지 K2·K3 그대로.
+
+#### 109.4 보정 — 녹음기 든 모습을 모두에게 + 입에 대는 동작 (R1~R7)
+- 사용 키: **왼쪽 클릭**(`KeyAction.UseTool`) — 그대로.
+- **R6 Blender 동작 2개**(모든 캐릭터 공유 뼈대):
+  - `Recorder_Hold`(손에 들고 서 있기 — 위 몸 레이어, 걷기·뛰기와 섞임),
+  - `Recorder_ToMouth`(녹음기를 입 앞으로 올려 대고 있기 — 0.3초 올림 + 반복 유지, 5초 녹음 동안). 녹음기 모델(`Item_Recorder`의 ItemSO.Model)을 오른손 소켓에 맞춰 손 위치를 잡는다.
+- **R7 네트워크(남의 화면에도 보임)**: 플레이어 속성 두 개(대기실 전용, `Lifetime.Lobby` — 판 시작 시 지움):
+  - `LTool`(byte, 0 = 없음, 1 = 녹음기) → 모든 화면이 그 사람 손에 녹음기 모델을 붙이고 `Recorder_Hold` 레이어를 켠다.
+  - `LRec`(bool) → 녹음 중이면 `Recorder_ToMouth`. 녹음 끝/취소 시 false.
+  - 주인만 쓰고(본인 속성), 다른 화면은 `OnPlayerPropertiesUpdate`로 그린다. 늦게 들어온 사람도 속성으로 바로 맞춰진다.
+- 구조(상속·다형성): 보여 주기와 쓰기를 나눈다.
+```csharp
+// 모든 화면 — 그 사람의 대기실 손 도구를 그린다(속성만 본다)
+public interface ILobbyToolView { void Show(byte tool); void SetRecording(bool on); }
+
+public class LobbyToolPresenter : MonoBehaviourPunCallbacks, ILobbyToolView
+{
+    public const string ToolProp = "LTool", RecProp = "LRec";
+    private static readonly int HoldLayer = 2;                       // Animator 'RecorderHold' 레이어
+    private static readonly int ToMouth = Animator.StringToHash("RecorderToMouth");
+    [SerializeField] private Transform rightHand;
+    private Animator animator; private GameObject model; private PhotonView pv;
+
+    public void Show(byte tool)
+    {
+        if (model != null) Destroy(model);
+        ItemSO item = tool == 1 ? EscapeCatalogSO.Current.Recorder : null;
+        if (item != null && item.Model != null) model = Instantiate(item.Model, rightHand, false);
+        animator.SetLayerWeight(HoldLayer, item != null ? 1f : 0f);
+    }
+    public void SetRecording(bool on) => animator.SetBool(ToMouth, on);
+
+    public override void OnPlayerPropertiesUpdate(Player p, Hashtable changed)
+    {
+        if (pv.Owner != p) return;
+        if (changed.TryGetValue(ToolProp, out object t)) Show(t is byte b ? b : (byte)0);
+        if (changed.TryGetValue(RecProp, out object r)) SetRecording(r is bool on && on);
+    }
+}
+
+// 본인만 — LobbyToolHolder가 속성을 쓴다(나는 바로 그리고, 남은 속성으로)
+public void Give(ILobbyTool t)
+{
+    tool?.Drop(); tool = t;
+    view.Show(1);
+    PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { LobbyToolPresenter.ToolProp, (byte)1 } });
+}
+// VoiceRecordingSession.Started/Finished 이벤트 → LRec true/false
+```
+- `LobbyToolBase.Attach`(109.4)는 `ILobbyToolView.Show`로 대체(손 모델은 Presenter 한 곳에서만 만든다 — 캡슐화).
+- 녹음 중 음성 채팅 끊김(남에게 안 들림)·판 시작 시 숨김은 그대로. 판 시작 시 `LTool/LRec` 지움(`RoundStateResetter`가 아니라 대기실 → 맵 이동 직전 본인이 지움).
+- 시험: EditMode — 속성 `LTool=1` → 모델·레이어 켜짐, `LRec` 토글 → 파라미터. Play Mode(에디터 + 가짜 원격 플레이어): 남의 캐릭터 손에 녹음기, 녹음 중 입에 댐.
+
+#### 109.11 보정 — 술래 행동은 한 번에 하나 (B1~B5)
+**사용자 재현**: 우클릭 꾹(조준) + 왼쪽 클릭(발사) → 다시 왼쪽 클릭 → ① 로켓이 죽인 대상에 처형이 또 나가거나 ② 처형이 나간 뒤 바주카가 나감.
+
+**코드로 본 원인**
+- ① 발사 뒤 **로켓이 날아가는 동안**(방장 판정 → `HitCount`·AI 지움이 내 화면에 오기 전) 대상은 내 화면에서 아직 살아 있다. 우클릭을 떼면 `BazookaAiming=false` → 다음 왼쪽 클릭이 그 대상을 잡는다(`MonsterGrabKillTrigger.Update`). 방장은 이미 죽은 대상이라 거절하지만, 처형 동작은 먼저 나간다. AI는 109.11의 `CaughtBy` 문제까지 겹친다.
+- ② 처형 중에는 `CanInteract=false`라 조준이 안 되지만, 처형이 **거절·취소**(`CancelGrabKill` — §105 TooSoon 등)되면 그 순간 막힘이 풀려 우클릭을 꾹 누르고 있던 상태에서 바로 조준 → 다음 클릭에 발사된다. 같은 대상에 처형 동작 → 바주카가 이어 보인다.
+
+**설계 — `MonsterActionGate`(캡슐화: 술래 큰 행동의 상태를 한 곳에서)**
+- 상태: `Idle` / `Grabbing`(처형 시작 ~ 동작 끝·취소 + 0.3초) / `RocketInFlight`(발사 ~ 폭발 결과 도착 또는 최대 비행시간 + 0.3초).
+- 큰 행동(`IMonsterAction` — 추상화): `GrabAction`, `BazookaFireAction`, `DashAction`. 각자 `TryBegin(gate)`에서 `gate.TryEnter(kind)`를 거친다(다형성). `Idle`일 때만 들어갈 수 있다.
+- 조준 재시작 규칙: 처형이 끝나거나 취소된 뒤에는 **우클릭을 한 번 뗐다가 다시 눌러야** 조준(눌린 채 이어서 조준 안 됨) — ② 방지.
+- 로켓 결과 도착: `ProjectileSystem`의 폭발 알림(모든 화면이 받는 폭발 연출 이벤트)에서 `gate.Leave(RocketInFlight)`.
+- 109.11 B1(`CaughtBy` 음수 = 폭발 잡힘)·B2(잡힘 연출 분리)는 그대로 — AI가 손에 붙는 연출은 이걸로 사라진다. B3의 `ClaimPrimary`는 Gate가 대신하므로 뺀다.
+```csharp
+public enum MonsterActionKind { Grab, BazookaFire, Dash }
+
+public sealed class MonsterActionGate
+{
+    public const float Grace = 0.3f;
+    private MonsterActionKind? busy; private float busyUntil = -1f;
+
+    public bool IsIdle(float now) => busy == null && now >= busyUntil;
+    public bool TryEnter(MonsterActionKind kind, float now, float maxSeconds)
+    {
+        if (!IsIdle(now)) return false;
+        busy = kind; busyUntil = now + maxSeconds;            // 결과가 안 와도 maxSeconds 뒤 풀림
+        return true;
+    }
+    public void Leave(MonsterActionKind kind, float now)
+    {
+        if (busy != kind) return;
+        busy = null; busyUntil = now + Grace;                 // 끝난 직후 같은 클릭이 다른 행동으로 새지 않게
+    }
+}
+
+public interface IMonsterAction { MonsterActionKind Kind { get; } bool TryBegin(); }
+
+// BazookaSkill.TryFire — 발사 직전
+float flight = BazookaRules.MaxRange / BazookaRules.Speed + 0.5f;
+if (!monster.Actions.TryEnter(MonsterActionKind.BazookaFire, Time.time, flight)) return false;
+// 폭발 결과 받음 → monster.Actions.Leave(MonsterActionKind.BazookaFire, Time.time)
+
+// MonsterGrabKillTrigger.TryGrabKill / TryGrabDecoy — onCooldown 검사 다음
+if (!monsterController.Actions.TryEnter(MonsterActionKind.Grab, Time.time, monsterController.GrabKillDuration + 1f)) return false;
+// ResetTrigger(동작 끝)·CancelGrabKill → Actions.Leave(MonsterActionKind.Grab, Time.time)
+
+// BazookaSkill.UpdateLocal — 조준 재시작은 우클릭을 새로 눌렀을 때만
+bool want = PlayerInput.BazookaAimHeld && CanAim() && monster.Actions.IsIdle(Time.time) && (aiming || aimArmed);
+if (!PlayerInput.BazookaAimHeld) aimArmed = true;   // 뗐다 → 다시 누르면 조준
+if (!monster.Actions.IsIdle(Time.time)) aimArmed = false;
+```
+- `MonsterController`가 Gate를 가진다(`public MonsterActionGate Actions { get; } = new MonsterActionGate();`, 본인 화면만 의미). 돌진도 같은 Gate로 들어간다(돌진 중 잡기는 기존 `TryCatchOnContact` 경로 — 돌진 → 잡기는 **허용 전환**: `Dash`에서 `Grab`으로 바꾸는 `TryHandOff`).
+- 시험(EditMode, 순수 계산): 발사 중 잡기 거절 / 결과 도착 + 0.3초 뒤 잡기 허용 / 처형 취소 직후 0.3초 발사 거절 / 우클릭 계속 누른 채로는 처형 뒤 조준 안 됨 / 돌진 → 잡기 넘김 허용.
+- Play Mode: `bootm`으로 가까운 AI·쿠키에 ① 순서(조준·발사·뗌·클릭) → 처형 동작 없음, ② 처형 취소 유도(`TooSoon`) 직후 우클릭 유지 → 발사 안 됨.
+
+#### 순서 보정
+- R6(Blender 녹음기 동작)·K1(Blender 버둥)은 Blender MCP 연결 뒤 같이 만든다(지금 Blender 서버 연결 끊김 — 연결 필요).
+- 버전 v028 그대로(대기실 속성 `LTool/LRec` 추가).
+
+#### 109.4 보정 2 — 왼쪽 클릭을 **꾹 누르는 동안** 녹음, 떼면 취소 (R8)
+- 사용자 지시(2026-11-25): 녹음기를 들고 **왼쪽 클릭을 누르고 있는 동안** 녹음한다. 그동안 모습 = **녹음기를 입 가까이 대고 녹음**(`Recorder_ToMouth`). **녹음 도중 마우스를 떼면 녹음 취소**.
+- 흐름(상태 — `RecorderHoldState`, 캡슐화): `Idle` → (누름) `Preparing`(음성 채팅이 마이크를 놓을 때까지, 최대 0.6초 — 이때도 입에 댐) → `Recording`(5초) → 5초를 다 채우면 **자동으로 끝나 저장**(계속 누르고 있어도 끝) → `Idle`. `Preparing`·`Recording` 중 떼면 `Cancelled` → 마이크 닫고 **버림**(이전 녹음은 그대로 둠 — 기본안, 질문 Q6).
+- 다시 녹음하려면 한 번 떼었다 다시 누른다(5초 끝난 뒤 누른 채로 이어서 다시 녹음되지 않게).
+```csharp
+public enum RecorderHoldState { Idle, Preparing, Recording }
+
+// VoiceRecordingSession — 취소 추가(녹음한 것 버림, VoiceStore 안 건드림)
+public void Cancel()
+{
+    if (!IsRecording) return;
+    host.StopAllCoroutines();                 // Preparing 중이면 시작 전 멈춤
+    if (recordUntil > 0f && device != null) Microphone.End(device);
+    recordUntil = -1f; preparing = false; clip = null;
+    Cancelled?.Invoke();                      // LRec=false, "녹음 취소" 짧은 문구
+}
+
+// LobbyRecorderTool — 누름/뗌으로 바뀐다(ILobbyTool에 Press/Release 추가, 다형성: 다른 도구는 Press만 씀)
+public override void Press()   { if (armed) { armed = false; session.TryStart(host, out _); } }
+public override void Release() { armed = true; if (VoiceRecordingSession.IsRecording) session.Cancel(); }
+public override void Tick()    { session.Tick(); }   // 5초 다 채우면 Finished → 저장·HasVoice
+
+// LobbyToolHolder.Update
+if (PlayerInput.UseToolPressed) tool.Press();
+if (PlayerInput.UseToolReleased || PlayerInput.ShowCursorHeld) tool.Release();   // Alt로 커서 꺼내도 취소
+```
+- `PlayerInput.UseToolReleased`(Up) 새로 추가. 창 포커스를 잃어도(`OnApplicationFocus(false)`) 취소.
+- 화면: 녹음 중 가운데 아래에 **원형 진행 표시 + "녹음 중… n초"**, 취소 시 "녹음 취소" 1초.
+- 시험(EditMode): 누름→5초 경과→저장 1번 / 2초에 뗌→취소·VoiceStore 그대로 / 끝난 뒤 계속 누름→다시 시작 안 함. Play Mode: `EditorFakeRecording` 경로 + 가짜 누름/뗌.
+
+#### 109.4 보정 3 — 추가 질문 답변(2026-11-25)
+
+| 질문 | 답변 |
+|---|---|
+| Q6 녹음 취소 시 | **대기실에 올 때마다 녹음을 초기화**(판이 끝나 돌아오면 녹음 없음 → 다시 녹음해야 녹음기 사용 가능). 같은 대기실 안에서 녹음 도중 떼어 취소하면 **이전 녹음은 유지** |
+| Q7 녹음 중 이동 | **걸을 수 있음** — 위 몸만 `Recorder_ToMouth`(위 몸 레이어), 아래 몸은 걷기·뛰기 그대로 |
+| Q8 들어보기 | **버튼 유지**(왼쪽 아래, Alt + 클릭) |
+| Q9 달리기 소리 범위 | **쿠키·스파이·AI**(`CookieStep`만 교체). 술래·거대 괴물 발소리는 그대로 |
+
+- R9 대기실 입장 초기화(캡슐화 — `LobbyVoiceReset`): GameLobbyScene이 열릴 때마다 `VoiceStore.ClearLocal()` + 내 `HasVoice`를 false로(`VoiceStore`의 남의 목소리 캐시도 비움). 판 시작 → 맵으로 넘어갈 때는 지우지 않는다(게임에서 써야 함).
+```csharp
+// Escape/LobbyVoiceReset.cs — VoiceRecorderPanel.OnSceneLoaded(GameLobby)에서 한 번 부른다
+public static class LobbyVoiceReset
+{
+    public static void OnEnterLobby()
+    {
+        if (VoiceRecordingSession.IsRecording) VoiceRecordingSession.Current.Cancel();
+        VoiceStore.ClearLocal();
+        if (PhotonNetwork.LocalPlayer != null)
+            PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { NetKeys.HasVoice, false } });
+        Debug.Log("[VoiceRecorder] Lobby entered — local recording cleared.");
+    }
+}
+```
+- 안내 문구는 처음 한 번만(109.2 보정)이지만, 돌아온 대기실에서 녹음이 없으면 왼쪽 아래 "들어보기" 버튼 위에 작은 상시 문구 "왼쪽 클릭을 누르고 있으면 녹음"을 둔다(안내가 다시 안 나와도 방법을 알 수 있게).
+- 시험: 녹음 → 판 시작 → 대기실 복귀 → `HasLocal == false`, `HasVoice == false`. 같은 대기실에서 녹음 후 다시 녹음 도중 뗌 → 이전 녹음 그대로.
+
+### 109.15 키 설정을 [공통] [생존자] [술래] 탭으로 나누기 (KB1~KB5) — 사용자 요청(2026-11-25) ✅
+
+**현재 코드**
+- `Core/KeyBindings.cs`: `KeyAction`(27개, 저장 번호 = 순서 — 끝에만 붙인다), `GroupOf(action)` → `KeyGroup`(Cookie·Monster·Spectate, 겹침 경고용).
+- `UI/KeyBindingsPage.cs` `BuildRows`: `KeyBindings.All`을 **순서대로 한 목록**에 줄을 만든다(이름 = `actionLabels[(int)action]`).
+- 우클릭(`CameraRotate`)은 하나의 조작인데 생존자 = 도구 조준(`ToolUser` 75줄 `CameraRotateHeld`), 술래 = 바주카 조준(`PlayerInput.BazookaAimHeld`, `SkillHud` 75줄 표시).
+
+**사용자 답변**
+| 질문 | 답변 |
+|---|---|
+| 화면 모양 | **탭**: [공통] [생존자] [술래] |
+| 같이 쓰는 키(이동·점프·상호작용) | **공통에 하나** — 바꾸면 둘 다 적용 |
+| 우클릭 | **역할마다 따로** — 생존자 "도구 조준", 술래 "바주카 조준" |
+| 관전 "다음 사람" | **공통** |
+
+**탭 배치**
+| 탭 | 조작 |
+|---|---|
+| 공통 | 앞·뒤·왼쪽·오른쪽, 점프, 상호작용, 관전 다음 사람, 채팅, 말하기, 참가자 목록, 커서 보이기 |
+| 생존자 | 달리기, 피하기, 잡기(업기), 버리기, 아이템 사용, 1~4번 칸, 도구 조준(우클릭), 춤 |
+| 술래 | 잡기(처형), 돌진, 스킬, 수색 폭탄, 순간이동 지도, **바주카 조준(새 조작)** |
+
+**설계**
+- KB1 조작 추가: `KeyAction.MonsterAim`(끝에 붙임 — 저장 번호 안 밀림). 기본값 = 지금 `CameraRotate` 기본(우클릭). **옮겨 오기**: 이 PC에 `CameraRotate`를 바꿔 저장해 둔 사람은 처음 한 번 `MonsterAim`에도 같은 키를 넣는다(PlayerPrefs `TOC_Key_MonsterAim`이 없을 때만). `PlayerInput.BazookaAimHeld`·`SkillHud` 바주카 칸은 `MonsterAim`을 읽는다.
+- KB2 분류를 한 곳에(캡슐화): `KeyCategory`(Common·Survivor·Monster)와 탭 안 순서를 `KeyLayout`(정적 표)이 가진다. 겹침 검사는 지금 `GroupOf`(KeyGroup) 그대로 — 탭과 겹침 규칙은 따로(술래 돌진 Shift ↔ 생존자 달리기 Shift는 겹쳐도 됨, 공통 키와는 둘 다 검사).
+- KB3 탭 화면(추상화·다형성): `IKeyTab`(이름, 조작 목록). `KeyBindingsPage`는 탭 버튼 3개 + 줄 목록 하나 — 탭을 누르면 그 탭 조작만 줄을 켠다(줄은 처음에 한 번 다 만들고 숨김/보임만 — 키 입력 대기·겹침 표시 코드 그대로 재사용). 마지막에 본 탭은 PlayerPrefs에 기억. 겹친 키가 있는 탭 버튼에 빨간 점.
+- KB4 "기본값으로" 버튼: 지금처럼 **모두** 되돌림(확인 창 그대로).
+- KB5 프리팹: 탭 버튼 줄을 코드로 만들지 않고 프리팹에 추가(`SettingsPanel` 키 페이지 위쪽), 이름 문구는 `actionLabels` 끝에 "바주카 조준" 추가, 생존자 우클릭 이름은 "도구 조준"으로.
+
+```csharp
+// Core/KeyLayout.cs
+public enum KeyCategory { Common, Survivor, Monster }
+
+public static class KeyLayout
+{
+    public static readonly KeyAction[] Common =
+    { KeyAction.MoveForward, KeyAction.MoveBack, KeyAction.MoveLeft, KeyAction.MoveRight, KeyAction.Jump, KeyAction.Interact,
+      KeyAction.SpectateNext, KeyAction.Chat, KeyAction.PushToTalk, KeyAction.PlayerList, KeyAction.ShowCursor };
+    public static readonly KeyAction[] Survivor =
+    { KeyAction.Run, KeyAction.Dodge, KeyAction.Grab, KeyAction.Drop, KeyAction.UseTool,
+      KeyAction.Slot1, KeyAction.Slot2, KeyAction.Slot3, KeyAction.Slot4, KeyAction.CameraRotate, KeyAction.Dance };
+    public static readonly KeyAction[] Monster =
+    { KeyAction.MonsterGrab, KeyAction.MonsterDash, KeyAction.MonsterSkill, KeyAction.MonsterSearch, KeyAction.MonsterWarp, KeyAction.MonsterAim };
+
+    public static KeyAction[] Of(KeyCategory c) => c == KeyCategory.Common ? Common : c == KeyCategory.Survivor ? Survivor : Monster;
+    public static KeyCategory CategoryOf(KeyAction a) =>
+        System.Array.IndexOf(Common, a) >= 0 ? KeyCategory.Common : System.Array.IndexOf(Monster, a) >= 0 ? KeyCategory.Monster : KeyCategory.Survivor;
+}
+
+// KeyBindings.GroupOf — 새 조작
+case KeyAction.MonsterAim: return KeyGroup.Monster;
+// CameraRotate는 생존자 + 관전(관전 카메라도 돌림)으로 좁힘
+case KeyAction.CameraRotate: return KeyGroup.Cookie | KeyGroup.Spectate;
+
+// KeyBindings.Default
+case KeyAction.MonsterAim: return KeyCode.Mouse0 + b.CameraRotateButton;
+
+// 옮겨 오기(한 번)
+public static void MigrateMonsterAim()
+{
+    if (PlayerPrefs.HasKey(Prefix + KeyAction.MonsterAim) || !PlayerPrefs.HasKey(Prefix + KeyAction.CameraRotate)) return;
+    Set(KeyAction.MonsterAim, Get(KeyAction.CameraRotate));
+}
+
+// PlayerInput
+public static bool BazookaAimHeld => !IsGameplaySuppressed && (Held(KeyAction.MonsterAim) || EditorAimHeld);
+
+// UI/KeyBindingsPage — 탭
+public void ShowTab(int tab)   // 탭 버튼 OnClick(0·1·2)
+{
+    current = (KeyCategory)tab;
+    var shown = new HashSet<KeyAction>(KeyLayout.Of(current));
+    foreach (Row row in rows) row.Go.SetActive(shown.Contains(row.Action));
+    foreach (TabButton t in tabs) t.SetSelected(t.Category == current);
+    PlayerPrefsSafe.SetInt(TabPref, tab);
+}
+```
+- 시험(EditMode): 모든 `KeyAction`이 정확히 한 탭에 들어 있음(빠짐·중복 없음), `MonsterAim` 기본 = 우클릭, 옮겨 오기(바꾼 우클릭 → 바주카 조준에 복사, 이미 있으면 그대로), `CameraRotate`와 `MonsterAim`을 같은 키로 해도 겹침 경고 없음, 술래 탭 안 같은 키는 빨간 경고. Play Mode: 설정 창 탭 전환·키 바꾸기·바주카 조준이 새 키로 동작.
+- 게임 버전과 무관(이 PC 저장값만).
+
+### 109.16 마지막 질문 답변(2026-11-25)
+| 질문 | 답변 |
+|---|---|
+| 걷기 소리 | **달리기만 새 소리**. 걷기는 지금처럼 소리 없음(F2는 `CookieStep`만 교체 — 달리기 박자에서만 울림, 걷기 쪽 변경 없음) |
+| 술래 행동 잠금 | **권장대로**: 돌진 → 처형 넘김 허용, 로켓 비행 중·처형 중 다른 행동 금지, 끝난 뒤 0.3초 대기 |
+| 진행 | **구현 진행. Blender 동작 4개(`Recorder_Hold`, `Recorder_ToMouth`, `Carried_StruggleL`, `Carried_StruggleR`)는 하나 만들 때마다 사진·영상으로 확인받은 뒤 Unity에 넣는다** |
+
+
+### 109.17 구현 결과(2026-11-26) ✅
+
+| 항목 | 한 일 | 확인 |
+|---|---|---|
+| S1 로비 스크롤 | `UiScrollTuning`(목록 30) + `ScrollSensitivityApplier`를 `LobbyController.Awake`에서 적용 | 시험 |
+| N1·R5 안내 | `LobbyNoticeSequencer`(입장 5초 → Alt 안내 5초 → 녹음기 안내 2줄 각 5초, `SessionShownOnce` = 처음 한 번만). Alt 키 이름은 키 설정에서 읽음 | Play Mode: 차례대로 뜸 |
+| K 버둥 | Blender `Carried_StruggleL/R`(0.35초) → Animator 레이어 "Struggle"(`Request109AnimSetup`), `StruggleFx`(무게 올렸다 내림), `TickStruggle`에서 내 화면 즉시 + RPC `StruggleMotion`(0.15초에 한 번까지) | Play Mode: 상태 진입·무게 0 복귀 |
+| R 대기실 녹음기 | `VoiceRecordingSession`(녹음 순서 분리·취소), `LobbyToolHolder`(왼쪽 클릭 누르는 동안 녹음, 떼면 취소, 5초 채우면 저장, Alt·채팅 중 무시), `LobbyToolPresenter`(속성 `LTool/LRec` → 모든 화면에 손 녹음기 + "Recorder" 레이어 Hold/ToMouth), "목소리 녹음" 버튼 삭제·"들어보기" 유지·녹음 상태 문구, 대기실 입장마다 녹음 초기화 | Play Mode: 지급·들기·입에 대기 사진, 누름→녹음(음성 채팅 마이크 놓음)·뗌→취소·5초→저장(HasVoice) |
+| G 기어 표시 | `ContrastBackdropPolicy` — 아이콘 평균 밝기 < 0.45면 밝은 뒤판(기어) | 시험(기어 아이콘 = 밝은 뒤판) |
+| F 달리기 소리 | `달리기 sfx.mp3`에서 발소리 6개를 잘라 `CookieStep_1..6`(옛 4개는 `_CleanupBackup/2026-11-26-s109`) — 쿠키·스파이·AI 달리기, 걷기 소리 없음 그대로 | 카탈로그 6개 |
+| C 기침 | `SoundId.CoughCookie/Macaron/MontBlanc/Ade/Bungeo` + `CharacterCoughVoice`(캐릭터 번호 → 소리), 한 파일에 기침이 여러 번 들어 있어 첫 기침에 한 번 재생 | 시험·카탈로그 |
+| H 헬리 모자 | `FlightIdleOverride` — 나는 동안 Idle(동기화로 남의 화면도) | 시험 |
+| X 스파이 출구 | `ExitBarrier`(문 평면 보이지 않는 벽, Ignore Raycast, 스파이 본인 화면에서 문이 열렸을 때만), `SpyBlockedRule` | 시험·쿠키 몸과 충돌 확인. 방장 쪽 이중 확인(X2)은 넣지 않음 |
+| D 멀티 파편 | `FracturePreloader`(맵 열 때 조각 모델 모두 읽기 — 캔디숲 21개 1.3초), `MainOrLastCamera`(Camera.main 없을 때), `CatalogFingerprint` 로그, `[DestructionFx]` 진단 로그 | Play Mode 로그 `set=ok`. 멀티 확정은 다음 멀티 시험 로그로 |
+| B 바주카·처형 | `MonsterActionGate`(처형·로켓 비행 중 다른 행동 금지, 끝난 뒤 0.3초), 로켓 결과(`ProjectileSystem.Finished`)에서 풀림, 처형 뒤 조준은 우클릭을 다시 눌러야, 폭발로 잡힌 AI는 `CaughtBy` 음수 → 그 자리에서 가루(처형 동작 없음) | Play Mode: 발사 → 문 닫힘 → 폭발 뒤 열림 |
+| KB 키 탭 | `KeyLayout` [공통][생존자][술래] 탭(초기화 버튼 복제로 코드 생성), `KeyAction.MonsterAim`(바주카 조준, 기본 우클릭, 예전 우클릭 설정 옮겨 옴), 생존자 우클릭 = "도구 조준" | Play Mode 사진 |
+| 버전 | v027 → v028 | |
+
+- 시험: `Request109Tests` 16개 통과. 전체 EditMode 641개 중 639 통과 — 실패 2개는 이전부터 있던 것(`Request1107 SpawnChance`·`Request1122 BakeryPaint`). `Request1105` 키 순서 시험은 `MonsterAim`을 끝에 붙인 것에 맞춰 고침.
+- Blender 동작 4개(`Recorder_Hold`·`Recorder_ToMouth`·`Carried_StruggleL/R`)는 하나씩 사용자 확인 후 넣음. Humanoid(감전 동작과 같은 아바타·Armature 계층 유지)로 가져옴.
+
+### 109.18 모의 테스트(2026-11-26, 사용자 요청 — 멀티 파편 원인 확정 제외) ✅
+
+| 항목 | 방법(Play Mode) | 결과 |
+|---|---|---|
+| X 스파이 출구 막기 — **5개 맵 전부** | 스파이로 시작 → 출구 4개 모두 열기 → 출구마다 문 4 m 안쪽에서 바깥으로 4초 걷기 | **20/20 막힘**: 모두 문 평면 0.70~0.76 m 앞에서 멈춤, 출구 판정(InExit) 없음, 탈출 없음. 대조(쿠키): 5개 맵 모두 벽 없음·탈출됨 |
+| B 바주카 → 처형 | 술래 앞 4 m에 AI, 조준·발사 직후 왼쪽 클릭 | AI는 폭발로 잡혀 바로 사라짐(손에 안 붙음), 잡기 거절(`busy=BazookaFire`), 술래 처형 동작 없음 |
+| B 처형 → 바주카 | AI 잡기 직후 우클릭 꾹 | 처형 중 조준·발사 안 됨, 처형 끝난 뒤 누른 채로는 조준 안 됨, 뗐다 다시 누르면 조준·발사 |
+| H 헬리 모자 | 뛰기 입력을 계속 누른 채 모자 비행 | Run → 0.7초 안에 Idle, 나는 동안 Idle 유지 |
+| K 버둥 RPC | 남의 화면이 받은 것처럼 RPC 직접 호출 | 다른 사람이 보낸 것은 무시, 주인이 보낸 것은 StruggleR 재생 |
+| G 기어 표시 | 초콜릿 공장 지붕 표시 전·후 사진 | 기어(밝기 0.23)만 밝은 뒤판, 나머지 재료는 검은 뒤판 그대로 |
+| S 로비 스크롤 | 가짜 방 30줄 + 휠 한 칸 | 30 px(예전 1 px) |
+| C·F 소리 | 수색 폭탄 기침(캐릭터 0·3) + 뛰기·걷기 | 기본 쿠키 = CoughCookie, 에이드 공주 = CoughAde, 뛰기 = 새 CookieStep_1~6, 걷기 = 소리 없음 |
+| R·K 대기실 녹음기 | (109.17) 지급·들기·입에 대기·누름/뗌/5초 저장 | 통과. 남의 화면 표시는 같은 속성(LTool·LRec) 경로라 내 화면에서 확인한 것과 같다 |
+- Console 오류·경고 없음.

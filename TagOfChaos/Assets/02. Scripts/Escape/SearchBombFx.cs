@@ -17,6 +17,7 @@ public class SearchBombFx : MonoBehaviour
     private Transform body;
     private float next;
     private int left;
+    private static readonly ICoughVoice Voice = new CharacterCoughVoice(); // §109 C1
 
     public static void Burst(Vector3 point, float radius)
     {
@@ -62,9 +63,14 @@ public class SearchBombFx : MonoBehaviour
         puff.transform.SetPositionAndRotation(head, Quaternion.LookRotation(body.forward + Vector3.up * 0.3f));
         puff.Emit(8);
         Destroy(puff.gameObject, 1.2f);
-        GameAudio.PlayAt(SoundId.Cough, head); // 콜록콜록(35 m까지)
-        // 술래 본인은 멀리서도 듣는다(§69 F6) — 3D 소리가 닿지 않는 거리면 화면 소리로 함께.
-        if (RoomState.IsLocalMonster() && Vector3.Distance(AudioListenerPosition(), head) > MonsterHearAt) GameAudio.Play(SoundId.Cough);
+        // §109 C1 캐릭터 목소리 기침(한 파일에 콜록콜록이 여러 번 들어 있다) — 첫 기침에 한 번만 낸다(연기·움찔은 CoughCount번 그대로)
+        if (left == CoughCount - 1)
+        {
+            SoundId cough = Voice.For(body);
+            GameAudio.PlayAt(cough, head); // 35 m까지
+            // 술래 본인은 멀리서도 듣는다(§69 F6) — 3D 소리가 닿지 않는 거리면 화면 소리로 함께.
+            if (RoomState.IsLocalMonster() && Vector3.Distance(AudioListenerPosition(), head) > MonsterHearAt) GameAudio.Play(cough);
+        }
         StartCoroutineOn(body);
     }
 

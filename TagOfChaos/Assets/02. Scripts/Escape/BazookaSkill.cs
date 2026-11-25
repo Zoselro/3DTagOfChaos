@@ -21,6 +21,7 @@ public class BazookaSkill : MonoBehaviour
     private Transform chest;
     private GameObject model;
     private bool aiming, sentAim;
+    private bool aimArmed = true; // §109 B
     private float aimSince = -10f, fireUntil = -10f;
     private float baseFov;
 
@@ -35,18 +36,28 @@ public class BazookaSkill : MonoBehaviour
         // if (pv != null && pv.IsMine) Local = this;
         if (pv != null && pv.IsMine && pv.Owner != null) Local = this; // §91 씬에 직접 놓은 술래(주인 없음)는 내 바주카포가 아니다
         ProjectileSystem.ThrowRejected += OnThrowRejected;
+        ProjectileSystem.Finished += OnRocketFinished; // §109 B
     }
 
     private void OnDestroy()
     {
         ProjectileSystem.ThrowRejected -= OnThrowRejected;
+        ProjectileSystem.Finished -= OnRocketFinished;
         if (Local == this) { Local = null; PlayerInput.BazookaAiming = false; RestoreFov(); }
         if (model != null) Destroy(model);
     }
 
     private void OnThrowRejected(ItemSO item, ThrowReject why)
     {
-        if (item != null && item.IsTool && item.Tool.Kind == ToolKind.Bazooka) ReadyAt = 0f;
+        if (item != null && item.IsTool && item.Tool.Kind == ToolKind.Bazooka) { ReadyAt = 0f; if (monster != null) monster.Actions.Leave(MonsterActionKind.BazookaFire, Time.time); }
+    }
+
+    // §109 B 내 로켓이 터졌다(결과 도착) — 다음 행동(처형)을 0.3초 뒤부터 받는다.
+    private void OnRocketFinished(ItemSO item, int owner)
+    {
+        if (monster == null || item == null || !item.IsTool || item.Tool.Kind != ToolKind.Bazooka) return;
+        if (pv == null || !pv.IsMine || pv.Owner == null || owner != pv.Owner.ActorNumber) return;
+        monster.Actions.Leave(MonsterActionKind.BazookaFire, Time.time);
     }
 
     private static ItemSO Item => EscapeCatalogSO.Current != null ? EscapeCatalogSO.Current.Bazooka : null;
@@ -67,7 +78,11 @@ public class BazookaSkill : MonoBehaviour
 
     private void UpdateLocal()
     {
-        bool want = PlayerInput.BazookaAimHeld && CanAim();
+        // §109 B 처형·로켓 비행이 끝난 뒤에는 조준 키를 한 번 뗐다가 다시 눌러야 조준한다(꾹 누른 채로 이어서 쏘지 않게)
+        bool idle = monster.Actions.IsIdle(Time.time);
+        if (!PlayerInput.BazookaAimHeld) aimArmed = true;
+        else if (!aiming && !idle) aimArmed = false;
+        bool want = PlayerInput.BazookaAimHeld && CanAim() && (aiming || (aimArmed && idle));
         if (want != aiming) { aiming = want; if (want) aimSince = Time.time; }
         PlayerInput.BazookaAiming = aiming;
         monster.AimSpeedScale = aiming ? BazookaRules.AimWalkScale : 1f;
@@ -87,6 +102,8 @@ public class BazookaSkill : MonoBehaviour
         if (Time.time < ReadyAt) { UiSoundCues.Error(); return false; }
         ItemSO item = Item;
         if (item == null || ProjectileSystem.Instance == null) return false;
+        float flight = BazookaRules.MaxLifeSeconds + 0.5f;   // 결과가 끝내 안 와도 이 뒤에는 풀린다
+        if (monster != null && !monster.Actions.TryEnter(MonsterActionKind.BazookaFire, Time.time, flight)) return false; // §109 B 처형 중·직후에는 쏘지 않는다
         EnsureModel();
         PlaceModel();
         Vector3 muzzle = model.transform.TransformPoint(MuzzleLocal);

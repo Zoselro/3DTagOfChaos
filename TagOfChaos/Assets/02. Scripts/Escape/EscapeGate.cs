@@ -21,6 +21,7 @@ public class EscapeGate : MonoBehaviour
     private Transform trigger;
     private XRayMarker xray;
     private float nextRequest;
+    private ExitBarrier barrier; // §109 X 스파이 막는 벽
 
     // §104 탈출 판정(사용자 요청): 바깥 땅(트리거 자리 3.5 m)을 밟아야 하던 것을 — 문 평면을 넘어 들어서는 순간(문 폭 안)으로.
     // 문 가운데·바깥 방향·반폭은 닫힌 문 모양에서 한 번 잰다(문은 열리면 땅으로 내려간다).
@@ -70,6 +71,7 @@ public class EscapeGate : MonoBehaviour
                 outward = new Vector3(trigger.position.x - db.center.x, 0f, trigger.position.z - db.center.z).normalized;
                 Vector3 side = Vector3.Cross(Vector3.up, outward);
                 doorHalfWidth = Mathf.Abs(side.x) * db.extents.x + Mathf.Abs(side.z) * db.extents.z;
+                barrier = ExitBarrier.Create(transform, doorCenter, outward, doorHalfWidth, new SpyBlockedRule()); // §109 X
             }
         }
         if (openLook != null) openLook.SetActive(false);
@@ -108,6 +110,7 @@ public class EscapeGate : MonoBehaviour
             if (col != null && col.enabled == open) col.enabled = !open;
         }
         if (openLook != null && openLook.activeSelf != open) openLook.SetActive(open);
+        if (barrier != null) barrier.SetOpen(open); // §109 X 열린 문은 스파이 화면에서만 막힌다
         // 열린 탈출구는 쿠키(스파이 제외)·괴물에게 벽 너머로도 보인다
         bool seeThrough = open && !RoomState.IsLocalSpy();
         xray.SetVisible(seeThrough);

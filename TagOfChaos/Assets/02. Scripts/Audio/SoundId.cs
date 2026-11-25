@@ -41,6 +41,11 @@ public enum SoundId
     Cough = 219,        // 수색 폭탄 연기에 걸린 사람의 콜록콜록(§68 GP5)
     GiantStep = 220,    // 거대 괴물(마녀가 소환한 괴물) 발걸음 — 술래 MonsterStep과 분리(Plan.md/SfxReplacePlan.md)
     GiantAttack = 221,  // 거대 괴물 밟기: 공격 소리 + 발이 닿는 순간의 쿵(SfxReplacePlan.md Q1 ②)
+    CoughCookie = 222,    // §109 C1 캐릭터별 기침(수색 폭탄) — 기본 쿠키
+    CoughMacaron = 223,   // 마카롱 할아버지
+    CoughMontBlanc = 224, // 몽블랑 백작
+    CoughAde = 225,       // 에이드 공주
+    CoughBungeo = 226,    // 붕어빵 소년
 
     // 색칠(2D, 본인)
     PaintReset = 304,

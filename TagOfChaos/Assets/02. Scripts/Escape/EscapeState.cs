@@ -157,6 +157,9 @@ public sealed class EscapeState
         public double CaughtAt;
 
         public bool Caught => CaughtBy != 0;
+        // §109 B1 바주카 폭발로 잡힘은 CaughtBy를 음수(-괴물)로 쓴다(형식 그대로) — 손에 붙는 처형 연출 없이 그 자리에서 부서진다.
+        public bool CaughtByBlast => CaughtBy < 0;
+        public int Catcher => CaughtBy < 0 ? -CaughtBy : CaughtBy;
     }
 
     // 호박 마차 탈것(§68.7): 주인이 쓰면 Pos에 Yaw 방향으로 소환된다. 주인이 E를 누르면 BoardAt, 그때 방장이 도착 지점(Dest)을 정한다.

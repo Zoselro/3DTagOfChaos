@@ -225,7 +225,35 @@ public class DecoyView : MonoBehaviour
     }
 
     // 잡힘: 잡은 괴물의 손(Grab_Socket)을 따라가며 진짜 쿠키와 같은 진행도에 눌림 소리 → 가루 → 사라짐. 잡은 괴물 본인 화면은 동작을 시작한다.
+    // §109 B2 잡힘 연출은 종류마다 다르다: 손으로 잡힘(괴물 손을 따라가 눌림) / 바주카 폭발(그 자리에서 부서짐 — 처형 동작 없음).
+    private interface ICatchPresentation { void Tick(DecoyView view, EscapeState.Decoy d); }
+    private sealed class GrabCatchPresentation : ICatchPresentation
+    {
+        public void Tick(DecoyView view, EscapeState.Decoy d) => view.TickGrabCaught(d);
+    }
+    private sealed class BlastCatchPresentation : ICatchPresentation
+    {
+        public void Tick(DecoyView view, EscapeState.Decoy d) => view.BreakOnSpot();
+    }
+    private ICatchPresentation catchFx;
+
     private void TickCaught(EscapeState.Decoy d)
+    {
+        if (catchFx == null) catchFx = d.CaughtByBlast ? (ICatchPresentation)new BlastCatchPresentation() : new GrabCatchPresentation();
+        catchFx.Tick(this, d);
+    }
+
+    // 폭발로 잡힘: 그 자리에서 가루가 되어 사라진다(한 번만).
+    private void BreakOnSpot()
+    {
+        if (crushed) return;
+        caught = true;
+        if (voice != null) voice.Stop();
+        foreach (Collider col in GetComponentsInChildren<Collider>()) col.enabled = false;
+        Crush(null);
+    }
+
+    private void TickGrabCaught(EscapeState.Decoy d)
     {
         if (!caught)
         {

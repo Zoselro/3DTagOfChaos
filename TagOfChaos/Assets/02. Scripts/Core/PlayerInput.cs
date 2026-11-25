@@ -118,7 +118,7 @@ public static class PlayerInput
     public static bool EditorFirePress;
     private static bool EditorTakeFirePress() { bool p = EditorFirePress; EditorFirePress = false; return p; }
     public static bool EditorAimHeld;
-    public static bool BazookaAimHeld => !IsGameplaySuppressed && (Held(KeyAction.CameraRotate) || EditorAimHeld);
+    public static bool BazookaAimHeld => !IsGameplaySuppressed && (Held(KeyAction.MonsterAim) || EditorAimHeld); // §109 KB1 술래 전용 키
     // §90 T2 술래 순간이동: T = 건물 고르기 창 열기·닫기, 1~4 = 고르기.
     public static bool MonsterWarpPressed => !IsGameplaySuppressed && (Down(KeyAction.MonsterWarp) || EditorTakeWarpPress());
     public static bool EditorWarpPress;
@@ -142,6 +142,8 @@ public static class PlayerInput
     // 인벤토리(EscapePlan.md §1.9): G키로 떨어뜨리기, 숫자키 1~4로 칸 고르기, 마우스로 도구 쓰기.
     public static bool DancePressed => !IsGameplaySuppressed && Down(KeyAction.Dance); // 춤(§44.9)
     public static bool DropPressed => !IsGameplaySuppressed && Down(KeyAction.Drop);
+    public static bool UseToolHeld => !IsGameplaySuppressed && (Held(KeyAction.UseTool) || EditorUseToolHeld); // §109 R8 대기실 녹음기(누르고 있는 동안 녹음)
+    public static bool EditorUseToolHeld;
     public static bool UseToolPressed => !IsGameplaySuppressed && (Down(KeyAction.UseTool) || EditorTakeUseToolPress());
     public static bool EditorUseToolPress; // 에디터 시험용(한 번 누름) — §82 H1 헬리콥터 모자
     private static int editorUseToolFrame = -1;

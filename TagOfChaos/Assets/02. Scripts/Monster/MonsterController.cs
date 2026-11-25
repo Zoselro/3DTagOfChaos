@@ -72,6 +72,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     private float grabKillRemaining;
 
     public bool IsGrabKilling => grabKillRemaining > 0f;
+    public MonsterActionGate Actions { get; } = new MonsterActionGate(); // §109 B 처형·바주카는 한 번에 하나(본인 화면)
 
     // 처형 연출(CookieLifeStatePresenter)이 쓰는 값. 진행도는 이 클라이언트 Animator 기준이라 원격 괴물에서도 그 화면의 손 움직임과 맞는다.
     private static readonly int GrabKillStateHash = Animator.StringToHash(nameof(MonsterMoveState.GrabKill));
@@ -252,6 +253,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
 
             grabKillRemaining = 0f;
             if (grabKillTrigger != null) grabKillTrigger.ResetTrigger();
+            Actions.Leave(MonsterActionKind.Grab, Time.time); // §109 B
             ChangeState(MonsterMoveState.Idle);
         }
 
@@ -677,6 +679,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
         if (!pv.IsMine || !IsGrabKilling) return;
         grabKillRemaining = 0f;
         if (grabKillTrigger != null) grabKillTrigger.ResetTrigger();
+        Actions.Leave(MonsterActionKind.Grab, Time.time); // §109 B 취소 — 0.3초 뒤에 다음 행동
         ChangeState(MonsterMoveState.Idle);
         Debug.Log($"[MonsterController] Grab kill rejected by the master ({reason ?? "no reason"}) — cancelled.");
     }

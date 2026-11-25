@@ -31,6 +31,7 @@ public enum KeyAction
     MonsterSearch, // 술래 수색 폭탄(§68 GP5)
     MonsterGrab,   // 술래 잡기(§69 F3 — 예전에는 E)
     MonsterWarp,   // §90 T2 술래 순간이동(재료 건물 고르기) — 끝에 붙인다
+    MonsterAim,    // §109 KB1 술래 바주카 조준(예전에는 생존자 도구 조준과 같은 CameraRotate 키) — 끝에 붙인다
 }
 
 // 같은 때 쓰이는 조작끼리의 묶음 — 겹침(빨간 경고)은 같은 묶음 안에서만 본다(쿠키 달리기와 괴물 돌진은 같은 Shift여도 된다).
@@ -100,10 +101,12 @@ public static class KeyBindings
             case KeyAction.MonsterSkill:
             case KeyAction.MonsterSearch:
             case KeyAction.MonsterWarp:
+            case KeyAction.MonsterAim:
                 return KeyGroup.Monster;
             case KeyAction.SpectateNext:
                 return KeyGroup.Spectate;
-            case KeyAction.CameraRotate:
+            case KeyAction.CameraRotate: // §109 KB1 생존자 도구 조준(술래는 MonsterAim)
+                return KeyGroup.Cookie | KeyGroup.Spectate;
             case KeyAction.PlayerList:
             case KeyAction.ShowCursor:
             case KeyAction.Chat:
@@ -158,6 +161,7 @@ public static class KeyBindings
             case KeyAction.ShowCursor: return b.ShowCursorKey;
             case KeyAction.MonsterSearch: return KeyCode.R;
             case KeyAction.MonsterGrab: return KeyCode.Mouse0;
+            case KeyAction.MonsterAim: return KeyCode.Mouse0 + b.CameraRotateButton;   // §109 KB1 기본 = 우클릭(예전과 같음)
             case KeyAction.MonsterWarp: return KeyCode.T;   // §90.13 Q2 사용자 결정(말하기 키와 같으면 설정에서 바꿀 수 있다)
             default: return KeyCode.None;
         }
@@ -177,6 +181,17 @@ public static class KeyBindings
             catch (Exception) { }
             current[(int)a] = key;
         }
+        // §109 KB1 옮겨 오기: 예전에 우클릭(CameraRotate)을 바꿔 둔 사람은 바주카 조준도 그 키로 시작한다(한 번만 — 바주카 조준 저장값이 없을 때)
+        try
+        {
+            if (!PlayerPrefs.HasKey(PrefPrefix + KeyAction.MonsterAim) && PlayerPrefs.HasKey(PrefPrefix + KeyAction.CameraRotate))
+            {
+                current[(int)KeyAction.MonsterAim] = current[(int)KeyAction.CameraRotate];
+                PlayerPrefs.SetInt(PrefPrefix + KeyAction.MonsterAim, (int)current[(int)KeyAction.MonsterAim]);
+                PlayerPrefs.Save();
+            }
+        }
+        catch (Exception) { }
     }
 
     // 화면에 보일 키 이름(짧게). 문구가 아니라 키 이름이라 영문이다.

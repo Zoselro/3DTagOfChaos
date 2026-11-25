@@ -41,10 +41,12 @@ public class Request1105Tests
         // Assert.AreEqual(KeyAction.ShowCursor, KeyBindings.All[KeyBindings.All.Length - 3]); // 뒤에 수색 폭탄(§68 GP5)·술래 잡기(§69 F3)가 붙었다
         // Assert.AreEqual(KeyAction.MonsterSearch, KeyBindings.All[KeyBindings.All.Length - 2]);
         // Assert.AreEqual(KeyAction.MonsterGrab, KeyBindings.All[KeyBindings.All.Length - 1]);
-        Assert.AreEqual(KeyAction.ShowCursor, KeyBindings.All[KeyBindings.All.Length - 4]); // 뒤에 수색 폭탄(§68 GP5)·술래 잡기(§69 F3)·순간이동(§90 T2)이 붙었다
-        Assert.AreEqual(KeyAction.MonsterSearch, KeyBindings.All[KeyBindings.All.Length - 3]);
-        Assert.AreEqual(KeyAction.MonsterGrab, KeyBindings.All[KeyBindings.All.Length - 2]);
-        Assert.AreEqual(KeyAction.MonsterWarp, KeyBindings.All[KeyBindings.All.Length - 1]);
+        // Assert.AreEqual(KeyAction.ShowCursor, KeyBindings.All[KeyBindings.All.Length - 4]);
+        Assert.AreEqual(KeyAction.ShowCursor, KeyBindings.All[KeyBindings.All.Length - 5]); // 뒤에 수색 폭탄(§68 GP5)·술래 잡기(§69 F3)·순간이동(§90 T2)·바주카 조준(§109 KB1)이 붙었다
+        Assert.AreEqual(KeyAction.MonsterSearch, KeyBindings.All[KeyBindings.All.Length - 4]);
+        Assert.AreEqual(KeyAction.MonsterGrab, KeyBindings.All[KeyBindings.All.Length - 3]);
+        Assert.AreEqual(KeyAction.MonsterWarp, KeyBindings.All[KeyBindings.All.Length - 2]);
+        Assert.AreEqual(KeyAction.MonsterAim, KeyBindings.All[KeyBindings.All.Length - 1]);
         Assert.AreEqual(KeyGroup.All, KeyBindings.GroupOf(KeyAction.PlayerList));
         Assert.AreEqual(KeyGroup.All, KeyBindings.GroupOf(KeyAction.ShowCursor));
         Assert.IsFalse(KeyBindings.HasConflict(KeyAction.PlayerList, KeyBindings.Default), "Tab is free");
@@ -73,3 +75,4 @@ public class Request1105Tests
         Assert.IsFalse(MonsterElevator.PhaseAllows(GamePhase.Lobby));
     }
 }
+
