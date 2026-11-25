@@ -2,17 +2,16 @@ using System.Collections.Generic;
 using Photon.Pun;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // §90 T2 술래 순간이동 — 모든 화면. EscapeManager.Start가 붙인다.
-// 본인(술래): T = 화면 가운데 작은 지도(재료 건물 번호·수리 여부), 1~4 또는 마우스 클릭으로 고름, T/Esc = 닫기 → EscapeOp.MonsterWarp.
+// 본인(술래): T = 화면 가운데 지도(§106 — 구워 둔 맵 그림 위에 재료 건물의 재료 그림·이름·번호·넣었으면 ✓, 내 위치 화살표; 그리기는 MonsterWarpMapView),
+// 1~4 또는 마우스 클릭으로 고름(재료를 넣은 건물도 고를 수 있다 — §106 Q9), T/Esc = 닫기 → EscapeOp.MonsterWarp.
 // 모든 화면(State.Warps 시각): At에 출발 자리 연기·술래 몸 숨김 → 벽장 문 덜컹 2초(ClosetRattle, 방 안에서 들림) → 0.5초에 열리고 술래가 보임 → 3초 뒤 닫힘.
 // 본인: At에 벽장 안(Stand)으로 옮기고 문이 열릴 때까지 움직이지 못한다.
 public class MonsterWarpPresenter : MonoBehaviour
 {
-    private const float MapSize = 460f;
-    private const float IconSize = 64f;
-
     public static float ReadyAt { get; private set; }
     public static bool MapOpen { get; private set; }
 
@@ -21,12 +20,8 @@ public class MonsterWarpPresenter : MonoBehaviour
     private readonly HashSet<string> rattled = new HashSet<string>();
     private readonly Dictionary<int, Renderer[]> hidden = new Dictionary<int, Renderer[]>();
     private readonly HashSet<MonsterController> holding = new HashSet<MonsterController>();   // §92-5 이번 프레임 뚜껑 아래에 붙잡은 본인 술래
-    private RectTransform map;
-    private readonly RectTransform[] icons = new RectTransform[EscapeState.BuildingCount];
-    private readonly TMP_Text[] iconLabels = new TMP_Text[EscapeState.BuildingCount];
-    private readonly Image[] iconBg = new Image[EscapeState.BuildingCount];
-    private TMP_Text title;
-    private Image meDot;
+    private MonsterWarpMapView view;
+    private readonly List<WarpBuildingInfo> buildingInfos = new List<WarpBuildingInfo>();
 
     public void Init(EscapeManager owner) { manager = owner; }
 
@@ -34,7 +29,7 @@ public class MonsterWarpPresenter : MonoBehaviour
     {
         SetMap(false);
         PlayerInput.WarpMapOpen = false;
-        if (map != null) Destroy(map.gameObject);
+        if (view != null) view.Destroy();
     }
 
     private void Update()
@@ -71,7 +66,7 @@ public class MonsterWarpPresenter : MonoBehaviour
         if (!MapOpen) return;
         RefreshMap(m);
         int pick = PlayerInput.WarpPickPressed();
-        if (pick < 0 && Input.GetMouseButtonDown(0)) pick = IconUnderMouse();
+        if (pick < 0 && Input.GetMouseButtonDown(0) && view != null) pick = view.MarkerUnderMouse(Input.mousePosition);
         if (pick >= 0) Pick(pick);
     }
 
@@ -88,69 +83,29 @@ public class MonsterWarpPresenter : MonoBehaviour
 
     private void SetMap(bool open)
     {
-        if (open && map == null) BuildMap();
+        if (open && view == null) view = new MonsterWarpMapView(transform, SceneManager.GetActiveScene().name, EscapeState.BuildingCount);
         MapOpen = open;
         PlayerInput.WarpMapOpen = open;
-        if (map != null) map.gameObject.SetActive(open);
+        if (view != null) view.SetVisible(open);
     }
 
-    private void BuildMap()
-    {
-        var canvasGo = new GameObject("WarpMapCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
-        canvasGo.transform.SetParent(transform, false);
-        var canvas = canvasGo.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 60;
-        var scaler = canvasGo.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920f, 1080f); scaler.matchWidthOrHeight = 0.5f;
-        map = EscapeHud.NewRect("WarpMap", canvasGo.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(MapSize, MapSize + 60f));
-        Image bg = map.gameObject.AddComponent<Image>(); bg.sprite = EscapeHud.WhiteSprite(); bg.color = new Color(0.12f, 0.08f, 0.16f, 0.88f); bg.raycastTarget = false;
-        title = EscapeHud.NewText("Title", map, 22f, TextAlignmentOptions.Center);
-        title.rectTransform.anchorMin = new Vector2(0f, 1f); title.rectTransform.anchorMax = new Vector2(1f, 1f);
-        title.rectTransform.offsetMin = new Vector2(8f, -50f); title.rectTransform.offsetMax = new Vector2(-8f, -8f);
-        title.text = EscapeTextsSO.Current.warpTitle;
-        meDot = EscapeHud.NewImage("Me", map, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
-        meDot.color = new Color(1f, 0.25f, 0.25f, 1f);
-        for (int i = 0; i < icons.Length; i++)
-        {
-            icons[i] = EscapeHud.NewRect("B" + (i + 1), map, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(IconSize, IconSize));
-            iconBg[i] = icons[i].gameObject.AddComponent<Image>(); iconBg[i].sprite = EscapeHud.WhiteSprite(); iconBg[i].raycastTarget = false;
-            iconLabels[i] = EscapeHud.NewText("L", icons[i], 18f, TextAlignmentOptions.Center);
-            iconLabels[i].rectTransform.anchorMin = Vector2.zero; iconLabels[i].rectTransform.anchorMax = Vector2.one;
-            iconLabels[i].rectTransform.offsetMin = new Vector2(-40f, -26f); iconLabels[i].rectTransform.offsetMax = new Vector2(40f, 0f);
-        }
-    }
-
-    // 맵 위 위치: 재료 건물 4채와 내 위치를 담는 사각형을 지도에 맞춘다(북 = 위).
+    // 지도에 그릴 값만 모아 뷰에 넘긴다(뷰는 EscapeState를 모른다).
     private void RefreshMap(MonsterController me)
     {
         EscapeState s = manager.State;
-        if (map == null || s == null) return;
-        var pts = new List<Vector3>();
-        for (int i = 0; i < EscapeState.BuildingCount; i++) pts.Add(manager.BuildingRepairPoint(i));
-        if (me != null) pts.Add(me.transform.position);
-        float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
-        foreach (Vector3 p in pts) { minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x); minZ = Mathf.Min(minZ, p.z); maxZ = Mathf.Max(maxZ, p.z); }
-        float span = Mathf.Max(20f, Mathf.Max(maxX - minX, maxZ - minZ));
-        Vector2 center = new Vector2((minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f);
-        float half = (MapSize - IconSize * 1.6f) * 0.5f;
-        System.Func<Vector3, Vector2> toMap = p => new Vector2((p.x - center.x) / span * 2f * half, (p.z - center.y) / span * 2f * half - 20f);
-        for (int i = 0; i < icons.Length; i++)
+        if (view == null || s == null) return;
+        buildingInfos.Clear();
+        for (int i = 0; i < EscapeState.BuildingCount; i++)
         {
             bool active = i < s.Buildings.Count && s.Buildings[i].Active;
-            icons[i].gameObject.SetActive(active);
-            if (!active) continue;
-            icons[i].anchoredPosition = toMap(pts[i]);
-            bool repaired = s.Buildings[i].Repaired;
-            iconBg[i].color = repaired ? new Color(0.35f, 0.75f, 0.45f, 0.95f) : new Color(0.95f, 0.7f, 0.25f, 0.95f);
-            iconLabels[i].text = (i + 1) + (repaired ? "\n<size=13>" + EscapeTextsSO.Current.warpRepaired + "</size>" : string.Empty);
+            ItemSO material = active && manager.Catalog != null ? manager.Catalog.Find(s.Buildings[i].MaterialId) : null;
+            buildingInfos.Add(new WarpBuildingInfo(manager.BuildingRepairPoint(i), active, material, active && s.Buildings[i].Repaired));
         }
-        if (me != null) meDot.rectTransform.anchoredPosition = toMap(me.transform.position);
+        view.Refresh(buildingInfos, me != null ? me.transform.position : (Vector3?)null, me != null ? me.transform.eulerAngles.y : 0f);
     }
 
-    private int IconUnderMouse()
-    {
-        for (int i = 0; i < icons.Length; i++)
-            if (icons[i] != null && icons[i].gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(icons[i], Input.mousePosition, null)) return i;
-        return -1;
-    }
+    // 시험(§106 W5): 지도가 열렸을 때의 뷰
+    public MonsterWarpMapView View => view;
 
     // ---------------- 모든 화면: 사라짐·덜컹·열림 ----------------
 

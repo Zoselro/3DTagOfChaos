@@ -40,6 +40,25 @@ public class CharacterGroundDetector
         return Physics.SphereCast(origin, radius, Vector3.down, out hit, maxDistance, groundLayer, QueryTriggerInteraction.Ignore);
     }
 
+    // §106 D4: skip이 고른 콜라이더(돌진이 뚫는 소품)는 땅으로 잡지 않는다 — 돌진 중 가로등·수풀 윗면에 올라타지 않게. 가장 가까운 나머지를 돌려준다.
+    private readonly RaycastHit[] groundHits = new RaycastHit[16];
+    public bool TryGetGround(Vector3 origin, float radius, float maxDistance, System.Func<Collider, bool> skip, out RaycastHit hit)
+    {
+        if (skip == null) return TryGetGround(origin, radius, maxDistance, out hit);
+        int n = Physics.SphereCastNonAlloc(origin, radius, Vector3.down, groundHits, maxDistance, groundLayer, QueryTriggerInteraction.Ignore);
+        hit = default;
+        float best = float.MaxValue;
+        for (int i = 0; i < n; i++)
+        {
+            RaycastHit h = groundHits[i];
+            if (h.distance <= 0f && h.point == Vector3.zero) continue;   // 시작부터 겹친 것(점 정보 없음)
+            if (skip(h.collider) || h.distance >= best) continue;
+            best = h.distance;
+            hit = h;
+        }
+        return best < float.MaxValue;
+    }
+
     // 캐릭터의 OnCollisionStay에서 호출한다. 같은 물리 스텝의 여러 충돌체 통지를 모으고, 새 스텝이면 이전 기록을 비운다.
     public void RecordContacts(Collision collision)
     {

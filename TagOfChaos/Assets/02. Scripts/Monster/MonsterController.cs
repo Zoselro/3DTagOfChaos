@@ -49,6 +49,10 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     private const float GroundProbeLift = 0.05f; // 지면 탐침 구를 몸 아래 반구 중심보다 이만큼 올려 시작 겹침을 피한다
     private const float GroundedGap = 0.1f;      // 발밑 지면까지 이 거리 안이면 접지로 본다
     private float bodyRadius = 0.3f;
+    private float bodyHeight = 2f;
+    // §106 D3: 돌진이 작은 소품(DashPassable)을 뚫는다 — 본인 화면에서만, 돌진 중에만.
+    private DashPassThrough passThrough;
+    private System.Func<Collider, bool> skipPassable;
     private bool wasDashing;
     private Vector3 lastDashPosition;
     private float lastDashExpected;
@@ -197,6 +201,12 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
         {
             Vector3 s = transform.lossyScale;
             bodyRadius = capsule.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z));
+            bodyHeight = capsule.height * Mathf.Abs(s.y);
+            if (pv.IsMine)
+            {
+                passThrough = new DashPassThrough(capsule, new MarkedPropFilter(), ~GameLayers.ItemOnlyMask);
+                skipPassable = c => passThrough.IsIgnored(c);
+            }
         }
 
         grabKillDuration = FindClipLength(GrabKillClipKeyword, FallbackGrabKillDuration);
@@ -255,6 +265,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
             dashWindupRemaining = 0f;
             if (!IsStunned && tentacleDash.TryStartDash(dashWindupForward))
             {
+                if (passThrough != null) passThrough.Begin(rb.position, dashWindupForward, GameSettings.Current.TentacleDashDistance, bodyRadius, bodyHeight);
                 // 실제로 출발했다고 늘 알린다(§71 C1) — 다른 화면은 이것을 받은 뒤에만 길을 따라 움직인다(준비 중 기절·잡기로 취소되면 움직이지 않음).
                 if (dashIntentOpen) pv.RPC(nameof(DashStarted), RpcTarget.All, System.Math.Max(NetAuthority.Time, dashMoveStartsAt));
 
@@ -361,6 +372,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     private void FixedUpdate()
     {
         if (!pv.IsMine) return;
+        if (passThrough != null) passThrough.Tick(tentacleDash.IsDashing, Time.time);   // 돌진이 끝나면 빠져나온 소품부터 다시 막는다(§106 Q3)
         if (WarpHeld) return;   // §92-5 뚜껑 아래(물리 끔)
 
         if (tentacleDash.IsDashing && FixedUpdateDash()) return;
@@ -551,7 +563,8 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
         float probeRadius = bodyRadius * 0.9f;
         float lift = bodyRadius + GroundProbeLift;
         float startClearance = lift - probeRadius; // 탐침 구 바닥과 발바닥 사이
-        if (groundDetector.TryGetGround(feet + Vector3.up * lift, probeRadius, startClearance + snapDistance, out RaycastHit hit))
+        System.Func<Collider, bool> skip = passThrough != null && passThrough.IgnoredCount > 0 ? skipPassable : null;   // §106 D4 뚫는 소품 윗면은 땅이 아니다
+        if (groundDetector.TryGetGround(feet + Vector3.up * lift, probeRadius, startClearance + snapDistance, skip, out RaycastHit hit))
         {
             gap = Mathf.Max(0f, hit.distance - startClearance);
             normal = hit.normal;
@@ -625,6 +638,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
             return;
 
         tentacleDash.Cancel();
+        if (passThrough != null) passThrough.RestoreAll();
         tentacleDashAnimRemaining = 0f;
         dashWindupRemaining = 0f;
         wasDashing = false;
@@ -639,6 +653,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     public void TeleportTo(Vector3 position)
     {
         if (rb == null || !IsLocallyControlled) return;
+        if (passThrough != null) passThrough.RestoreAll();   // §106: 옮긴 자리에서는 돌진 통과가 남지 않는다
         rb.linearVelocity = Vector3.zero;
         rb.position = position;
         transform.position = position;

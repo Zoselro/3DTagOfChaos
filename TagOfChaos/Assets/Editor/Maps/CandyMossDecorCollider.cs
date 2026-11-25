@@ -68,6 +68,7 @@ public static class CandyMossDecorCollider
             // 수풀·버섯은 덩어리마다 따로(맵에서 구조물에 붙은 것만 하나씩 풀 수 있게)
             var group = new GameObject(ChildName);
             group.transform.SetParent(mf.transform, false);
+            group.AddComponent<DashPassable>();   // §106 D1 술래 돌진은 수풀·버섯을 뚫는다
             foreach (string old2 in AssetDatabase.FindAssets("CF_Tile_Moss_Bush_ t:Mesh", new[] { CandyForestAssets.Root + "/Models" })) AssetDatabase.DeleteAsset(AssetDatabase.GUIDToAssetPath(old2));
             List<Mesh> bushes = SplitClusters(solid, "CF_Tile_Moss_Bush_");
             for (int b = 0; b < bushes.Count; b++)

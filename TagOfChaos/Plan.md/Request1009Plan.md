@@ -18328,3 +18328,123 @@ public static class IslandTileFloor
 | 연속 잡기 최소 간격 | **2.1초 유지**(처형 동작 2.63초 × 0.8) — 재는 시각만 서버 시각(SeenStamp)으로 |
 | M3 술래 확인 방식 | **매번 세기**(매 프레임 아님, 결과 저장 안 함) |
 | 술래가 사라졌을 때 규칙 | 바꾸지 않음 — 모두 GameLobbyScene, 마녀 타임 뒤에는 계속 |
+
+## §106 술래 돌진이 작은 구조물을 뚫고 지나감 · T 순간이동 지도를 미니맵으로(재료 건물에 필요한 재료 표시) (2026-11-25) — ✅ 구현 완료(D1~D6·W1~W5)
+
+> 술래 입장에서 돌진 스킬을 썼을 때 구조물에 막히는 증상이 있어. 텐트나 큰 건물은 제외한 작은 구조물들이나 캔디숲에서 아까 타일에 MeshCollider를 깔았던 부분들 포함해서 돌진을 했을 때 뚫었으면 좋겠어.
+> 술래 스킬 중 T를 누르면 지도가 나오는데 지금은 네모 표시로 되어있지만, 지도 자체가 미니맵 형식으로 나오고, 그 미니맵에서 재료 건물이 어떤 재료가 필요한 건물인지 표시가 됐으면 좋겠어.
+
+### 106.1 지금 코드(읽은 결과)
+
+**돌진**
+- `Monster/MonsterTentacleDash.cs`(순수 C# 협력 클래스): 20 m / 0.25 s(초속 80 m) 속도 이동. `ReportProgress` — 기대 이동량의 30 % 미만이 2스텝 이어지면 `Cancel()`(벽에 막힘 = 돌진 끝).
+- `Monster/MonsterController.FixedUpdateDash`: 매 스텝 `TryProbeGround`(→ `CharacterGroundDetector.TryGetGround`, 층 Default + ItemSurface 13)로 땅 법선을 따라 꺾은 속도를 `rb.linearVelocity`에 넣고, 충돌은 물리 엔진(ContinuousDynamic)이 맡는다. 쿠키는 `TryStopBeforeCookieOnDashPath`(쿠키 층 SphereCast)로 따로 멈춰 잡는다.
+- 그래서 콜라이더가 있는 것은 **크기와 상관없이 모두** 돌진을 막는다: 가로등·사탕 지팡이·작은 나무·선물 상자·§104 P11 수풀(`COL_Bush_n`, 층 13)까지.
+- 맵 콜라이더 조사(Default·13층, 트리거 제외):
+
+| 맵 | 작은 소품(뚫을 후보) | 막아야 할 것 |
+|---|---|---|
+| 사탕 숲 | `Roads/CF_Lamp` 64, `Roads/CF_CandyCane` 48, `Edge/CF_CandyCane` 20, `Roads/CF_FenceGate` 112, `Roads/CF_Arch` 12, `Quadrant_Q*/CF_LollipopTree·CF_CottonTree` 12, 수풀 `COL_Bush_n`(층 13) 약 1,700 | `Edge/CF_Tent` 1,176·`Edge/CF_MonsterHouse` 1,276(**작은 조각 콜라이더가 섞여 있음**), `Buildings/Building_Q*`, `Exits`, `MonsterRoom`, `Fence/Colliders`(맵 가장자리 울타리 224) |
+| 진저브레드 | `Quadrant_Q*/GIN_Cupcake·GIN_GiftBoxes·GIN_Lollipop·GIN_StreetLamp·GIN_CakeBench·GIN_FrostedPineTree·GIN_CandyTree`, `Roads/GIN_CandyCane·GIN_CandyFence·GIN_StreetLamp·GIN_CandyArch`, `Underground/Deco` 116 | `Buildings`, `Landmarks`, `HideBuildings`, `Ground`, `Underground/Cave·Helix·Exits·ExitAlcoves·Buildings`, `Fence/Colliders` |
+
+- 주의: 텐트·술래의 집처럼 큰 건물도 작은 조각 콜라이더로 이뤄져 있어 **콜라이더 하나의 크기로는 가를 수 없다** → 소품의 뿌리 오브젝트(프리팹 단위) 전체 크기와 위치(부모 묶음)로 가른다.
+
+**T 지도**
+- `Escape/MonsterWarpPresenter.cs`: `BuildMap()`이 460×520 짙은 보라 사각형 + 재료 건물 4개(64 px 주황 네모, 번호 1~4, 수리 끝나면 초록 + "수리됨") + 내 위치 빨간 점. `RefreshMap()`은 "건물 4채 + 나"를 담는 사각형을 지도에 맞춘다 — 맵 모양·길·건물 모양이 없다. 1~4 키·클릭으로 고르는 것(`Pick`), 쿨타임·연출은 그대로 쓴다.
+- 재료 그림은 이미 있다: `ItemSO.Icon`·`DisplayName`, `EscapeCatalogSO.Current.Find(MaterialId)`. 술래 오른쪽 위 줄은 `RequirementViews.MonsterRequirementView`(§103.1)가 같은 그림·이름·✓로 보인다 — 지도도 같은 규칙을 쓴다.
+
+### 106.2 설계 — 돌진 통과(D)
+
+객체지향 4가지:
+- **추상화**: `IDashObstacleFilter.PassThrough(Collider)` — "이 콜라이더를 돌진이 뚫는가"만 묻는다.
+- **상속**: `DashObstacleFilterBase`(콜라이더별 결과 캐시·뿌리 찾기 공통) ← `MarkedPropFilter`(표시가 붙은 소품) · 시험용 가짜.
+- **다형성**: 돌진은 필터 구현을 모른다(나중에 부서지는 잔해 등 다른 필터를 넣어도 돌진 코드는 그대로).
+- **캡슐화**: 무시 목록·복원 시점은 `DashPassThrough` 안에만. `MonsterController`는 `Begin(path)`·`Tick()`·`End()`만 부른다.
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| D1 | 표시 컴포넌트 `Escape/Map/DashPassable.cs`(MonoBehaviour, 데이터 없음 — 소품 뿌리에 붙는 표시). 수풀 `COL_Bush_n`의 부모 `COL_Decor`에도 붙인다 | ✅ 2026-11-25 `Escape/Map/DashPassable.cs`(데이터 없는 표시). 사탕 숲 풀밭 타일 프리팹의 `COL_Decor`에도(CandyMossDecorCollider가 다시 만들 때도 붙임) |
+| D2 | 편집기 도구 `Editor/Maps/DashPassableMarker.cs`(메뉴 §106 Dash Passable): 맵마다 **포함 규칙**(부모 묶음 이름: `Roads`, `Quadrant_Q*`, `Edge/CF_CandyCane`, `Underground/Deco`, 수풀) + **뿌리 전체 크기 상한**(발자국 ≤ 6 m, 높이 ≤ 10 m — 큰 롤리팝 나무는 Q1에서 확인) + **제외 규칙**(`Buildings`·`Edge/CF_Tent`·`Edge/CF_MonsterHouse`·`Exits`·`MonsterRoom`·`Fence`·`Ground`·`Landmarks`·`HideBuildings`·`Underground/Cave·Helix·Exits·ExitAlcoves·Buildings`·`EscapeSetup`(상자·로켓)·`QuadrantBuilding`·`MonsterCloset`·지형). 규칙은 `DashPassableRules`(순수 계산)로 빼 시험 | ✅ `Editor/Maps/DashPassableMarker.cs` + `DashPassableRules`(순수). 크기 상한은 Q1(아치 18 m·나무 10 m까지 뚫음)에 맞춰 발자국 20 m·높이 12 m로, 이름·위치로 막는 것: 건물·텐트·창고(Shed)·가게(Shop)·온실·놀이기구·하늘 대포·섬 바닥·경사로·계단·벽·상자·제단·술래 방 껍데기·맵 가장자리 울타리. 건물 안 `Interior_Props`(작은 소품)는 뚫음. 결과(맵별 묶음)는 106.6 |
+| D3 | 런타임 `Monster/DashPassThrough.cs`(순수 C# — `MonsterTentacleDash`처럼 `MonsterController`가 소유): 돌진 시작 때 돌진 길(시작 → 20 m, 몸 반지름 + 0.3 m)을 `Physics.OverlapCapsuleNonAlloc`으로 한 번 훑어 필터가 통과라 한 콜라이더만 `Physics.IgnoreCollision(몸, c, true)`. 돌진이 끝나면 되돌리되, **몸이 아직 그 콜라이더 안에 있으면**(`Physics.ComputePenetration`) 빠져나올 때까지 미룬다(안에 끼여 튕기지 않게, 최대 2초 후 강제 복원). 할당 없는 고정 배열 | ✅ `Monster/DashObstacleFilter.cs`(IDashObstacleFilter ← DashObstacleFilterBase ← MarkedPropFilter), `Monster/DashPassThrough.cs`(Begin/Tick/RestoreAll). Q3 안전 상한 2 s → **10 s**(가만히 서 있어도 사용자 결정대로 걸어 나올 때까지 통과) |
+| D4 | 땅 감지: 돌진 중 `TryProbeGround`가 뚫는 소품 윗면을 땅으로 잡으면 가로등·수풀 위로 올라탄다 → `CharacterGroundDetector.TryGetGround`에 "무시할 콜라이더" 선택 인자(IgnoreCollision 목록과 같은 것)를 넘겨 `SphereCastNonAlloc` 결과에서 건너뛴다. 돌진이 아닐 때는 지금 그대로(평소엔 소품 위에 설 수 있음) | ✅ `CharacterGroundDetector.TryGetGround(..., skip, out hit)` — 돌진 중 무시 목록이 있으면 그 소품은 땅으로 보지 않음. Play: 가로등·수풀·나무를 지날 때 높이 변화 0.00~0.01 m |
+| D5 | 네트워크: 몸을 움직이는 것은 술래 본인뿐(다른 화면은 위치 동기화로 본다) → 무시는 본인 화면에서만. 방장의 돌진 기록(`MonsterDashLedger` — 길·시각만 봄)·잡기 판정은 콜라이더를 보지 않아 그대로. 쿠키 잡기(`TryStopBeforeCookieOnDashPath`, 쿠키 층)도 그대로 | ✅ 본인 화면에서만(`pv.IsMine`일 때 생성). `MonsterDashLedger`는 콜라이더를 보지 않음(시험) |
+| D6 | 시험 + Play: 사탕 숲 가로등·사탕 지팡이·수풀, 진저브레드 컵케이크·가로등을 뚫고 20 m 다 감 / 텐트·술래의 집·재료 건물 벽·맵 가장자리 울타리에서는 지금처럼 멈춤 / 돌진 끝에 소품 안에 서도 끼지 않고 빠져나옴 / 평소 걷기는 소품에 막힘 | ✅ Play(오프라인 술래, 사냥): 사탕 숲 가로등 13.3 m·울타리 문·롤리팝 나무·아치·수풀 20.4 m 통과 / 텐트 9.0 m·술래의 집 9.2 m에서 멈춤. 진저브레드 가로등·전나무 통과, 사탕 지팡이 오두막(BLD) 13.1 m에서 멈춤. 빵집 가로등·수풀 통과. 소품 안에서 끝남(시험 상자): 그 상자만 계속 통과(`ign=1* in`) → 걸어 나오자 복원, 튕김 0. 시험 Request106Tests 5개 |
+
+### 106.3 설계 — T 미니맵(W)
+
+객체지향 4가지:
+- **추상화**: `IMapProjection.ToMap(Vector3 world) → Vector2(0~1)` — 세계 좌표를 지도 위 자리로.
+- **상속·다형성**: `BakedMinimapProjection`(구워 둔 지도의 세계 사각형) / `FitBoundsProjection`(지금 방식 — 구운 지도가 없을 때 건물 4채 + 나를 담는 사각형). 지도 그리기는 어느 쪽인지 모른다.
+- **캡슐화**: 지도 UI(`MonsterWarpMapView`)와 고르기·순간이동(`MonsterWarpPresenter`)을 나눈다. 표시 하나(`WarpBuildingMarker`)가 그림·이름·번호·✓ 상태를 스스로 갱신.
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| W1 | 굽기 도구 `Editor/Maps/MinimapBaker.cs`(메뉴 §106 Bake Minimaps): 맵마다 위에서 내려다보는 직교 카메라로 1024×1024 PNG를 굽는다 → `Assets/09. Environment/Minimaps/<Map>_Minimap.png`. 범위 = 놀이 구역(`Fence/Colliders`·탈출구·건물을 담는 사각형 + 여백 — 사탕 숲 배경 지형 512 m는 빼고), 하늘·구름·배경(`Background`)·캐릭터·트리거·층 13/14는 안 찍음. 빵집(하늘 섬)은 위에서 본 섬들이 그대로 찍힌다 | ✅ `Editor/Maps/MinimapBaker.cs` — 1024² PNG `Assets/09. Environment/Minimaps/<맵>_Minimap(_surface/_underground).png`, 범위 = 울타리·탈출구·섬 가장자리·지하·재료 건물 + 12 m(사탕 숲·놀이공원·공장 356 m, 진저브레드 294 m, 빵집 428 m). 맵 밖 마녀 모델(WITCH_Anchor)은 숨기고 찍음. **진저브레드는 재료 건물 3채가 지하(y −34)라 지상·지하 두 층**으로 구움 |
+| W2 | 데이터 `Escape/Data/MinimapCatalogSO.cs`(Resources, `EscapeCatalogSO.Current`와 같은 방식): 맵 이름 → 지도 그림 + 세계 사각형(최소 x·z, 크기). `For(mapName)`이 없으면 null(→ FitBoundsProjection) | ✅ `Escape/Data/MinimapCatalogSO.cs`(Resources/Escape/MinimapCatalog — 맵 → 그림·세계 사각형·층별 높이 범위), `Escape/MapProjection.cs`(IMapProjection ← BakedMinimapProjection / FitBoundsProjection) |
+| W3 | `Escape/MonsterWarpMapView.cs`: 지도 판(약 720×720, 화면 가운데) = 지도 그림(`RawImage`) + 테두리 + 제목. `WarpBuildingMarker` × 활성 건물 수: **재료 그림(ItemSO.Icon) + 재료 이름 + 고를 번호(1~4)**, 수리 끝나면 초록 테두리 + ✓(§103.1 `MonsterRequirementView.Label`과 같은 표기), 안 쓰는 건물은 숨김(지금과 같음). 내 위치 = 빨간 점 + 바라보는 방향 화살표 | ✅ `Escape/MonsterWarpMapView.cs` — 640 px 판(진저브레드는 지상·지하 두 판), `WarpBuildingMarker`(테두리·재료 그림·번호·이름 + ✓ — §103.1 표기, 이름 밑판), 내 위치 빨간 화살표(북 고정, 바라보는 방향). 문구 `minimapSurface`(지상)·`minimapUnderground`(지하) |
+| W4 | `MonsterWarpPresenter`: `BuildMap/RefreshMap/IconUnderMouse`를 `MonsterWarpMapView`로 옮기고 `UpdateInput`·`Pick`·연출은 그대로. 표시 클릭은 표시의 사각형으로(지금과 같음) | ✅ `MonsterWarpPresenter`: 지도 그리기를 뷰로 옮기고 1~4·클릭(`MarkerUnderMouse`)·`Pick`·쿨타임·연출은 그대로 |
+| W5 | 시험 + Play: 투영 계산(구석·가운데), 구운 지도 5개, 표시 그림 = `State.Buildings[i].MaterialId`의 그림, 수리 ✓. Play(맵 5개): T → 지도에 맵 모양 + 재료 그림, 1~4로 순간이동 그대로 | ✅ Play 사진: 사탕 숲(✓ 1채·재료 그림 3), 진저브레드(지상 2·지하 1 + ✓), 빵집(흰 구름 위 이름 밑판). ✓ 건물 고르기 → `Pick` true, 술래가 그 건물 3.3 m 앞에 도착(Q9). 시험 Minimap_CatalogHasAllMaps·ProjectionsAndArea·Warp_RepairedBuildingCanStillBePicked |
+
+### 106.4 질문(구현 전에 답 필요)
+
+| # | 질문 | 제안 |
+|---|---|---|
+| Q1 | 돌진이 뚫는 범위: 길가 **아치(CF_Arch·GIN_CandyArch)**, 길가 **울타리 문(CF_FenceGate)·짧은 울타리(GIN_CandyFence)**, **나무(롤리팝·솜사탕·전나무·사탕 나무)**도 뚫나? | 모두 뚫음(맵 가장자리 울타리 `Fence/Colliders`만 막음) |
+| Q2 | 상자(EscapeSetup 상자 자리)·재료 제단(`MaterialAltar`)·로켓은? | 막음(상호작용 물건) |
+| Q3 | 돌진이 끝났는데 소품 안에 서 있으면 | 빠져나올 때까지 그 소품만 계속 통과(걸어서 나옴) |
+| Q4 | 지도 모습: 실제 맵을 위에서 찍은 그림(W1) vs 단순한 그림(길·건물 윤곽만) | 위에서 찍은 그림 |
+| Q5 | 지도에 재료 건물·내 위치 말고 더 보일 것(탈출구·벽장 위치 등)? 쿠키·AI는 안 보임 | 재료 건물·나만 |
+| Q6 | 재료 표시: 그림 + 이름 + 번호, 수리 끝나면 ✓ | 그대로 |
+
+#### 106.4.1 답(2026-11-25 사용자)
+
+| # | 확정 |
+|---|---|
+| Q1 | 추천대로 — 아치·길가 울타리 문·짧은 울타리·나무 모두 뚫음, 맵 가장자리 울타리(`Fence/Colliders`)만 막음 |
+| Q2 | 추천대로 — 상자·재료 제단·로켓은 막음 |
+| Q3 | 추천대로 — 돌진이 소품 한가운데서 끝나면 그 소품만 걸어서 빠져나올 때까지 계속 통과, 나머지는 돌진이 끝나는 즉시 막힘 |
+| Q7 | 지도 방향: 북쪽 고정(북 = 위), 내 위치 점에 바라보는 방향 화살표 |
+| Q8 | 초콜릿 공장·저주받은 사탕 놀이공원·하늘 빵집도 같은 기준으로 표시하고, 맵마다 뚫는 소품 묶음 목록을 계획서에 남긴다 |
+| Q9 | 재료를 넣어 ✓가 붙은 건물도 지금처럼 순간이동 가능(사용자 2026-11-25). 지금 규칙 `MonsterWarpRules.CanPick` = 활성 건물이면 수리 여부와 상관없이 고를 수 있음 — 바꾸지 않고, W3·W5에서 ✓ 건물도 번호·클릭으로 골라지는지 시험·Play로 확인 |
+| Q4 | 추천대로 — 실제 맵을 위에서 찍은 그림 |
+| Q5 | 추천대로 — 재료 건물·내 위치만 |
+| Q6 | 추천대로 — 그림 + 이름 + 번호, 수리 끝나면 ✓ |
+
+### 106.7 마무리 — ✅ 2026-11-25
+
+- EditMode 615 통과(원래 있던 실패 2개: Request1107 SpawnChance·Request1122 BakeryPaint), Request106Tests 8/8. 컴파일 오류 0, Play 중 Console 경고·예외 0.
+- Play 검증 도구: `PlayerInput.EditorDashPress`(에디터 전용 — 돌진 키를 누른 것처럼 한 번).
+
+### 106.6 맵별 돌진이 뚫는 소품(Q8 — `DashPassableMarker` 결과, 2026-11-25)
+
+| 맵 | 뚫음(묶음·개수) | 막음 |
+|---|---|---|
+| 사탕 숲 | 149 + 풀밭 수풀: 길 `CF_Lamp` 32·`CF_CandyCane` 24·`CF_FenceGate` 56·`CF_Arch` 4, 가장자리 `CF_CandyCane` 10, 구역 나무(`CF_CottonTree` 6·`CF_LollipopTree` 4·`CF_PurpleTree` 3)·`CF_CandyPile` 2·`CF_Mushrooms` 3·벤치·표지판·`CF_RingFence` | 67: 텐트 21·술래의 집 22·재료 건물·제단·탈출구·울타리·술래 방·`CF_Cottage`·`CF_Shop` |
+| 저주받은 사탕 놀이공원 | 281: 가로등 128·`MO_Bunting` 51·벤치 23·`MO_CrateBarrel` 16·`MO_Planter` 10·`MO_TicketBooth` 8·`MO_BalloonCart`·`MO_Popcorn`·`MO_CherryJuice`·`MO_CottonCandy`·`MO_Candy`·`MO_Fountain`·표지판 | 42: `MO_Tent` 16·놀이기구(회전목마·바이킹·자이로드롭·롤러코스터)·재료 건물·제단·탈출구·울타리 |
+| 초콜릿 공장 | 297: 가로등 123·`CHO_Banner` 50·벤치 23·`CHO_CCTV`·`CHO_Crate`·`CHO_IngredientSack` 각 12·`CHO_FactoryMachine`·`CHO_Cart`·`CHO_CacaoCrate`·`CHO_ChocoShelf`·`CHO_Pipe` 각 8·`CHO_PackingMachine` 7·`CHO_FlagStand` 7·`CHO_Forklift` 3 등 | 72: `CHO_Shed` 48·랜드마크 4·재료 건물·제단·탈출구·울타리 |
+| 진저브레드 | 353: 가로등 57·`GIN_CandyCane` 28·나무(`GIN_FrostedPineTree` 24·`GIN_CandyTree` 19)·`GIN_Lollipop` 16·`GIN_Cupcake` 12·`GIN_CandyFence` 12·`GIN_GiftBoxes` 11·과자 소품들·지하 소품(`GIN_UG_Crystals` 34·`GIN_UG_Banner` 22·`GIN_UG_RockPile` 11·`GIN_UG_RockSpire` 10·통·상자·광차·돌 아치·돌 울타리) | 51: 오두막·풍차·시계탑 등 랜드마크·숨는 건물·지하 건물·동굴·나선 길·`GIN_UG_RuinWall` 8·재료 건물·탈출구·울타리 |
+| 하늘 빵집 | 361: 가로등 49·`HOB_BannerLamp` 21·꽃·수풀(`HOB_FlowerBush` 30·`HOB_FlowerBed` 28·`HOB_Bush_Round` 16·`HOB_Bush_Berry` 14)·바나나 나무 26·과일 소품·`HOB_CandyArch` 4·버터 섬 소품 40·초콜릿 분수 소품 35·건물 안 소품(`Interior_Props`) 13 | 76: 재료 건물·온실·딸기 집·풍차 탑·포도 덩굴(26 m)·섬 바닥·가장자리(Rim)·경사로·하늘 대포 12·상자 |
+
+### 106.5 파일·순서
+
+- 새 파일: `Escape/Map/DashPassable.cs`, `Monster/DashObstacleFilter.cs`(인터페이스·기반·MarkedPropFilter), `Monster/DashPassThrough.cs`, `Editor/Maps/DashPassableMarker.cs`, `Escape/Data/MinimapCatalogSO.cs`, `Escape/MapProjection.cs`(인터페이스·2구현), `Escape/MonsterWarpMapView.cs`, `Editor/Maps/MinimapBaker.cs`, `Editor/Tests/Request106Tests.cs`.
+- 고칠 파일: `Monster/MonsterController.cs`(돌진 시작·끝에 DashPassThrough), `Core/CharacterGroundDetector.cs`(무시 목록 인자), `Escape/MonsterWarpPresenter.cs`(지도 UI를 뷰로), 맵 씬 5개(표시 컴포넌트), 지도 그림 5장 + 카탈로그.
+- 순서: Q 답 → D1~D6 → W1(사진 확인) → W2~W5 → EditMode 전체·Play.
+
+## §107 하늘 빵집 섬 둘레 울타리 빈자리 채우기 (2026-11-25) — ✅ 완료
+
+> HeavenOfBakery에서 지금 이렇게 울타리가 안쳐져 있는 부분이 꽤 있어. 울타리 오브젝트를 꼼꼼히 배치해줘 (사진 2장: 큰 섬 가장자리, 탈출구 문 옆)
+
+**조사(씬 검사)**
+- 둘레 왕관 울타리(`HOB_CrownFence_2m`)는 `HeavenOfBakeryMapBuilder.BuildRim`이 2.15 m 간격으로 세운다. 탈출구 4곳·나선 경사로 입구 4곳은 **실제 통로보다 양옆 3~4 m씩 넓게(각 15 m)** 비웠다(보이는 울타리는 `half + 1.1 m`, 보이지 않는 벽은 `half`만 비움).
+- 그 결과: 큰 섬 8곳이 겉으로 비어 보였고, 북쪽 탈출구 옆(26.5°)은 **보이지 않는 벽도 없어 쿠키가 걸어 나가 떨어졌다**(Play: r 98.9 m, y −40.8 m).
+- 쿠키 크기 캡슐(반지름 0.4 m)로 둘레를 0.1°마다 훑자 떨어지는 틈이 더 있었다: 큰 섬 보이지 않는 벽 이음매 6곳(0.8~1.1 m), 하늘 섬 4개 모두 경사로 꼭대기 양옆 0.8 m씩.
+- 탈출구 문은 가장자리 안쪽(r 77 m)에 있고 문 뒤는 보이지 않는 벽(`COL_PadL·R·Back`)으로 둘러싸여 있다 — 울타리 선에서 열어 둘 곳은 문에서 곧게 난 길(두 기둥 사이 + 0.3 m)뿐.
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| F1 | `Editor/Maps/HobRimFenceFill.cs`(메뉴 §107 HOB Rim Fence Fill): 끊긴 자리(이웃 울타리 사이 3.2 m 넘음)마다 양 끝에서 같은 간격으로 통로에 닿기 직전까지 울타리(`HOB_CrownFence_2m (9001~)` — 원래 울타리와 같은 종류 이름이라 거대 괴물이 부수면 같은 조각 모델로 부서진다) + 옆에 따로 둔 벽 `COL_FenceFill`(2.15 × 3 × 0.6 m — 울타리가 부서져도 벽은 남는다). 통로 = 발밑 검사(울타리 선 안팎 2.5 m, 울타리 바닥 위 2.2 m 안의 경사로 면 — 머리 위로 지나가는 경사로 다리는 아님) + 탈출구 문길(`InDoorway`) + 기둥·소품 겹침(0.3 m 띄움). 다시 돌려도 같음 | ✅ 큰 섬 +22: 경사로 입구 15 m → 6.4 m(북쪽 8.6 m, 경사로 1줄 폭만), 탈출구 15 m → 10.7 m(문 뒤 길만). 사진 8곳 확인 |
+| F2 | 떨어지는 틈 막기(`ScanHoles` → `COL_RimSeal` 상자, 틈 + 양쪽 0.5 m) | ✅ 큰 섬 7곳·하늘 섬 8곳 막음 → 다시 훑어 0곳 |
+| F3 | 돌진 표시 규칙에 `CrownFence` 추가(채운 울타리는 충돌이 있어 술래 돌진으로 섬 밖에 떨어지지 않게), 미끼·거대 괴물 NavMesh 다시 굽기 | ✅ 미끼 NavMesh 1138 KB·덮음 96 %·놓친 점 0 |
+| F4 | 시험 `Request107Tests`(문길 계산, 채운 울타리 = 원래 종류 이름·울타리마다 벽 하나, 다섯 섬 틈 0, 문길에 울타리 없음) — 처음엔 이름을 `_Fill`로 붙여 `Request1119 AllMaps_EveryDestructibleHasFractureModel`이 실패(조각 모델 없음) → 이름·벽 위치를 고침 + 관련(경사로 꼭대기 통과·건물·탈출구 도달·§103·§104·§106) | ✅ 111/111 |
+| F5 | Play(쿠키): 채운 울타리·막은 틈(26.5°·60.7°·210.7°·330.7°·−99.1°·80.9°)에서 r 80.6~80.7 m에 멈춤(예전 26.5°는 떨어짐). 북쪽 탈출구 문길(30.3°)은 채우기 전후 똑같이 닫힌 문 앞 r 76.1 m(울타리가 문길을 막지 않음) | ✅ Console 경고·예외 0(NetGuard·Stall 기록 제외) |

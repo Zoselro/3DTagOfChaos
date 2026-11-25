@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: baecbab05656816469552cabef08b260, type: 3}
+  m_Name: MinimapCatalog
+  m_EditorClassIdentifier: 
+  entries:
+  - map: CandyForest
+    worldMin: {x: -177.9, y: -177.9}
+    worldSize: 355.8
+    layers:
+    - label: 
+      image: {fileID: 2800000, guid: 98906dd0434aa234995b4453ff13991f, type: 3}
+      minY: -Infinity
+      maxY: Infinity
+  - map: CursedCandyCarnival
+    worldMin: {x: -177.9, y: -177.9}
+    worldSize: 355.8
+    layers:
+    - label: 
+      image: {fileID: 2800000, guid: 5e867f8ebe19cd940b3c309b57c10f10, type: 3}
+      minY: -Infinity
+      maxY: Infinity
+  - map: ChocolateFactory
+    worldMin: {x: -177.9, y: -177.9}
+    worldSize: 355.8
+    layers:
+    - label: 
+      image: {fileID: 2800000, guid: 2dba1fa83bf94e845bcf33bdae33ae17, type: 3}
+      minY: -Infinity
+      maxY: Infinity
+  - map: GingerbreadVillage
+    worldMin: {x: -147, y: -147}
+    worldSize: 294
+    layers:
+    - label: surface
+      image: {fileID: 2800000, guid: 5b3b75cd40ad5cc45a2c50b128a2af90, type: 3}
+      minY: -10
+      maxY: Infinity
+    - label: underground
+      image: {fileID: 2800000, guid: 156851cd2c80aa64a8bcad19ce997d15, type: 3}
+      minY: -Infinity
+      maxY: -10
+  - map: HeavenOfBakery
+    worldMin: {x: -214.0827, y: -215.20001}
+    worldSize: 428.3963
+    layers:
+    - label: 
+      image: {fileID: 2800000, guid: 817a8eb9cbe46974fadb736f60a26a9c, type: 3}
+      minY: -Infinity
+      maxY: Infinity

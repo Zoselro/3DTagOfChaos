@@ -133,7 +133,9 @@ public static class PlayerInput
     public static bool EditorGrabPress;
     private static bool EditorTakeGrabPress() { bool p = EditorGrabPress; EditorGrabPress = false; return p; }
     // public static bool TentacleDashPressed => !IsGameplaySuppressed && Down(KeyAction.MonsterDash);
-    public static bool TentacleDashPressed => !IsGameplaySuppressed && !BazookaAiming && Down(KeyAction.MonsterDash);   // §90 바주카 조준 중에는 돌진하지 않는다
+    public static bool TentacleDashPressed => !IsGameplaySuppressed && !BazookaAiming && (Down(KeyAction.MonsterDash) || EditorTakeDashPress());   // §90 바주카 조준 중에는 돌진하지 않는다
+    public static bool EditorDashPress;   // Play Mode 검증(§106 D6): 돌진 키를 누른 것처럼 한 번
+    private static bool EditorTakeDashPress() { bool p = EditorDashPress; EditorDashPress = false; return p; }
     public static bool SearchBombPressed => !IsGameplaySuppressed && (Down(KeyAction.MonsterSearch) || EditorTakeSearchPress()); // 술래 수색 폭탄(§68 GP5)
     public static bool EditorSearchPress;
     private static bool EditorTakeSearchPress() { bool p = EditorSearchPress; EditorSearchPress = false; return p; }

@@ -120,6 +120,8 @@ public class EscapeTextsSO : ScriptableObject
     public string fallSignSmall = "A paraglider keeps you safe"; // §90 W1 표지판 작은 글씨
     public string warpTitle = "Teleport to a building (1-4 / click, T to close)"; // §90 T2 건물 고르기 창 제목
     public string warpRepaired = "Repaired"; // §90 T2 수리 끝난 건물 표시
+    public string minimapSurface = "지상";        // §106 W3 층이 둘인 지도(진저브레드)의 층 이름
+    public string minimapUnderground = "지하";
     public string warpCooldown = "Teleport ready in {0}s"; // §90 T2 쿨타임
     public string gumStuck = "Gum! You are slowed"; // §90 G6 술래 본인 화면
     public string gliderNeedsAir = "Jump off a ledge first to open the paraglider"; // §90 P5 땅에서 사용
