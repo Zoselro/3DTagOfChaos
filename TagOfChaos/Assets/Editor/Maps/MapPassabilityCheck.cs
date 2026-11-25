@@ -14,8 +14,8 @@ using UnityEngine.SceneManagement;
 // 몸 크기(Body)를 여러 개 주면 한 번의 격자로 몸마다 따로 검사한다 — 앞으로 만들 캐릭터 크기 범위(Request1009Plan.md §28.10).
 public static class MapPassabilityCheck
 {
-    // §104 풀밭 수풀·버섯(ItemSurface 층)도 캐릭터와 부딪히므로 통행 검사에 넣는다(모든 층)
-    private const int WalkMask = ~0;
+    // §104 풀밭 수풀·버섯(ItemSurface 층)은 캐릭터와 부딪히므로 넣고, 낮은 풀 혹(ItemOnly 층)은 부딪히지 않으므로 뺀다
+    private const int WalkMask = ~GameLayers.ItemOnlyMask;
 
     // 플레이어 캐릭터 몸(캡슐 반경·키·한 번에 오르는 높이)
     public readonly struct Body

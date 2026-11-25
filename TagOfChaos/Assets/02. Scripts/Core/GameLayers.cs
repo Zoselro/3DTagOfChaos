@@ -8,5 +8,8 @@ public static class GameLayers
     public const int ItemSurface = 13;
     public const int ItemSurfaceMask = 1 << ItemSurface;
     public static readonly string[] CharacterLayers = { "PlayerCapsule", "Cookie", "Monster", "BrokenCookie" };
-    public static int WithoutItemSurface(int mask) => mask & ~ItemSurfaceMask;
+    public const string ItemOnlyName = "ItemOnly";   // 낮은 풀 혹: 어느 층과도 부딪히지 않고 레이캐스트(아이템 높이)에만 걸린다
+    public const int ItemOnly = 14;
+    public const int ItemOnlyMask = 1 << ItemOnly;
+    public static int WithoutItemSurface(int mask) => mask & ~ItemSurfaceMask & ~ItemOnlyMask;
 }

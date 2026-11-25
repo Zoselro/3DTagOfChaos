@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -44,10 +45,18 @@ public class Request104Tests
     {
         var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(CandyForestAssets.PrefabPath("CF_Tile_Moss"));
         var col = prefab.GetComponentsInChildren<MeshCollider>(true);
-        Assert.AreEqual(1, col.Length);
-        Assert.AreEqual(CandyMossDecorCollider.ChildName, col[0].name);
-        Assert.Greater(col[0].sharedMesh.triangles.Length / 3, 500);
-        Assert.AreEqual(MapNavMeshRules.DecorColliderName, CandyMossDecorCollider.ChildName);
+        var bushes = col.Where(c => c.name.StartsWith(CandyMossDecorCollider.BushPrefix)).ToArray();
+        var low = col.Where(c => c.name == CandyMossDecorCollider.LowChildName).ToArray();
+        Assert.AreEqual(col.Length, bushes.Length + low.Length);
+        Assert.AreEqual(1, low.Length);
+        Assert.AreEqual(GameLayers.ItemOnly, low[0].gameObject.layer, "낮은 풀은 아이템만 받친다");
+        Assert.Greater(bushes.Length, 1, "수풀·버섯 덩어리마다 따로");
+        foreach (var b in bushes) Assert.AreEqual(GameLayers.ItemSurface, b.gameObject.layer, b.name + " 수풀은 플레이어도 막는다");
+        Assert.Greater(bushes.Sum(b => b.sharedMesh.triangles.Length / 3), 500);
+        Assert.AreEqual(MapNavMeshRules.DecorBushPrefix, CandyMossDecorCollider.BushPrefix);
+        // 층 13은 캐릭터와 부딪치고 14는 아무것과도 부딪치지 않는다
+        Assert.IsFalse(Physics.GetIgnoreLayerCollision(GameLayers.ItemSurface, 0));
+        Assert.IsTrue(Physics.GetIgnoreLayerCollision(GameLayers.ItemOnly, 0));
         UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/Maps/CandyForest.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
         foreach (BrokenGroundFill f in Object.FindObjectsByType<BrokenGroundFill>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             Assert.IsEmpty(f.GetComponentsInChildren<Collider>(true), f.name + " patch copies have no colliders");
