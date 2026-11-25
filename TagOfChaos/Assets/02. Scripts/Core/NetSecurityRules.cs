@@ -100,6 +100,7 @@ public static class NetSecurityRules
         OutOfReach,
         CookieMismatch,
         MonsterMismatch,
+        Dodging,          // 구르는 중(§69 C3) — 예전에는 OffMap으로 보냈다(§105.4 G4: 거절 이유를 알리며 나눔)
     }
 
     // 공통 조건(보낸 사람·단계·생존·맵·간격).

@@ -18245,3 +18245,86 @@ public static class IslandTileFloor
 | P10 | 마무리 | ✅ EditMode 601 통과(원래 있던 실패 2개: Request1107 SpawnChance·Request1122 BakeryPaint) |
 | P11 | 추가 요청(2026-11-25) "수풀 충돌체가 플레이어도 적용되게, 일반 충돌체로": ① 층 13(ItemSurface)이 캐릭터와도 부딪침 ② 수풀·버섯(0.25 m 넘게 솟은 부분)은 덩어리마다 `COL_Bush_n`(층 13) — 타일당 5개, 낮은 풀(0.12~0.25 m)은 `COL_DecorLow`(새 층 14 ItemOnly — 아무것과도 안 부딪치고 아이템 받침 검사에만) ③ 건물·벽 등 구조물 1.2 m 안 수풀은 층 14로 낮춰 길을 막지 않음(`OpenGaps`, 2570개 중 871개) ④ 통행 검사·카메라·마녀 NavMesh는 층 14 무시, 거대 괴물 NavMesh는 수풀을 지나다님 | ✅ Play: 쿠키가 풀밭 한가운데 수풀 0.45 m 앞에서 막힘, 술래는 수풀 가장자리(0.35 m)에서 멈춤. 도달 시험 사탕 숲 건물 5·탈출구 모두 통과(처음엔 Q2 마당 입구가 막혀 ③ 추가), 마녀 NavMesh 1550 KB·덮음 94 %. 시험 CandyMoss_DecorColliders 갱신 |
 
+
+## §105 저사양 PC 시험에서 술래가 나갔는데 방이 안 끝남 — 분석·고칠 계획(2026-11-25) — ✅ 구현 완료(M1~M6·G1~G4, 게임 버전 v026)
+
+> 컴퓨터 한 대(i7-7700HQ·GTX 1050 4 GB·RAM 16 GB)에서 에디터(방장) + 빌드 4개로 시험. 방장이 로딩이 오래 걸렸고, 술래 포함 두 명이 먼저 로비로 나간 뒤 방장도 나갔다.
+> 술래가 나갔으니 방이 끝나야 하는데 남은 두 명이 판에 그대로 남았다.
+
+### 105.1 로그로 본 흐름(두 번째 판 — 방 `asdasd`, 하늘 빵집)
+
+| 순서 | 일 | 근거(Player1~4.log) |
+|---|---|---|
+| 1 | 방장 = 에디터(1번), 술래 = 4번(Player2) | Player2 `Monster claim result: Accepted` |
+| 2 | 창 4개 모두 맵 로딩 중 메인 스레드가 25~60초 멈춤 | `[Stall] ... resumed after 43.0s / 60.4s` |
+| 3 | 3번(Player1)·**술래 4번(Player2)**이 서버 타임아웃으로 끊겨 로비로 | `DisconnectByServerTimeout ... AppOutOfFocus` |
+| 4 | 방장(1번)이 나감 → 2번(Player4)이 방장 | `[RoomSync] Master switched to 2` |
+| 5 | 2번이 판 상태 없이(revision −1) 남은 2명으로 판을 새로 초기화 | `Took over as master (revision -1)`, `Initialized HeavenOfBakery: cookies=1 spies=1` |
+| 6 | 술래 목록에 이미 나간 4번이 그대로 | `monsters [4] sent [4]` |
+
+- 첫 번째 판(방 `asdsdas`, 진저브레드): 참가자 4창 모두 같은 서버 타임아웃으로 끊겨 로비로 나갔다. 방장 쪽은 로그가 없어 확인 못 함.
+- 보내준 `Player.log`는 이 게임이 아니라 다른 프로젝트(`D:/3DClaudeCodeGameReal`, 3DClaudeCodeGame)가 켜졌다 꺼진 기록 — 에디터 방장 로그는 `%LOCALAPPDATA%\Unity\Editor\Editor.log`.
+
+- 추가로 받은 로그(같은 PC, 빌드 `D:/3DClaudeTagOfChaosGame`): `Player.log`는 로비 접속 중에 꺼진 기록(방 없음), `Player-prev.log`는 다른 방 `333`(4명, 이 빌드가 방장 1번, 4판)이다 — 둘 다 `asdasd` 방장 기록이 아니다. 에디터가 방장이었다면 `%LOCALAPPDATA%\Unity\Editor\Editor.log`(다음 실행 때 `Editor-prev.log`로 밀려나고 그다음 실행엔 지워짐)가 필요하다.
+- 방 `333` 사탕 숲 판에서는 방장이 맵에 들어와 정상으로 돌던 중 술래(3번)가 나가자 `[RoomLifecycle] All monsters left (last: actor 3). Returning to lobby in 5s.` → 대기실 복귀가 제대로 됐다. 즉 ①은 방장이 맵에서 돌고 있을 때는 동작하고, **방장이 로딩 중일 때 술래가 나가는 경우만** 빠진다 — 105.2의 추정을 뒷받침한다.
+
+- 받은 `Editor.log`(2026-11-25 03:49Z 시작)·`Editor-prev.log`(02:22Z 시작)는 둘 다 사고 뒤 에디터를 다시 켠 기록 — 프로젝트 열기·컴파일뿐, 플레이 모드·Photon 기록이 없다. 사고 때의 에디터 기록은 에디터를 두 번 다시 켜면서 지워졌다 → ①이 정확히 어디서 빠졌는지는 재현 시험(M4)으로 확인한다.
+
+- **재현됨(2026-11-25 재시험, 진저브레드)**: 로딩 중 방장 1번과 술래 2번이 나감 → `Master switched to 2` → `Master switched to 3` → 3번이 `Took over as master (revision -1)`, `Initialized GingerbreadVillage: cookies=1 spies=1` — 술래 없는 판이 다시 시작됐다(같은 원인 ①②③).
+- 주의: 이 재시험은 창 2개를 `-logFile` 없이 띄워 두 창이 같은 `Player.log`에 동시에 써서 줄이 섞이고 일부가 덮였다(LocalActorNr 3·4가 한 파일에). 창마다 `-logFile`로 따로 남겨야 한다.
+
+### 105.2 원인 — 술래가 나간 사실을 "나가는 순간" 한 번만 본다
+
+| # | 위치 | 문제 |
+|---|---|---|
+| ① | `Monster/RoomLifecycleWatcher.OnPlayerLeftRoom` | 술래 이탈 → 대기실 복귀는 나가는 순간 방장일 때만 처리. 술래가 나갈 때 방장은 로딩 중(맵 씬의 감시자가 아직 없거나 메시지 큐가 멈춤)이라 놓쳤다 — 목록이 `[4]` 그대로인 것이 근거. 대기실 쪽(`MonsterAssignmentAuthority`)도 로딩 중이라 없었다 |
+| ② | `Escape/EscapeManager.CanInitialize` | 시작 조건이 `RoomState.HasMonster()` = 목록이 비었는지만 본다. 그 사람이 **방에 있는지**는 안 본다(이미 있는 `RoomState.PresentMonsterCount()`를 안 씀) → 나간 4번 때문에 통과해 판을 새로 시작. `EscapeAuthority.Initialize`의 술래 수(`MonsterCount`)도 나간 사람을 세서 쿠키 수가 1로 줄었다 |
+| ③ | `RoomLifecycleWatcher.OnMasterClientSwitched` | 새 방장은 이미 시작된 이탈 경고(`MonsterDepartedAt`)만 이어받는다. 경고 전에 방장이 바뀌면 "방에 술래 0명"을 새로 판단하지 않는다 |
+| ④ | `RoomLifecycleWatcher.CheckMonsterArrival` | 남은 술래 0명이면 "이미 OnPlayerLeftRoom이 처리했다"고 보고 그냥 넘어간다(대기실로 안 보냄) |
+
+→ ①을 놓치면 ②③④ 어디서도 다시 잡지 못한다.
+
+### 105.3 고칠 계획(사용자 결정 반영 2026-11-25) — ✅ 완료
+
+> **사용자 결정(의도한 동작)**: 로딩이 오래 걸려 튕기는 것은 의도 — 튕긴 사람은 빼고 남은 사람끼리 시작한다.
+> 규칙(2026-11-25 사용자 확정, 지금 코드 그대로 — 바꾸지 않는다): **술래가 사라지면 모두 GameLobbyScene으로 돌아간다. 단, 마녀 타임이 켜진 뒤에는 게임을 계속한다.**
+> → 고칠 것은 "방장이 로딩 중이라 술래가 빠진 것을 놓쳐 술래 없는 판이 시작되는 것"(아래 M3·M4)과 "정상 잡기가 거절되는 것(105.4)"뿐.
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| M1 | 공통 판단(순수 계산): `MonsterRoster.PresentMonsters(...)` — 목록 중 지금 방에 있는 사람만. "로딩 중 술래 이탈" = 판 시작 전(모두 도착해 준비 시간을 맞추기 전, `everyoneArrived` 전 또는 사냥 단계 전)에 방에 있는 술래가 0명 | ✅ 2026-11-25 `Monster/MonsterPresence.cs`: `IMonsterRoomView`(방 읽기 추상화) + `PhotonMonsterRoomView`(실제 방) + `MonsterPresence.Evaluate` → Present / ReturnToLobby / ContinueWithout. 시험 Presence_CountsOnlyMonstersStillInTheRoom·TwoMonstersOneLeft |
+| M2 | (없음 — 이동 규칙은 그대로. 놓친 경우에도 지금의 경고 → GameLobbyScene 경로를 그대로 탄다) | ✅ 바꾸지 않음(놓친 경우도 M3가 지금의 경고 → GameLobbyScene 경로를 그대로 탄다) |
+| M3 | 놓치지 않게(사용자 확정 2026-11-25 — **매번 세기**): `RoomLifecycleWatcher`가 술래가 나가는 순간(OnPlayerLeftRoom)뿐 아니라 맵 도착 직후·방장을 넘겨받은 직후(OnMasterClientSwitched)·1초마다 `RoomState.PresentMonsterCount()`로 방에 실제로 있는 술래를 **그때그때 직접 센다**. 매 프레임 세지 않는다(`Update`는 1초가 지났는지 시간 비교만 하고 빠진다). 결과를 bool로 저장하지 않는다 — 저장 값은 최대 1초 늦어 그 사이 술래 없는 판이 시작될 수 있다. "이미 처리 중" 표시는 기존 `monstersGoneAt`을 그대로 쓴다(값이 생기면 더 세지 않음). 0명이면 지금 규칙 그대로: 마녀 타임 전 = 경고 → GameLobbyScene, 뒤 = 계속. 비용: 술래 목록(1~2명)을 방 인원 사전에서 찾는 비교 몇 번, 할당·GC 없음 | ✅ `RoomLifecycleWatcher.CheckMonsterPresence` — 나간 순간·`Start`(맵 도착)·`OnMasterClientSwitched`·1초 점검(`PresenceCheckSeconds`). 이동을 시작하면 `returnRequested`로 다시 세지 않음. Play(사탕 숲, 오프라인 + `DebugCheckOffline`): 목록 [99](없는 번호) → 1초 안에 `All monsters left (periodic check, list [99])` → 5초 뒤 GameLobbyScene, 한 번만. 마녀 타임 켠 상태 → `the round continues (witch time: True)`, 목록 [] · 맵 그대로 |
+| M4 | 판 시작 조건 `EscapeManager.CanInitialize`: `HasMonster()` → `PresentMonsterCount() > 0`(저장 값이 아니라 그때 직접 셈 — 판 시작 전에만 매 프레임 불리며 비용은 무시할 수준). `EscapeAuthority.Initialize`의 술래 수도 방에 있는 사람만 셈(쿠키 수가 줄지 않게). 튕긴 쿠키·스파이는 자연히 빠지고 남은 사람끼리 시작(의도) | ✅ `EscapeManager.CanInitialize(offline, startSignal, presentMonsters)`(순수) + `EscapeAuthority.Initialize`의 술래 수 = `PresentMonsterCount()`. 시험 RoundStart_NeedsAMonsterPresentInTheRoom |
+| M5 | 시험: 오프라인 방에서 목록에 없는 번호를 넣어 ① 놓친 상태 재현 → 초기화 안 됨·경고 후 GameLobbyScene. 기존 §21·§43·§74 P6 시험 그대로 통과. EditMode 전체 | ✅ `Request105Tests` 6개 + 관련(Request1031·RoomLifecycle·MonsterRoster·GrabKill) 36/36. 전체 결과는 M6 |
+| M6 | 마무리: 계획서 표 갱신 | ✅ 2026-11-25 EditMode 607 통과(원래 있던 실패 2개: Request1107 SpawnChance·Request1122 BakeryPaint), 컴파일 오류·Console 경고 0. 계획서 갱신 |
+
+### 105.4 잡았다가 취소됨 — 방장이 "너무 빠른 연속 잡기(TooSoon)"로 거절(2026-11-25 재시험, 하늘 빵집)
+
+- 방장 로그(Player3, 5번 — 방장을 넘겨받음): `[GrabKill] Confirmed: monster actor 7 -> actor 6 (... age 580 ms)` 다음 `[GrabKill] Rejected (TooSoon): monster actor 7 -> actor 5 (phase Hunt, alive True, onMap True, since 0.4s)`. 위치 판정까지 가지도 않고 연속 잡기 간격에서 걸렸다.
+- 그 방장 창은 2~11 fps(`[MasterFrame] ... runs at 2 fps`). 인터넷 ping(8.8.8.8)은 45~65 ms로 정상 — 게임 안 ping 140~155 ms는 느린 프레임 때문에 처리가 늦어진 몫이 크다.
+- 규칙: 술래 본인은 처형 동작 길이(GrabKill 클립 2.63 s)만큼 다음 잡기를 막고, 방장은 `GrabKillAuthority.TryConfirm`에서 "직전 확정 뒤 0.8 × 2.63 = 2.1 s"가 지났는지 본다(`NetSecurityRules.GrabPreconditions` → TooSoon).
+- 원인: 방장의 간격을 **방장이 요청을 처리한 시각(`Time.time`)**으로 잰다.
+  - 첫 잡기 요청은 늦게 처리(age 580 ms)되고 다음 요청은 바로 처리되면, 실제로는 2.6 s 넘게 떨어져도 방장 시계로는 짧아진다.
+  - 프레임이 333 ms보다 길면(3 fps 이하) Unity가 한 프레임에 시간을 0.333 s까지만 올린다(`Time.maximumDeltaTime`) → 방장의 `Time.time`이 실제 시간보다 느리게 간다.
+  - 결과: 술래 화면에서는 정상 간격의 잡기가 방장에게 0.4 s로 보여 거절된다. 방장 PC가 느릴수록 잘 난다 → 게임 쪽 문제.
+
+| 단계 | 고칠 계획 — ✅ 완료(2026-11-25) |
+|---|---|
+| G1 | (사용자 확정) 연속 잡기 간격을 방장 `Time.time`이 아니라 술래 화면이 잡은 순간의 서버 시각(`GrabClaim.SeenStamp` — 이미 보내고 있음)으로 잰다: 직전 확정의 SeenStamp와 이번 SeenStamp의 차이. 술래가 보낸 시각을 그대로 믿지 않도록 "방장이 받은 시각보다 미래가 아님·너무 오래되지 않음"(기존 ClaimTooOld 검사)은 그대로 — ✅ 2026-11-25 `Monster/GrabIntervalClock.cs` — `SecondsSinceLast(monster, stamp)`·`EffectiveStamp`(미래 시각은 지금으로 자름), `GrabKillAuthority`가 `claim.SeenStamp`로 잰다(유효 기록 없으면 방장이 받은 서버 시각). 시험 GrabInterval_UsesTheMonsterScreenServerTime·FutureStampIsCut_AndWrapAroundIsSafe |
+| G2 | `lastConfirmAt`를 서버 시각(`PhotonNetwork.Time`/SeenStamp)으로 바꾸고, 방장이 바뀌면 새 방장이 0부터 센다(지금과 같음) — ✅ `lastConfirmAt`(Time.time) → `GrabIntervalClock`(서버 ms, 넘침 안전), 씬이 바뀌면 Clear |
+| G3 | 시험: 첫 요청이 늦게 도착(age 600 ms)하고 둘째가 바로 와도 실제 간격 2.6 s면 확정, 실제 1 s면 TooSoon. 느린 방장(maximumDeltaTime으로 시간이 덜 간 경우)에서도 같은 결과 — ✅ 실제 2.6 s 간격 = Confirmed(방장이 0.4 s 간격으로 처리해도), 실제 1 s = TooSoon. 기준 2.1 s 유지 |
+| G4 | 거절 이유를 술래·쿠키 본인 로그에도 남긴다(지금은 방장 로그에만 `[GrabKill] Rejected (이유)`) — 다음 보고 때 방장 로그 없이도 원인을 본다 — ✅ `GrabKillRejected(int, byte reason)` RPC — `TryConfirm(..., out verdict)`, 구르기는 새 `GrabVerdict.Dodging`. 쿠키 로그 `rejected by the master (TooSoon)`, 술래 로그 `Grab kill rejected by the master (TooSoon)`. 게임 버전 v025 → **v026**. Play: 내 쿠키에 TooSoon 거절 RPC → `Grab kill on view 1001 was rejected by the master (TooSoon). Released at once.` |
+
+- 같은 재시험에서 방장(1번)이 로딩 중 나가 5번이 `revision -1`로 판을 새로 초기화했다(술래 7번은 방에 있어 판은 이어졌다) — 105.2 ②③과 같은 길. 첫 방장이 판 상태를 한 번도 저장하지 못한 채 나가면 새 방장이 인원·상자를 새로 정한다는 점도 M2~M4 시험에 넣는다.
+
+### 105.5 확정 사항(2026-11-25 사용자 답)
+
+| 항목 | 확정 |
+|---|---|
+| 술래 2명 판(7명 이상)에서 로딩 중 1명만 튕김 | **남은 술래로 계속** — 지금 규칙("방에 있는 술래가 0명일 때만" 복귀) 그대로 |
+| 첫 방장이 판 상태를 저장하기 전에 나감 | **그대로** — 새 방장이 남은 인원으로 판을 새로 정한다(튕긴 사람은 빼고 남은 사람끼리 시작). 단 방에 술래가 있을 때만(M4) |
+| G4 거절 이유를 술래·쿠키 본인 로그에도 | **남김 + 게임 버전 v025 → v026**(거절 알림 RPC에 이유 값 추가 — 모든 PC가 같은 새 빌드여야 함) |
+| 연속 잡기 최소 간격 | **2.1초 유지**(처형 동작 2.63초 × 0.8) — 재는 시각만 서버 시각(SeenStamp)으로 |
+| M3 술래 확인 방식 | **매번 세기**(매 프레임 아님, 결과 저장 안 함) |
+| 술래가 사라졌을 때 규칙 | 바꾸지 않음 — 모두 GameLobbyScene, 마녀 타임 뒤에는 계속 |

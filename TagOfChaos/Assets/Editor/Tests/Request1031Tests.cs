@@ -365,7 +365,7 @@ public class Request1031Tests
         string player = File.ReadAllText(Path.Combine(root, "Unit/HideOrSeekPlayer.cs"));
         StringAssert.Contains("RpcGrabKillRejected", player);
         StringAssert.Contains("lifePresenter.CancelGrabKill()", player);
-        StringAssert.Contains("monster.CancelGrabKill()", player);
+        StringAssert.Contains("monster.CancelGrabKill(why)", player);
         string decoy = File.ReadAllText(Path.Combine(root, "Escape/DecoyView.cs"));
         StringAssert.Contains("SetMotion(PlayerMoveState.Held, 0)", decoy, "caught AI plays the same Held motion as a caught cookie");
     }

@@ -316,9 +316,12 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         authority.Tick();
     }
 
-    // 판 시작 신호(PrepareEndTime)가 있고 괴물이 정해졌으면 시작한다. 오프라인 개발 방은 바로 시작한다.
+    // 판 시작 신호(PrepareEndTime)가 있고 방에 술래가 실제로 있으면 시작한다. 오프라인 개발 방은 바로 시작한다.
+    // §105 M4: 예전에는 목록만 봤다(HasMonster) — 로딩 중 튕긴 술래의 번호가 남아 있으면 술래 없는 판이 시작됐다. 그때그때 센다(저장 값 아님).
     private static bool CanInitialize() =>
-        PhotonNetwork.OfflineMode || (RoomState.TryGetDouble(NetKeys.PrepareEndTime, out _) && RoomState.HasMonster());
+        CanInitialize(PhotonNetwork.OfflineMode, RoomState.TryGetDouble(NetKeys.PrepareEndTime, out _), RoomState.PresentMonsterCount());
+
+    public static bool CanInitialize(bool offline, bool startSignal, int presentMonsters) => offline || (startSignal && presentMonsters > 0);
 
     private void TrackBrokenPlayers(bool asMaster)
     {

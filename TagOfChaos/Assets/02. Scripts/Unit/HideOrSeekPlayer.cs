@@ -259,15 +259,16 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
 
         // 방장이 확정을 검증한다 — 처형 연출이 몸을 괴물 손으로 옮기기 전에, 괴물 화면이 본 순간으로 되돌려(S-06, §46.2 GK1).
         // 확정하면 방장이 HitCount·DeathCause·CatchCount를 쓰고, 아이템은 EscapeAuthority.OnPlayerBroken이 그 자리에 떨어뜨린다(D11).
+        NetSecurityRules.GrabVerdict verdict = NetSecurityRules.GrabVerdict.Confirmed;
         bool rejected = PhotonNetwork.IsMasterClient && !GrabKillAuthority.TryConfirm(this, monster, info.Sender,
-            new GrabKillAuthority.GrabClaim { Valid = true, Monster = seenMonster, Cookie = seenCookie, SeenStamp = seenStamp });
+            new GrabKillAuthority.GrabClaim { Valid = true, Monster = seenMonster, Cookie = seenCookie, SeenStamp = seenStamp }, out verdict);
 
         // 붙잡힘 연출을 먼저 시작해야 곧이어 오는 HitCount 변경에 즉시 사라지지 않는다.
         bool presented = lifePresenter != null && lifePresenter.BeginGrabKill(monster);
 
         // 거절은 모두에게 바로 알린다(GK3). 방장 자신에게는 RpcTarget.All이 즉시 실행되므로 이 처리(연출·확정 대기)를 마친 뒤에 보낸다.
         if (pv.IsMine) BeginAwaitingDeath(presented);
-        if (rejected) pv.RPC(RpcGrabKillRejected, RpcTarget.All, monsterViewId);
+        if (rejected) pv.RPC(RpcGrabKillRejected, RpcTarget.All, monsterViewId, (byte)verdict); // §105.4 G4: 거절 이유도 함께
     }
 
     // 본인: 붙잡혀 확정을 기다린다.
@@ -328,14 +329,15 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
 
     // 방장이 잡기를 거절했다(§46.2 GK3): 모든 화면이 붙잡힘 연출을 끝내고, 쿠키 본인은 바로 움직이고, 괴물 본인은 잡는 동작과 쿨다운을 되돌린다.
     [PunRPC]
-    private void GrabKillRejected(int monsterViewId, PhotonMessageInfo info)
+    private void GrabKillRejected(int monsterViewId, byte reason, PhotonMessageInfo info)
     {
         if (pv == null || (info.Sender != null && !info.Sender.IsMasterClient && !PhotonNetwork.OfflineMode)) return;
         if (IsBroken) return;
+        string why = ((NetSecurityRules.GrabVerdict)reason).ToString(); // §105.4 G4: 방장 로그 없이도 술래·쿠키 로그에 이유가 남는다
         if (lifePresenter != null) lifePresenter.CancelGrabKill();
-        if (pv.IsMine && awaitingDeathUntil > 0f) CancelAwaitedDeath(rejected: true);
+        if (pv.IsMine && awaitingDeathUntil > 0f) CancelAwaitedDeath(rejected: true, why);
         PhotonView monsterView = PhotonView.Find(monsterViewId);
-        if (monsterView != null && monsterView.IsMine && monsterView.TryGetComponent(out MonsterController monster)) monster.CancelGrabKill();
+        if (monsterView != null && monsterView.IsMine && monsterView.TryGetComponent(out MonsterController monster)) monster.CancelGrabKill(why);
     }
 
     // 들린 본인: 좌·우를 번갈아 누른 시각을 모은다(같은 쪽을 거듭 누르면 세지 않는다). 다 모이면 드는 쪽 주인에게 내려 달라고 한다.
@@ -371,7 +373,7 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
     }
 
     // 처형 확정이 오지 않았다(방장이 거절했거나 방장이 바뀌는 사이 사라짐): 다시 움직일 수 있게 되돌린다.
-    private void CancelAwaitedDeath(bool rejected = false)
+    private void CancelAwaitedDeath(bool rejected = false, string reason = null)
     {
         awaitingDeathUntil = -1f;
         if (IsBroken) return;
@@ -379,7 +381,7 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         rb.linearVelocity = Vector3.zero;
         animationDriver.ChangeState(PlayerMoveState.Idle);
         if (lifePresenter != null) lifePresenter.CancelGrabKill();
-        if (rejected) Debug.Log($"[HideOrSeekPlayer] Grab kill on view {pv.ViewID} was rejected by the master. Released at once.");
+        if (rejected) Debug.Log($"[HideOrSeekPlayer] Grab kill on view {pv.ViewID} was rejected by the master ({reason ?? "no reason"}). Released at once.");
         else Debug.LogWarning($"[HideOrSeekPlayer] Grab kill on view {pv.ViewID} was not confirmed by the master in {GrabKillConfirmTimeout}s. Released.");
     }
 

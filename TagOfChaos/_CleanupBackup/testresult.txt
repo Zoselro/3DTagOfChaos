@@ -1,3 +1,3 @@
-done passed=601 failed=2
+done passed=607 failed=2
 FAIL Request1107Tests.Settings_HaveModelClipsAndSlimeCharacter ::   user decision: fixed 30 %    Expected: 0.30000001192092896d +/- 9.9999997473787516E-05d    But was:  1.0d  
 FAIL Request1122Tests.BakeryPaint_IsTheChosen55sTwinRestCascadeHarp ::   TwinHands 7.3 s + 2.9 s rest + Cascade 31.4 s + ritardando 3.8 s + fermata    Expected: 55.0d +/- 0.30000001192092896d    But was:  56.163265228271484d  

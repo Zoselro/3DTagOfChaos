@@ -656,13 +656,14 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     }
 
     // 방장이 잡기를 거절했다(§46.2 GK3, 괴물 본인만): 잡는 동작을 끊고 쿨다운을 돌려준다.
-    public void CancelGrabKill()
+    // reason: 방장이 보낸 거절 이유(§105.4 G4 — TooSoon·OutOfReach 등). 다른 경로(방장 교체로 사라짐)는 null.
+    public void CancelGrabKill(string reason = null)
     {
         if (!pv.IsMine || !IsGrabKilling) return;
         grabKillRemaining = 0f;
         if (grabKillTrigger != null) grabKillTrigger.ResetTrigger();
         ChangeState(MonsterMoveState.Idle);
-        Debug.Log("[MonsterController] Grab kill rejected by the master — cancelled.");
+        Debug.Log($"[MonsterController] Grab kill rejected by the master ({reason ?? "no reason"}) — cancelled.");
     }
 
     // 상태가 바뀔 때(이전, 새) — 괴물 소리(MonsterAudio). 본인·원격 모두 이 경로로 상태가 바뀐다.

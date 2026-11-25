@@ -153,7 +153,7 @@ public sealed class EscapeAuthority
     {
         var s = new EscapeState();
         int players = PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.PlayerCount : 1;
-        int monsters = Mathf.Max(0, RoomState.MonsterCount());
+        int monsters = Mathf.Max(0, RoomState.PresentMonsterCount()); // §105 M4: 방에 있는 술래만(나간 번호를 세면 쿠키 수가 줄었다)
         int spies = RoomState.TryGetIntArray(NetKeys.SpyActorNumbers, out int[] spyActors) ? spyActors.Length : 0;
         int cookies = Mathf.Max(1, players - monsters - spies);
 

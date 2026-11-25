@@ -24,32 +24,46 @@ public class RoomLifecycleWatcher : MonoBehaviourPunCallbacks
     private bool everyoneArrived;
     private float nextArrivalPoll;
     private float nextMonsterCheck;
+    private float nextPresenceCheck;
+    private bool returnRequested; // 대기실로 옮기기 시작함 — 맵이 내려가는 동안 다시 세어 두 번 옮기지 않게
+    public const float PresenceCheckSeconds = 1f; // §105 M3 놓친 이탈 점검 간격
+    // 재현 도구(§105 M5): 오프라인 한 대에서도 술래 확인을 돌린다(평소 오프라인 개발 방은 술래가 없어 건너뛴다). 에디터 시험에서만 켠다.
+    public static bool DebugCheckOffline;
     private readonly Dictionary<int, string> loadedScenes = new Dictionary<int, string>();
 
     public override void OnPlayerLeftRoom(Player otherPlayer)
     {
-        if (monstersGoneAt.HasValue) return;
-        if (!PhotonNetwork.IsMasterClient) return; // 떠난 사람이 방장이었어도 PUN은 방장 교체 후 이 콜백을 부른다
-        int[] monsters = MonsterRoster.Current(); // 방장이 마지막으로 보낸 목록 — 응답 전에 두 번째 괴물이 나가도 이어서 계산(F-04)
-        if (!monsters.Contains(otherPlayer.ActorNumber)) return; // 쿠키가 나간 건 이 경로와 무관(쿠키는 파괴되면 관전만 함)
+        // 떠난 사람이 방장이었어도 PUN은 방장 교체 후 이 콜백을 부른다. 쿠키가 나간 건 이 경로와 무관(쿠키는 파괴되면 관전만 함).
+        if (!MonsterRoster.Current().Contains(otherPlayer.ActorNumber)) return;
+        CheckMonsterPresence($"monster actor {otherPlayer.ActorNumber} left");
+    }
 
-        // 목록 갱신과 남은 수 판단을 방금 계산한 배열로 한다. 예전에는 SetCustomProperties 직후 캐시를 다시
-        // 읽었는데, 온라인(PUN 기본 BroadcastPropsChangeToAll=true)에서는 서버 응답 전까지 캐시가 옛 값이라
-        // 항상 "괴물 1명 남음"으로 보여 경고·복귀가 일어나지 않았다(Bug-fix-plan.md §24.4 ⑱).
-        int[] remaining = MonsterRoster.Remaining(monsters, PhotonNetwork.CurrentRoom.Players.Keys);
+    // §105 M3: 방에 실제로 있는 술래를 그때그때 센다(술래가 나간 순간·맵 도착 직후·방장을 넘겨받은 직후·1초마다 — 매 프레임 아님).
+    // 방장이 로딩 중이라 나가는 순간을 놓쳐 목록에 나간 번호만 남아도 여기서 잡는다. 규칙은 그대로: 0명이면 마녀 타임 전 = 경고 후 GameLobbyScene,
+    // 마녀 타임 뒤(또는 결과 뒤) = 판 계속(§21). 목록 갱신과 남은 수 판단은 방금 계산한 배열로 한다 — SetCustomProperties 직후 캐시는
+    // 서버 응답 전까지 옛 값이라 "괴물 1명 남음"으로 보였다(Bug-fix-plan.md §24.4 ⑱).
+    private void CheckMonsterPresence(string trigger)
+    {
+        if (monstersGoneAt.HasValue || returnRequested || (PhotonNetwork.OfflineMode && !DebugCheckOffline) || !PhotonNetwork.IsMasterClient || !RoomState.IsInRoom()) return;
+        IMonsterRoomView room = PhotonMonsterRoomView.Instance;
+        int[] monsters = room.MonsterList; // 방장이 마지막으로 보낸 목록 — 응답 전에 두 번째 괴물이 나가도 이어서 계산(F-04)
+        int[] remaining = MonsterRoster.Remaining(monsters, room.PresentActors);
+        bool listChanged = remaining.Length != monsters.Length;
+        MonsterPresenceOutcome outcome = MonsterPresence.Evaluate(room);
+        if (outcome == MonsterPresenceOutcome.Present && !listChanged) return;
+
         var props = new Hashtable { { NetKeys.MonsterActorNumbers, remaining } };
-
-        // 괴물 없이도 판을 이어 가는 경우(Request1009Plan.md §21): 첫 탈출로 마녀 타이머가 켜진 뒤.
-        // 이때도 목록은 갱신한다(빈 배열) — 마녀 사망·결과 화면·추격 음악이 "괴물 없음"을 본다. 결과가 이미 났으면 결과 화면이 처리한다.
-        bool spyRocketLaunched = RoomState.TryGetDouble(NetKeys.TimeAttackEndTime, out _); // 첫 탈출로 마녀 타이머가 켜진 뒤(§25.5 G)
-        bool resultDecided = RoomState.TryGetInt(NetKeys.GameResult, out _);
-        if (remaining.Length == 0 && !MonsterRoster.ReturnWhenMonstersGone(spyRocketLaunched, resultDecided))
-            Debug.Log($"[RoomLifecycle] All monsters left (last: actor {otherPlayer.ActorNumber}) — the round continues (rocket launched: {spyRocketLaunched}, result: {resultDecided}).");
-        else if (remaining.Length == 0)
-            BeginMonstersGoneReturn(props, $"All monsters left (last: actor {otherPlayer.ActorNumber})"); // 목록 갱신과 한 번에 보낸다
-
+        if (outcome == MonsterPresenceOutcome.ReturnToLobby)
+            BeginMonstersGoneReturn(props, $"All monsters left ({trigger}, list [{string.Join(",", monsters)}])"); // 목록 갱신과 한 번에 보낸다
+        else if (outcome == MonsterPresenceOutcome.ContinueWithout)
+            Debug.Log($"[RoomLifecycle] All monsters left ({trigger}) — the round continues (witch time: {room.WitchTimeStarted}, result: {room.ResultDecided}).");
+        else
+            Debug.Log($"[RoomLifecycle] A monster left ({trigger}) — {remaining.Length} remain, the round continues.");
+        // 괴물 없이 이어 가도 목록은 갱신한다(빈 배열) — 마녀 사망·결과 화면·추격 음악이 "괴물 없음"을 본다.
         AuthorityProps.SetRoom(props);
     }
+
+    private void Start() => CheckMonsterPresence("map arrival");
 
     // 괴물이 모두 떠났다: 떠난 시각을 기록해 경고 배너(MonsterDepartureBanner)를 띄우고 정해진 시간 뒤 대기실로 돌아간다.
     // props는 호출한 쪽이 보낸다(괴물 목록 갱신과 한 번에 보내기 위해).
@@ -65,7 +79,7 @@ public class RoomLifecycleWatcher : MonoBehaviourPunCallbacks
     private void CheckMonsterArrival(bool final)
     {
         int[] monsters = MonsterRoster.Remaining(MonsterRoster.Current(), PhotonNetwork.CurrentRoom.Players.Keys);
-        if (monsters.Length == 0) { arrivalChecked = true; return; } // 괴물 없는 시험 방·이미 모두 나감(OnPlayerLeftRoom 경로)
+        if (monsters.Length == 0) { arrivalChecked = true; return; } // 괴물 없는 시험 방·이미 모두 나감(복귀는 CheckMonsterPresence가 한다 — §105)
 
         ReadLoadedScenes();
         string map = SceneManager.GetActiveScene().name;
@@ -82,6 +96,7 @@ public class RoomLifecycleWatcher : MonoBehaviourPunCallbacks
     {
         if (!PhotonNetwork.IsMasterClient || monstersGoneAt.HasValue) return;
         if (RoomState.TryGetDouble(NetKeys.MonsterDepartedAt, out double departedAt)) monstersGoneAt = departedAt;
+        else CheckMonsterPresence("took over as master"); // 이전 방장이 놓친 이탈도 바로 본다(§105 M3)
     }
 
     private void ReadLoadedScenes()
@@ -111,6 +126,11 @@ public class RoomLifecycleWatcher : MonoBehaviourPunCallbacks
     private void Update()
     {
         if (!PhotonNetwork.IsMasterClient) return;
+        if (Time.unscaledTime >= nextPresenceCheck) // 1초에 한 번만 센다(시간 비교 외에는 매 프레임 하는 일 없음)
+        {
+            nextPresenceCheck = Time.unscaledTime + PresenceCheckSeconds;
+            CheckMonsterPresence("periodic check");
+        }
         if (RoomState.IsInRoom() && !monstersGoneAt.HasValue) StartPrepareWhenEveryoneArrives();
         if (!arrivalChecked && !monstersGoneAt.HasValue && RoomState.IsInRoom()
             && Time.timeSinceLevelLoad >= GameSettings.Current.SceneLoadGrace + GameSettings.Current.MonsterArrivalTimeout
@@ -123,6 +143,7 @@ public class RoomLifecycleWatcher : MonoBehaviourPunCallbacks
         if (PhotonNetwork.Time < monstersGoneAt.Value + GameSettings.Current.MonsterDepartureReturnDelay) return;
 
         monstersGoneAt = null;
+        returnRequested = true;
         ReturnToGameLobby();
     }
 

@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 // 피해자의 HitCount·DeathCause와 괴물의 CatchCount를 쓴다(쓰기는 AuthorityProps — 남이 바꾸면 RoomPropertyGuard가 되돌린다).
 public static class GrabKillAuthority
 {
-    private static readonly Dictionary<int, float> lastConfirmAt = new Dictionary<int, float>();
+    private static readonly GrabIntervalClock interval = new GrabIntervalClock(); // §105.4 G1: 연속 잡기 간격 = 술래 화면 서버 시각 기준
     private static readonly Dictionary<int, int> catches = new Dictionary<int, int>();
     private static readonly HashSet<int> confirmedVictims = new HashSet<int>(); // 이번 씬에서 확정한 피해자 — 캐시 반영 전 이중 확정 방지(research.md V-11)
 
@@ -23,7 +23,7 @@ public static class GrabKillAuthority
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        lastConfirmAt.Clear();
+        interval.Clear();
         catches.Clear();
         confirmedVictims.Clear();
     }
@@ -45,8 +45,12 @@ public static class GrabKillAuthority
     public static NetSecurityRules.GrabVerdict LastVerdict { get; private set; }
 
     // 방장: RequestGrabKill RPC를 받은 즉시(처형 연출이 몸을 소켓으로 옮기기 전) 부른다. 확정했으면 true.
-    public static bool TryConfirm(HideOrSeekPlayer cookie, MonsterController monster, Player sender, GrabClaim claim)
+    // verdict: 거절 이유(§105.4 G4 — 거절 알림과 함께 술래·쿠키에게 보낸다).
+    public static bool TryConfirm(HideOrSeekPlayer cookie, MonsterController monster, Player sender, GrabClaim claim) => TryConfirm(cookie, monster, sender, claim, out _);
+
+    public static bool TryConfirm(HideOrSeekPlayer cookie, MonsterController monster, Player sender, GrabClaim claim, out NetSecurityRules.GrabVerdict verdict)
     {
+        verdict = NetSecurityRules.GrabVerdict.NotAlive;
         if (!PhotonNetwork.IsMasterClient || cookie == null || monster == null || sender == null) return false;
         Player victim = cookie.View != null ? cookie.View.Owner : null;
         if (victim == null) return false;
@@ -58,16 +62,17 @@ public static class GrabKillAuthority
         bool onMap = !EscapeManager.HasLeftMap(victim.ActorNumber) && !EscapeManager.IsVehicleProtected(victim.ActorNumber); // 문 닫힌 호박 마차 안·해치 닫힌 콜라 대포 안·비행 중은 잡히지 않는다(§68.7·§68.9)
         if (onMap && cookie.IsDodgeInvulnerable) // 구르는 중에는 잡히지 않는다(§69 C3) — 방장 화면에서 본 회피 상태
         {
-            LastVerdict = NetSecurityRules.GrabVerdict.OffMap;
+            LastVerdict = verdict = NetSecurityRules.GrabVerdict.Dodging;
             Debug.LogWarning($"[GrabKill] Rejected (dodging): monster actor {sender.ActorNumber} -> actor {victim.ActorNumber}.");
             return false;
         }
-        float since = lastConfirmAt.TryGetValue(monsterActor, out float at) ? Time.time - at : float.MaxValue;
+        int stamp = claim.Valid ? GrabIntervalClock.EffectiveStamp(claim.SeenStamp, NetAuthority.Stamp) : NetAuthority.Stamp;
+        float since = interval.SecondsSinceLast(monsterActor, stamp);
         var trigger = monster.GetComponent<MonsterGrabKillTrigger>();
         GameSettingsSO settings = GameSettings.Current;
         float reach = (trigger != null ? trigger.BodyFrontOffset : 0f) + settings.GrabReachFromFront;
 
-        NetSecurityRules.GrabVerdict verdict = NetSecurityRules.GrabPreconditions(RoomState.IsMonster(monsterActor), hunt, alive, onMap, since, monster.GrabKillDuration * 0.8f);
+        verdict = NetSecurityRules.GrabPreconditions(RoomState.IsMonster(monsterActor), hunt, alive, onMap, since, monster.GrabKillDuration * 0.8f);
         string detail;
         if (verdict == NetSecurityRules.GrabVerdict.Confirmed) verdict = Judge(cookie, monster, claim, reach, settings.MaxGrabHeight, out detail);
         else detail = $"phase {phase}, alive {alive}, onMap {onMap}, since {since:F1}s";
@@ -86,7 +91,7 @@ public static class GrabKillAuthority
         }
         Debug.Log($"[GrabKill] Confirmed: monster actor {monsterActor} -> actor {victim.ActorNumber} ({detail}).");
 
-        lastConfirmAt[monsterActor] = Time.time;
+        interval.Record(monsterActor, stamp);
         confirmedVictims.Add(victim.ActorNumber);
         AuthorityProps.SetPlayer(victim, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Monster } });
 
