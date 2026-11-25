@@ -603,7 +603,9 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
                 else if ((EscapeNoticeKind)kind == EscapeNoticeKind.DecoyCatchRejected)
                 {
                     // 내 AI 잡기가 거절됐다: 빈손 잡기 동작을 끊고 바로 다시 잡을 수 있게 한다(§70.2.5 D5)
-                    if (CharacterRegistry.FindByOwner(PhotonNetwork.LocalPlayer.ActorNumber) is MonsterController me) me.CancelGrabKill();
+                    string[] rejected = (n[1] as string ?? string.Empty).Split('|');   // §108 C3 "AI 번호|이유"
+                    if (CharacterRegistry.FindByOwner(PhotonNetwork.LocalPlayer.ActorNumber) is MonsterController me)
+                        me.CancelGrabKill("AI " + (rejected.Length > 1 ? rejected[1] : "rejected"));
                 }
                 else EscapeHud.Notice((EscapeNoticeKind)kind, n[1] as string);
                 break;

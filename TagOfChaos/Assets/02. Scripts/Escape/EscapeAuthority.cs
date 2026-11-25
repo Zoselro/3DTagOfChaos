@@ -39,6 +39,10 @@ public sealed class EscapeAuthority
     // private readonly GloveCombo gloveCombo = new GloveCombo();                  // 권투 글러브 연타(§68 GP3) — §90 G6 폐기 뒤에도 옛 요청 판정에 남겨 둔다
     private readonly Dictionary<int, float> searchReadyAt = new Dictionary<int, float>(); // 수색 폭탄 쿨타임(§68 GP5)
     private readonly Dictionary<int, float> bazookaReadyAt = new Dictionary<int, float>(); // §90 B3 바주카포 쿨타임
+    // §108 C4: 던지기 쿨타임도 던진 사람 화면 시각(r.Stamp)끼리의 간격으로 잰다 — 방장이 처리한 시각(Time.time)으로 재면 앞 던지기가 늦게 처리됐을 때
+    // 다음 던지기가 너무 빠른 것으로 보여 거절됐고(바주카 Cooldown 14번 연속), 던진 화면은 거절 때마다 쿨타임을 돌려받아 계속 쏘았다.
+    // 기록이 없을 때(방장이 막 바뀜)만 예전 readyAt(Time.time)으로 본다.
+    private readonly GrabIntervalClock bazookaInterval = new GrabIntervalClock(), searchInterval = new GrabIntervalClock(), toolInterval = new GrabIntervalClock();
     private readonly Dictionary<int, float> warpReadyAt = new Dictionary<int, float>();    // §90 T2 순간이동 쿨타임
     private readonly Dictionary<int, float> mashAt = new Dictionary<int, float>();       // 사이렌 철창 연타 간격(§68 GP5)
     private readonly Dictionary<int, Vector3> lastPositions = new Dictionary<int, Vector3>();
@@ -1490,23 +1494,23 @@ public sealed class EscapeAuthority
         if (i < 0 || (!RoomState.IsMonster(actor) && !testSameActor)) return false;
         EscapeState.Decoy d = State.Decoys[i];
         double now = PhotonNetwork.Time;
-        if (testSameActor) { DecoyWithinReach(actor, d, manager.Routes.PoseOf(d, now), seen, seenStamp, now); return false; }
+        if (testSameActor) { DecoyWithinReach(actor, d, manager.Routes.PoseOf(d, now), seen, seenStamp, now, out _); return false; }
         // 움직이는 AI는 경로 위치로 잰다(모든 화면이 같은 경로로 그린다, Request1009Plan.md §44.6).
         DecoyRoute.Pose pose = manager.Routes.PoseOf(d, now);
         if (d.Caught) return false; // 이미 잡히는 중(같은 요청이 겹침) — 진행 중인 잡기를 끊지 않게 거절 알림도 보내지 않는다
         if (manager.Routes.TryActive(id, now, out DecoyRoute flying) && flying.Gait == DecoyGait.Fly && now < flying.EndsAt)
         {
-            NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, id.ToString()); // §89.24 대포 안·비행 중인 AI는 잡지 못한다(진짜 쿠키 IsCannonProtected와 같게)
+            NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, DecoyRejectText(id, "Protected")); // §89.24 대포 안·비행 중인 AI는 잡지 못한다(진짜 쿠키 IsCannonProtected와 같게)
             return false;
         }
         if (decoyJailedUntil.TryGetValue(id, out double jailed) && now < jailed)
         {
-            NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, id.ToString()); // 물풍선에 갇힌 AI는 진짜 쿠키처럼 잡지 못한다(§76 A8)
+            NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, DecoyRejectText(id, "Trapped")); // 물풍선에 갇힌 AI는 진짜 쿠키처럼 잡지 못한다(§76 A8)
             return false;
         }
-        if (!DecoyWithinReach(actor, d, pose, seen, seenStamp, now))
+        if (!DecoyWithinReach(actor, d, pose, seen, seenStamp, now, out string why))
         {
-            NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, id.ToString()); // 술래 화면이 빈손 잡기 동작을 바로 끊는다(§70.2.5 D5)
+            NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, DecoyRejectText(id, why)); // 술래 화면이 빈손 잡기 동작을 바로 끊는다(§70.2.5 D5) — §108 C3 이유도
             return false;
         }
         // 바로 지우지 않고 잡는 동작(GrabKill) 동안 괴물 손에 들려 있게 한다 — 끝나면 Tick이 지운다(§26 R10)
@@ -1520,17 +1524,24 @@ public sealed class EscapeAuthority
 
     // 괴물 화면이 본 순간으로 되돌려 잰다(§46.2 GK4): 그 화면이 본 AI 위치가 [본 시각 − 0.5초, 지금] 동안의 경로에서 2 m 안이고,
     // 괴물이 그 위치에 손이 닿으면 잡힌다. 경로가 바뀐 직후에는 직전 경로로도 재고, 서 있는 AI(경로 없음)는 그 자리로 잰다(§70.2.5 D5).
-    private bool DecoyWithinReach(int actor, EscapeState.Decoy d, DecoyRoute.Pose pose, Vector3 seen, int seenStamp, double now)
+    // AI 잡기 거절 알림 내용: "AI 번호|이유"(§108 C3 — 옛 클라이언트는 이유를 읽지 않고 그대로 동작한다).
+    public static string DecoyRejectText(int id, string why) => string.IsNullOrEmpty(why) ? id.ToString() : $"{id}|{why}";
+
+    private bool DecoyWithinReach(int actor, EscapeState.Decoy d, DecoyRoute.Pose pose, Vector3 seen, int seenStamp, double now, out string why)
     {
-        if (seenStamp == 0) return IsNear(actor, pose.Position, InteractReach); // 옛 클라이언트
+        why = null;
+        if (seenStamp == 0) { bool near = IsNear(actor, pose.Position, InteractReach); if (!near) why = "OutOfReach"; return near; } // 옛 클라이언트
         float age = NetAuthority.AgeOf(seenStamp);
+        float claimAge = GrabKillAuthority.Clock.ClaimAge(actor, seenStamp);   // §108 C2 받는 범위는 보낸 쪽 시계 차이를 지운 값으로
         double seenAt = now - Mathf.Max(0f, age);
         double from = seenAt - NetSecurityRules.GrabRewindWindow;
         float error = manager.Routes.TryGet(d.Id, out _) ? manager.Routes.MinDistance(d.Id, seen, from, now) : Vector3.Distance(seen, pose.Position);
         bool reach = MonsterCouldReach(actor, seen, from, now, seenAt, out float monsterGap, out string dashNote);
-        bool ok = age <= NetSecurityRules.GrabClaimMaxAge && age >= -0.1f && error <= NetSecurityRules.GrabClaimPathTolerance && reach;
+        bool fresh = claimAge <= NetSecurityRules.GrabClaimMaxAge && claimAge >= -0.1f;
+        bool ok = fresh && error <= NetSecurityRules.GrabClaimPathTolerance && reach;
+        why = ok ? null : !fresh ? nameof(NetSecurityRules.GrabVerdict.ClaimTooOld) : error > NetSecurityRules.GrabClaimPathTolerance ? nameof(NetSecurityRules.GrabVerdict.CookieMismatch) : nameof(NetSecurityRules.GrabVerdict.OutOfReach);
         Debug.Log($"[GrabKill] Decoy {d.Id} {(ok ? "caught" : "rejected")}: path error {error:F1} m, now {Vector3.Distance(seen, pose.Position):F1} m apart, " +
-                  $"monster gap {monsterGap:F1} m{dashNote}, age {age * 1000f:F0} ms.");
+                  $"monster gap {monsterGap:F1} m{dashNote}, age {age * 1000f:F0} ms (clock-corrected {claimAge * 1000f:F0} ms).");
         return ok;
     }
 
@@ -1645,7 +1656,8 @@ public sealed class EscapeAuthority
             if (def == null || !def.IsTool || !RoomState.IsMonster(r.Sender)) return RejectThrow(r, ThrowReject.NotAllowed);
             // if (searchReadyAt.TryGetValue(r.Sender, out float searchReady) && Time.time < searchReady - CooldownSlack) return RejectThrow(r, ThrowReject.Cooldown);
             Dictionary<int, float> readyMap = bazooka ? bazookaReadyAt : searchReadyAt;
-            if (readyMap.TryGetValue(r.Sender, out float searchReady) && Time.time < searchReady - CooldownSlack) return RejectThrow(r, ThrowReject.Cooldown);
+            float cooldown = bazooka ? MonsterModifiers.Cooldown(BazookaRules.Cooldown, State) : SearchCooldown;
+            if (ThrowTooSoon(bazooka ? bazookaInterval : searchInterval, readyMap, r, cooldown)) return RejectThrow(r, ThrowReject.Cooldown);
             if (bazooka && !MonsterElevator.PhaseAllows(GamePhaseState.Current)) return RejectThrow(r, ThrowReject.NotAllowed);
         }
         else
@@ -1656,7 +1668,7 @@ public sealed class EscapeAuthority
             def = catalog.Find(State.Items[item].Id);
             if (def == null || !def.IsTool) return RejectThrow(r, ThrowReject.NotHolding);
             if (State.Items[item].Charges <= 0) return RejectThrow(r, ThrowReject.NoCharges);
-            if (toolReadyAt.TryGetValue(r.Sender, out float ready) && Time.time < ready - CooldownSlack) return RejectThrow(r, ThrowReject.Cooldown);
+            if (ThrowTooSoon(toolInterval, toolReadyAt, r, def.Tool.CooldownSeconds)) return RejectThrow(r, ThrowReject.Cooldown);
         }
         ProjectileConfigSO cfg = def.Tool.Projectile;
         if (cfg == null) return RejectThrow(r, ThrowReject.NotAllowed);
@@ -1673,6 +1685,8 @@ public sealed class EscapeAuthority
         float age = NetAuthority.AgeOf(r.Stamp);
         if (r.Stamp == 0 || age < -0.1f || age > ThrowMaxAge) age = 0f;
 
+        GrabIntervalClock usedClock = item >= 0 ? toolInterval : bazooka ? bazookaInterval : searchInterval;
+        if (r.Stamp != 0) usedClock.Record(r.Sender, ThrowStamp(r));
         if (item >= 0)
         {
             toolReadyAt[r.Sender] = Time.time + def.Tool.CooldownSeconds;
@@ -1692,6 +1706,18 @@ public sealed class EscapeAuthority
 
     // 쿨타임 판정 여유(§71 T3): 던진 사람 화면과 방장의 시계·프레임 차이로 딱 맞춰 누른 던지기가 거절되지 않게.
     public const float CooldownSlack = 0.25f;
+
+    // §108 C4: 던진 사람 화면 시각(미래로 꾸민 시각은 그 사람 시계의 '지금'으로 자름).
+    private static int ThrowStamp(EscapeRequest r) =>
+        GrabIntervalClock.EffectiveStamp(r.Stamp, unchecked(GrabKillAuthority.Clock.SenderNowStamp(r.Sender) + GrabKillAuthority.FutureSlackMs));
+
+    // 쿨타임이 아직인가: 던진 사람 시각 기록이 있으면 그 간격으로, 없으면(방장이 막 바뀜·옛 클라이언트) 예전 readyAt(방장 Time.time)으로.
+    private static bool ThrowTooSoon(GrabIntervalClock clock, Dictionary<int, float> readyAt, EscapeRequest r, float cooldown)
+    {
+        float since = r.Stamp != 0 ? clock.SecondsSinceLast(r.Sender, ThrowStamp(r)) : float.MaxValue;
+        if (since != float.MaxValue) return CooldownRules.TooSoon(since, cooldown, CooldownSlack);
+        return readyAt.TryGetValue(r.Sender, out float ready) && Time.time < ready - CooldownSlack;
+    }
 
     // 던지기를 받지 않았다(§71 T1): 던진 사람에게만 이유를 알린다 — 그 화면은 예측 투사체를 바로 지우고 쿨타임을 돌려준다.
     private bool RejectThrow(EscapeRequest r, ThrowReject why)

@@ -131,6 +131,7 @@ public class RoomSceneFollower : MonoBehaviourPunCallbacks
     private void PublishLoadedScene(float now, bool loading)
     {
         if (loading) return;
+        if (RoundStartGate.Waiting()) return;   // §108 L2 판 시작 값이 아직이면 "맵에 들어왔다"고 알리지 않는다(준비 시간이 시작되지 않게)
         Player me = PhotonNetwork.LocalPlayer;
         string active = SceneManager.GetActiveScene().name;
         if (me.CustomProperties.TryGetValue(NetKeys.LoadedScene, out object v) && v as string == active) return;

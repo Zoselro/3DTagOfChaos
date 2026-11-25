@@ -16,12 +16,33 @@ public class MapLayoutRandomizer : MonoBehaviour
     public static MapLayout.Layout Current { get; private set; }
     public static bool Applied { get; private set; }
 
+    // §108 L2: 이 맵에 배치가 있는가(판 시작 값 기다리기가 배치도 기다린다).
+    public static bool InScene { get; private set; }
+    public const float FillAfterSeconds = 1f;   // 방장이 이만큼 기다려도 배치가 없으면(이전 방장이 쓰기 전에 튕김) 새로 뽑아 쓴다
+
     private void Awake()
     {
         Applied = false;
+        InScene = true;
         RememberTilts();
-        Current = MapLayout.FromRoom();
+        if (RoundStartValues.Exempt) { Current = MapLayout.FromRoom(); Apply(Current); return; }   // 오프라인·에디터 시험 방
+        StartCoroutine(ApplyWhenKnown());
+    }
+
+    // 온라인: 배치가 이 PC에 들어올 때까지 기다렸다가 적용한다(그동안 로딩 화면 — RoundStartGate). 무작위로 따로 뽑지 않는다.
+    private System.Collections.IEnumerator ApplyWhenKnown()
+    {
+        float waited = 0f;
+        MapLayout.Layout layout;
+        while (!MapLayout.TryFromRoom(out layout))
+        {
+            if (Photon.Pun.PhotonNetwork.IsMasterClient && waited >= FillAfterSeconds) RoundStartValues.Layout.TryFillAsMaster();
+            waited += Time.unscaledDeltaTime;
+            yield return null;
+        }
+        Current = layout;
         Apply(Current);
+        Debug.Log($"[MapLayout] {gameObject.scene.name}: layout {layout.SubMapOrder}/{layout.MaterialLot} applied after {waited:F2}s{(Photon.Pun.PhotonNetwork.IsMasterClient ? " (master)" : string.Empty)}.");
     }
 
     // §89.20 과일 밭 건물이 씬에 놓인 자세에서 자리(lot) 회전을 뺀 나머지(테스트 맵 정자의 X 90° 등) — 옮길 때 다시 곱해 눕지 않게 한다.
@@ -42,7 +63,7 @@ public class MapLayoutRandomizer : MonoBehaviour
         }
     }
 
-    private void OnDestroy() => Applied = false;
+    private void OnDestroy() { Applied = false; InScene = false; }
 
     public void Apply(MapLayout.Layout l)
     {

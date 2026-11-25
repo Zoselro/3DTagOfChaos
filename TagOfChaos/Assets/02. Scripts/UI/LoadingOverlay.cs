@@ -20,6 +20,7 @@ public class LoadingOverlay : MonoBehaviour
     private float nextRefresh;
     private bool fontApplied;
 
+    public static bool WaitingHost => instance != null && instance.fullScreen != null && instance.fullScreen.activeSelf && RoundStartGate.Waiting(); // §108 시험
     public static bool Showing => instance != null && instance.fullScreen != null && instance.fullScreen.activeSelf; // 시험·로그용
     public static bool Waiting => instance != null && instance.banner != null && instance.banner.activeSelf;
 
@@ -87,13 +88,20 @@ public class LoadingOverlay : MonoBehaviour
         nextRefresh = Time.unscaledTime + RefreshSeconds;
         EscapeTextsSO texts = EscapeTextsSO.Current;
 
-        bool loading = PhotonNetwork.InRoom && PunSceneLoad.IsBusy;
-        if (loading)
+        bool sceneLoading = PhotonNetwork.InRoom && PunSceneLoad.IsBusy;
+        bool waitingHost = !sceneLoading && RoundStartGate.Waiting();   // §108 L2 판 시작 값이 올 때까지 로딩 화면을 그대로
+        bool loading = sceneLoading || waitingHost;
+        if (sceneLoading)
         {
             ApplyFont();
             AsyncOperation op = PunSceneLoad.Current;
             int percent = op != null ? Mathf.RoundToInt(Mathf.Clamp01(op.progress / 0.9f) * 100f) : 0;
             fullText.text = string.Format(texts.loadingMap, percent);
+        }
+        else if (waitingHost)
+        {
+            ApplyFont();
+            fullText.text = texts.waitingHostInfo;
         }
         if (fullScreen.activeSelf != loading) fullScreen.SetActive(loading);
 

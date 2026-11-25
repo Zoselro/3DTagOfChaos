@@ -49,6 +49,8 @@ public class PositionHistory : MonoBehaviour
     {
         if (instance == null || !PhotonNetwork.InRoom) return;
         instance.TrackOf(viewId).Record(sentAt, position);
+        PhotonView view = PhotonView.Find(viewId);   // §108 C1: 보낸 사람의 시계 차이 표본
+        if (view != null) SkewCorrectedClock.Shared.Sample(view.OwnerActorNr, PhotonNetwork.Time, sentAt);
     }
 
     private PositionTrack TrackOf(int id)
@@ -61,7 +63,7 @@ public class PositionHistory : MonoBehaviour
     {
         if (!PhotonNetwork.InRoom)
         {
-            if (tracks.Count > 0) tracks.Clear(); // 방을 나가면 버린다
+            if (tracks.Count > 0) { tracks.Clear(); SkewCorrectedClock.Shared.Clear(); } // 방을 나가면 버린다
             debugPending.Clear();
             return;
         }

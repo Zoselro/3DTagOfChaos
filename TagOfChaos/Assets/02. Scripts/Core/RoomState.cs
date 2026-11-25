@@ -19,11 +19,28 @@ public static class RoomState
         return true;
     }
 
+    // §108 L3: 판 시작 값(시작 버튼 때 방장이 한 번에 쓰는 값)은 방장이면 자기가 방금 쓴 값을 먼저 본다 — 서버가 돌려주기 전(맵이 0.3초 만에 열린다)에
+    // 방장 화면만 값이 비어 배치·스파이·캐릭터 배정을 다르게 읽었다. 나머지 키·방장이 아닌 화면은 예전처럼 방 캐시.
+    private static readonly System.Collections.Generic.HashSet<string> RoundStartKeys = new System.Collections.Generic.HashSet<string>
+    {
+        NetKeys.PrepareEndTime, NetKeys.SpyActorNumbers, NetKeys.CharacterAssignments, NetKeys.MapLayout, NetKeys.GameMapScene,
+    };
+
+    public static bool IsRoundStartKey(string key) => RoundStartKeys.Contains(key);
+
+    public static bool TryGetRaw(string key, out object raw)
+    {
+        raw = null;
+        if (!IsInRoom()) return false;
+        if (RoundStartKeys.Contains(key) && PhotonNetwork.IsMasterClient && AuthorityProps.TryGetExpectedRoom(key, out object mine)) { raw = mine; return raw != null; }
+        return PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(key, out raw) && raw != null;
+    }
+
     public static bool TryGetDouble(string key, out double value)
     {
         value = default;
         if (!IsInRoom()) return false;
-        if (!PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(key, out object raw) || !(raw is double v)) return false;
+        if (!TryGetRaw(key, out object raw) || !(raw is double v)) return false;
         value = v;
         return true;
     }
@@ -41,7 +58,7 @@ public static class RoomState
     {
         value = null;
         if (!IsInRoom()) return false;
-        if (!PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(key, out object raw) || !(raw is int[] v)) return false;
+        if (!TryGetRaw(key, out object raw) || !(raw is int[] v)) return false;
         value = v;
         return true;
     }

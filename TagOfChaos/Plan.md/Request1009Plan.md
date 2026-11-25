@@ -18448,3 +18448,63 @@ public static class IslandTileFloor
 | F3 | 돌진 표시 규칙에 `CrownFence` 추가(채운 울타리는 충돌이 있어 술래 돌진으로 섬 밖에 떨어지지 않게), 미끼·거대 괴물 NavMesh 다시 굽기 | ✅ 미끼 NavMesh 1138 KB·덮음 96 %·놓친 점 0 |
 | F4 | 시험 `Request107Tests`(문길 계산, 채운 울타리 = 원래 종류 이름·울타리마다 벽 하나, 다섯 섬 틈 0, 문길에 울타리 없음) — 처음엔 이름을 `_Fill`로 붙여 `Request1119 AllMaps_EveryDestructibleHasFractureModel`이 실패(조각 모델 없음) → 이름·벽 위치를 고침 + 관련(경사로 꼭대기 통과·건물·탈출구 도달·§103·§104·§106) | ✅ 111/111 |
 | F5 | Play(쿠키): 채운 울타리·막은 틈(26.5°·60.7°·210.7°·330.7°·−99.1°·80.9°)에서 r 80.6~80.7 m에 멈춤(예전 26.5°는 떨어짐). 북쪽 탈출구 문길(30.3°)은 채우기 전후 똑같이 닫힌 문 앞 r 76.1 m(울타리가 문길을 막지 않음) | ✅ Console 경고·예외 0(NetGuard·Stall 기록 제외) |
+
+## §108 멀티 시험(2026-11-25, 3 PC·게임 4개) — 15. 술래 돌진·잡기 취소 · 16. 하늘 빵집 방장 화면만 섬·상자 위치가 다름 · 바주카 쿨타임 — ✅ 구현 완료(C1~C4·L1~L5, 게임 버전 v027)
+
+> 상대방 컴퓨터 1대 / 내 방 컴퓨터 1대 / 내 방 컴퓨터 1대로 게임 2개 — 내 방 컴퓨터들은 같은 IP. 로그: 상대방이 방장일 때 Player.log, 컴퓨터 1·컴퓨터 2(창 2개) Player.log.
+> 15. 술래가 돌진이나 잡기를 했을 때 취소가 되는 현상이 있었는데, 대포 쐈을 때는 잘 잡힘
+> 16. HeavenOfBakery에서 4명이 입장했을 때, 방장 기준에서 3개의 맵 위치와 상자 스폰 위치가 다른 현상
+
+### 108.1 로그로 본 원인
+
+**15 — 잡기 취소: PC마다 서버 시계 추정이 약 0.2초 다르다(같은 IP와 무관)**
+- 방장(상대방 PC) 로그, 마지막 사탕 숲 판(술래 6번 = 컴퓨터 2): 사람 잡기 23번이 모두 `[GrabKill] Rejected (ClaimTooOld) … path error cookie 0.0 / monster 0.0 m, age -167 ~ -212 ms` — 위치는 정확했고 "본 시각"만 방장 시계보다 0.2초 미래. AI 잡기 2번도 같은 이유(`Decoy 28 rejected … age -203 ms`).
+- 술래 쪽(컴퓨터 2): `Grab kill rejected by the master (ClaimTooOld)` 23번 + `(no reason)` 2번(= AI 잡기 거절 알림 `DecoyCatchRejected`, 이유를 안 실음). 잡힌 쿠키 쪽(컴퓨터 1): `rejected by the master (ClaimTooOld)` 19번.
+- 반대 경우(진저브레드, 방장 = 컴퓨터 1·술래 = 상대방 PC): `age +210 ~ +283 ms`로 모두 확정. → 집 PC들의 서버 시계 추정이 상대방 PC보다 약 0.2초 앞선다(집 PC끼리는 맞음).
+- 규칙: `NetSecurityRules.JudgeGrabClaim` — `claimAge > 0.6 s || claimAge < -0.1 s` → ClaimTooOld. 미래 쪽 허용 0.1초가 시계 차이 0.2초보다 작다. `EscapeAuthority.DecoyWithinReach`도 같은 −0.1초.
+- 대포가 잘 맞은 이유: 던지기 판정은 `Mathf.Clamp(AgeOf(stamp), 0, ThrowMaxAge)`로 음수를 0으로 자른다(`EscapeAuthority` 1714줄).
+- §105.4 G1(연속 잡기 간격)의 `GrabIntervalClock.EffectiveStamp`도 "방장 시계보다 미래면 지금으로 자름"이라, 시계가 앞선 술래는 매번 잘려 예전(받은 시각 기준) 방식으로 돌아간다.
+
+**16 — 하늘 빵집 배치: 방장만 자기 PC에서 배치를 따로 뽑았다**
+- 같은 판의 `[RuntimeNavMesh] HeavenOfBakery: layout …` — 방장 `8/0`, 참가자 3창(컴퓨터 1의 3번, 컴퓨터 2의 4·5번) 모두 `21/0`.
+- `GameStartAuthority`가 시작 버튼 때 `AuthorityProps.SetRoom({ PrepareEndTime, GameMapScene, MapLayout, SpyActorNumbers, CharacterAssignments })` 직후 `LoadLevelForRoom`. 방장 화면의 방 속성 캐시는 서버가 돌려줄 때(약 0.1초 이상) 바뀌는데, 맵이 0.3초 안에 열려 `MapLayoutRandomizer.Awake` → `MapLayout.FromRoom()`이 먼저 돈다 → 값이 없으면(대기실 복귀 때 판 값은 지워짐) **이 PC에서 무작위로 뽑는다**. 참가자는 속성을 먼저 받고 맵을 연다(같은 클라이언트의 변경은 보낸 순서대로 도착).
+- 섬 내용(서브 맵)이 다르니 그 위 상자 앵커 위치도 방장 화면만 다르다. 판정은 방장 기준이라 참가자 화면과 어긋난다.
+
+### 108.2 설계(객체지향 4가지)
+
+**15 — 보낸 쪽 시계를 기준으로 "본 뒤 흐른 시간"을 잰다**
+- **추상화** `ISenderClock`: `float ClaimAge(int actor, int seenStamp)` — 그 사람이 "본 시각"이 방장 기준으로 몇 초 전인가.
+- **구현** `SkewCorrectedClock`(캡슐화): 사람마다 "방장이 받은 시각 − 보낸 쪽이 보낸 시각"(위치 패킷마다 — `PositionHistory.RecordRemote`가 이미 보낸 시각을 받는다)의 최근 10초 최솟값 = 전송 시간 + 시계 차이를 기억한다. `ClaimAge = (방장 지금 − seenStamp) − 그 최솟값` → 시계 차이가 빠지고 "본 뒤 보내기까지 + 전송 지연의 흔들림"만 남는다(0 근처). 표본이 없으면(방장 본인·막 들어옴) 예전 계산 + 음수 0으로 자름.
+- **다형성**: `GrabKillAuthority`(사람 잡기)와 `EscapeAuthority.DecoyWithinReach`(AI 잡기)가 같은 `ISenderClock`을 쓴다. 시험은 가짜 시계로.
+- 받는 범위: `ClaimAge`가 −0.1 ~ 0.6초(지금 값 그대로) — 시계 차이가 빠졌으므로 −0.1초로 충분.
+- G1 보완: 연속 잡기 간격은 그대로 술래 화면 시각끼리의 차이(시계 차이와 무관). 자르는 기준만 "방장 지금"이 아니라 "`ISenderClock`으로 고친 시각"으로 — 미래로 꾸민 시각만 잘린다.
+- AI 잡기 거절 알림(`DecoyCatchRejected`)에도 이유를 싣는다(`"{id}|{이유}"` — 옛 클라이언트는 숫자만 읽어 그대로 동작). 술래 로그 `(no reason)` 대신 이유.
+
+**16 — 방장도 방금 쓴 배치를 읽고, 없으면 기다린다**
+- `MapLayout.FromRoom()`: 방장이 마지막으로 보낸 값(`AuthorityProps.TryGetExpectedRoom(NetKeys.MapLayout)`) → 방 캐시 순으로 읽는다(`MonsterRoster.Current`와 같은 방식).
+- 값이 없으면 무작위로 뽑지 않는다: `MapLayoutRandomizer`가 값이 올 때까지 기다렸다가(`OnRoomPropertiesUpdate` 또는 매 프레임 확인, 최대 10초) `Apply`한다. 오프라인·에디터 시험 방만 지금처럼 바로 뽑는다. 기다리는 동안 `Applied = false`라 `RuntimeNavMeshBaker`는 이미 기다린다.
+- **점검**: 시작 버튼 때 같이 쓰는 값(`SpyActorNumbers`, `CharacterAssignments`)을 방장이 맵을 열자마자 읽는 곳이 있는지 — `RoomState` 읽기를 맵 씬의 `Awake/Start`에서 하는 곳을 찾아, 방장이면 `AuthorityProps` 값을 먼저 보도록 공통 함수(`RoomState.TryGetForMaster…`)로 묶는다. 상자 앵커·하늘 대포 표시(`SkyCannonSkin`)·서브 맵 테마(`SubMapTheme`)가 배치를 `Applied` 뒤에 읽는지도 확인.
+
+### 108.3 단계
+
+| 단계 | 내용 | 확인 |
+|---|---|---|
+| C1 | `ISenderClock` + `SkewCorrectedClock`(사람마다 최근 10초 최소 지연), `PositionHistory.RecordRemote`에서 표본 넣기 | ✅ 2026-11-25 `Core/SenderClock.cs` — `ISenderClock`(ClaimAge·SenderNowStamp) ← `SkewCorrectedClock`(사람마다 위치 패킷 '받은 − 보낸' 최근 10초 최솟값), `PositionHistory.RecordRemote`가 표본을 넣고 방을 나가면 비움. 시험 SkewCorrectedClock_* 2개 |
+| C2 | `GrabKillAuthority.Judge`·`EscapeAuthority.DecoyWithinReach`가 `ClaimAge` 사용, `GrabIntervalClock` 자르기 기준 보정 | ✅ `GrabKillAuthority`: 받는 범위는 `Clock.ClaimAge`(시계 차이 뺌), 기록 되돌림(본 시각)은 예전 그대로, 연속 잡기 자르기 기준 = 술래 시계의 '지금' + 0.1초(`FutureSlackMs`). `EscapeAuthority.DecoyWithinReach`도 같은 `Clock`. 로그에 `age … (clock-corrected …)`. Play(실제 Photon 시간, 술래 시계 +0.2초 흉내): 예전 `-190 ms → ClaimTooOld` → 고친 뒤 `-40 ms → Confirmed`, 연속 잡기 시각 그대로 유지 |
+| C3 | AI 잡기 거절 알림에 이유 | ✅ AI 잡기 거절 알림 `"AI번호|이유"`(ClaimTooOld·CookieMismatch·OutOfReach·Trapped·Protected), 술래 로그 `Grab kill rejected by the master (AI 이유)`. 옛 클라이언트는 이유를 읽지 않고 그대로 동작 |
+| C4 | (추가 보고 2026-11-25) **바주카가 나갔는데 터지지 않고, 쿨타임이 돌아와 계속 나가다가 진짜 맞았을 때 쿨타임이 돔** — 로그: 던진 화면 `My Bazooka throw was rejected by the master: Cooldown` 14번 연속. 원인: 방장이 쿨타임을 **처리한 시각(`Time.time`, `bazookaReadyAt`)**으로 잰다 — 앞 던지기가 늦게 처리되면 다음 던지기가 이른 것으로 보여 거절, 던진 화면은 거절 때마다 쿨타임을 돌려받아 예측 로켓을 또 쏨(§105.4 TooSoon과 같은 계열). 고침: 바주카·수색 폭탄·도구 던지기 쿨타임을 던진 사람 화면 시각(`r.Stamp`)끼리 간격으로(`GrabIntervalClock` + `CooldownRules.TooSoon`, 미래 시각은 술래 시계 '지금' + 0.1초로 자름), 기록이 없을 때(방장이 막 바뀜)만 예전 readyAt | ✅ 2026-11-25 시험 ThrowCooldown_UsesTheThrowersStamps(방장이 0.6초 늦게 처리해도 실제 10.05초면 통과, 실제 5초면 Cooldown). Play(사탕 숲, 오프라인 술래): 첫 발 폭발 → 4초 뒤(화면 쿨타임 강제 초기화) `rejected: Cooldown` → 13초 뒤 다시 폭발 |
+| L1 | `MapLayout.FromRoom` — 방장 보낸 값 먼저 | ✅ `RoomState.TryGetRaw` — 판 시작 키(PrepareEndTime·SpyActorNumbers·CharacterAssignments·MapLayout·GameMapScene)는 방장이면 `AuthorityProps`(방금 쓴 값) 먼저 → `TryGetDouble/TryGetIntArray`를 쓰는 모든 곳(스파이 판별·캐릭터 배정·시작 신호·배치)이 같이 고쳐짐. `MapLayout.TryFromRoom` |
+| L2 | `MapLayoutRandomizer` — 값이 없으면 기다렸다 적용(오프라인 예외) | ✅ `MapLayoutRandomizer.ApplyWhenKnown` — 온라인은 배치가 올 때까지 기다렸다 적용(무작위로 따로 뽑지 않음, 오프라인·에디터 예외). 모든 맵: `RoundStartGate.Waiting`이면 로딩 화면에 `방장 정보를 기다리는 중…`(EscapeTextsSO.waitingHostInfo)을 띄우고 맵 도착(LoadedScene)을 알리지 않음(준비 시간이 시작되지 않음). 시간 제한 없음(§108.4) |
+| L3 | 시작 때 쓰는 다른 값(스파이·캐릭터 배정) 맵 진입 직후 읽기 점검·공통 함수 | ✅ `Core/RoundStartValues.cs` — `IRoundStartRequirement` ← `RoomKeyRequirement`(채울 수 없음: 준비 끝 시각·스파이·캐릭터 배정) ← `MapLayoutRequirement`(방장이 1초 기다려도 없으면 새로 뽑아 씀 = 이어받은 방장이 채움). 점검 결과: 맵 진입 직후 읽는 곳 — `CharacterAssignment.Get`(스폰), `RoomState.IsSpy`(HUD·음악·규칙), `EscapeManager.CanInitialize`(시작 신호), `MapLayoutRandomizer` — 모두 L1의 `RoomState` 경로로 고쳐짐 |
+| L4 | Play 재현: `PositionHistory.DebugRemoteLatency`·시계 차이 흉내로 원격 술래 +0.2초 잡기 확정 / 방장 캐시를 비운 채 하늘 빵집 시작 → 방장·참가자 같은 배치 | ✅ Play(하늘 빵집, `RoundStart.ForceWait`로 오프라인 방을 온라인처럼): 배치 없음 → 기다림 → 방장이 `Map layout was missing — the master rolled a new one` → `layout 16/0 applied (master)`, 방 값 16,0 = 적용 값 = NavMesh 값. 잡기 시계: 위 C2 |
+| L5 | EditMode 전체, 계획서 표 갱신. 다음 멀티 시험에서 하늘 빵집 `layout` 줄이 모든 PC에서 같은지, `ClaimTooOld`가 사라졌는지 확인 | ✅ 2026-11-25 EditMode 623 통과(원래 있던 실패 2개: Request1107 SpawnChance·Request1122 BakeryPaint), Request108Tests 6개, 컴파일 오류·Console 경고 0, 게임 버전 **v027**. 도중 하늘 빵집 씬이 다른 저장으로 채운 울타리 4개가 빠져 있어(Request107 실패 18/22) `HobRimFenceFill`을 다시 돌려 22개로 복구. **다음 멀티 시험에서 확인**: 모든 PC 로그의 `[MapLayout] … layout` 줄이 같은지, `ClaimTooOld`·바주카 `Cooldown` 연속 거절이 사라졌는지(새 로그에는 `clock-corrected` 나이가 찍힌다) |
+
+### 108.4 확정(2026-11-25 사용자 답)
+
+| 항목 | 확정 |
+|---|---|
+| 판 시작 값이 안 왔을 때 | **하늘 빵집뿐 아니라 모든 맵**: 판 시작 값(`MapLayout`(배치가 있는 맵), `SpyActorNumbers`, `CharacterAssignments`, `PrepareEndTime`)이 이 PC에 들어올 때까지 **로딩 화면에서 기다린다**. 시간 제한으로 직접 뽑지 않는다 — 끝내 안 오면 로딩에서 멈출 수 있다(오프라인·에디터 시험 방만 예외) |
+| 방장이 튕긴 뒤 | **이어받은 방장의 값을 따른다**: 값은 방 속성에 남아 있으므로 모두 그 값을 쓴다. 이전 방장이 값을 쓰기 전에 튕겼다면 새 방장이 값을 뽑아 쓰고, 기다리던 모든 PC(새 방장 포함)는 그 값으로 적용한다 |
+| 게임 버전 | **v026 → v027**(모든 PC가 같은 새 빌드여야 서로 방이 보인다) |
+
+단계 보정: L2 = "값이 올 때까지 로딩 화면에서 기다림(모든 맵, 시간 제한 없음)", L3 = "시작 값 기다리기를 공통으로(`IRoundStartValues` — 맵마다 필요한 값 목록) + 방장 교체 시 새 방장이 빈 값을 채움", L4에 "방장이 값 쓰기 전 튕김 → 새 방장 값으로 모두 같은 배치" 재현 추가, L5에 버전 v027.

@@ -41,7 +41,16 @@ public static class MapLayout
         ? new Layout { SubMapOrder = Mathf.Clamp(v[0], 0, Permutations.Length - 1), MaterialLot = Mathf.Clamp(v[1], 0, LotCount - 1) }
         : default;
 
-    // 방 밖(에디터 테스트 모드)이거나 값이 없으면 이 기계에서 뽑는다.
+    // 방 밖(에디터 테스트 모드)·오프라인 방에서만 쓴다: 값이 없으면 이 기계에서 뽑는다.
     public static Layout FromRoom() =>
-        RoomState.TryGetIntArray(NetKeys.MapLayout, out int[] v) ? Decode(v) : Decode(Roll(new System.Random()));
+        TryFromRoom(out Layout l) ? l : Decode(Roll(new System.Random()));
+
+    // §108 L1: 방장은 자기가 방금 쓴 값을 먼저(서버 응답 전에도), 그 밖에는 방 캐시. 없으면 false — 온라인에서는 올 때까지 기다린다(MapLayoutRandomizer).
+    public static bool TryFromRoom(out Layout layout)
+    {
+        layout = default;
+        if (!RoundStartValues.TryGetIntArray(NetKeys.MapLayout, out int[] v) || v.Length < 2) return false;
+        layout = Decode(v);
+        return true;
+    }
 }

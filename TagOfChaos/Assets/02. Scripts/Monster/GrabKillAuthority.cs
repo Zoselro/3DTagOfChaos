@@ -10,7 +10,10 @@ using UnityEngine.SceneManagement;
 // 피해자의 HitCount·DeathCause와 괴물의 CatchCount를 쓴다(쓰기는 AuthorityProps — 남이 바꾸면 RoomPropertyGuard가 되돌린다).
 public static class GrabKillAuthority
 {
-    private static readonly GrabIntervalClock interval = new GrabIntervalClock(); // §105.4 G1: 연속 잡기 간격 = 술래 화면 서버 시각 기준
+    private static readonly GrabIntervalClock interval = new GrabIntervalClock();
+    // §108 C1: 보낸 쪽 시계 차이를 지우는 시계(시험에서 가짜로 바꿔 끼운다).
+    public static ISenderClock Clock = SkewCorrectedClock.Shared;
+    public const int FutureSlackMs = 100;   // 받는 범위(−0.1초)와 같은 여유 — 시계 추정이 가장 빠른 전송만큼 늦게 읽혀 진짜 시각이 잘리지 않게 // §105.4 G1: 연속 잡기 간격 = 술래 화면 서버 시각 기준
     private static readonly Dictionary<int, int> catches = new Dictionary<int, int>();
     private static readonly HashSet<int> confirmedVictims = new HashSet<int>(); // 이번 씬에서 확정한 피해자 — 캐시 반영 전 이중 확정 방지(research.md V-11)
 
@@ -66,7 +69,7 @@ public static class GrabKillAuthority
             Debug.LogWarning($"[GrabKill] Rejected (dodging): monster actor {sender.ActorNumber} -> actor {victim.ActorNumber}.");
             return false;
         }
-        int stamp = claim.Valid ? GrabIntervalClock.EffectiveStamp(claim.SeenStamp, NetAuthority.Stamp) : NetAuthority.Stamp;
+        int stamp = claim.Valid ? GrabIntervalClock.EffectiveStamp(claim.SeenStamp, unchecked(Clock.SenderNowStamp(monsterActor) + FutureSlackMs)) : NetAuthority.Stamp;   // §108 C2: 술래 시계로 본 '지금'보다 미래만 자른다
         float since = interval.SecondsSinceLast(monsterActor, stamp);
         var trigger = monster.GetComponent<MonsterGrabKillTrigger>();
         GameSettingsSO settings = GameSettings.Current;
@@ -114,8 +117,9 @@ public static class GrabKillAuthority
         if (claim.Valid && PositionHistory.TryGet(cookie.View.ViewID, out PositionTrack cookieTrack)
                         && PositionHistory.TryGet(monster.View.ViewID, out PositionTrack monsterTrack))
         {
-            float age = NetAuthority.AgeOf(claim.SeenStamp);
-            LastClaimAge = age;
+            float age = NetAuthority.AgeOf(claim.SeenStamp);                       // 기록 되돌림(본 시각)은 예전 그대로
+            float claimAge = Clock.ClaimAge(monster.View.OwnerActorNr, claim.SeenStamp);   // §108 C2 받는 범위는 시계 차이를 지운 값으로
+            LastClaimAge = claimAge;
             double now = NetAuthority.Time;
             double seenAt = now - Mathf.Max(0f, age);
             double from = seenAt - NetSecurityRules.GrabRewindWindow;
@@ -136,8 +140,8 @@ public static class GrabKillAuthority
                     dashNote = $", dash path {dashError:F1} m";
                     monsterError = Mathf.Min(monsterError, dashError);
                 }
-                detail = $"seen {Flat(claim.Cookie - claim.Monster):F1} m, now {nowDistance:F1} m, path error cookie {cookieError:F1} / monster {monsterError:F1} m{dashNote}, age {age * 1000f:F0} ms";
-                return NetSecurityRules.JudgeGrabClaim(claim.Monster, claim.Cookie, reach, maxHeight, age, cookieError, monsterError);
+                detail = $"seen {Flat(claim.Cookie - claim.Monster):F1} m, now {nowDistance:F1} m, path error cookie {cookieError:F1} / monster {monsterError:F1} m{dashNote}, age {age * 1000f:F0} ms (clock-corrected {claimAge * 1000f:F0} ms)";
+                return NetSecurityRules.JudgeGrabClaim(claim.Monster, claim.Cookie, reach, maxHeight, claimAge, cookieError, monsterError);
             }
         }
 

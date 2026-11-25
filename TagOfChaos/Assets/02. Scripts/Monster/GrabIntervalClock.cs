@@ -6,6 +6,7 @@ using System.Collections.Generic;
 // 술래가 보낸 시각은 방장이 받은 시각보다 미래일 수 없게 자른다 — 시각을 꾸며 간격을 늘리지 못한다(너무 오래된 요청은 ClaimTooOld가 거절).
 public sealed class GrabIntervalClock
 {
+    // §108 C4: 던지기(바주카·수색 폭탄·도구) 쿨타임도 같은 시계를 쓴다(CooldownRules.TooSoon).
     private readonly Dictionary<int, int> lastStamp = new Dictionary<int, int>();
 
     // 간격 계산에 쓸 시각: 술래가 본 시각, 단 지금(방장이 받은 시각)보다 늦으면 지금.
@@ -18,4 +19,10 @@ public sealed class GrabIntervalClock
     public void Record(int monsterActor, int stamp) => lastStamp[monsterActor] = stamp;
 
     public void Clear() => lastStamp.Clear();
+}
+
+// 쿨타임 판정(순수 계산 — 시험): 직전 승인 뒤 지난 초가 쿨타임 − 여유보다 짧으면 너무 이르다.
+public static class CooldownRules
+{
+    public static bool TooSoon(float sinceLast, float cooldown, float slack) => sinceLast < cooldown - slack;
 }
