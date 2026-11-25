@@ -1,9 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 
 // 미리 구운 무너지는 애니메이션 틀기(Request1009Plan.md §82). 실행 중 물리 없음 — 매번·모든 화면에서 같은 모습.
 // - 원본 노드(ModelRoot)의 세계 위치·회전·크기를 가진 감싸개 아래에 조각 모델을 원래 크기 그대로 놓고, 프레임마다
-//   AnimationClip.SampleAnimation으로 그 시각의 자세를 넣는다(Animator·컨트롤러 없음. 애니메이션 경로 = 조각 모델 뿌리 기준).
+//   그 시각의 자세를 넣는다(애니메이션 경로 = 조각 모델 뿌리 기준). §109 D: 예전 AnimationClip.SampleAnimation은 Generic 클립을 Animator 없이
+//   빌드에서 재생하지 못했다(에디터에서만 움직임 → 멀티·빌드에서 조각이 제자리). 이제 Animator + Playable을 손으로 Evaluate한다(IFractureSampler).
 //   애니메이션이 모델 뿌리 값을 써도 감싸개 덕분에 자리는 그대로다.
 // - Hold ≥ 0(소품·텐트·마녀 대상): 끝난 뒤 Hold초 두었다가 조각이 작아지며 사라지고, 같은 종류의 다음 물체가 다시 쓴다(풀).
 // - Hold < 0(건물·술래방): 끝난 자세로 멈춘다(Finished) — DestructionPresenter가 큰 잔해만 남기고 나머지를 지운다.
@@ -21,6 +24,7 @@ public sealed class FracturePlayer : MonoBehaviour
     public bool Finished => phase != Phase.Play;
     public float Length => Clip != null ? Clip.length : 0f;
 
+    private IFractureSampler sampler;   // §109 D 빌드에서도 움직이는 재생
     private Transform[] parts;
     private Vector3[] partScales;
     private Phase phase = Phase.Done;
@@ -41,6 +45,7 @@ public sealed class FracturePlayer : MonoBehaviour
         p.transform.localScale = at.lossyScale;
         for (int i = 0; i < p.parts.Length; i++) if (p.parts[i] != null) p.parts[i].localScale = p.partScales[i];
         p.Clip = set.ClipFor(p.Model.transform.InverseTransformDirection(worldPush));
+        p.sampler.SetClip(p.Clip);
         p.gameObject.SetActive(true);
         p.start = Time.time;
         p.phase = Phase.Play;
@@ -54,6 +59,7 @@ public sealed class FracturePlayer : MonoBehaviour
         var p = wrap.AddComponent<FracturePlayer>();
         p.Set = set;
         p.Model = Instantiate(set.Model, wrap.transform, false);
+        p.sampler = new PlayableFractureSampler(p.Model);
         var list = new List<Transform>();
         foreach (Renderer r in p.Model.GetComponentsInChildren<Renderer>()) list.Add(r.transform);
         p.parts = list.ToArray();
@@ -66,8 +72,10 @@ public sealed class FracturePlayer : MonoBehaviour
 
     private void Sample(float t)
     {
-        if (Clip != null && Model != null) Clip.SampleAnimation(Model, Mathf.Clamp(t, 0f, Clip.length));
+        if (Clip != null && Model != null) sampler.Sample(Mathf.Clamp(t, 0f, Clip.length));
     }
+
+    private void OnDestroy() => sampler?.Dispose();
 
     private void Update()
     {
@@ -101,4 +109,55 @@ public sealed class FracturePlayer : MonoBehaviour
 
     // 시험용: 풀에 든 수
     public static int Pooled(FracturedModelSO set) => set != null && pool.TryGetValue(set, out Stack<FracturePlayer> s) ? s.Count : 0;
+}
+
+// §109 D 조각 애니메이션의 한 시각 자세를 넣는 방법(추상화) — 시험·다른 재생 방식으로 바꿀 수 있게.
+public interface IFractureSampler : System.IDisposable
+{
+    void SetClip(AnimationClip clip);
+    void Sample(float time);
+}
+
+// 빌드에서도 되는 방법: 조각 모델 뿌리에 Animator(컨트롤러 없음)를 붙이고, 손으로 돌리는 PlayableGraph에 클립을 꽂아 Evaluate.
+public sealed class PlayableFractureSampler : IFractureSampler
+{
+    private readonly Animator animator;
+    private PlayableGraph graph;
+    private AnimationPlayableOutput output;
+    private AnimationClipPlayable playable;
+    private AnimationClip clip;
+
+    public PlayableFractureSampler(GameObject model)
+    {
+        animator = model.GetComponent<Animator>();
+        if (animator == null) animator = model.AddComponent<Animator>();
+        animator.applyRootMotion = false;
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        graph = PlayableGraph.Create("Fracture_" + model.name);
+        graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+        output = AnimationPlayableOutput.Create(graph, "Fracture", animator);
+    }
+
+    public void SetClip(AnimationClip c)
+    {
+        if (c == clip && playable.IsValid()) return;
+        if (playable.IsValid()) playable.Destroy();
+        clip = c;
+        if (c == null) return;
+        playable = AnimationClipPlayable.Create(graph, c);
+        playable.SetApplyFootIK(false);
+        output.SetSourcePlayable(playable);
+    }
+
+    public void Sample(float time)
+    {
+        if (!graph.IsValid() || !playable.IsValid()) return;
+        playable.SetTime(time);
+        graph.Evaluate();
+    }
+
+    public void Dispose()
+    {
+        if (graph.IsValid()) graph.Destroy();
+    }
 }

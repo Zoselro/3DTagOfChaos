@@ -19277,3 +19277,12 @@ public void ShowTab(int tab)   // 탭 버튼 OnClick(0·1·2)
 | C·F 소리 | 수색 폭탄 기침(캐릭터 0·3) + 뛰기·걷기 | 기본 쿠키 = CoughCookie, 에이드 공주 = CoughAde, 뛰기 = 새 CookieStep_1~6, 걷기 = 소리 없음 |
 | R·K 대기실 녹음기 | (109.17) 지급·들기·입에 대기·누름/뗌/5초 저장 | 통과. 남의 화면 표시는 같은 속성(LTool·LRec) 경로라 내 화면에서 확인한 것과 같다 |
 - Console 오류·경고 없음.
+
+### 109.19 멀티(빌드)에서 파편이 안 날던 원인 확정·수정(2026-11-26) ✅
+
+- **원인**: §82(2026-11-16 커밋 `b97e8ed`, v024)부터 조각은 Blender로 구운 Generic 클립을 `AnimationClip.SampleAnimation`으로 틀었다. 이 함수는 **Animator 없는 Generic 클립을 빌드에서 재생하지 못한다**(Unity 경고 "Non-Legacy animations cannot be sampled outside the Editor without an Animator"). 에디터(오프라인 시험)에서만 움직여서 멀티(빌드)에서는 조각이 제자리에 서 있었다. 그 전(큐브 조각, `29b7194`까지)은 직접 움직여 빌드에서도 날았다.
+- **확인**: 시험 빌드(`FractureSelfTest`, CHO_Shed) — `SampleAnimation` 0.000 m, Playable 5.480 m.
+- 멀티 로그(v028)로 다른 후보는 제외: 물체 목록 지문 5대 같음(`a68d1210`), 조각 모델 26/26 미리 읽음(느린 방장 PC 10.8초 — 예전 3초 대기였다면 먼지만 났을 것, 미리 읽기는 유지), 카메라 문제 없음.
+- **수정**: `FracturePlayer`에 `IFractureSampler` / `PlayableFractureSampler` — 조각 모델 뿌리에 Animator(컨트롤러 없음) + 손으로 돌리는 PlayableGraph(`AnimationClipPlayable`)에 클립을 꽂아 `Evaluate`. 방향별 클립은 바꿀 때 Playable만 갈아 끼움, 지워질 때 그래프 정리.
+- 시험: 에디터 Play Mode `FracturePlayer` CHO_Shed 1.5초 뒤 조각 5.43 m 이동, `Request1119Tests` 7/7.
+- 빌드 확인(2026-11-26): 시험 빌드에서 게임 코드 `FracturePlayer`가 1.5초 뒤 조각 5.535 m 이동 → **빌드에서도 파편 날아감 확정**. 시험용 스크립트(`FractureSelfTest`·`FractureBuildCheck`)는 지움(휴지통). 시험 빌드 폴더 `_CleanupBackup/FractureBuildTest`(3.3 GB)는 Unity MCP 안전장치가 폴더 삭제를 막아 사용자가 직접 지움.
