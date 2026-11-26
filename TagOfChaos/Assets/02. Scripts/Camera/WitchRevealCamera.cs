@@ -72,23 +72,28 @@ public class WitchRevealCamera : MonoBehaviour
         rotation = Quaternion.Slerp(ownRot, look, Mathf.Clamp01(w * 2f));
     }
 
-    // 거대 괴물 등장(§64.7): 나오는 곳 앞 위에서 마법진을 내려다보다가(GiantCircle), 땅 가까이로 내려와 솟아오르는 괴물을 올려다본다(GiantReveal).
-    public const float GiantCircleBack = 20f, GiantCircleUp = 13f;
-    public const float GiantRevealBack = 22f, GiantRevealEye = 3f;
+    // 거대 괴물 등장(§64.7 → §113): 세운 마법진 정면에서 그려지는 마법진 전체(가로 가시까지 약 22 m)를 보다가(GiantCircle),
+    // 조금 뒤·아래로 물러나 마법진을 통과해 걸어 나오는 괴물을 본다(GiantReveal — 괴물이 카메라 쪽으로 온다).
+    public const float GiantCircleBack = 20f, GiantCircleUp = 0.8f;   // 마법진 가운데에서 앞으로, 가운데보다 위로
+    public const float GiantRevealBack = 22f, GiantRevealEye = 3f;    // 다 나온 자리(나오는 곳)에서 앞으로, 땅에서 눈높이
     public const float GiantMoveSeconds = 1f;
+
+    public static Vector3 GiantPortalCenter(Vector3 spawn, float yaw) =>
+        PortalPassage.ExitPortal(spawn, yaw) + Vector3.up * PortalPassage.CenterHeight;
 
     public static void GiantCirclePose(Vector3 spawn, float yaw, out Vector3 position, out Quaternion rotation)
     {
-        Vector3 dir = GiantRules.Forward(yaw);
-        position = spawn + dir * GiantCircleBack + Vector3.up * GiantCircleUp;
-        rotation = Quaternion.LookRotation(spawn - position, Vector3.up);
+        Vector3 center = GiantPortalCenter(spawn, yaw);
+        position = center + GiantRules.Forward(yaw) * GiantCircleBack + Vector3.up * GiantCircleUp;
+        rotation = Quaternion.LookRotation(center - position, Vector3.up);
     }
 
     public static void GiantRevealPose(Vector3 spawn, float yaw, float reveal, out Vector3 position, out Quaternion rotation)
     {
         Vector3 dir = GiantRules.Forward(yaw);
         position = spawn + dir * GiantRevealBack + Vector3.up * GiantRevealEye;
-        Vector3 look = spawn + Vector3.up * Mathf.Lerp(1.5f, GiantRules.Height * 0.6f, Mathf.SmoothStep(0f, 1f, reveal));
+        Vector3 head = PortalPassage.Exiting(spawn, yaw, reveal) + Vector3.up * (GiantRules.Height * 0.55f);
+        Vector3 look = Vector3.Lerp(GiantPortalCenter(spawn, yaw), head, Mathf.SmoothStep(0f, 1f, reveal));
         rotation = Quaternion.LookRotation(look - position, Vector3.up);
     }
 
@@ -416,3 +421,4 @@ public class WitchRevealCamera : MonoBehaviour
         EndFinaleLook();
     }
 }
+

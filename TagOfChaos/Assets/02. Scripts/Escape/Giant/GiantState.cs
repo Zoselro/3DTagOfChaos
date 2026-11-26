@@ -48,7 +48,7 @@ public struct GiantState
         public Vector3 Position;
         public float Yaw;
         public float Speed;     // 지금 걷는 속도(멈췄으면 0)
-        public float Sink;      // 땅속으로 들어간 정도(0 = 땅 위, 1 = 다 들어감) — 층 이동
+        public float Sink;      // 층 이동: 마법진 속으로 들어간 정도(0 = 밖, 1 = 다 들어감 — §113 세운 마법진을 걸어서 지나감, 예전엔 땅속)
     }
 
     // 지금 자세(순수 계산). walkStart = 걷기 시작(마녀 걷기와 같다), timeAttackSeconds = 방장이 정한 마녀 시간.

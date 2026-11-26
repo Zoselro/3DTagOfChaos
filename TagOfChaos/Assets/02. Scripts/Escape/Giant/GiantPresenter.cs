@@ -7,11 +7,11 @@ using UnityEngine.Playables;
 
 // 거대 괴물 연출(모든 화면, Request1009Plan.md §64.5·64.7). EscapeManager.Start가 붙인다. 위치·동작·마법진은 모두
 // 방 속성(NetKeys.Giant = GiantState, 마녀 시각)과 공통 시계로 계산해 모든 화면이 같다.
-// - 등장: 마법진(원 → 별, GiantRules.CircleSeconds) → 괴물이 마법진에서 솟아오르며 서서히 나타남(RevealSeconds) → 마법진 사라짐.
+// - 등장(§113): 세운 마법진(눈 → 가시 → 금 → 구체 → 시럽, GiantRules.CircleSeconds) → 괴물이 마법진을 통과해 걸어 나옴(RevealSeconds, 면 뒤는 잘라 그림) → 마법진 사라짐.
 // - 걷기: GiantState 길. Walk 동작은 이동 속도에 맞춰 빨라진다(GiantRules.WalkAnimRate — 발이 미끄러지지 않게). 발 넷(Foot_FL·FR·BL·BR)이 땅에 닿을 때마다(FootstepClock — 동작 박자 FootGaits.GiantWalk) 그 발에서 쿵 소리(앞발은 흔들림도),
 //   걸어간 자리에 시럽 웅덩이. 모델의 제자리걸음용 Puddle 뼈는 숨긴다(실제로 움직이면 발밑에서 미끄러져 보였다).
 // - 밟기: StompAt부터 Monster_Stomp(0.9초)을 그 시각에 맞춰 재생, 발이 닿는 순간 쿵·흔들림·먼지.
-// - 층 이동: 마법진에서 가라앉고 다른 곳 마법진에서 솟아오른다. 마녀가 도착하면(걷기 끝) 0.5초 동안 사라진다.
+// - 층 이동(§113): 몸 앞에 선 마법진으로 걸어 들어가고, 다른 곳 마법진에서 걸어 나온다(GiantState.Sink 0→1 = 들어간 정도). 마녀가 도착하면(걷기 끝) 0.5초 동안 사라진다.
 // 동작은 Animator 컨트롤러 없이 PlayableGraph(Idle·Walk·Stomp 섞기)로 돌려 시각을 직접 정한다.
 public class GiantPresenter : MonoBehaviourPunCallbacks
 {
@@ -21,7 +21,6 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     private const float StepShakeNear = 0.12f, StepShakeRange = 30f, StepShakeSeconds = 0.25f;
     private const float StompShakeNear = 0.45f, StompShakeRange = 45f, StompShakeSeconds = 0.5f;
     private const float DripInterval = 0.7f;
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
 
     public static GiantPresenter Current { get; private set; }
 
@@ -29,9 +28,7 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     private GiantSettingsSO settings;
     private Transform root, model;
     private Renderer[] renderers = new Renderer[0];
-    private Material[][] opaqueMaterials, fadeMaterials;
-    private Color[][] baseColors;
-    private bool fading;
+    private GiantSkin skin;
     private readonly List<Transform> puddleBones = new List<Transform>();
     private Transform head;
     private readonly Transform[] feet = new Transform[4];               // FootGaits.GiantWalk.Feet 순서
@@ -45,7 +42,7 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     private AnimationClipPlayable idlePlayable, walkPlayable, stompPlayable;
     private float idleTime, walkTime, wIdle = 1f, wWalk, wStomp;
 
-    private GiantSummonCircle introCircle, warpFromCircle, warpToCircle;
+    private MixedSummonPortal introPortal, warpFromPortal, warpToPortal;
     private GiantState state;
     private bool hasState;
     private float yaw;
@@ -68,7 +65,7 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     {
         if (graph.IsValid()) graph.Destroy();
         if (Current == this) Current = null;
-        DestroyMaterials(fadeMaterials);
+        skin?.Destroy();
     }
 
     public override void OnRoomPropertiesUpdate(Hashtable changed)
@@ -93,28 +90,27 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
         double now = PhotonNetwork.Time;
         double walkStart = WitchTimeline.WalkStart(appearAt);
         double walkEnd = WitchTimeline.WalkEnd(appearAt);
-        UpdateIntroCircle(now, appearAt);
-        UpdateWarpCircles(now);
+        UpdateIntroPortal(now, appearAt);
+        UpdateWarpPortals(now);
 
-        // 보이는 정도: 솟아오르며 나타남 → (마녀 도착) 사라짐
+        // 보이는 정도: 마법진을 지나 나옴 → (마녀 도착) 사라짐
         float reveal = GiantRules.RevealProgress(now, appearAt);
         float vanish = now >= walkEnd ? Mathf.Clamp01((float)(now - walkEnd) / VanishSeconds) : 0f;
         if (reveal <= 0f || vanish >= 1f) { SetBodyVisible(false); return; }
         SetBodyVisible(true);
 
         GiantState.Pose pose = state.Sample(now, walkStart, RoomState.TimeAttackSeconds());
-        float rise = (1f - Mathf.SmoothStep(0f, 1f, reveal)) * GiantRules.Height * 0.9f;
-        float sink = pose.Sink * GiantRules.Height * 1.05f;
-        if (pose.Sink > 0f || reveal < 1f) snap.Reset();   // 솟거나 가라앉는 동안은 새 자리에서 바로 맞춘다
-        root.position = snap.Apply(pose.Position, Time.deltaTime) - Vector3.up * (rise + sink);   // §99.1
+        GiantPassage passage = Passage(now, reveal, pose);
+        if (passage.Active) { snap.Reset(); pose.Speed = passage.Speed; }   // 지나가는 동안은 새 자리에서 바로 맞춘다
+        root.position = snap.Apply(passage.Active ? passage.Body : pose.Position, Time.deltaTime);   // §99.1
         yaw = placed ? Mathf.MoveTowardsAngle(yaw, pose.Yaw, TurnSpeed * Time.deltaTime) : pose.Yaw;
         placed = true;
         root.rotation = Quaternion.Euler(0f, yaw, 0f);
-        SetAlpha(Mathf.Min(reveal, 1f - vanish, 1f - pose.Sink * 0.85f));
+        skin.Apply(1f - vanish, passage.Active, passage.Plane);
 
         Animate(now, pose);
         double stompT = state.StompAt > 0 ? now - state.StompAt : -1;
-        stepping = pose.Speed > 0f && pose.Sink <= 0f && !(stompT >= 0 && stompT < GiantRules.StompSeconds); // 밟기·가라앉기 중에는 발소리 없음
+        stepping = pose.Speed > 0f && !(stompT >= 0 && stompT < GiantRules.StompSeconds); // 밟기 중에는 발소리 없음(마법진을 지나며 걷는 동안은 남)
         if (pose.Speed > 0f) Footsteps(pose);
         StompImpact(now);
     }
@@ -207,33 +203,62 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
         if (k > 0f) CameraShake.Add(near * k, seconds);
     }
 
-    // ---------------- 마법진 ----------------
+    // ---------------- 마법진(§113 세운 마법진) ----------------
 
-    private void UpdateIntroCircle(double now, double appearAt)
+    // 지금 마법진을 지나가는 중이면 몸 자리·자르는 면·걷는 속도(등장 걸어 나오기, 층 이동 들어가기·나오기)
+    private struct GiantPassage
     {
-        if (introCircle == null) return;
-        introCircle.transform.SetPositionAndRotation(state.Spawn, Quaternion.Euler(0f, state.SpawnYaw, 0f));
-        float fade = 1f - Mathf.Clamp01((float)(now - GiantRules.RevealEnd(appearAt)) / GiantRules.CircleFadeSeconds);
-        introCircle.Set(GiantRules.CircleRingProgress(now, appearAt), GiantRules.CircleStarProgress(now, appearAt), fade);
+        public bool Active;
+        public Vector3 Body;
+        public Vector4 Plane;
+        public float Speed;
     }
 
-    // 가라앉는 곳: 0~1초 그려짐, 가라앉은 뒤(2.5초) 1초 사라짐. 솟아오르는 곳: 2.5~3.5초 그려짐, 다 솟은 뒤(5초) 1초 사라짐.
-    private void UpdateWarpCircles(double now)
+    private GiantPassage Passage(double now, float reveal, GiantState.Pose pose)
     {
-        if (warpFromCircle == null) return;
+        if (reveal < 1f)
+            return new GiantPassage
+            {
+                Active = true, Body = PortalPassage.Exiting(state.Spawn, state.SpawnYaw, reveal), Plane = introPortal.ClipPlane,
+                Speed = PortalPassage.Speed(GiantRules.RevealSeconds),
+            };
         double w = state.WarpAt > 0 ? now - state.WarpAt : -1;
-        DrawWarp(warpFromCircle, state.WarpFrom, w, 0.0);
-        DrawWarp(warpToCircle, state.WarpTo, w, GiantRules.WarpSinkSeconds);
+        if (w < 0 || w >= GiantRules.WarpSeconds) return default;
+        bool entering = w < GiantRules.WarpSinkSeconds;
+        float k = entering ? pose.Sink : 1f - pose.Sink;              // 들어간 정도 / 나온 정도
+        bool walking = k > 0f && k < 1f;
+        float passSpeed = walking ? PortalPassage.Speed(GiantRules.WarpSinkSeconds - 1f) : 0f;
+        return entering
+            ? new GiantPassage { Active = true, Body = PortalPassage.Entering(state.WarpFrom, pose.Yaw, k), Plane = warpFromPortal.ClipPlane, Speed = passSpeed }
+            : new GiantPassage { Active = true, Body = PortalPassage.Exiting(state.WarpTo, state.WarpYaw, k), Plane = warpToPortal.ClipPlane, Speed = passSpeed };
     }
 
-    private static void DrawWarp(GiantSummonCircle circle, Vector3 at, double w, double start)
+    private void UpdateIntroPortal(double now, double appearAt)
+    {
+        if (introPortal == null) return;
+        introPortal.Place(PortalPassage.ExitPortal(state.Spawn, state.SpawnYaw), state.SpawnYaw);
+        float fade = 1f - Mathf.Clamp01((float)(now - GiantRules.RevealEnd(appearAt)) / GiantRules.CircleFadeSeconds);
+        introPortal.Set(GiantRules.PortalDrawProgress(now, appearAt), fade);
+    }
+
+    // 들어가는 곳: 0~1초 그려짐(몸 앞, 몸 쪽을 봄), 다 들어간 뒤(2.5초) 1초 사라짐. 나오는 곳: 2.5~3.5초 그려짐, 다 나온 뒤(5초) 1초 사라짐.
+    private void UpdateWarpPortals(double now)
+    {
+        if (warpFromPortal == null) return;
+        double w = state.WarpAt > 0 ? now - state.WarpAt : -1;
+        warpFromPortal.Place(PortalPassage.EnterPortal(state.WarpFrom, state.Yaw), PortalPassage.EnterPortalYaw(state.Yaw));
+        warpToPortal.Place(PortalPassage.ExitPortal(state.WarpTo, state.WarpYaw), state.WarpYaw);
+        DrawWarp(warpFromPortal, w, 0.0);
+        DrawWarp(warpToPortal, w, GiantRules.WarpSinkSeconds);
+    }
+
+    private static void DrawWarp(MixedSummonPortal portal, double w, double start)
     {
         double t = w - start;
-        if (w < 0 || t < 0 || t > GiantRules.WarpSinkSeconds + 1.0) { circle.Set(0f, 0f, 0f); return; }
-        circle.transform.position = at;
-        float ring = Mathf.Clamp01((float)(t / 0.5)), star = Mathf.Clamp01((float)((t - 0.5) / 0.5));
+        if (w < 0 || t < 0 || t > GiantRules.WarpSinkSeconds + 1.0) { portal.Set(0f, 0f); return; }
+        float draw = Mathf.Clamp01((float)(t / GiantRules.WarpPortalDrawSeconds));
         float alpha = 1f - Mathf.Clamp01((float)(t - GiantRules.WarpSinkSeconds));
-        circle.Set(ring, star, alpha);
+        portal.Set(draw, alpha);
     }
 
     // ---------------- 모델 ----------------
@@ -245,10 +270,9 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
             Debug.LogError("[Giant] GiantSettings is missing the model or clips.");
             return false;
         }
-        float circleRadius = GiantRules.Height * 0.65f;
-        introCircle = GiantSummonCircle.Create(transform, settings.CircleColor, settings.CircleGlow, circleRadius);
-        warpFromCircle = GiantSummonCircle.Create(transform, settings.CircleColor, settings.CircleGlow, circleRadius);
-        warpToCircle = GiantSummonCircle.Create(transform, settings.CircleColor, settings.CircleGlow, circleRadius);
+        introPortal = MixedSummonPortal.Create(transform, settings.PortalMaterial, settings.SyrupColors);
+        warpFromPortal = MixedSummonPortal.Create(transform, settings.PortalMaterial, settings.SyrupColors);
+        warpToPortal = MixedSummonPortal.Create(transform, settings.PortalMaterial, settings.SyrupColors);
 
         root = new GameObject("Giant").transform;
         root.SetParent(transform, false);
@@ -263,25 +287,9 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
         }
 
         renderers = model.GetComponentsInChildren<Renderer>(true);
-        opaqueMaterials = new Material[renderers.Length][];
-        fadeMaterials = new Material[renderers.Length][];
-        baseColors = new Color[renderers.Length][];
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            if (renderers[i] is SkinnedMeshRenderer skin) skin.updateWhenOffscreen = true; // 5배로 커져 원래 경계 상자로는 잘려 보였다
-            opaqueMaterials[i] = renderers[i].sharedMaterials;
-            fadeMaterials[i] = new Material[opaqueMaterials[i].Length];
-            baseColors[i] = new Color[opaqueMaterials[i].Length];
-            for (int k = 0; k < opaqueMaterials[i].Length; k++)
-            {
-                Material src = opaqueMaterials[i][k];
-                var m = src != null ? new Material(src) : EscapeVisuals.NewMaterial(Color.white, 0f, fade: true);
-                EscapeVisuals.ApplyFade(m);
-                m.SetInt("_ZWrite", 1); // 반투명한 동안에도 몸 뒤쪽이 앞을 뚫고 보이지 않게
-                fadeMaterials[i][k] = m;
-                baseColors[i][k] = m.HasProperty(ColorId) ? m.GetColor(ColorId) : Color.white;
-            }
-        }
+        foreach (Renderer r in renderers)
+            if (r is SkinnedMeshRenderer sk) sk.updateWhenOffscreen = true; // 5배로 커져 원래 경계 상자로는 잘려 보였다
+        skin = new GiantSkin(renderers, settings.PortalClipMaterial);
 
         Animator animator = model.GetComponent<Animator>();
         if (animator == null) animator = model.gameObject.AddComponent<Animator>();
@@ -319,39 +327,8 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
     private void HideAll()
     {
         SetBodyVisible(false);
-        if (introCircle != null) introCircle.Set(0f, 0f, 0f);
-        if (warpFromCircle != null) warpFromCircle.Set(0f, 0f, 0f);
-        if (warpToCircle != null) warpToCircle.Set(0f, 0f, 0f);
-    }
-
-    // 1이면 원래(불투명) 재질, 그보다 작으면 Fade 재질로 알파를 맞춘다.
-    private void SetAlpha(float alpha)
-    {
-        bool fade = alpha < 0.999f;
-        if (fade != fading)
-        {
-            fading = fade;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                renderers[i].sharedMaterials = fade ? fadeMaterials[i] : opaqueMaterials[i];
-                renderers[i].shadowCastingMode = fade ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
-            }
-        }
-        if (!fade) return;
-        for (int i = 0; i < fadeMaterials.Length; i++)
-            for (int k = 0; k < fadeMaterials[i].Length; k++)
-            {
-                Color c = baseColors[i][k];
-                c.a *= Mathf.Clamp01(alpha);
-                fadeMaterials[i][k].SetColor(ColorId, c);
-            }
-    }
-
-    private static void DestroyMaterials(Material[][] sets)
-    {
-        if (sets == null) return;
-        foreach (Material[] set in sets)
-            foreach (Material m in set)
-                if (m != null) Destroy(m);
+        if (introPortal != null) introPortal.Set(0f, 0f);
+        if (warpFromPortal != null) warpFromPortal.Set(0f, 0f);
+        if (warpToPortal != null) warpToPortal.Set(0f, 0f);
     }
 }

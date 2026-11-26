@@ -51,8 +51,9 @@ public static class GiantRules
 
     // 층 이동(마법진으로 가라앉았다가 다른 층에서 솟아오름)
     public const float FloorGap = 12f;              // 높이 차이가 이보다 크면 다른 층
-    public const float WarpSinkSeconds = 2.5f;      // 마법진 1초 + 가라앉기 1.5초
-    public const float WarpRiseSeconds = 2.5f;      // 마법진 1초 + 솟아오르기 1.5초
+    public const float WarpPortalDrawSeconds = 1f;  // §113 층 이동 마법진이 그려지는 시간(같은 순서, 빠르게)
+    public const float WarpSinkSeconds = 2.5f;      // 마법진 1초 + 걸어 들어가기 1.5초(§113 — 예전 가라앉기)
+    public const float WarpRiseSeconds = 2.5f;      // 마법진 1초 + 걸어 나오기 1.5초(§113 — 예전 솟아오르기)
     public const float WarpSeconds = WarpSinkSeconds + WarpRiseSeconds;
     public const float WarpMinDistance = 12f, WarpMaxDistance = 20f; // 다른 층 대상에서 떨어진 도착 거리
 
@@ -70,6 +71,8 @@ public static class GiantRules
     public static float CircleRingProgress(double now, double appearAt) => Clamp01((now - CircleStart(appearAt)) / (CircleSeconds * 0.5));
     public static float CircleStarProgress(double now, double appearAt) => Clamp01((now - CircleStart(appearAt) - CircleSeconds * 0.5) / (CircleSeconds * 0.5));
     public static float RevealProgress(double now, double appearAt) => Clamp01((now - RevealStart(appearAt)) / RevealSeconds);
+    // §113 세운 마법진이 그려진 정도(0~1, 눈 → 가시 → 금 → 구체 → 시럽 — CircleSeconds 동안)
+    public static float PortalDrawProgress(double now, double appearAt) => Clamp01((now - CircleStart(appearAt)) / CircleSeconds);
 
     // ---------------- 속도 ----------------
 

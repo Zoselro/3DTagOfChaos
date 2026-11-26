@@ -19,6 +19,10 @@ public class GiantSettingsSO : ScriptableObject
     [Header("Look")]
     [SerializeField] private Color circleColor = new Color(0.85f, 0.2f, 1f);
     [SerializeField, Min(0f)] private float circleGlow = 1.2f;
+    [Tooltip("§113 Standing summon portal (TagOfChaos/MixedPortal material with the picture and draw-order textures).")]
+    [SerializeField] private Material portalMaterial;
+    [Tooltip("§113 Template whose shader (TagOfChaos/GiantPortalClip) cuts the giant behind the portal while it walks through.")]
+    [SerializeField] private Material portalClipMaterial;
     [SerializeField] private Color slimeColor = new Color(1f, 0.44f, 0.71f);   // 에이드공주 분홍 슬라임(#FF6FB5)
     [Tooltip("Character slots (SkinCatalog index) that ooze slime instead of crumbs when stomped.")]
     [SerializeField] private int[] slimeCharacters = { 3 };                   // 3 = 에이드공주(CHR_Lemonade)
@@ -34,6 +38,8 @@ public class GiantSettingsSO : ScriptableObject
     public AnimationClip StompClip => stompClip;
     public Color CircleColor => circleColor;
     public float CircleGlow => circleGlow;
+    public Material PortalMaterial => portalMaterial;
+    public Material PortalClipMaterial => portalClipMaterial;
     public Color SlimeColor => slimeColor;
     public Color[] SyrupColors => syrupColors;
     public bool OozesSlime(int characterIndex) => slimeCharacters != null && System.Array.IndexOf(slimeCharacters, characterIndex) >= 0;

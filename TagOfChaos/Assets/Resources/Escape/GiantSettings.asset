@@ -19,6 +19,8 @@ MonoBehaviour:
   stompClip: {fileID: 8845972961277956730, guid: 8d4b65ff4384ff84fb92d4a5571c4810, type: 3}
   circleColor: {r: 0.85, g: 0.2, b: 1, a: 1}
   circleGlow: 1.2
+  portalMaterial: {fileID: 2100000, guid: 882227aa4561d0444afe4099ff90c91b, type: 2}
+  portalClipMaterial: {fileID: 2100000, guid: 83580acbc0f93274688611f9944ecaec, type: 2}
   slimeColor: {r: 1, g: 0.44, b: 0.71, a: 1}
   slimeCharacters: 03000000
   syrupColors:
