@@ -1,6 +1,7 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // §90 G6 껌 수류탄 모습 — 모든 화면. EscapeManager.Start가 붙인다.
 // - 바닥 웅덩이(State.Puddles): 모두에게 보임. 밟히면 3.5초 동안 줄며 사라짐.
@@ -41,7 +42,7 @@ public class GumTrapPresenter : MonoBehaviour
     private void Update()
     {
         EscapeState s = manager != null ? manager.State : null;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         SyncPuddles(s, now);
         SyncStuck(s, now);
     }
@@ -115,7 +116,7 @@ public class GumTrapPresenter : MonoBehaviour
             Place(st.GooR, st.FootR, k);
             Strand(st.LineL, st.FootL, st.AnchorL, k, ref st.BrokeL);
             Strand(st.LineR, st.FootR, st.AnchorR, k, ref st.BrokeR);
-            if (!st.Toasted && PhotonNetwork.LocalPlayer != null && x.Actor == PhotonNetwork.LocalPlayer.ActorNumber)
+            if (!st.Toasted && NetPlayer.Local != null && x.Actor == Net.Session.LocalSlot())
             {
                 st.Toasted = true;
                 EscapeHud.Toast(EscapeTextsSO.Current.gumStuck);

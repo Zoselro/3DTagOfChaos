@@ -1,6 +1,8 @@
-using Photon.Pun;
-using Photon.Realtime;
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using System.Collections.Generic;
+using TagOfChaos.Networking;
 
 // 쿠키가 손에 든 아이템을 모든 클라이언트 화면에 보여준다(EscapePlan.md §1.9). 소유자의 고른 칸(SelectedSlot)과
 // EscapeState로 무엇을 드는지 정한다. 손에 든 아이템이 겉으로 보이므로 누가 재료를 들고 있는지 모두가 볼 수 있다(스파이 추리 단서).
@@ -10,13 +12,13 @@ using UnityEngine;
 // - 뿅망치(§75 A1): 소켓 = 오른손, 자루 = 왼손 → 오른손 선(어깨 걸침·내려찍기 클립이 두 손을 늘 자루 위에 둔다).
 // - 권투 글러브(§75 C1): 모델 두 개를 양손 뼈에 끼운다(왼손은 좌우 뒤집기). 가드·주먹은 PlayerActionPose.
 // 위치는 애니메이션이 끝난 뒤(LateUpdate) 맞추고, 방향은 몸 방향을 따른다(손목 회전에 아이템이 뒤집히지 않게).
-public class HeldItemPresenter : MonoBehaviourPunCallbacks
+public class HeldItemPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     private const float OneHandedSitAbove = 0.09f; // 한 손 아이템: 모델 아래 끝이 손목 뼈보다 이만큼 위(주먹 위에 올려 든다, §75 D1)
     private static readonly Quaternion OneHandedTilt = Quaternion.Euler(35f, 0f, 0f); // 쥔 곳을 축으로 위쪽을 앞으로 기울인다(손잡이가 몸에 가려지지 않게)
 
     private EscapeManager manager;
-    private PhotonView view;
+    private NetEntity view;
     private HideOrSeekPlayer cookie;
     private Animator animator;
     private Transform rightHand, leftHand;
@@ -48,7 +50,7 @@ public class HeldItemPresenter : MonoBehaviourPunCallbacks
         palmR.Known = palmL.Known = false;
     }
 
-    public void Init(EscapeManager escape, PhotonView ownerView)
+    public void Init(EscapeManager escape, NetEntity ownerView)
     {
         manager = escape;
         view = ownerView;
@@ -65,12 +67,14 @@ public class HeldItemPresenter : MonoBehaviourPunCallbacks
     public override void OnDisable()
     {
         base.OnDisable();
+        Net.State.PlayerChanged -= OnPlayerStateChanged; // §115 S2
         if (manager != null) manager.StateChanged -= Refresh;
     }
 
     public override void OnEnable()
     {
         base.OnEnable();
+        Net.State.PlayerChanged += OnPlayerStateChanged; // §115 S2
         if (manager != null)
         {
             manager.StateChanged -= Refresh;
@@ -78,8 +82,10 @@ public class HeldItemPresenter : MonoBehaviourPunCallbacks
         }
     }
 
-    public override void OnPlayerPropertiesUpdate(Player target, ExitGames.Client.Photon.Hashtable changed)
+    // public override void OnPlayerPropertiesUpdate(Player target, ExitGames.Client.Photon.Hashtable changed)
+    private void OnPlayerStateChanged(PlayerId targetId, IReadOnlyDictionary<string, object> changed)
     {
+        NetPlayer target = RoomState.PlayerOf(targetId); // §115 S2: 감싸는 층 번호 → Photon Player(PhotonView 비교용, S4에서 정리)
         if (view != null && target == view.Owner && changed.ContainsKey(NetKeys.SelectedSlot)) Refresh();
     }
 

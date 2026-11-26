@@ -1,6 +1,7 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using TMPro;
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 게임 페이즈의 남은 시간을 mm:ss로 표시하는 공용 카운트다운. 어떤 페이즈를 셀지는 인스펙터에서 고른다
 // (예전 이름 SurvivalTimerDisplay — 생존 시간 전용이던 것을 일반화, .meta GUID 유지로 씬 참조 보존).
@@ -34,17 +35,17 @@ public class PhaseCountdownDisplay : MonoBehaviour
     {
         if (GamePhaseState.Current == GamePhase.Result) { SetVisible(false); return; } // 결과 화면 뒤로 남은 시간이 비치지 않게
 
-        bool running = GamePhaseState.TryGetActiveEndTime(ToGamePhase(phase), out double endTime) && PhotonNetwork.Time < endTime
+        bool running = GamePhaseState.TryGetActiveEndTime(ToGamePhase(phase), out double endTime) && Net.Clock.Time < endTime
             && !IsProvisional(phase, endTime);
         SetVisible(running);
         if (!running) return;
 
-        ShowSeconds(Mathf.Max(0, Mathf.CeilToInt((float)(endTime - PhotonNetwork.Time))));
+        ShowSeconds(Mathf.Max(0, Mathf.CeilToInt((float)(endTime - Net.Clock.Time))));
     }
 
     // 모두 맵에 들어오기 전의 임시 준비 끝 시각(§74 P6)은 보이지 않는다 — 남은 시간이 준비 시간보다 길면 아직 세기 전이다.
     private static bool IsProvisional(CountdownPhase countdownPhase, double endTime) =>
-        countdownPhase == CountdownPhase.Prepare && endTime - PhotonNetwork.Time > GameSettings.Current.PrepareSeconds + 1f;
+        countdownPhase == CountdownPhase.Prepare && endTime - Net.Clock.Time > GameSettings.Current.PrepareSeconds + 1f;
 
     private void ShowSeconds(int seconds)
     {

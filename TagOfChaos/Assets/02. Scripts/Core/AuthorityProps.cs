@@ -1,8 +1,9 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 방장이 쓰는 권위 속성의 단일 쓰기 경로(AuditFixPlan.md §7.2). 방장이 쓴 값을 "기댓값"으로 기억해 두고, 방장이 아닌 사람이
 // 그 키를 바꾸면 RoomPropertyGuard가 이 기댓값으로 되돌린다. 서버가 "누가 바꿨는지"를 알려 주지 않아도 동작한다.
@@ -26,26 +27,32 @@ public static class AuthorityProps
 
     // ---------------- 쓰기 ----------------
 
-    public static void SetRoom(Hashtable props)
+    // §115 S2: Photon Hashtable 대신 NetProps, Photon 방 속성 대신 감싸는 층의 공유 상태(Net.State)에 쓴다.
+    // public static void SetRoom(Hashtable props)
+    public static void SetRoom(NetProps props)
     {
         if (props == null || props.Count == 0 || !RoomState.IsInRoom()) return;
-        if (!PhotonNetwork.IsMasterClient) { Debug.LogWarning("[AuthorityProps] SetRoom ignored: not the master client."); return; }
-        foreach (System.Collections.DictionaryEntry e in props)
-            if (e.Key is string key && NetKeys.IsMasterKey(key, NetKeys.Target.Room)) { room[key] = e.Value; Remember(key, e.Value); }
-        PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+        if (!Net.Session.IsHost) { Debug.LogWarning("[AuthorityProps] SetRoom ignored: not the master client."); return; }
+        foreach (KeyValuePair<string, object> e in props)
+            if (NetKeys.IsMasterKey(e.Key, NetKeys.Target.Room)) { room[e.Key] = e.Value; Remember(e.Key, e.Value); }
+        // PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+        Net.State.SetRoom(props);
     }
 
-    public static void SetPlayer(Player target, Hashtable props)
+    // public static void SetPlayer(Player target, Hashtable props)
+    // §115 S2: 대상은 정수 번호(ActorNumber 자리 — Net.Session.ToSlot)
+    public static void SetPlayer(int target, NetProps props)
     {
-        if (target == null || props == null || props.Count == 0 || !RoomState.IsInRoom()) return;
-        if (!PhotonNetwork.IsMasterClient) { Debug.LogWarning("[AuthorityProps] SetPlayer ignored: not the master client."); return; }
-        foreach (System.Collections.DictionaryEntry e in props)
-            if (e.Key is string key && NetKeys.IsMasterKey(key, NetKeys.Target.Player))
+        if (target <= 0 || props == null || props.Count == 0 || !RoomState.IsInRoom()) return;
+        if (!Net.Session.IsHost) { Debug.LogWarning("[AuthorityProps] SetPlayer ignored: not the master client."); return; }
+        foreach (KeyValuePair<string, object> e in props)
+            if (NetKeys.IsMasterKey(e.Key, NetKeys.Target.Player))
             {
-                players[PlayerKey(target.ActorNumber, key)] = e.Value;
-                Remember(PlayerKey(target.ActorNumber, key), e.Value);
+                players[PlayerKey(target, e.Key)] = e.Value;
+                Remember(PlayerKey(target, e.Key), e.Value);
             }
-        target.SetCustomProperties(props);
+        // target.SetCustomProperties(props);
+        Net.State.SetPlayer(Net.Session.FromSlot(target), props);
     }
 
     // ---------------- 기댓값 ----------------
@@ -59,11 +66,12 @@ public static class AuthorityProps
         PreviousMaster = previousMaster;
         graceUntil = Time.realtimeSinceStartup + GraceSeconds;
         if (!RoomState.IsInRoom()) return;
-        foreach (System.Collections.DictionaryEntry e in PhotonNetwork.CurrentRoom.CustomProperties)
-            if (e.Key is string key && NetKeys.IsMasterKey(key, NetKeys.Target.Room)) room[key] = e.Value;
-        foreach (Player p in PhotonNetwork.CurrentRoom.Players.Values)
-            foreach (System.Collections.DictionaryEntry e in p.CustomProperties)
-                if (e.Key is string key && NetKeys.IsMasterKey(key, NetKeys.Target.Player)) players[PlayerKey(p.ActorNumber, key)] = e.Value;
+        // foreach (System.Collections.DictionaryEntry e in PhotonNetwork.CurrentRoom.CustomProperties) …(§115 S2: 공유 상태 사본에서 읽는다)
+        foreach (KeyValuePair<string, object> e in Net.State.RoomSnapshot())
+            if (NetKeys.IsMasterKey(e.Key, NetKeys.Target.Room)) room[e.Key] = e.Value;
+        foreach (PlayerId p in Net.Session.Players)
+            foreach (KeyValuePair<string, object> e in Net.State.PlayerSnapshot(p))
+                if (NetKeys.IsMasterKey(e.Key, NetKeys.Target.Player)) players[PlayerKey(Net.Session.ToSlot(p), e.Key)] = e.Value;
     }
 
     public static void Clear()

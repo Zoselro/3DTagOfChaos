@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 
 // 술래 접근 추격음(DistanceFadePlan.md §9.3). 내 쿠키 화면에서만, 가장 가까운 술래와의 거리로 세기·북 단계를 정한다.
@@ -76,7 +76,7 @@ public class ChaseDirector
             hasCookie = true;
             break;
         }
-        var local = PhotonNetwork.LocalPlayer;
+        var local = NetPlayer.Local;
         return new ChaseContext
         {
             Phase = GamePhaseState.Current,

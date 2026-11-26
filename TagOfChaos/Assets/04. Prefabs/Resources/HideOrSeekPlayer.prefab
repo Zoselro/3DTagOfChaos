@@ -781,7 +781,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1293671461932003259}
   - component: {fileID: 1447409767356321703}
-  - component: {fileID: 8262779534870907500}
   - component: {fileID: 1534679454288655482}
   - component: {fileID: 7486122304421332700}
   - component: {fileID: 4821071008990204802}
@@ -790,6 +789,7 @@ GameObject:
   - component: {fileID: 1378514480760797851}
   - component: {fileID: 5982885764338861641}
   - component: {fileID: 6252633095386325050}
+  - component: {fileID: 1835086659359570718}
   m_Layer: 9
   m_Name: HideOrSeekPlayer
   m_TagString: Untagged
@@ -838,29 +838,6 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
---- !u!114 &8262779534870907500
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4508182218260622245}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: aa584fbee541324448dd18d8409c7a41, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ObservedComponentsFoldoutOpen: 1
-  Group: 0
-  prefixField: -1
-  Synchronization: 3
-  OwnershipTransfer: 0
-  observableSearch: 2
-  ObservedComponents:
-  - {fileID: 1534679454288655482}
-  sceneViewId: 0
-  InstantiationId: 0
-  isRuntimeInstantiated: 0
 --- !u!114 &1534679454288655482
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -881,7 +858,7 @@ MonoBehaviour:
   groundCheckOffset: 0.3
   jumpFreezeNormalizedTime: 0.5
   dodgeDuration: 0.5
-  pv: {fileID: 8262779534870907500}
+  pv: {fileID: 1835086659359570718}
   isJump: 0
   isDodge: 0
   keepMovingAfterDodge: 0
@@ -947,7 +924,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a89b0b8a992e9dd4995097218c3f5bb8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 8262779534870907500}
+  pv: {fileID: 1835086659359570718}
   bodyRenderer: {fileID: 9080992935516163813}
   catalog: {fileID: 11400000, guid: 7f50eb2f81f0802428745357591b82ca, type: 2}
 --- !u!114 &1355963653280340300
@@ -962,7 +939,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 661b684de0ad74f499b9ea77dffdef40, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 8262779534870907500}
+  pv: {fileID: 1835086659359570718}
   self: {fileID: 1534679454288655482}
   grabRange: 1.5
   cookieLayer:
@@ -980,7 +957,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9f5d92a014ad49f4ba362e9570b71b24, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 8262779534870907500}
+  pv: {fileID: 1835086659359570718}
   keepVisibleWhenBroken: []
   breakVfxPrefab: {fileID: 3575533287108482576, guid: 99131e677a147e04eac38cadb4e03007, type: 3}
   crumbCount: 12
@@ -998,7 +975,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: aa246e28fbe69df43bc13dcd42e14e88, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 8262779534870907500}
+  pv: {fileID: 1835086659359570718}
   targets: 0
 --- !u!114 &6252633095386325050
 MonoBehaviour:
@@ -1012,6 +989,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ed39d41232416694bb5eb903238b0c3f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &1835086659359570718
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4508182218260622245}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ddbcdd1d1cfda040ae1f9d55e99c888, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  sceneId: 0
 --- !u!1 &4577812089129898945
 GameObject:
   m_ObjectHideFlags: 0
@@ -1265,7 +1255,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 400803516291b5a4dafdf0196636aae1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 8262779534870907500}
+  pv: {fileID: 1835086659359570718}
   nameText: {fileID: 2871794229045988380}
 --- !u!1 &5267879256154235989
 GameObject:

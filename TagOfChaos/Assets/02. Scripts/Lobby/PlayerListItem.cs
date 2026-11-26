@@ -1,5 +1,5 @@
 using System;
-using Photon.Realtime;
+// using Photon.Realtime; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -32,7 +32,7 @@ public class PlayerListItem : MonoBehaviour
     private const float SliderWidth = 130f, LabelWidth = 52f;
 
     // 그 사람 목소리 음량 슬라이더(내 줄은 숨김).
-    public void SetVolume(Player player, bool isLocal)
+    public void SetVolume(NetPlayer player, bool isLocal)
     {
         if (volumeSlider == null) BuildVolumeSlider();
         volumeSlider.gameObject.SetActive(!isLocal);

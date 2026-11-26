@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 손에 든 도구 쓰기(EscapePlan.md §1.8). 맞힌 대상은 쓰는 사람 화면에서 고르고, 방장이 횟수·쿨다운을 확인해
 // 모두에게 명중(ToolHit)을 알린다 — 기절·떨어뜨리기·색칠은 맞은 사람 본인이 처리한다(ToolHitReceiver).
@@ -127,8 +128,8 @@ public class ToolUser : MonoBehaviour
     private DecoyView PickOwnDecoy(Camera cam)
     {
         EscapeState s = manager != null ? manager.State : null;
-        if (s == null || cam == null || Photon.Pun.PhotonNetwork.LocalPlayer == null) return null;
-        int me = Photon.Pun.PhotonNetwork.LocalPlayer.ActorNumber;
+        if (s == null || cam == null || NetPlayer.Local == null) return null;
+        int me = Net.Session.LocalSlot();
         Vector3 eye = cam.transform.position, fwd = cam.transform.forward;
         if (decoyViews == null) decoyViews = manager.GetComponent<DecoyPresenter>();
         if (decoyViews == null) return null;

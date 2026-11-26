@@ -840,11 +840,11 @@ GameObject:
   - component: {fileID: 5868608681352934339}
   - component: {fileID: 3501053066139612117}
   - component: {fileID: 91410408059839496}
-  - component: {fileID: 2616822378223098066}
   - component: {fileID: 85009651320781210}
   - component: {fileID: 8581258624633865784}
   - component: {fileID: 2219905804901851771}
   - component: {fileID: 3975533960243566864}
+  - component: {fileID: 4909385647223991702}
   m_Layer: 10
   m_Name: MonsterPlayer
   m_TagString: Untagged
@@ -942,29 +942,6 @@ CapsuleCollider:
   m_Height: 0.35
   m_Direction: 1
   m_Center: {x: 0, y: 0.17500018, z: 0}
---- !u!114 &2616822378223098066
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5339022491852889337}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: aa584fbee541324448dd18d8409c7a41, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ObservedComponentsFoldoutOpen: 1
-  Group: 0
-  prefixField: -1
-  Synchronization: 3
-  OwnershipTransfer: 0
-  observableSearch: 2
-  ObservedComponents:
-  - {fileID: 85009651320781210}
-  sceneViewId: 0
-  InstantiationId: 0
-  isRuntimeInstantiated: 0
 --- !u!114 &85009651320781210
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -977,7 +954,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3f7095b077c6f3144983589ab5608bcf, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 2616822378223098066}
+  pv: {fileID: 4909385647223991702}
   eyeSocket: {fileID: 5964730739849707578}
   cameraTargetHeight: 2.2
   cameraDistance: 5
@@ -1006,7 +983,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 905338e9c0c611840b291fd7d5be37fb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  monsterPv: {fileID: 2616822378223098066}
+  monsterPv: {fileID: 4909385647223991702}
   monsterController: {fileID: 85009651320781210}
   bodyFrontOffset: 1.87
 --- !u!135 &2219905804901851771
@@ -1042,6 +1019,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ed39d41232416694bb5eb903238b0c3f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &4909385647223991702
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5339022491852889337}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ddbcdd1d1cfda040ae1f9d55e99c888, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  sceneId: 0
 --- !u!1 &5439552152216272290
 GameObject:
   m_ObjectHideFlags: 0

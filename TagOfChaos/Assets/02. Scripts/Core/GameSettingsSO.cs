@@ -94,7 +94,7 @@ public class GameSettingsSO : ScriptableObject
     [SerializeField] private MonsterViewMode monsterDefaultView = MonsterViewMode.FirstPerson;
 
     [Header("Network Load (research.md §12.4)")]
-    [Tooltip("캐릭터 위치 동기화 횟수(초당, PhotonNetwork.SerializationRate). PUN 기본 10.")]
+    [Tooltip("캐릭터 위치 동기화 횟수(초당, NetSyncLoop). 기본 10.")]
     [SerializeField, Range(1, 30)] private int characterSyncRate = 10;
 
     [Header("Spawn")]

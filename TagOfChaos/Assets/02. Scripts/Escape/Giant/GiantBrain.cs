@@ -1,9 +1,10 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
 using UnityEngine.AI;
+using TagOfChaos.Networking;
 
 // 거대 괴물 두뇌(방장 전용, Request1009Plan.md §64.3·64.4). EscapeManager.Start가 붙인다.
 // - 대상: 가장 가까운 산 사람(쿠키·스파이·술래). 한 번 정하면 TargetHoldSeconds 동안 유지하고, 다른 사람이 절반 거리보다 가까울 때만 바꾼다.
@@ -63,7 +64,7 @@ public class GiantBrain : MonoBehaviour
 
     private void Update()
     {
-        if (!PhotonNetwork.IsMasterClient || manager == null)
+        if (!Net.Session.IsHost || manager == null)
         {
             hasState = false; // 방장이 되면 방 속성에서 다시 읽는다
             return;
@@ -72,11 +73,11 @@ public class GiantBrain : MonoBehaviour
         {
             if (!GiantState.TryGetCurrent(out state)) return;
             hasState = true;
-            judgedStompAt = GiantRules.AdoptJudgedStomp(state.StompAt, judgedStompAt, PhotonNetwork.Time); // V-01 이전 방장이 판정한 밟기
+            judgedStompAt = GiantRules.AdoptJudgedStomp(state.StompAt, judgedStompAt, Net.Clock.Time); // V-01 이전 방장이 판정한 밟기
         }
         if (!WitchTimeline.TryGetAppearAt(out double appearAt) || RoomState.TryGetInt(NetKeys.GameResult, out _)) return;
 
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         double walkStart = WitchTimeline.WalkStart(appearAt);
         if (now >= WitchTimeline.WalkEnd(appearAt)) return; // 마녀가 도착했다 — 거대 괴물은 사라진다(GiantPresenter)
 
@@ -582,11 +583,11 @@ public class GiantBrain : MonoBehaviour
                 Debug.Log($"[Giant] Actor {c.View.Owner.ActorNumber} survived inside {shelter.Root.name} ({shelter.Level}/{shelter.HitsToBreak}).");
                 continue; // 아직 서 있는 벽이 막아 준다
             }
-            Player owner = c.View.Owner;
+            NetPlayer owner = c.View.Owner;
             if (c.Role == CharacterRole.Monster)
-                AuthorityProps.SetPlayer(owner, new Hashtable { { NetKeys.DeathCause, (int)DeathCause.Giant } });
+                AuthorityProps.SetPlayer(owner.ActorNumber, new NetProps { { NetKeys.DeathCause, (int)DeathCause.Giant } });
             else
-                AuthorityProps.SetPlayer(owner, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Giant } });
+                AuthorityProps.SetPlayer(owner.ActorNumber, new NetProps { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Giant } });
             killed++;
             Debug.Log($"[Giant] Stomped actor {owner.ActorNumber} ({c.Role}) at {GiantRules.FlatDistance(center, p):F1} m from {center}.");
         }
@@ -604,7 +605,7 @@ public class GiantBrain : MonoBehaviour
     private void Commit()
     {
         state.Seq++;
-        AuthorityProps.SetRoom(new Hashtable { { NetKeys.Giant, state.Encode() } });
+        AuthorityProps.SetRoom(new NetProps { { NetKeys.Giant, state.Encode() } });
     }
 
     private static float PathLength(NavMeshPath p)
@@ -622,7 +623,7 @@ public class GiantBrain : MonoBehaviour
         foreach (IGameCharacter c in CharacterRegistry.All)
         {
             if (!CharacterRegistry.IsAlive(c) || c.View == null || c.View.Owner == null || !c.gameObject.activeInHierarchy) continue;
-            Player owner = c.View.Owner;
+            NetPlayer owner = c.View.Owner;
             if (EscapeManager.HasLeftMap(owner.ActorNumber)) continue;
             if (RoomState.TryGetPlayerInt(owner, NetKeys.DeathCause, out int cause) && cause != (int)DeathCause.None) continue;
             if (c.Role == CharacterRole.Monster)
@@ -639,7 +640,7 @@ public class GiantBrain : MonoBehaviour
     // 나올지 정한다: 오프라인 개발 방은 OfflineModeBootstrap 체크박스, 그 밖에는 확률(GiantSettingsSO.SpawnChance).
     public static bool RollSpawn(System.Random rng)
     {
-        if (PhotonNetwork.OfflineMode && OfflineModeBootstrap.GiantOverride.HasValue) return OfflineModeBootstrap.GiantOverride.Value;
+        if (Net.Session.IsOffline && OfflineModeBootstrap.GiantOverride.HasValue) return OfflineModeBootstrap.GiantOverride.Value;
         return rng.NextDouble() < GiantSettingsSO.Current.SpawnChance;
     }
 

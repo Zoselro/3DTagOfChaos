@@ -1,7 +1,8 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using TagOfChaos.Networking;
 
 // 방장이 승인한 도구 명중(NetEventCodes.ToolHit) 처리. 모든 클라이언트가 효과를 보여주고(물풍선 물방울·터짐, 기절 별),
 // 맞은 사람 본인만 자기 상태를 바꾼다: 기절, 손에 든 아이템 하나 떨어뜨리기(D20).
@@ -35,11 +36,11 @@ public static class ToolHitReceiver
 
         // 던진·쏜 사람 손에서 날아가는 모습. 물풍선은 떨어진 순간에 명중 처리를 한다.
         int senderActor = d[1] is int sender ? sender : -1;
-        double hitAt = d.Length > 5 && d[5] is double at ? at : PhotonNetwork.Time;
+        double hitAt = d.Length > 5 && d[5] is double at ? at : Net.Clock.Time;
         IGameCharacter user = FindCharacter(senderActor);
         Vector3? from = HandOf(user);
         // 쓴 사람은 누르는 순간 이미 들었다(ToolUser.Use). 다른 사람은 그 손에서 3D로(S5).
-        bool mine = PhotonNetwork.LocalPlayer != null && senderActor == PhotonNetwork.LocalPlayer.ActorNumber;
+        bool mine = NetPlayer.Local != null && senderActor == Net.Session.LocalSlot();
         bool thrownObject = d.Length > 7 && d[7] is int;
         if (!mine && !thrownObject) GameAudio.PlayAt(ToolUser.UseSound(item.Tool.Kind), from ?? point);
         bool knock = d.Length > 6 && d[6] is bool k && k;
@@ -68,7 +69,7 @@ public static class ToolHitReceiver
     {
         foreach (int viewId in targets)
         {
-            PhotonView view = PhotonView.Find(viewId);
+            NetEntity view = NetEntity.Find(viewId);
             if (view != null && view.TryGetComponent(out HideOrSeekPlayer cookie)) apply(cookie);
         }
     }
@@ -94,7 +95,7 @@ public static class ToolHitReceiver
                 SearchBombFx.Burst(point, item.Tool.HitRadius);
                 for (int i = 0; i < targets.Length; i++)
                 {
-                    PhotonView v = PhotonView.Find(targets[i]);
+                    NetEntity v = NetEntity.Find(targets[i]);
                     if (v != null) SearchBombFx.Cough(v.transform, 0.3f + i * 0.15f); // 기침(진짜 사람만 — 방장이 골랐다)
                 }
                 return;
@@ -143,7 +144,7 @@ public static class ToolHitReceiver
                 else decoy.Stun.Stun(item.Tool.StunSecondsCookie);
                 continue;
             }
-            PhotonView view = PhotonView.Find(viewId);
+            NetEntity view = NetEntity.Find(viewId);
             if (view == null) continue;
             IGameCharacter character = view.GetComponent<IGameCharacter>();
             if (character == null) continue;

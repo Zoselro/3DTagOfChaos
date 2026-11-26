@@ -1,8 +1,9 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // HideOrSeekPlayer.prefab에 부착 — 쿠키의 생존/파괴 상태를 그 캐릭터의 모습·물리에 반영한다(GameRule.md §4.4).
 // (예전 이름 PlayerCrackDisplay, .meta GUID 유지로 프리팹 참조 보존.)
@@ -18,12 +19,12 @@ using UnityEngine;
 // Grab_Socket에 붙여 따라가게 하다가, 이 클라이언트의 괴물 애니메이션이 부서지는 순간(두 손이 맞붙는 진행도)에 이르면 숨긴다.
 // 각 클라이언트가 자기 화면의 괴물 애니메이션을 기준으로 하므로 원격 화면에서도 괴물 손과 맞는다. 파괴 판정(HitCount)은 처형
 // 즉시 기록되지만, 붙잡힘 동안에는 숨기기를 미룬다.
-public class CookieLifeStatePresenter : MonoBehaviourPunCallbacks
+public class CookieLifeStatePresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     private const float ReconcileInterval = 0.5f; // 쿠키 수만큼 정수 비교 한 번 — 인원이 늘어도 비용이 작다
     private const float GrabKillTimeoutMargin = 1f; // 괴물 애니메이션이 끝까지 오지 않을 때(상태 누락 등) 클립 길이에 더해 기다리는 시간
 
-    [SerializeField] private PhotonView pv;
+    [SerializeField] private NetEntity pv;
     [SerializeField] private Renderer[] keepVisibleWhenBroken = new Renderer[0]; // 파괴 후에도 보여야 하는 표시물(기본 없음)
     [Tooltip("처형으로 부서질 때 터지는 가루(ParticleSystem, 방출은 코드가 칠한 색을 붙여 Emit). 전원 로컬 재생.")]
     [SerializeField] private GameObject breakVfxPrefab;
@@ -68,7 +69,7 @@ public class CookieLifeStatePresenter : MonoBehaviourPunCallbacks
     public Color CrumbColor => fallbackCrumbColor;
 
     // 그 사람 캐릭터의 가루 색(SkinCatalogSO, §45.10). 없으면 null.
-    public static Color[] CharacterCrumbColors(Photon.Realtime.Player owner)
+    public static Color[] CharacterCrumbColors(NetPlayer owner)
     {
         SkinCatalogSO catalog = GameSettings.Current != null ? GameSettings.Current.CharacterCatalog : null;
         if (catalog == null || catalog.Count == 0 || owner == null) return null;
@@ -239,8 +240,24 @@ public class CookieLifeStatePresenter : MonoBehaviourPunCallbacks
         Reconcile("start"); // 이미 파괴된 상태로 생성된 복사본(통지 이후 생성)도 즉시 맞춘다
     }
 
-    public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps)
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnEnable()
     {
+        base.OnEnable();
+        Net.State.PlayerChanged += OnPlayerStateChanged; // §115 S2
+    }
+
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        Net.State.PlayerChanged -= OnPlayerStateChanged; // §115 S2
+    }
+
+    // public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps)
+    private void OnPlayerStateChanged(PlayerId targetPlayerId, IReadOnlyDictionary<string, object> changedProps)
+    {
+        NetPlayer targetPlayer = RoomState.PlayerOf(targetPlayerId); // §115 S2: 감싸는 층 번호 → Photon Player(PhotonView 비교용, S4에서 정리)
         if (pv == null || targetPlayer != pv.Owner) return;
         if (!changedProps.ContainsKey(NetKeys.HitCount)) return;
         Reconcile("callback");

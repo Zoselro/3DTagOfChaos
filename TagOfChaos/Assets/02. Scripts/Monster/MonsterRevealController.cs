@@ -1,9 +1,11 @@
 using System.Linq;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using TMPro;
 using UnityEngine;
+using System.Collections.Generic;
+using TagOfChaos.Networking;
 
 // GameLobbyScene 배치 — 괴물이 확정되면 배너로 알린다(GameRule.md §2.2).
 // 실제 3D 프리팹 교체(보글보글→짜잔 파티클 연출 포함)는 파티클/모델 에셋이 아직 없어 텍스트 배너로
@@ -12,7 +14,7 @@ using UnityEngine;
 // 예전에는 OnRoomPropertiesUpdate(= 값이 바뀔 때)에만 표시해, 괴물이 정해진 뒤 입장한 사람은 누가 괴물인지
 // 알 수 없었다. 그래서 가마솥에 들어간 사람을 괴물로 착각해 "술래가 GameScene으로 넘어가 색칠한다"로 보였다
 // (Bug-fix-plan.md §24.3 ⑰-B). 입장 시점에도 표시하고, 괴물 본인에게는 별도 문구를 보여준다.
-public class MonsterRevealController : MonoBehaviourPunCallbacks
+public class MonsterRevealController : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     [SerializeField] private GameObject bannerRoot;
     [SerializeField] private TMP_Text bannerText;
@@ -37,7 +39,22 @@ public class MonsterRevealController : MonoBehaviourPunCallbacks
         Refresh();
     }
 
-    public override void OnRoomPropertiesUpdate(Hashtable changedProps)
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnEnable()
+    {
+        base.OnEnable();
+        Net.State.RoomChanged += OnRoomStateChanged; // §115 S2
+    }
+
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        Net.State.RoomChanged -= OnRoomStateChanged; // §115 S2
+    }
+
+    // public override void OnRoomPropertiesUpdate(Hashtable changedProps)
+    private void OnRoomStateChanged(IReadOnlyDictionary<string, object> changedProps)
     {
         if (changedProps.ContainsKey(NetKeys.MonsterActorNumbers)) Refresh();
     }
@@ -69,7 +86,7 @@ public class MonsterRevealController : MonoBehaviourPunCallbacks
         if (RoomState.IsLocalMonster()) return localMonsterText;
 
         string names = string.Join(", ", monsters
-            .Select(a => PhotonNetwork.CurrentRoom.GetPlayer(a))
+            .Select(a => NetPlayer.Find(a))
             .Where(p => p != null)
             .Select(p => string.IsNullOrEmpty(p.NickName) ? "#" + p.ActorNumber : p.NickName));
         return names.Length > 0 ? string.Format(revealFormat, names) : unknownMonsterText;

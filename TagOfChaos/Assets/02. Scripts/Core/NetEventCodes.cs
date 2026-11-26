@@ -15,5 +15,10 @@ public static class NetEventCodes
     public const byte ProjectileSpawn = 15; // Request1009Plan.md §70.3 — 방장이 승인한 투척물 출발(번호·아이템·주인·시작점·속도·시각·색·던진 사람 번호)
     public const byte VoiceClip = 14; // Request1009Plan.md §25.3 Q6 — 대기실에서 녹음한 목소리 조각(대기실에서 미리 조각으로, 보낸 사람 본인 것 — §72 E2)
     public const byte ClaimResult = 16; // Request1009Plan.md §71 L1 — 방장이 가마솥 신청자에게만 보내는 결과(ClaimOutcome)
+    public const byte EntityRpc = 17; // Request1009Plan.md §115 S4a — 예전 PhotonView.RPC 자리(개체 번호·동작 번호·보낸 시각·인자, NetRpc)
+    public const byte EntitySync = 18; // Request1009Plan.md §115 S4b — 캐릭터 위치·상태 묶음(NetSyncLoop, 바이너리·Unreliable — NetEventListener로 받지 않는다)
+    public const byte EntitySpawn = 19;   // Request1009Plan.md §115 S4c — 개체 생성(번호·주인·프리팹·위치·회전·씬, NetSpawner — 예전 PhotonNetwork.Instantiate)
+    public const byte EntityDespawn = 20; // Request1009Plan.md §115 S4c — 개체 삭제(번호, 주인·방장만 — 예전 PhotonNetwork.Destroy)
     // 13(LobbyDoorState, 괴물 대기실 대기 중 문 공유)은 대기를 없애며 지웠다(§38). 비워 둔다.
+    // 199는 감싸는 층(Request1009Plan.md §115)의 Photon 봉투 번호(PhotonBackend.EnvelopeCode)다. 쓰지 않는다. 200 이상은 PUN 내부용.
 }

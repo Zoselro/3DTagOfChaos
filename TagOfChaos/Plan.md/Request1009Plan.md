@@ -19991,3 +19991,961 @@ public static class Net
 **언제 만드나**
 - 1단계(감싸는 층)를 만들 때 `INetBackend` + `PhotonBackend`를 같이 만든다(이때 선택지는 Photon 하나).
 - 5단계(Steam 구현)에서 `SteamBackend`를 추가하면 스위치가 둘 중 하나를 고르게 된다.
+
+
+## §115 감싸는 층(Net) + Steam 이전 계획 — 실제 코드 기준·객체지향 4특성·Photon↔Steam 스위치(2026-11-26) — 📝 계획(구현은 사용자 지시가 있을 때)
+
+> 배경: 사용자 요청 "감싸는 층 + Steam으로 이전하기 위한 계획을 짜줘 — 소스 파일을 읽고 실제 코드 베이스 기반으로, 객체지향 4가지 특성을 지켜서, 코드 스니펫 포함, 스위치(Photon ↔ Steam)를 고려하여".
+> 근거: `Assets/02. Scripts` 전체(2026-11-26 사본) 정독 + Blender 저장소 `reports/TagOfChaos_OOP_Steam_Review.md` + §72(네트워크 전수 조사)·§72.14(Dedicated Server 대비 철회)·§108(시계 어긋남 보정)·§114(습관 7가지)·§114.1(스위치 메모).
+> **이 절은 계획만이다.** 코드는 사용자가 "해줘"라고 지시한 단계부터 한다(§114 적용 범위와 같음). 단계마다 계획 확인 → 승인 → 구현 순서를 지킨다.
+
+### §115.0 한눈에
+
+- **목표**: 게임 로직이 `Photon.*`를 직접 부르지 않게 만들고(감싸는 층 `Net`), 그 아래에 `PhotonBackend`·`SteamBackend`를 끼워 **실행 옵션 하나로 고르게** 한다. 출시 빌드는 Steam만 들어간다.
+- **안 바뀌는 것**: 방장 권위 구조(요청 → 방장 판정 → 상태 기록), `EscapeState` 형식(v15)·`EscapeAuthority` 규칙, 결정적 시간 함수(`DecoyRoute`·`GiantState.Sample`·`BallisticSim`·`WitchTimeline`), `SkewCorrectedClock`(§108), 요청 번호·확인·재전송(§72 E3), 방장 정책(괴물은 방장이 되지 않음).
+- **바뀌는 것**: 시계·방장 여부·메시지·방 상태 저장소·캐릭터 생성·위치 동기화·로비·방장 이전·음성의 **전송 방법**.
+- **핵심 전략**: S0~S2(감싸기·저장소)는 **Photon 위에서 먼저 완성**한다. Photon으로 지금처럼 플레이되는지 확인한 뒤 S3에서 Steam 구현을 붙인다. 그래서 중간에 멈춰도 게임은 계속 동작하고, 스위치로 두 방식을 같은 빌드에서 비교할 수 있다.
+- **예상 기간**: S0~S4 약 2.5~3주, 전체(S0~S7) 4~8주(멀티 PC·계정 시험 포함).
+
+### §115.1 지금 코드의 네트워크 경로(코드 사용처, 주석 제외)
+
+| 종류 | 지금 코드(대표 위치) | 사용 수 / 파일 수 | 새 자리(§115.4) |
+|---|---|---|---|
+| 공용 시계 | `PhotonNetwork.Time`·`ServerTimestamp` — `NetAuthority.Time/Stamp/AgeOf`가 일부만 감쌈 | 110 / 42 | `Net.Clock` (`INetClock`) |
+| 방장 여부·교체 | `PhotonNetwork.IsMasterClient`·`OnMasterClientSwitched`·`MasterClientPolicy.SetMasterClient` | 102 / 36 | `Net.Session.IsHost`·`HostChanged`·`IHostPolicy` |
+| 방 속성(방장 기록) | `AuthorityProps.SetRoom` — `EscapeState`(4~5 KB 통째)·`Giant`·`GD`(파괴)·`DR_`(AI 경로)·괴물/스파이 배정·결과 등 | 64 / 34 | `Net.State` (`INetState`, 방장이 복제) |
+| 플레이어 속성 | 방장 기록: `HitCount`·`CatchCount`·`DeathCause` / 본인 기록: `SkinIndex`·`SelectedSlot`·`HasVoice`·`LoadedScene` | 57 / 27 | `Net.State`의 플레이어 칸(쓰는 사람 규칙 그대로) |
+| 이벤트 | `RaiseEvent` + `IOnEventCallback`(7개 파일: `EscapeManager`·`VoiceStore`·`InteractableDoor`·`Cauldron`·`MonsterAssignmentAuthority`·`GameLobbyController`·`RoomPropertyGuard`) · 코드 표 `NetEventCodes` | 42 / 12 | `Net.Messages` (`INetMessenger` + `MessageRouter`) |
+| RPC | `HideOrSeekPlayer` 7개(잡기·놓기·거절·잡기 판정·버둥·풀려나기) · `MonsterController` 4개(SlamStart·Dash 3종) · `GameManager.LogMsg` | 26 / 6 | 개체 메시지(`EntityMessage`) |
+| 위치 동기화 | `OnPhotonSerializeView` — `HideOrSeekPlayer:798`·`MonsterController`·`PositionHistory`, `NetworkTransformSync<TState>`(PhotonStream) | 66 / 23 | `NetEntity` + `NetSyncLoop` + `NetWriter` |
+| 개체 번호 | `PhotonView.ViewID`(들고 있는 쿠키 번호 등) | 49 / 15 | `NetObjectId` |
+| 생성 | `PhotonNetwork.Instantiate` — `PlayerSpawner:80`·`MonsterJoinController:36` 등 | 4 / 3 | `Net.Spawner` (`INetSpawner`) |
+| 씬 전환 | `PunSceneLoad.LoadLevel`·`AutomaticallySyncScene`·`RoomSceneFollower`·`RoomSceneTransition`·`IsMessageQueueRunning` | 21 / 11 | `ISceneSync` + 메시지 보류 큐 |
+| 방 찾기·만들기 | `LobbyController`(ConnectUsingSettings·CreateRoom·JoinOrCreate·JoinRandom·JoinRoom·LeaveRoom)·`RoomSettingsAuthority`·`RegionMove` | 55 / 18 | `Net.Lobby` (`ILobbyService`) |
+| 음성 | `VoiceChat`(Photon Voice, 대기실 전용) · `VoiceStore`(녹음기 아이템, 이벤트 8000 B 조각) | 1 + 1 | `IVoiceService` / 메시지 |
+| 방 속성 지킴이 | `RoomPropertyGuard`(방장 아닌 사람이 쓴 값 되돌림)·`AuthorityProps.Adopt`(1.5초 유예) | — | 새 저장소에서는 필요 없음(주석 처리) |
+
+### §115.2 전체 구조
+
+```
+게임 코드(규칙·판정·화면: EscapeAuthority, EscapeManager, GiantBrain, DecoyBrain, HideOrSeekPlayer …)
+   │  Net.Clock / Net.Session / Net.Messages / Net.State / Net.Spawner / Net.Lobby  ← 게임은 여기만 부른다
+   ▼
+ Net(정적 창구, 읽기 전용) ── NetBackendFactory(스위치: -net photon|steam, 에디터 기본값, 빌드 기본값)
+   │
+   ▼
+ INetBackend = INetSession + INetClock + INetMessenger + ILobbyService (+ 기능 질의 NetCapabilities)
+   │
+ NetBackendBase(공통: 패킷 머리, 채널, 받은 메시지 분배, 씬 로드 중 보류, 자기 자신에게 보내기)
+   ├─ PhotonBackend   (NET_PHOTON) : RaiseEvent(byte[]) · 방 속성(로비 표시용만) · PhotonNetwork.Time
+   ├─ SteamBackend    (NET_STEAM)  : SteamMatchmaking 로비 · SteamNetworkingMessages(P2P, Valve 중계) · 자체 시계 맞춤
+   └─ LocalBackend    (항상)       : 네트워크 없이 같은 프로세스 안에서 여러 가짜 플레이어 — 자동 시험용
+
+ 전송과 무관한 공통 부품(두 방식이 똑같이 쓴다)
+   ├─ NetStateStore      : 방장 복제 상태 저장소(NetKeys.Scopes가 설계도) — 스냅숏 + 바뀐 칸 알림 + 판 번호
+   ├─ MessageRouter      : 메시지 코드 → 처리기(IMessageHandler) — 지금의 OnEvent switch를 대체
+   ├─ NetEntityRegistry  : NetObjectId ↔ 개체, 소유자 PlayerId — PhotonView 대체
+   ├─ NetSyncLoop        : 내가 가진 개체들의 위치를 한 묶음으로 보냄(비신뢰 채널)
+   ├─ HostMigration      : 방장이 바뀌면 가장 최신 상태를 모아 이어받기(Adopt)
+   └─ SkewCorrectedClock : (§108 그대로) 보낸 사람 시계 어긋남 보정
+```
+
+**어셈블리 나누기(컴파일러가 규칙을 지키게)**: 지금 게임 스크립트는 asmdef 없이 `Assembly-CSharp`에 있다. 새로 만드는 네트워크 층만 asmdef로 나눈다.
+- `TagOfChaos.Net` — 인터페이스·`PlayerId`·`NetWriter`·`NetStateStore`·`LocalBackend` (Photon·Steam 참조 없음)
+- `TagOfChaos.Net.Photon` — `PhotonBackend` (`PhotonUnityNetworking`·`PhotonRealtime` 참조, Define Constraints `NET_PHOTON`)
+- `TagOfChaos.Net.Steam` — `SteamBackend` (`com.rlabrecque.steamworks.net` 참조, Define Constraints `NET_STEAM`)
+- 게임 코드에서 Photon을 다 걷어낸 뒤(S4 끝) "`02. Scripts`에 `using Photon` 0개" EditMode 시험을 켠다. 그 전까지는 허용 목록을 단계마다 줄인다.
+
+### §115.3 객체지향 4특성을 어떻게 지키나
+
+| 특성 | 적용 | 지금 코드 대비 좋아지는 점 |
+|---|---|---|
+| **캡슐화** | Photon·Steam 세부(Hashtable·Player·CSteamID·IntPtr 메시지 버퍼)는 각 Backend 안에만 있다. `Net`은 읽기 전용 속성만 노출(`private set`). `NetStateStore`는 쓰기 함수를 방장 전용 `IStateWriter`로만 준다 — 클라이언트는 `IStateReader`만 받는다. `PlayerId`·`NetObjectId`는 값을 숨긴 구조체 | 지금은 `PhotonNetwork.*` 정적 호출이 115개 파일에 퍼져 있고, 방 속성은 누구나 쓸 수 있어 `RoomPropertyGuard`로 뒤늦게 되돌린다 → **쓰기 자체가 불가능**해진다 |
+| **추상화** | 역할별로 작은 인터페이스: `INetSession`(누가 있나·방장), `INetClock`(공용 시각), `INetMessenger`(보내기·받기), `INetState`(복제 상태), `INetSpawner`(생성), `ILobbyService`(방 찾기), `IVoiceService`(음성), `IHostPolicy`(방장 정책). 게임은 필요한 것만 받는다(인터페이스 분리) | `NetAuthority`가 시계·방장만 일부 감싸던 것을 전 영역으로 넓힌다 |
+| **상속** | `NetBackendBase`(추상 클래스)가 공통 흐름(패킷 머리 쓰기·채널 고르기·분배·보류 큐·자기 자신 전달)을 갖고, 하위는 `SendRaw`·`PollRaw`·`Time` 같은 **전송 고유 부분만** 구현(템플릿 메서드). 메시지 구조체는 `INetMessage` 인터페이스 구현. 깊이는 1단으로 유지(지금 코드의 얕은 상속 원칙 그대로) | `NetworkTransformSync<TState>` → `PlayerNetworkSync`처럼 이미 쓰는 방식과 같다 |
+| **다형성** | 같은 `INetBackend` 자리에 `PhotonBackend`/`SteamBackend`/`LocalBackend` — 스위치가 고른다. 메시지 처리는 `IMessageHandler` 등록(코드 → 처리기)으로 `OnEvent`의 긴 switch를 대체. 방식마다 다른 기능은 `NetCapabilities` 질의(예: 지역 이동은 Photon만)로 분기하고 `if (backend is PhotonBackend)` 같은 구체 타입 검사는 금지 | 지금 `EscapeManager.OnEvent`·`GameLobbyController.OnEvent` 등에 코드별 switch·타입 검사(`is object[]`)가 흩어져 있다 |
+
+### §115.4 핵심 타입 설계(스니펫)
+
+> 스니펫은 설계 확인용이다. 이름·세부는 구현 단계에서 확정한다. 주석만 한글, 식별자는 영어(Claude.md 규칙).
+
+#### §115.4.1 플레이어·개체 번호 — `PlayerId`, `NetObjectId`
+
+```csharp
+// 플레이어 번호. Photon: ActorNumber, Steam: SteamID(64비트)를 같은 자리에 담는다.
+// 게임 코드는 안의 값을 몰라도 된다(같은지 비교·딕셔너리 키·직렬화만 한다).
+public readonly struct PlayerId : System.IEquatable<PlayerId>
+{
+    private readonly ulong value;
+    public static readonly PlayerId None = default;
+
+    internal PlayerId(ulong value) { this.value = value; }      // 백엔드만 만든다
+    internal ulong Raw => value;
+
+    public bool IsValid => value != 0UL;
+    public bool Equals(PlayerId other) => value == other.value;
+    public override bool Equals(object obj) => obj is PlayerId p && Equals(p);
+    public override int GetHashCode() => value.GetHashCode();
+    public static bool operator ==(PlayerId a, PlayerId b) => a.value == b.value;
+    public static bool operator !=(PlayerId a, PlayerId b) => a.value != b.value;
+    public void Write(NetWriter w) => w.WriteULong(value);
+    public static PlayerId Read(NetReader r) => new PlayerId(r.ReadULong());
+    public override string ToString() => value.ToString();
+}
+
+// 방 안에서만 쓰는 짧은 번호(상태·요청에 많이 들어가므로 1바이트). 방장이 들어온 순서대로 나눠 준다.
+// EscapeState·EscapeRequest의 int Sender/Repairer 자리는 지금처럼 int로 두고 이 번호를 넣는다 → 상태 형식을 거의 안 바꾼다.
+public readonly struct PlayerSlot { public readonly byte Value; public PlayerSlot(byte v) { Value = v; } }
+
+// PhotonView.ViewID 대체 — 방장이 나눠 주는 개체 번호
+public readonly struct NetObjectId : System.IEquatable<NetObjectId>
+{
+    public readonly int Value;
+    public NetObjectId(int value) { Value = value; }
+    public bool IsValid => Value > 0;
+    public bool Equals(NetObjectId o) => Value == o.Value;
+    public override int GetHashCode() => Value;
+}
+```
+
+- **상태에 SteamID(8바이트)를 그대로 넣지 않는다.** `EscapeState`의 `int` 플레이어 칸(Repairer·Holder·Sender 등)에는 `PlayerSlot`(1~255)을 넣고, `PlayerSlot ↔ PlayerId` 표는 `NetStateStore`의 세션 칸(`Lifetime.Session`)에 방장이 기록한다. Photon에서는 지금처럼 ActorNumber를 그대로 써도 되므로(작은 수) **Photon 쪽은 상태 형식이 안 바뀐다.**
+
+#### §115.4.2 역할별 인터페이스
+
+```csharp
+// 누가 방에 있나·누가 방장인가
+public interface INetSession
+{
+    bool InRoom { get; }
+    PlayerId Local { get; }
+    PlayerId Host { get; }
+    bool IsHost { get; }
+    IReadOnlyList<PlayerId> Players { get; }
+    NetCapabilities Capabilities { get; }
+    event System.Action<PlayerId> PlayerJoined;
+    event System.Action<PlayerId> PlayerLeft;
+    event System.Action<PlayerId, PlayerId> HostChanged;   // (이전, 새)
+    bool RequestHostTransfer(PlayerId to);                // 방장만 성공(Photon: SetMasterClient, Steam: SetLobbyOwner)
+}
+
+// 공용 시각(방장 기준 초). Photon: PhotonNetwork.Time, Steam: 자체 맞춤(§115.4.6)
+public interface INetClock
+{
+    double Time { get; }
+    int Stamp { get; }                                    // 밀리초 정수(지금의 ServerTimestamp 자리)
+    float AgeOf(int stamp);
+    bool Synced { get; }                                  // Steam: 첫 맞춤 전에는 false → 게임 시작을 기다린다
+}
+
+// 보내기·받기. 데이터는 언제나 byte[](또는 NetWriter) — Photon 타입이 밖으로 나가지 않는다.
+public interface INetMessenger
+{
+    void Send(NetTarget to, byte code, NetWriter payload, NetChannel channel);
+    void Register(byte code, IMessageHandler handler);
+    void Unregister(byte code, IMessageHandler handler);
+}
+
+public enum NetChannel : byte { Reliable = 0, Unreliable = 1, Voice = 2 }
+
+// 받는 쪽 — 지금의 ReceiverGroup/TargetActors를 하나로
+public readonly struct NetTarget
+{
+    public enum Kind : byte { Host, All, Others, Player }
+    public readonly Kind To;
+    public readonly PlayerId Player;
+    private NetTarget(Kind k, PlayerId p) { To = k; Player = p; }
+    public static readonly NetTarget Host = new NetTarget(Kind.Host, default);
+    public static readonly NetTarget All = new NetTarget(Kind.All, default);
+    public static readonly NetTarget Others = new NetTarget(Kind.Others, default);
+    public static NetTarget Only(PlayerId p) => new NetTarget(Kind.Player, p);
+}
+
+// 방 찾기·만들기·로비 표시 데이터(작고 드물게 바뀌는 값만: 방 이름·인원·맵·버전·방식 표식)
+public interface ILobbyService
+{
+    void Connect();
+    void CreateRoom(RoomSpec spec);
+    void JoinRoom(string roomKey);
+    void QuickJoin();
+    void LeaveRoom();
+    void SetLobbyValue(string key, string value);          // 방장만
+    string GetLobbyValue(string key);
+    event System.Action<IReadOnlyList<RoomListing>> RoomListUpdated;
+    event System.Action Joined;
+    event System.Action<string> JoinFailed;
+}
+
+// 방식 하나 = 위 넷을 모두 가진 것
+public interface INetBackend : INetSession, INetClock, INetMessenger, ILobbyService, System.IDisposable
+{
+    string Name { get; }                                   // "photon" | "steam" | "local"
+    void Tick();                                           // 매 프레임 받은 메시지 꺼내기
+}
+
+[System.Flags]
+public enum NetCapabilities
+{
+    None = 0,
+    RegionSelect = 1 << 0,       // Photon만: 지역 고르기·RegionMove
+    FriendInvite = 1 << 1,       // Steam만: 친구 초대·오버레이
+    MultiWindowSameAccount = 1 << 2, // Photon·Local: 한 PC 창 여러 개 시험
+}
+```
+
+#### §115.4.3 공통 부모 — `NetBackendBase`(템플릿 메서드)
+
+```csharp
+// 두 방식이 같은 흐름을 쓰게 하는 부모. 하위는 '실제로 보내기/꺼내기'만 구현한다.
+public abstract class NetBackendBase : INetMessenger
+{
+    private readonly MessageRouter router = new MessageRouter();
+    private readonly Queue<Inbound> held = new Queue<Inbound>();     // 씬 로드 중 보류(지금의 IsMessageQueueRunning=false 자리)
+    private readonly NetWriter scratch = new NetWriter(1024);       // 패킷 머리 + 본문을 담는 재사용 버퍼(할당 줄이기)
+    public bool Holding { get; set; }
+
+    public void Register(byte code, IMessageHandler h) => router.Add(code, h);
+    public void Unregister(byte code, IMessageHandler h) => router.Remove(code, h);
+
+    public void Send(NetTarget to, byte code, NetWriter payload, NetChannel channel)
+    {
+        scratch.Reset();
+        scratch.WriteByte(code);
+        scratch.WriteBytes(payload.Buffer, 0, payload.Length);
+        bool toSelf = to.To == NetTarget.Kind.All || (to.To == NetTarget.Kind.Host && IsHostSelf) || (to.To == NetTarget.Kind.Player && to.Player == LocalId);
+        if (toSelf) Dispatch(LocalId, scratch.Buffer, scratch.Length);  // Photon의 ReceiverGroup.All처럼 자기 자신에게도
+        if (!(to.To == NetTarget.Kind.Player && to.Player == LocalId) && !(to.To == NetTarget.Kind.Host && IsHostSelf))
+            SendRaw(to, scratch.Buffer, scratch.Length, channel);
+    }
+
+    // 하위가 받은 패킷을 넘겨준다
+    protected void OnRaw(PlayerId from, byte[] data, int length)
+    {
+        if (Holding) { held.Enqueue(new Inbound(from, data, length)); return; }
+        Dispatch(from, data, length);
+    }
+
+    public void ReleaseHeld() { Holding = false; while (held.Count > 0) { Inbound m = held.Dequeue(); Dispatch(m.From, m.Data, m.Length); } }
+
+    private void Dispatch(PlayerId from, byte[] data, int length)
+    {
+        var reader = new NetReader(data, 1, length - 1);
+        router.Dispatch(data[0], new MessageContext(from, from == HostId), reader);
+    }
+
+    // ---- 하위가 채우는 부분(전송 고유) ----
+    protected abstract PlayerId LocalId { get; }
+    protected abstract PlayerId HostId { get; }
+    private bool IsHostSelf => LocalId == HostId;
+    protected abstract void SendRaw(NetTarget to, byte[] data, int length, NetChannel channel);
+    protected abstract void PollRaw();   // Tick에서 부른다
+}
+```
+
+- `MessageContext.FromHost`는 **전송 계층이 확인한 보낸 사람**으로 만든다(Photon: 서버가 찍은 `EventData.Sender`, Steam: Steam이 인증한 `SteamNetworkingIdentity`). 지금의 `SentByMaster(e)` 검사가 그대로 옮겨 간다 → 보안 수준(§111·N-xx)이 낮아지지 않는다.
+
+#### §115.4.4 메시지 — `NetWriter`/`NetReader`, `INetMessage`, 처리기 등록
+
+```csharp
+// 할당 없는 바이트 쓰기(재사용). 지금 EscapeState.Encode가 쓰는 BinaryWriter 방식과 같은 순서 규칙.
+public sealed class NetWriter
+{
+    private byte[] buffer; private int length;
+    public NetWriter(int capacity) { buffer = new byte[capacity]; }
+    public byte[] Buffer => buffer; public int Length => length;
+    public void Reset() => length = 0;
+    public void WriteByte(byte v) { Ensure(1); buffer[length++] = v; }
+    public void WriteInt(int v) { Ensure(4); buffer[length++] = (byte)v; buffer[length++] = (byte)(v >> 8); buffer[length++] = (byte)(v >> 16); buffer[length++] = (byte)(v >> 24); }
+    public void WriteULong(ulong v) { WriteInt((int)v); WriteInt((int)(v >> 32)); }
+    public void WriteFloat(float v) => WriteInt(System.BitConverter.SingleToInt32Bits(v));
+    public void WriteDouble(double v) => WriteULong((ulong)System.BitConverter.DoubleToInt64Bits(v));
+    public void WriteVector3(Vector3 v) { WriteFloat(v.x); WriteFloat(v.y); WriteFloat(v.z); }
+    public void WriteBytes(byte[] src, int offset, int count) { Ensure(count); System.Buffer.BlockCopy(src, offset, buffer, length, count); length += count; }
+    private void Ensure(int n) { if (length + n > buffer.Length) System.Array.Resize(ref buffer, System.Math.Max(buffer.Length * 2, length + n)); }
+}
+
+// 메시지 하나 = 코드 + 자기 직렬화. object[] 대신 타입이 있는 구조체.
+public interface INetMessage
+{
+    byte Code { get; }
+    void Write(NetWriter w);
+    void Read(NetReader r);
+}
+
+public interface IMessageHandler { void Handle(in MessageContext ctx, NetReader body); }
+
+// 형식이 정해진 처리기 — 읽기는 부모가, 판단은 하위가(템플릿 메서드)
+public abstract class MessageHandler<T> : IMessageHandler where T : struct, INetMessage
+{
+    public void Handle(in MessageContext ctx, NetReader body)
+    {
+        T msg = default;
+        msg.Read(body);
+        if (Accept(ctx, msg)) On(ctx, msg);
+    }
+    protected virtual bool Accept(in MessageContext ctx, in T msg) => true;   // 예: 방장만 보낼 수 있는 알림이면 ctx.FromHost
+    protected abstract void On(in MessageContext ctx, in T msg);
+}
+```
+
+**지금 코드를 이렇게 옮긴다(예: `EscapeRequest`)** — `ToPayload()`/`TryParse(object, ...)` 자리:
+
+```csharp
+public partial struct EscapeRequest : INetMessage
+{
+    public byte Code => NetEventCodes.EscapeRequest;                // 번호표(NetEventCodes)는 그대로 쓴다
+    public void Write(NetWriter w)
+    {
+        w.WriteByte((byte)Op); w.WriteInt(A); w.WriteInt(B); w.WriteVector3(Pos);
+        int n = Targets == null ? 0 : Targets.Length; w.WriteByte((byte)n);
+        for (int i = 0; i < n; i++) w.WriteInt(Targets[i]);
+        w.WriteVector3(Dir); w.WriteInt(Stamp); w.WriteInt(Seq);
+    }
+    public void Read(NetReader r) { /* Write와 같은 순서 */ }
+}
+
+// EscapeManager.OnEvent의 case NetEventCodes.EscapeRequest 자리
+sealed class EscapeRequestHandler : MessageHandler<EscapeRequest>
+{
+    private readonly EscapeManager manager;
+    public EscapeRequestHandler(EscapeManager m) { manager = m; }
+    protected override bool Accept(in MessageContext ctx, in EscapeRequest r) => Net.Session.IsHost;
+    protected override void On(in MessageContext ctx, in EscapeRequest r)
+    {
+        EscapeRequest copy = r;
+        copy.Sender = Net.Slots.Of(ctx.From);                       // 보낸 사람은 전송 계층 값으로 덮는다(위조 방지, 지금과 같음)
+        manager.ReceiveRequest(copy);
+    }
+}
+```
+
+- `EscapeManager.Raise` → `Net.Messages.Send(NetTarget.Host, r.Code, writer, NetChannel.Reliable)`
+- `EscapeNotice`(지금 `object[] { kind, string, ... }`, `"key|why"` 문자열 쪼개기)는 알림 종류별 구조체로 나눈다: `StolenNotice`·`RespawnedNotice`·`ThrowRejectedNotice`·`RequestAckNotice`. 문자열 파싱이 사라져 할당과 오류가 줄어든다.
+- 코드 표: `NetEventCodes`의 번호(2·5~12·14~16, 은퇴 1·3·4·13)를 **그대로** 메시지 코드로 쓴다. 새 번호(예: 20 이후)는 `StateSnapshot`·`StateDelta`·`EntitySpawn`·`EntityDespawn`·`EntityMessage`·`TransformBatch`·`ClockPing`·`ClockPong`·`HostHandoff`.
+
+#### §115.4.5 방장 복제 상태 저장소 — `NetStateStore`(방 속성 대체)
+
+`NetKeys.Scopes`(Target Room/Player · Writer Master/Self · Lifetime Round/Session · 접두어 `DR_`)가 이미 **누가 쓰고 언제 지우는지**를 다 적어 둔 설계도다. 저장소는 이 표를 그대로 읽어 규칙을 강제한다.
+
+```csharp
+// 읽기만 하는 쪽(모든 PC)
+public interface IStateReader
+{
+    int Revision { get; }
+    bool TryGet(StateKey key, out byte[] value);
+    bool TryGetPlayer(PlayerId p, StateKey key, out byte[] value);
+    event System.Action<StateChange> Changed;                // 지금의 OnRoomPropertiesUpdate / OnPlayerPropertiesUpdate 자리
+}
+
+// 쓰는 쪽 — 방장에게만 주어진다(클라이언트는 이 인터페이스를 받을 방법이 없다)
+public interface IStateWriter : IStateReader
+{
+    void Set(StateKey key, byte[] value);                    // Writer.Master 키만
+    void SetPlayer(PlayerId p, StateKey key, byte[] value);
+    void ResetRound();                                       // Lifetime.Round 키 일괄 삭제(RoundStateResetter 자리)
+}
+
+public sealed class NetStateStore : IStateWriter
+{
+    private readonly Dictionary<StateKey, byte[]> room = new Dictionary<StateKey, byte[]>();
+    private readonly Dictionary<(PlayerId, StateKey), byte[]> players = new Dictionary<(PlayerId, StateKey), byte[]>();
+    private readonly List<StateChange> dirty = new List<StateChange>();
+    public int Revision { get; private set; }
+    public event System.Action<StateChange> Changed;
+
+    public void Set(StateKey key, byte[] value)
+    {
+        if (!Net.Session.IsHost || key.Scope.Writer != NetKeys.Writer.Master) { Debug.LogWarning($"[NetState] {key} rejected"); return; }
+        room[key] = value;
+        dirty.Add(StateChange.Room(key));
+        Changed?.Invoke(StateChange.Room(key));             // 방장 자신도 바로 반영(지금 ApplyLocalState와 같은 역할)
+    }
+
+    // 한 프레임에 모인 변경을 한 번에 보낸다(지금 DecoyBrain.Flush처럼). 판 번호를 올려 순서·누락을 판단한다.
+    public void FlushDelta()
+    {
+        if (dirty.Count == 0) return;
+        Revision++;
+        var w = NetWriterPool.Get();
+        w.WriteInt(Revision);
+        StateCodec.WriteChanges(w, dirty, room, players);
+        Net.Messages.Send(NetTarget.Others, NetEventCodes.StateDelta, w, NetChannel.Reliable);
+        dirty.Clear();
+    }
+
+    // 늦게 들어온 사람(지금은 Photon 서버가 방 속성을 대신 들고 있다가 준다 → 이제는 방장이 직접 준다, 습관 7)
+    public void SendSnapshot(PlayerId to) { /* 전체 + Revision을 NetTarget.Only(to)로 */ }
+
+    // 본인 쓰기 키(SkinIndex·SelectedSlot·HasVoice·LoadedScene)는 본인이 방장에게 요청 → 방장이 '보낸 사람 == 주인'만 받아 복제
+    public void ApplySelfWrite(in MessageContext ctx, StateKey key, byte[] value)
+    {
+        if (key.Scope.Writer != NetKeys.Writer.Self) return;
+        players[(ctx.From, key)] = value;
+        dirty.Add(StateChange.Player(ctx.From, key));
+    }
+    // … TryGet / ResetRound / ApplySnapshot / ApplyDelta(받는 쪽) 생략
+}
+```
+
+- **`AuthorityProps.SetRoom(new Hashtable{...})` → `Net.State.Writer.Set(NetKeys.EscapeStateKey, bytes)`** 로 1:1 교체된다. 호출부 64곳의 모양이 거의 같아 기계적으로 바꿀 수 있다.
+- **`EscapeAuthority.Commit`** 은 이렇게 된다(규칙 코드는 그대로):
+
+```csharp
+public void Commit()
+{
+    if (State == null || !Net.Session.InRoom) return;
+    State.Revision++;
+    Net.State.Writer.Set(NetKeys.EscapeStateKey, State.Encode());   // 지금: AuthorityProps.SetRoom(new Hashtable { { NetKeys.EscapeState, State.Encode() } })
+    manager.ApplyLocalState(State.Clone());
+}
+```
+
+- **크기 문제(습관 6)**: 지금 `EscapeState`는 바뀔 때마다 4~5 KB 통째다. Photon에서는 서버가 받아서 나눠 주므로 방장 업로드가 1번이지만, **Steam P2P에서는 방장이 인원수만큼 직접 보낸다**(예: 9명 × 5 KB × 초당 5번 ≈ 225 KB/s 업로드). 그래서 S2를 둘로 나눈다.
+  - S2a: 지금처럼 통째 스냅숏을 메시지로(동작 동일 확인용, Photon에서 먼저 검증)
+  - S2b: `EscapeState`를 구역(Items·Buildings·Bombs·Players·Witch·Rainbow…)별 더러움 표시로 나눠 **바뀐 구역만** 보낸다. 받는 쪽은 `Revision`이 하나씩 이어지지 않으면 스냅숏을 다시 요청한다. `FormatVersion`은 16으로 올린다.
+- `RoomPropertyGuard`·`AuthorityProps`의 되돌림·기대값 기억은 새 저장소에서 필요 없다(클라이언트가 쓸 수단이 없음) → Photon 방 속성을 안 쓰게 된 시점에 **주석 처리**(삭제하지 않음, 규칙).
+
+#### §115.4.6 시계 — `INetClock` 두 구현
+
+```csharp
+// Photon: 지금과 똑같다
+sealed class PhotonClock : INetClock
+{
+    public double Time => PhotonNetwork.Time;
+    public int Stamp => PhotonNetwork.ServerTimestamp;
+    public float AgeOf(int stamp) => unchecked(PhotonNetwork.ServerTimestamp - stamp) / 1000f;
+    public bool Synced => PhotonNetwork.IsConnectedAndReady;
+}
+
+// Steam: 서버 시계가 없으므로 방장 시계를 기준으로 맞춘다(NTP 방식).
+// 클라이언트가 1초마다 Ping(t0)을 보내고, 방장이 Pong(t0, hostTime)을 돌려준다.
+// offset = hostTime + rtt/2 - t1. 최근 8개 중 rtt가 가장 작은 표본을 쓰고, 급하게 튀지 않게 천천히 따라간다.
+sealed class HostReferenceClock : INetClock
+{
+    private readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+    private double offset; private int samples;
+    private readonly RttWindow window = new RttWindow(8);
+    private double Local => watch.Elapsed.TotalSeconds;
+
+    public double Time => Local + offset;
+    public int Stamp => (int)(long)(Time * 1000.0);
+    public float AgeOf(int stamp) => unchecked(Stamp - stamp) / 1000f;
+    public bool Synced => samples >= 3;
+
+    public void OnPong(double t0, double hostTime)
+    {
+        double t1 = Local, rtt = t1 - t0;
+        window.Add(rtt, hostTime + rtt * 0.5 - t1);
+        double best = window.BestOffset();
+        // 처음 3번은 바로 맞추고, 그다음은 한 번에 최대 5 ms만 움직인다(결정적 시간 함수가 튀지 않게)
+        offset = samples < 3 ? best : offset + Mathf.Clamp((float)(best - offset), -0.005f, 0.005f);
+        samples++;
+    }
+}
+```
+
+- 방장이 바뀌면 기준 시계가 바뀐다 → 새 방장은 **자기 `Time`을 이전 방장 기준 값 그대로 이어 쓴다**(자기 offset을 고정해 그 값이 새 기준이 됨). 그래서 `WitchTimeline`·`DecoyRoute` 같은 시각 기반 상태가 끊기지 않는다.
+- `SkewCorrectedClock`(§108)은 "보낸 사람이 찍은 시각 – 받은 시각" 보정이라 전송과 무관 → 그대로 쓴다. 입력이 `PhotonNetwork.Time` → `Net.Clock.Time`으로만 바뀐다.
+- `NetAuthority`(이미 있음)는 첫 단계에서 `Net`으로 넘겨주는 얇은 위임으로 바꾼다 → 기존 호출부는 그대로 동작.
+
+#### §115.4.7 개체·생성·위치 동기화 — `NetEntity`, `INetSpawner`, `NetSyncLoop`
+
+```csharp
+// PhotonView 자리. 프리팹에 붙인다(PhotonView와 S4 동안 같이 있어도 된다).
+[DisallowMultipleComponent]
+public sealed class NetEntity : MonoBehaviour
+{
+    public NetObjectId Id { get; private set; }
+    public PlayerId Owner { get; private set; }
+    public bool IsMine => Owner == Net.Session.Local;
+    private readonly List<INetSerializable> parts = new List<INetSerializable>();
+    internal void Bind(NetObjectId id, PlayerId owner) { Id = id; Owner = owner; GetComponents(parts); }
+    internal void WriteState(NetWriter w) { for (int i = 0; i < parts.Count; i++) parts[i].Write(w); }
+    internal void ReadState(NetReader r) { for (int i = 0; i < parts.Count; i++) parts[i].Read(r); }
+}
+
+// OnPhotonSerializeView 자리. HideOrSeekPlayer·MonsterController·PositionHistory가 구현한다.
+public interface INetSerializable { void Write(NetWriter w); void Read(NetReader r); }
+
+public interface INetSpawner
+{
+    NetEntity Spawn(string prefabKey, Vector3 pos, Quaternion rot);   // 내 소유로 만들고 모두에게 알림
+    void Despawn(NetEntity e);
+    bool TryGet(NetObjectId id, out NetEntity e);
+    NetEntity OfPlayer(PlayerId p);                                    // 지금 ViewID로 '그 사람 캐릭터'를 찾던 곳
+}
+```
+
+- `NetworkTransformSync<TState>.Write(PhotonStream, …)` → `Write(NetWriter, …)`. 직렬화 순서(위치 → 회전 → 상태 int → `PlayerNetworkSync`의 캐리·들고 있는 쪽·춤·조준)는 그대로. **들고 있는 쪽 `carrierViewId`는 `NetObjectId`로 바뀐다.**
+- `NetSyncLoop`는 초당 20번(지금 PUN `SerializationRate`와 맞춤) **내가 가진 개체 전부를 한 패킷으로** 비신뢰 채널에 보낸다. Photon에서도 이 경로를 쓰게 해(`RaiseEvent` 비신뢰) PhotonView 없이 두 방식이 같은 코드로 동작한다.
+- 늦게 들어온 사람: Photon은 `Instantiate`를 서버가 기억했다가 준다 → 이제는 방장이 `EntitySpawn` 목록을 스냅숏으로 보낸다(§115.4.5 `SendSnapshot`과 같은 때).
+- 생성 위치 3곳(`PlayerSpawner:80`·`MonsterJoinController:36` 등)만 바꾸면 된다(4 / 3).
+
+#### §115.4.8 RPC 바꾸기 — 개체 메시지
+
+```csharp
+// [PunRPC] SlamStart(Vector3 stand, Vector3 target, float blend, bool finalBlow) 자리
+public struct SlamStartMsg : INetMessage
+{
+    public NetObjectId Monster; public Vector3 Stand, Target; public float Blend; public bool FinalBlow;
+    public byte Code => NetEventCodes.EntityMessage;
+    public void Write(NetWriter w) { w.WriteInt(Monster.Value); w.WriteByte((byte)EntityOp.SlamStart); w.WriteVector3(Stand); w.WriteVector3(Target); w.WriteFloat(Blend); w.WriteByte(FinalBlow ? (byte)1 : (byte)0); }
+    public void Read(NetReader r) { /* 같은 순서 */ }
+}
+```
+
+- 개체 메시지는 `[NetObjectId][EntityOp][본문]` 한 형식이고, 받는 쪽 `EntityMessageHandler`가 `NetEntity`를 찾아 그 개체의 `IEntityMessageReceiver`(예: `MonsterController`)에 넘긴다 → **RPC 이름 문자열·리플렉션이 사라진다.**
+- 대상: `HideOrSeekPlayer` 7개, `MonsterController` 4개, `GameManager.LogMsg` 1개(총 12개, 3개 파일). `PhotonMessageInfo.SentServerTime`을 쓰던 곳은 메시지 안에 `Net.Clock.Stamp`를 넣는다(이미 `DashIntent`의 `moveStartsAt`처럼 시각을 넣는 곳이 많다).
+
+#### §115.4.9 방장 이전 — `HostMigration`, `IHostPolicy`
+
+지금: Photon 서버가 방 속성을 들고 있어서 새 방장이 **가장 최신 상태**를 바로 받는다(`ApplyLocalState` → `authority.Adopt`, `AdoptDelay 0.5초`). Steam P2P에는 서버가 없다 → 클라이언트들이 가진 사본 중 가장 최신을 모은다.
+
+```csharp
+// 방장이 바뀌면(Photon: OnMasterClientSwitched, Steam: 로비 주인 변경) 모든 PC가 자기 사본 판 번호를 새 방장에게 알린다.
+// 새 방장은 AdoptDelay(0.5초, 지금 값) 동안 모아 가장 높은 판 번호를 가진 사람에게 스냅숏을 받아 이어받는다.
+public sealed class HostMigration
+{
+    private readonly NetStateStore store;
+    private PlayerId bestFrom; private int bestRevision;
+
+    public void OnHostChanged(PlayerId oldHost, PlayerId newHost)
+    {
+        if (newHost == Net.Session.Local) { bestFrom = Net.Session.Local; bestRevision = store.Revision; BeginCollect(); }
+        else Net.Messages.Send(NetTarget.Only(newHost), NetEventCodes.HostHandoff, HandoffMsg.Report(store.Revision), NetChannel.Reliable);
+    }
+    public void OnReport(in MessageContext ctx, int revision)
+    {
+        if (revision > bestRevision) { bestRevision = revision; bestFrom = ctx.From; }
+    }
+    private void FinishCollect()
+    {
+        if (bestFrom != Net.Session.Local) RequestSnapshotFrom(bestFrom);   // 받은 뒤 Adopt
+        else AdoptOwn();                                                    // EscapeAuthority.Adopt(state) — 지금 코드 그대로
+    }
+}
+
+// 괴물은 방장이 되지 않는다(MasterClientPolicy "가장 먼저 들어온 괴물 아닌 사람") — 정책은 게임 층, 실행은 Net.Session
+public interface IHostPolicy { PlayerId Choose(IReadOnlyList<PlayerId> players); }
+```
+
+- `MasterClientPolicy`는 `PhotonNetwork.SetMasterClient` → `Net.Session.RequestHostTransfer(policy.Choose(...))`로 바뀐다. Steam은 주인이 나가면 Steam이 아무나 새 주인으로 정한다 → 그 사람이 정책에 따라 `SetLobbyOwner`로 넘긴다(지금의 "되찾기"와 같은 동작).
+- `MasterRequestResend`(새 방장에게 3초 안 요청 다시 보내기)는 `HostChanged` 이벤트만 바꿔 그대로 쓴다.
+
+#### §115.4.10 스위치 — `Net`, `NetBackendFactory`
+
+```csharp
+// 게임이 부르는 유일한 창구. 접속 전에 한 번 정해지고, 판 도중에는 바뀌지 않는다.
+public static class Net
+{
+    private static INetBackend backend;
+    public static INetSession Session => backend;
+    public static INetClock Clock => backend;
+    public static INetMessenger Messages => backend;
+    public static ILobbyService Lobby => backend;
+    public static IStateReader State => store;                // 쓰기는 Net.StateWriter(방장일 때만 null 아님)
+    public static IStateWriter StateWriter => backend != null && backend.IsHost ? store : null;
+    public static INetSpawner Spawner { get; private set; }
+    public static string Mode => backend?.Name ?? "none";
+    private static NetStateStore store;
+
+    public static void Init(INetBackend chosen)
+    {
+        if (backend != null) throw new System.InvalidOperationException("Net backend already selected");
+        backend = chosen;
+        store = new NetStateStore(chosen);
+        Spawner = new NetSpawner(chosen, store);
+    }
+}
+
+// 고르는 순서: 실행 옵션 > 에디터 설정 > 빌드 기본값. 빌드에 없는 방식은 고를 수 없다(컴파일 기호).
+public static class NetBackendFactory
+{
+    public static INetBackend Create()
+    {
+        string mode = ReadArg("-net") ?? EditorDefault() ?? BuildDefault();
+        switch (mode)
+        {
+#if NET_STEAM
+            case "steam": return new SteamBackend();
+#endif
+#if NET_PHOTON
+            case "photon": return new PhotonBackend();
+#endif
+            case "local": return new LocalBackend();
+            default: Debug.LogError($"[Net] '{mode}' is not in this build"); return new LocalBackend();
+        }
+    }
+    private static string BuildDefault() =>
+#if NET_STEAM && !DEVELOPMENT_BUILD
+        "steam";
+#elif NET_PHOTON
+        "photon";
+#else
+        "local";
+#endif
+    // ReadArg: System.Environment.GetCommandLineArgs()에서 "-net" 다음 값
+    // EditorDefault: EditorPrefs "TagOfChaos.NetMode"(메뉴 TagOfChaos/Network/Photon|Steam|Local) — 빌드에서는 null
+}
+```
+
+- **섞이지 않게**: 방을 만들 때 로비 값에 `net=photon|steam`, `proto=<NetProtocolVersion>`을 넣고, 방 목록은 자기 방식·같은 버전만 보인다(§72 V1 버전 확인과 합친다). Photon 방 목록에는 애초에 Photon 사람만, Steam 로비 검색에는 Steam 사람만 보이므로 표식은 이중 안전장치다.
+- **빌드 구성**: 출시 = `NET_STEAM`만(Photon 폴더는 빌드에서 빠짐 → 용량·요금 0), 개발 = `NET_PHOTON;NET_STEAM`(둘 다, 옵션으로 고름), 에디터 = 둘 다.
+- **스위치가 바꾸지 않는 것**: 게임 규칙·상태 형식·메시지 형식. 두 방식은 같은 `NetWriter` 바이트를 실어 나를 뿐이다.
+
+#### §115.4.11 Steam 구현 개요 — `SteamBackend`
+
+```csharp
+#if NET_STEAM
+using Steamworks;
+
+public sealed class SteamBackend : NetBackendBase, INetBackend
+{
+    private CSteamID lobby;
+    private readonly HostReferenceClock clock = new HostReferenceClock();
+    private readonly System.IntPtr[] inbox = new System.IntPtr[64];
+    private Callback<LobbyEnter_t> onEnter;
+    private Callback<LobbyChatUpdate_t> onMembers;        // 들어옴·나감
+    private Callback<LobbyDataUpdate_t> onData;           // 주인 변경 감지
+
+    public string Name => "steam";
+    public NetCapabilities Capabilities => NetCapabilities.FriendInvite;
+
+    public SteamBackend()
+    {
+        // 출시 빌드: Steam으로 켜지 않았으면 Steam을 거쳐 다시 실행(SteamAPI.RestartAppIfNecessary). 개발 빌드는 steam_appid.txt(480)
+        if (!SteamAPI.Init()) throw new System.InvalidOperationException("Steam is not running");
+        SteamNetworkingUtils.InitRelayNetworkAccess();    // Valve 중계 미리 준비(IP 노출 없음)
+        onEnter = Callback<LobbyEnter_t>.Create(OnLobbyEnter);
+        onMembers = Callback<LobbyChatUpdate_t>.Create(OnMembersChanged);
+        onData = Callback<LobbyDataUpdate_t>.Create(OnLobbyData);
+    }
+
+    protected override void SendRaw(NetTarget to, byte[] data, int length, NetChannel ch)
+    {
+        int flags = ch == NetChannel.Reliable ? Constants.k_nSteamNetworkingSend_Reliable : Constants.k_nSteamNetworkingSend_UnreliableNoDelay;
+        // 받는 사람마다 SteamNetworkingMessages.SendMessageToUser(identity, ptr, length, flags, (int)ch) — 고정된 GCHandle로 복사 없이
+    }
+
+    protected override void PollRaw()
+    {
+        SteamAPI.RunCallbacks();
+        for (int ch = 0; ch < 3; ch++)
+        {
+            int n = SteamNetworkingMessages.ReceiveMessagesOnChannel(ch, inbox, inbox.Length);
+            for (int i = 0; i < n; i++) { /* SteamNetworkingMessage_t 읽기 → OnRaw(from, bytes, size) → Release */ }
+        }
+    }
+
+    public bool RequestHostTransfer(PlayerId to) => IsHost && SteamMatchmaking.SetLobbyOwner(lobby, new CSteamID(to.Raw));
+    // CreateRoom: SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePublic 또는 FriendsOnly, maxMembers)
+    // SetLobbyValue: SteamMatchmaking.SetLobbyData — 작고 드물게 바뀌는 값만(방 이름·맵·인원·net·proto)
+    // 새 연결 수락: SteamNetworkingMessagesSessionRequest_t 콜백에서 같은 로비 멤버일 때만 AcceptSessionWithUser
+}
+#endif
+```
+
+- 라이브러리: **Steamworks.NET으로 확정**(§115.9 결정 1). 연결 없이 Steam ID로 보내는 `SteamNetworkingMessages`가 있어 방장 이전·위치 직접 전송 설계에 맞는다. Facepunch.Steamworks는 C# API가 더 편하지만 이 기능의 공개 래퍼가 없어(Sockets·옛 P2P만) 방장 이전 때 전원 재연결·위치를 방장이 중계해야 한다. 감싸는 층 덕분에 Steam 라이브러리를 직접 부르는 코드는 `SteamBackend` 몇 개 파일뿐이라 편의성 차이는 작다. 두 라이브러리를 섞어 쓰지 않는다(둘 다 Steam을 각자 초기화).
+- Steam 제약(설계 반영): 로비 멤버 데이터는 **본인만** 쓸 수 있다(습관 1과 맞음), 로비 데이터는 크고 잦은 상태용이 아니다(상태는 메시지로, 로비에는 방 목록 표시값만), 한 계정 = 한 Steam 클라이언트(한 PC 창 여러 개 시험은 Photon/Local로).
+- 정확한 한도(로비 데이터 값 크기·키 수, 메시지 최대 크기)는 S3 시작 때 Steamworks 문서로 확인해 표에 적는다(지금 적지 않는다 — 추측 금지).
+
+### §115.5 단계별 작업(파일 기준)
+
+| 단계 | 할 일 | 바뀌는 파일(대표) | 확인 방법 | 기간 |
+|---|---|---|---|---|
+| **S0 감싸는 층 뼈대** ✅ | `TagOfChaos.Net` asmdef, `PlayerId`·`NetObjectId`·`NetWriter/Reader`·인터페이스 6종·`NetBackendBase`·`MessageRouter`·`Net`·`NetBackendFactory`, `PhotonBackend`(지금 PUN 그대로 위임), `LocalBackend`. `NetAuthority`를 `Net` 위임으로 | 새 파일 ~15개, `Core/NetAuthority.cs` | 계약 시험(§115.6) `LocalBackend`·`PhotonBackend`(에디터 오프라인 모드) 통과, Play Mode 동작 변화 없음 | 3~4일 |
+| **S1 단순 호출 바꾸기** ✅ | `PhotonNetwork.Time/ServerTimestamp`(110/42) → `Net.Clock`, `IsMasterClient`(102/36) → `Net.Session.IsHost`, `ActorNumber`/`LocalPlayer` → `Net.Session.Local`/`Net.Slots`, `RaiseEvent`+`OnEvent` 7개 파일 → 메시지 구조체 + 처리기(`EscapeRequest`·`EscapeNotice` 4종·`ToolHit`·`ProjectileSpawn`·`VoiceClip`·`ClaimMonster/Result`·`DoorStateRequest`·`StartGameRequest`·`RoomSettingsRequest`·`Kick/Kicked`) | `EscapeManager`·`EscapeAuthority`(1835·2307~2335)·`ProjectileSystem`(90·221)·`VoiceStore`(187)·`InteractableDoor`·`Cauldron`·`MonsterAssignmentAuthority`(87)·`GameLobbyController`·시간 쓰는 42개 파일 | EditMode 전체 + Photon 2창 Play Mode(던지기·도구·요청 재전송·방장 교체 E3/E4 시나리오) | 4~5일 |
+| **S2a 상태 저장소(통째)** ✅ | `NetStateStore`·`StateKey`(`NetKeys.Scopes`에서 생성)·`StateCodec`·스냅숏(늦게 들어오기)·본인 쓰기 요청. `AuthorityProps.SetRoom/SetPlayer` 64+57곳 → `Net.StateWriter`, `OnRoomPropertiesUpdate`/`OnPlayerPropertiesUpdate` → `Net.State.Changed`. `RoundStateResetter` → `ResetRound`. `RoomPropertyGuard`·`AuthorityProps` 주석 처리 | `Core/AuthorityProps.cs`·`RoomState.cs`·`RoomPropertyGuard.cs`·`RoundStateResetter.cs`·`EscapeManager`(354~384)·`DecoyBrain`(598)·`GiantBrain`(587~607)·`DestructionNet`(79)·`GrabKillAuthority`(99·105)·`MonsterAssignmentAuthority`(141·163·180)·`RoomSceneFollower`(142) 등 34+27개 파일 | Photon으로 한 판 끝까지(스파이 탈출·마녀·거대 괴물·AI) + 중간 입장 + 방장 나가기. 결과가 이전과 같은지 로그 비교 | 4~5일 |
+| **S2b 바뀐 구역만** ✅ | `EscapeState` 구역별 더러움 표시·부분 인코딩(`FormatVersion` 16), `DR_`/`Giant`/`GD`도 같은 방식, 판 번호 끊기면 스냅숏 재요청 | `Escape/EscapeState.cs`·`EscapeAuthority.Commit`·`StateCodec` | 방장 업로드 측정(목표: 지금 통째 대비 1/5 이하), 형식 시험 | 3~4일 |
+| **S3 Steam 구현** ✅(코드) ⏳(실연결 시험) | Steamworks.NET 패키지·`steam_appid.txt`(480)·`SteamBackend`(로비·메시지·세션 수락)·`HostReferenceClock`(Ping/Pong)·`ILobbyService` Steam 구현(목록·만들기·참가·친구 초대) | `TagOfChaos.Net.Steam` 새 파일, `Lobby/LobbyController.cs`(25곳 → `Net.Lobby`) | PC 2대·계정 2개로 로비 만들기·참가·메시지 왕복·시계 오차(목표 ±10 ms) | 4~6일 |
+| **S4 개체·위치·RPC** ✅ (S4a · S4b · S4c) | `NetEntity`·`NetSpawner`·`NetSyncLoop`·`EntityMessage`. `OnPhotonSerializeView` 3곳 → `INetSerializable`, RPC 12개 → 개체 메시지, `ViewID`(49/15) → `NetObjectId`, `Instantiate` 3곳 → `Net.Spawner`. 끝나면 프리팹에서 `PhotonView` 제거 | `Unit/HideOrSeekPlayer.cs`·`PlayerNetworkSync.cs`·`Core/NetworkTransformSync.cs`·`PositionHistory.cs`·`Monster/MonsterController.cs`·`GameManager/GameManager.cs`·`PlayerSpawner.cs`·`MonsterJoinController.cs`, 캐릭터 프리팹 | 두 방식 모두: 잡기·놓기·버둥·돌진·내려찍기·중간 입장한 사람 화면 | 4~5일 |
+| **S5 방장 이전·씬** ✅(코드) ⏳(여러 PC 방장 강제 종료 시험 — S7) | `HostMigration`(판 번호 모으기)·`IHostPolicy`(`MasterClientPolicy` 이식)·`ISceneSync`(방장이 맵 기록 → 각자 로드 → `LoadedScene` 보고, 로드 중 메시지 보류)·`RegionMove`는 `Capabilities.RegionSelect`일 때만 | `Monster/MasterClientPolicy.cs`·`Core/MasterRequestResend.cs`·`PunSceneLoad.cs`·`RoomSceneFollower.cs`·`RoomSceneTransition.cs`·`Lobby/RegionMove.cs`·`GameStartAuthority.cs` | 판 도중 방장 강제 종료 ×10회(두 방식), 괴물이 방장 안 되는지, 상태 끊김 없음 | 3~5일 |
+| **S6 음성·로비 UI** ✅(코드·Photon 음성) ⏳(Steam 음성 실연결 — S7) | `IVoiceService`: `PhotonVoiceService`(지금 `VoiceChat`, 개발 빌드) / `SteamVoiceService`(SteamUser 음성 녹음·압축 → `NetChannel.Voice`, 출시 빌드 — §115.9 결정 2). 지역 고르기 UI는 Photon일 때만, Steam은 친구 초대·오버레이 | `Core/VoiceChat.cs`·`Escape/VoiceStore.cs`·로비 UI | 대기실 음성·푸시투토크·녹음기 아이템 중 음소거 | 3~5일 |
+| **S7 실전 시험·정리** | PC·계정 여러 대(최대 인원), 느린 방장 PC(§73·§105), 패킷 손실, 출시 빌드(`NET_STEAM`만) 크기·Photon 제외 확인, "`using Photon` 0개" 시험 켜기 | — | §115.6 전 항목 | 1~2주 |
+
+- 각 단계 끝에 Photon으로 **지금과 같은 플레이**가 되는지 먼저 본다(S3 전까지는 Photon만으로 전부 확인 가능).
+- 지금 단계별 계획 표의 숫자(사용 수/파일 수)는 2026-11-26 사본 기준이다. 착수 때 다시 센다(다른 세션 작업으로 바뀔 수 있음).
+
+### §115.6 시험 계획
+
+1. **계약 시험(같은 시험을 모든 방식에)** — `NetBackendContractTests`(추상) → `LocalBackendTests`·`PhotonBackendTests`(오프라인 모드)·`SteamBackendTests`(수동 실행 표시). 항목: 보낸 순서대로 도착(신뢰 채널), 자기 자신에게 보내기, `NetTarget` 4종, 보낸 사람 위조 불가, 씬 로드 중 보류 → 해제 시 순서 유지, `HostChanged` 한 번만, 늦게 들어온 사람이 스냅숏 받기.
+2. **저장소 시험** — 방장 아닌 쪽 `Set` 거절, `Writer.Self` 키를 남이 쓰면 거절, `ResetRound`가 `Lifetime.Round`만 지움(`NetKeys.RoundRoomKeys`와 일치), 판 번호 끊김 → 스냅숏 재요청, S2b 부분 인코딩 = 통째 인코딩 결과 동일(무작위 상태 1000개).
+3. **시계 시험** — `HostReferenceClock`에 가짜 지연(20~200 ms, 흔들림)을 넣어 오차 ±10 ms 안, 방장 교체 때 `Time`이 거꾸로 가지 않음.
+4. **메시지 형식 시험** — 모든 `INetMessage`가 Write → Read 왕복 시 같은 값(지금 `EscapeState.Encode/Decode` 시험 방식).
+5. **규칙 시험** — "`02. Scripts`(Net 폴더 제외)에 `Photon` 참조 수 ≤ 허용 목록" — 단계마다 목록을 줄이고 S7에서 0.
+6. **Play Mode / 멀티** — 단계 표의 확인 방법. Photon은 한 PC 여러 창, Steam은 PC 2대 이상·계정 2개 이상(개발 중 AppID 480).
+
+### §115.7 위험과 대응
+
+| 위험 | 내용 | 대응 |
+|---|---|---|
+| 방장 PC 부담(§73·§105) | Steam P2P에서는 방장이 모두에게 직접 보낸다(Photon은 서버가 나눠 줌) | S2b 바뀐 구역만 보내기, 위치는 각자 소유자가 직접 보냄(방장을 거치지 않음), 방장 업로드 측정 로그 |
+| 정보 노출(N-03) | 모든 클라이언트가 전체 상태 사본을 가진다(지금과 같음) | 지금과 수준 동일. 나중에 필요하면 저장소에서 "받는 사람별 가리기" 칸 추가 가능(구조상 방장이 보낼 때 고를 수 있게 됨 — 오히려 개선 여지) |
+| 연결 모양 | 위치는 모두↔모두(메시), 상태·요청은 방장 중심(별) | 위치 패킷을 한 묶음으로, 인원 많을 때는 방장 중계로 바꿀 수 있게 `NetSyncLoop`에 경로 선택 칸 |
+| 여러 씬에 흩어진 플레이어 | 준비 시간에 괴물은 대기실, 쿠키는 맵(§73) | 메시지에 씬 표식을 넣지 않고, 개체 메시지는 개체가 없으면 버림 + 상태는 씬과 무관하게 항상 받음(지금 방 속성과 같음) |
+| 방장 이전 중 상태 손실 | 서버가 없어 마지막 변경이 일부에게만 갔을 수 있음 | §115.4.9 판 번호 모으기(가장 최신 채택), 요청 재전송(§72 E3) 유지 |
+| 시계 | Steam에는 서버 시계가 없음 | `HostReferenceClock` + 시작 전 `Synced` 대기, 방장 교체 시 기준 이어 쓰기 |
+| 음성 | Photon Voice를 Steam 빌드에서 못 씀 | 출시 빌드는 Steam 음성(무료, Valve 중계), 개발 빌드는 Photon Voice(§115.9 결정 2) |
+| 한 PC 시험 불가(Steam) | 창마다 같은 계정 | Photon/Local로 대부분 시험, Steam은 실제 PC 2대 이상 |
+| 작업 중 다른 기능 추가 | 이전 도중 새 코드가 Photon을 직접 부름 | §114 습관 7가지 + 규칙 시험(5번)으로 막음 |
+| 큰 리팩터링 위험 | 34+27개 파일 상태 쓰기 교체 | 호출 모양이 같아 기계적 교체, 단계마다 Photon으로 지금과 같은지 확인 후 다음 단계 |
+
+### §115.8 선택 사항(이 계획과 같이 하면 좋은 정리 — 필수 아님)
+
+- **`EscapeAuthority.Handle`의 38개 `EscapeOp` switch → 처리기 등록**(`IEscapeOpHandler`, 다형성 개선). 네트워크 이전과는 독립이라 이전이 끝난 뒤 또는 사용자가 원할 때. 지금 바꾸면 이전 작업과 겹쳐 시험 범위가 커진다.
+- **`ToolKind` switch 36곳 → 도구별 전략 객체**: 이전과 무관, 따로.
+- **`EscapeManager` 정적 사용 45개 파일**: `Net`과 별개 문제(캡슐화), 따로.
+
+### §115.9 결정 사항(2026-11-26 사용자 확정)
+
+| # | 항목 | 결정 | 이유 |
+|---|---|---|---|
+| 1 | Steam 라이브러리 | **Steamworks.NET** (UPM: `com.rlabrecque.steamworks.net`) | `SteamNetworkingMessages`(연결 없이 Steam ID로 보내기)가 있어 방장 이전·위치 직접 전송 설계에 맞는다. Facepunch.Steamworks는 이 기능의 공개 래퍼가 없어 Sockets(전원이 방장에 연결) 방식이 되어 방장 이전 때 재연결·위치 중계가 필요하고 3~5일 더 든다. 편의성 차이는 `SteamBackend` 몇 개 파일에만 해당 |
+| 2 | 음성 | **출시 빌드 = Steam 음성**(SteamUser 녹음·압축 → 우리 메시지 `NetChannel.Voice`), **개발 빌드 = Photon Voice**(지금 `VoiceChat`) | 비용 0 — Steam 음성·Valve 중계 무료, 개발용 Photon은 무료 20 CCU 안. Vivox는 무료 구간 이후 유료 가능성. `IVoiceService` 아래 두 구현을 스위치가 고른다. 3D 머리 위치 재생·누르고 말하기·녹음기 아이템 중 음소거는 그대로 옮긴다 |
+| 3 | 개발 빌드의 Photon | **남긴다** — 개발 빌드 `NET_PHOTON;NET_STEAM`(`-net`으로 고름), 출시 빌드 `NET_STEAM`만 | 한 PC 여러 창 멀티 시험(Steam은 창마다 같은 계정이라 불가)·두 방식 비교·비상시 Photon 빌드 |
+| 4 | 바뀐 부분만 보내기(S2b) 시점 | **S2a 바로 뒤, Steam 붙이기(S3) 전** | Steam P2P는 방장이 인원수만큼 직접 보내므로(예: 9명 × 5 KB × 초당 5번 ≈ 225 KB/s) 결국 필요할 가능성이 높다. Photon 위에서 먼저 끝내면 Steam 문제와 섞이지 않아 원인 찾기가 쉽다. S2a 때 Photon 한 판으로 "초당 변경 수 × 크기 × 인원"을 재서 기록한다 |
+
+- 착수 순서: S0부터 차례로. **구현은 사용자가 지시할 때** 시작하고, 각 단계 시작 때 세부 계획을 다시 보여 주고 승인을 받은 뒤 진행한다.
+
+### §115.10 진행 기록
+
+> 2026-11-26 사용자 지시: "S0부터 진행해줘 — 작업·단계를 완료하면 계획 문서에서 완료로 표시, 모든 작업과 단계가 완료될 때까지 멈추지 마라, 객체지향 4특성, 스위치(Photon ↔ Steam) 고려, 컴파일 오류·Console 예외/경고 확인, Play Mode 실제 동작 검증".
+
+#### S0 감싸는 층 뼈대 — ✅ 완료(2026-11-26)
+
+**만든 것**
+| 어셈블리 / 폴더 | 파일 | 역할 |
+|---|---|---|
+| `TagOfChaos.Net` (`Assets/02. Scripts/Net/Core`, 참조 없음 — Photon·Steam 모름) | `PlayerId.cs`(PlayerId·NetObjectId) · `NetWriter.cs` · `NetReader.cs` · `NetTypes.cs`(NetModes·NetChannel·NetCapabilities·NetTarget·MessageContext·NetInternalCodes) · `INetSession.cs` · `INetClock.cs` · `INetMessenger.cs`(IMessageHandler·INetMessage·MessageHandler<T>·DelegateHandler·Send<T> 확장) · `ILobbyService.cs`(RoomSpec·RoomListing) · `INetBackend.cs` · `MessageRouter.cs` · `NetBackendBase.cs` · `NetBackendRegistry.cs` · `NetBackendFactory.cs` · `Net.cs` · `NetRunner.cs` · `LocalBackend.cs`(LocalHub) · `NetProbe.cs` · `AssemblyInfo.cs` | 인터페이스·공통 부모·스위치·창구·시험용 백엔드 |
+| `TagOfChaos.Net.Photon` (`Assets/02. Scripts/Net/Photon`, defineConstraints `NET_PHOTON`) | `PhotonBackend.cs` · `PhotonBackendRegistration.cs` | PUN 위 구현. 스스로 스위치 목록에 등록 |
+| 에디터 | `Assets/Editor/Net/NetModeMenu.cs` | 메뉴 `Tools/TagOfChaos/Network Mode/`(Build Default·Photon·Steam·Local) — 빌드에 없는 방식은 회색 |
+| 시험 | `Assets/Editor/Tests/NetLayerTests.cs` | NetLayerTests 12 + 계약 시험(LocalBackendContractTests) 11 |
+
+**바꾼 것**
+- `Core/NetAuthority.cs`: 시계·방장 여부를 `Net`에 넘긴다(옛 줄은 주석으로 남김). Photon 방식에서는 같은 값.
+- `Core/NetEventCodes.cs`: 199 = Photon 봉투 번호(`PhotonBackend.EnvelopeCode`) 예약 주석.
+- asmdef: `TagOfChaos.Scripts`·`TagOfChaos.Editor`에 `TagOfChaos.Net` 참조, `TagOfChaos.EditorTests`에 `TagOfChaos.Net`·`TagOfChaos.Net.Photon` 참조.
+- Player Settings(Standalone) 스크립팅 심볼에 `NET_PHOTON` 추가.
+
+**객체지향 4특성**
+- 캡슐화: `PlayerId` 생성자 internal(백엔드·시험만 — InternalsVisibleTo), Photon 타입은 `PhotonBackend.cs` 밖으로 안 나감, `Net`은 읽기 전용 속성만.
+- 추상화: 역할별 인터페이스 4개(`INetSession`·`INetClock`·`INetMessenger`·`ILobbyService`) + 묶음 `INetBackend`. `Net.Clock`처럼 필요한 역할만 꺼낸다.
+- 상속: `NetBackendBase`(템플릿 메서드) → `PhotonBackend`·`LocalBackend`가 `SendRaw`/`PollRaw`·세션·시계·로비 값만 채운다. `MessageHandler<T>`가 읽기를, 하위가 `Accept`/`OnMessage`를 맡는다.
+- 다형성: 같은 `INetBackend` 자리에 Photon·Local(나중에 Steam). 고르는 쪽(`NetBackendFactory`)은 `#if` 없이 `NetBackendRegistry` 이름으로만 고른다. 방식별 차이는 `NetCapabilities`로 묻는다.
+
+**스위치**
+- 순서: `-net photon|steam|local`(또는 `-net=…`) → 에디터 메뉴(EditorPrefs `TagOfChaos.NetMode`) → 빌드 기본값(출시 빌드 + `NET_STEAM` = steam, `NET_PHOTON` = photon, 없으면 local).
+- 빌드에 없는 방식을 고르면 에러 로그 후 빌드 기본값으로.
+- Play 시작 때 한 번 고르고 로그 `[Net] Backend 'photon' selected (build).`를 남긴다.
+
+**정한 세부**
+- 메시지 패킷 = `[코드 1바이트][본문]`. 게임 코드 1~199, 감싸는 층 200~255(`NetInternalCodes`). Photon은 RaiseEvent 199 하나에 실어 보낸다.
+- 자기 자신에게 가는 메시지(All·나에게·방장인 내가 Host로)는 **다음 Tick**에 전달한다 — 예전 Photon `ReceiverGroup.All`이 서버를 돌아 나중에 오던 것과 비슷하게 두고, 처리기가 같은 호출 안에서 다시 불리는 재진입을 막는다.
+- 깨진 메시지(`NetReadException`)는 그 처리기만 건너뛰고 경고, 처리기 버그는 예외 기록 후 다음 처리기로.
+- 에디터 정지 상태에서는 PUN 클라이언트가 없어 `PhotonNetwork.IsMasterClient` 자체가 NullReference — 기존과 같은 동작이라 그대로 둔다(정지 상태 시험은 Local 백엔드로).
+
+**검증**
+- 컴파일: 오류·경고 0.
+- EditMode: Net 시험 23/23 통과. 전체 698개 중 696 통과 — 실패 2개는 네트워크와 무관한 에셋 값(`Request1107Tests.Settings_HaveModelClipsAndSlimeCharacter` 확률 0.3 → 1.0, `Request1122Tests.BakeryPaint_IsTheChosen55sTwinRestCascadeHarp` 길이 55 → 56.16초 — 다른 작업에서 에셋이 바뀐 것으로 보이며 이번 작업에서는 손대지 않음).
+- Play Mode(오프라인 방, CandyForest): 모드 photon(build), `[Net]` 러너 생성, 방장·플레이어 번호·플레이어 수·시계 차이 0, 판 정상 진행(Hunt), `NetProbe` All·Host·나에게 + Photon 봉투 직접 송신 모두 도착.
+- Play Mode(실제 Photon 서버 방, hk 지역, 혼자): 봉투가 서버를 돌아 `PhotonBackend.OnEvent`로 도착(약 60 ms), 보낸 사람 = 서버가 찍은 번호 1, Console 오류·경고 0.
+- 남은 확인: 서로 다른 두 PC 사이의 원격 경로는 S1 이후 멀티 시험에서(한 에디터로는 자기 자신만 확인 가능 — 원격 분배 규칙은 계약 시험으로 확인).
+
+#### S1 단순 호출 바꾸기 — ✅ 완료(2026-11-26)
+
+**S1-A 시계·방장 여부·번호(기계적 교체, 80개 파일 260곳)**
+| 예전 | 지금 | 비고 |
+|---|---|---|
+| `PhotonNetwork.Time` | `Net.Clock.Time` | `Photon.Pun.PhotonNetwork.…` 전체 이름도 포함 |
+| `PhotonNetwork.ServerTimestamp` | `Net.Clock.Stamp` | |
+| `PhotonNetwork.IsMasterClient` | `Net.Session.IsHost` | |
+| `PhotonNetwork.LocalPlayer.ActorNumber` | `Net.Session.LocalSlot()` | 방 밖이면 -1(Photon과 같음 — 0은 상태에서 "없음" 칸이라 쓰지 않는다) |
+| `PhotonNetwork.CurrentRoom.MasterClientId` | `Net.Session.HostSlot()` | |
+| `PhotonNetwork.InRoom` | `Net.Session.InRoom` | |
+- 주석 안의 글자는 바꾸지 않았다(코드 부분만). 새 파일 `Net/Core/NetSessionExtensions.cs`(LocalSlot·HostSlot·IsLocalSlot).
+
+**S1-B 이벤트 → 감싸는 층 메시지(11개 파일)**
+- `RaiseEvent` 12곳 → `NetEvents.ToHost/ToAll/ToPlayer/ToPlayers`. `IOnEventCallback` 7곳 → `NetEventListener`(OnEnable에서 켜고 OnDisable에서 끈다): `EscapeManager`(요청 7·알림 8·도구 명중 9·투척물 15) · `EscapeAuthority` · `ProjectileSystem` · `VoiceStore`(목소리 14) · `Cauldron`(가마솥 결과 16) · `MonsterAssignmentAuthority`(가마솥 신청 2) · `GameLobbyController`(강퇴 12·강퇴 요청 11·시작 5·방 설정 10) · `RoomSettingsAuthority`(`HandleRequest(int sender, object data)` — EventData를 모른다) · `LobbyKick` · `InteractableDoor`(문 6) · `MasterRequestResend`.
+- 이벤트 번호(NetEventCodes)·내용 형식(object[])은 그대로다. 내용은 새 `NetObjectCodec`(감싸는 층, Photon이 싣던 기본 타입 — bool·byte·short·int·long·float·double·string·Vector2/3·Quaternion·byte[]·int[]·float[]·string[]·object[])이 바이트로 바꾼다 → 내용을 해석하던 코드(ToolHitReceiver·ProjectileSystem.OnSpawn·EscapeRequest.TryParse 등)는 손대지 않았다. 조작된 길이(남은 바이트보다 긴 배열)는 거절한다.
+- 보낸 사람 확인: `SentByMaster`·가마솥 결과 확인은 `NetEvent.FromHost`(전송 계층이 확인한 보낸 사람 = 지금 방장)로 바뀌었다. 예전 "오프라인 방은 TargetActors가 무시되니 모두에게" 예외는 감싸는 층이 나에게 보내는 것을 직접 전달해 필요 없어져 주석 처리했다.
+- 감싸는 층 보강: `MessageContext.Code`(한 처리기가 여러 코드를 받을 때), `PhotonBackend.Tick`이 PUN 메시지 큐가 멈추면(씬 로드) 자기 자신에게 보낸 메시지도 함께 보류.
+- 남은 일(뒤 단계): 이벤트 내용을 타입이 있는 `INetMessage` 구조체로 바꾸는 정리는 선택 사항으로 남긴다(지금 변환기는 옮기는 동안의 어댑터). `RoomPropertyGuard`의 저수준 PropertiesChanged 감시와 `Dev/StallWatch`의 PUN 이벤트 집계는 Photon 전용 도구라 그대로 둔다(S2에서 지킴이 은퇴).
+
+**검증**
+- 컴파일 오류·경고 0. EditMode: Net 시험 25(NetObjectCodec 2·MessageContext.Code 계약 1 추가) + 계약 시험 포함 34/34, 전체 701개 중 700 통과 → 실패 1개(`Request108Tests.DecoyReject_CarriesReason_OldFormatStillParses`)는 소스 글자 검사가 `PhotonNetwork.Time`을 찾던 것 — 의도한 변경이라 기대 글자를 `Net.Clock.Time`으로 고쳐 통과(옛 줄은 주석으로 남김). S0 때 실패하던 에셋 시험 2개는 이번 실행에서는 통과.
+- Play Mode(오프라인 방, CandyForest): 받는 쪽 등록 확인(요청·알림·도구 명중·투척물·목소리 각 1), 방장 알림 2건(나에게·모두에게) 도착, 물풍선 승인 → ProjectileSpawn 도착 → 투척물 생성·비행·착지 → ToolHit 도착(보낸 사람 1, 방장 확인), 판 정상 진행, Console 오류·경고 0.
+
+**S1 뒤 남은 Photon 사용(02. Scripts, Net 폴더 제외, 주석 제외)**
+| 종류 | 사용 / 파일 | 다음 단계 |
+|---|---|---|
+| 시계 | 0 / 0 | — |
+| RaiseEvent | 0 / 0 | — |
+| IOnEventCallback | 1 / 1(RoomPropertyGuard) | S2 |
+| 방 속성 | 64 / 34 | S2 |
+| 플레이어 속성 | 24 / 17 | S2 |
+| 방장 교체 콜백·SetMasterClient | 15 / 12 | S5 |
+| RPC | 26 / 6 | S4 |
+| 위치 동기화(PhotonStream) | 8 / 4 | S4 |
+| Instantiate | 3 / 2 | S4 |
+| `Net.*`·`NetEvents` 사용 | 287 / 81 | — |
+
+#### S2a 공유 상태 저장소 — ✅ 완료(2026-11-26)
+
+**설계(객체지향·스위치)**
+- `INetState`(감싸는 층): 읽기 `TryGetRoom/TryGetPlayer/RoomSnapshot/PlayerSnapshot`, 쓰기 `SetRoom/SetPlayer(NetProps)`, `ForgetLocal`, 바뀜 알림 `RoomChanged/PlayerChanged`(다음 Tick 이후 — Photon 서버 응답과 같은 비동기), 쓰기 권한 `IStateWritePolicy`.
+- 백엔드마다 맞는 저장소(다형성, `NetBackendBase.CreateState()` 템플릿 메서드):
+  - `PhotonState`(Photon): 서버가 들고 있는 방·플레이어 속성을 그대로 쓴다 → 늦게 들어오기·방장 교체를 서버가 맡아 **지금과 동작이 같다**. Photon `Hashtable`은 이 파일 안에서만, 밖으로는 `NetProps`(중첩 표 포함)로 바꿔 내보낸다.
+  - `ReplicatedState`(Local·나중에 Steam): 방장이 복제 — 방장 쓰기 = 즉시 반영 + 바뀐 칸(Delta) 전파 + 판 번호, 클라이언트 쓰기 = 방장에게 요청 → `NetKeysWritePolicy`로 거름(방장 키 거절, 본인 키는 본인만), 늦게 들어온 사람·판 번호 끊김 = 전체 스냅숏, 나간 사람 값 정리, 모든 화면이 전체 사본을 들고 있어 새 방장이 이어 감(가장 최신 사본 모으기는 S5).
+- `NetProps`(Photon Hashtable 자리, 문자열 키, null = 지우기, `Merged`), `NetObjectCodec`에 `NetProps` 지원 추가, 감싸는 층 코드 230~233(스냅숏·바뀐 칸·쓰기 요청·스냅숏 요청).
+- 게임 쪽 `Core/NetKeysWritePolicy.cs`: NetKeys.Scopes 표가 그대로 쓰기 규칙(방 키 = 방장, 방장 플레이어 키 = 방장, 그 밖의 플레이어 키 = 본인). Play 시작 때 `Net.State.Policy`에 꽂는다.
+
+**바꾼 게임 코드(44개 파일)**
+- `AuthorityProps.SetRoom(NetProps)` / `SetPlayer(int actor, NetProps)` → `Net.State`에 쓴다. `Adopt`는 공유 상태 사본에서 기댓값을 읽는다.
+- `RoomState` 읽기(305곳이 쓰는 창구) → `Net.State`. `RoomState.IdOf(Player)`·`PlayerOf(PlayerId)` 추가(플레이어 목록이 아직 Photon Player라 그 사이를 잇는다 — S4·S5에서 정리).
+- `new Hashtable {…}` → `new NetProps {…}`, `LocalPlayer.SetCustomProperties` → `Net.State.SetPlayer(Net.Session.Local, …)`, `CustomProperties.TryGetValue` → `Net.State.TryGet…`, `LocalPlayer.CustomProperties.Remove` → `Net.State.ForgetLocal`.
+- `OnRoomPropertiesUpdate`/`OnPlayerPropertiesUpdate` 오버라이드 24곳 → `Net.State.RoomChanged/PlayerChanged` 구독(OnEnable/OnDisable — 켜져 있을 때만 받는 예전 동작 유지). 옛 시그니처는 주석으로 남김.
+- `RoundStateResetter`: 공유 상태 사본에서 판 키·AI 경로(DR_)를 찾아 지운다. `DecoyRouteBook.Read`·`LobbyToolPresenter.Read`는 `IReadOnlyDictionary<string, object>`를 받는다.
+- `RoomPropertyGuard`: Photon 방식에서만 지킨다(`Net.Mode == photon`) — 방장 복제 저장소는 쓰기 요청을 정책으로 걸러 남이 쓸 수 없다. 비교는 `Net.State` 값(중첩 표도 NetProps)으로.
+- 그대로 둔 것: 로비 매칭(`LobbyController` 방 만들기 속성, `RegionMove`)은 S3 `ILobbyService`에서, `MasterRequestResend` 감시자의 빈 콜백은 S5에서.
+- 시험 2개(`DecoyAiTests`·`Request109Tests`)의 입력을 `Hashtable` → `NetProps`로.
+
+**검증**
+- 컴파일 오류·경고 0. 상태 저장소 시험 `ReplicatedStateTests` 5개(방장 쓰기 전파·알림 1회 / null 삭제 / 늦게 들어온 사람 스냅숏(중첩 표·플레이어 값) / 본인 키 허용·방장 키·방 키 거절 / 나간 사람 정리·새 방장이 사본으로 이어 감) 포함 Net 시험 31/31.
+- EditMode 전체 706개: 703 통과, 실패 2개는 S0 때와 같은 네트워크 무관 에셋 값(`Request1107Tests` 확률 0.3 → 1.0, `Request1122Tests` 곡 길이 55 → 56.16초).
+- Play Mode(오프라인 방, CandyForest): 저장소 = PhotonState·정책 = NetKeysWritePolicy, 방장 커밋 → EscapeState 바뀜 알림 → 판 번호 1 → 2, 문 상태표(중첩 NetProps)가 Photon을 거쳐 왕복, 본인 키(SelectedSlot) 반영·플레이어 알림, AI 경로(DR_) 10개 계속 기록, 판 정상 진행, Console 오류·경고 0.
+
+#### S2b 바뀐 부분만 보내기 — ✅ 완료(2026-11-26)
+
+**먼저 잰 값(결정 4, Photon 오프라인 방·AI 30마리·약 45초·커밋 초당 2번 모사)**
+| 키 | 횟수 | 통째 합 | 바뀐 부분만 합 |
+|---|---|---|---|
+| EscapeState(이번 판 1.9 KB — 아이템 3개) | 41 | 80.5 KB | 3.2 KB(약 1/25) |
+| AI 경로 DR_(한 번 약 58 B) | 135 | 7.8 KB | 7.8 KB(작아서 통째) |
+- 방장 → 한 사람 업로드: 초당 약 1.96 KB → 약 0.24 KB. 9명이면 약 17.6 KB/s → 약 2.2 KB/s. 실제 판(4~5 KB 상태)은 줄어드는 폭이 더 크다.
+
+**설계 — 계획(§115.5)과 다르게 한 점**
+- 계획은 `EscapeState`를 구역별로 나눠 형식을 v16으로 올리는 것이었다. 대신 **감싸는 층의 방장 복제 저장소가 큰 바이트 값을 "직전 값과의 차이"로 보내게** 했다(`Net/Core/BlobPatch.cs`). 이유: 게임 상태 형식(EscapeState v15)·규칙 코드를 건드리지 않아 위험이 작고, EscapeState·거대 괴물·파괴·AI 경로 등 큰 값 모두에 한 번에 적용되며, 잰 결과가 충분히 작다.
+- 모양 두 가지 중 작은 쪽: 길이가 같으면 다른 구간들(8바이트 이내 구간은 합침), 길이가 다르면 앞뒤 같은 부분을 뺀 가운데. 128바이트 미만이거나 덧대기가 통째의 60%를 넘으면 통째로.
+- 받는 쪽은 자기 사본에 덧대고, 직전 값의 해시(FNV-1a)·길이가 다르면 버리고 스냅숏을 다시 받는다(판 번호 끊김과 같은 길).
+- Photon 방식(PhotonState)은 서버가 나눠 주므로 해당 없음 — 방장 업로드 문제는 서버 없는 방식(Steam)에서만 생긴다.
+
+**검증**
+- 컴파일 오류·경고 0. 시험 36/36: `BlobPatchTests`(무작위 편집 1000번 — 제자리·끼움·뺌 — 정확히 되살아남 / 작거나 전부 바뀌면 통째 / 직전 값이 다르면 null), `ReplicatedStateTests`(4 KB 값 두 번 → 덧대기 2번·7 KB 이상 절약·받는 쪽 동일, 일부러 어긋난 사본 → 스냅숏으로 복구).
+- Play Mode(오프라인 방): 실제 판의 공유 상태 변경을 Local 방(방장 + 받는 사람)에 그대로 흘려 넣음 — EscapeState 30번 덧대기, 약 58 KB 절약, 비교 57,414번 중 어긋남 0, 판 번호 106/106 일치, Console 오류·경고 0.
+
+#### S3 Steam 구현 — ✅ 코드 완료 · ⏳ 실제 Steam 연결 시험 대기(2026-11-26)
+
+**설치·설정**
+- 패키지: Steamworks.NET `com.rlabrecque.steamworks.net` **2025.165.0**(UPM git URL, §115.9 결정 1). 패키지가 `STEAMWORKS_NET` 심볼을 넣는다.
+- Player Settings(Standalone) 심볼에 `NET_STEAM` 추가 → 개발 빌드·에디터 = `NET_PHOTON;NET_STEAM`(스위치로 고름, 결정 3). 출시 빌드는 `NET_PHOTON`을 빼면 Photon 어셈블리가 빠진다.
+- 프로젝트 폴더에 `steam_appid.txt`(480, 개발용 Spacewar). 실행 파일 옆에도 두면 Steam을 거치지 않고 바로 켜진다. **출시 때 실제 앱 ID로 바꾸고 빌드에 넣지 않는다.**
+
+**만든 것**
+- `Net/Core/HostClock.cs` — 서버 시계 없는 방식의 공용 시계(방장 기준 NTP식): 핑/퐁, 최근 8개 중 왕복이 가장 짧은 표본, 처음 3번은 바로·그 뒤로는 한 번에 최대 5 ms, 방장이 바뀌면 새 방장은 자기 offset을 고정해 이어 가고 나머지는 새 방장에게 다시 맞춘다.
+- `Net/Steam/`(`TagOfChaos.Net.Steam`, defineConstraints `NET_STEAM`): `SteamBackend`(NetBackendBase 하위 — Steam 로비 = 방, 로비 주인 = 방장, SteamNetworkingMessages = 메시지(Valve 중계·Steam 인증 보낸 사람), 로비 밖 사람의 메시지는 버림, 세션 요청은 로비 멤버만 수락, 정수 번호표 `net.slots`를 방장이 로비 데이터에 적음, 공유 상태 = ReplicatedState, 시계 = HostClock), `SteamBackendRegistration`(스위치 등록 + 출시 빌드에서 `RestartAppIfNecessary`).
+- 스위치 보강: 고른 방식이 시작하지 못하면(예: Steam이 꺼져 있음) 오류 한 줄을 남기고 빌드 기본값 → Local로 돌아간다(`NetBackendFactory.TryCreateSafe`).
+- 로비 인터페이스 보강: `Nickname`, 실패 종류 `LobbyFailure`(만들기·들어가기·빈 방 없음), 방을 만들 때 넣는 게임 값 `RoomSpec.InitialState`(Photon: 방 속성, Steam·Local: 방장이 입장 직후 공유 상태에 씀).
+- `LobbyController`·`RoomListItem` → `Net.Lobby`: 방 만들기(스파이 수 = InitialState)·빠른 입장·이름으로 들어가기·방 목록(RoomListing)·닉네임·입장/실패 알림. 지역 고르기·옮기기는 Photon만 가진 기능이라 `NetCapabilities.RegionSelect`일 때만 기존 Photon 경로(지역 없는 방식에서는 지역 칸을 숨기고 목록만 요청). 옛 콜백(OnRoomListUpdate·OnCreateRoomFailed 등)은 주석.
+
+**검증**
+- 컴파일 오류·경고 0. 시험 38/38(`HostClockTests` 2개 추가: 바탕 시계가 1000초·3.5초·−77초 다른 세 PC가 방장 시각에 10 ms 안으로 맞음 / 방장이 나가도 새 방장 시계가 튀지 않고 남은 사람이 따라감 / 맞춘 뒤 방장 시계가 1초 튀어도 한 번에 5 ms 이하로만 움직임).
+- 시험 중 고친 것: 바탕 시계가 음수인 PC가 첫 핑을 보내지 않던 문제(첫 핑 시각 기준을 −∞로).
+- Play Mode(실제 Photon 서버, kr): LobbyScene → 로비 접속 → 방 만들기 버튼 → `Net.Lobby.CreateRoom` → 방 생성·대기실 씬 이동, 처음 게임 값 RoomSpyCount = 1, 방식 표식 `net=photon`, 닉네임 반영, Console 오류·경고 0.
+- Play Mode(스위치 안전장치): 에디터 설정 = Steam, Steam 꺼짐 → `[Net] Network mode 'steam' (editor) could not start … Using 'photon'` 한 줄 뒤 Photon으로 정상 시작(설정은 되돌림).
+
+**남은 확인(사용자 환경 필요)**: Unity PC에 Steam 클라이언트가 켜져 있지 않아 실제 Steam 로비·메시지·시계는 아직 돌려 보지 못했다. 필요한 것: ① PC 2대 + Steam 계정 2개(같은 계정은 한 PC에서만 접속), ② 두 PC 모두 Steam 로그인, ③ 개발 빌드를 `-net steam`으로 실행(또는 에디터 메뉴 Tools/TagOfChaos/Network Mode/Steam), ④ `NetProbe`로 메시지 왕복·`HostClock` 오차 확인. 게임 전체가 Steam으로 도는 것은 S4(캐릭터·위치·RPC)·S5(방장 이전·씬) 뒤다.
+
+#### S4a RPC → 개체 메시지 — ✅ 완료(2026-11-26)
+
+S4는 범위가 커서 셋으로 나눈다: **S4a** RPC → 개체 메시지(이번), **S4b** `OnPhotonSerializeView` → 위치 동기화 루프, **S4c** `PhotonNetwork.Instantiate` → `Net.Spawner`·`ViewID` → `NetObjectId`·프리팹에서 `PhotonView` 제거.
+
+**만든 것**
+- `Core/NetRpc.cs`: `NetRpc.ToAll / ToOthers / ToPlayer(대상, 개체 번호, 동작 번호, 인자…)`. 감싸는 층(Net) 게임 코드 `NetEventCodes.EntityRpc = 17`로 보낸다 — Photon이든 Steam이든 같은 코드.
+  - All은 PUN과 같이 나에게는 같은 호출 안에서 바로 실행하고 남에게 보낸다(방장이 거절을 보낸 뒤 바로 이어지는 처리처럼 바로 실행에 기대는 곳이 있다). ToPlayer가 나라면 바로 실행.
+  - 받는 쪽 `INetRpcTarget.OnNetRpc(동작 번호, 인자, NetRpcInfo)` — 클래스마다 `switch`로 원래 메서드를 부른다(캡슐화: 동작 번호 상수와 해석은 그 클래스 안에만).
+  - `NetRpcInfo`는 `PhotonMessageInfo`와 같은 이름의 칸(`Sender`·`SentServerTime`)을 가져 받는 메서드 본문을 바꾸지 않았다. 보낸 사람은 전송 계층이 확인한 번호(위조 불가). `Sender`가 아직 Photon `Player`인 것은 S5에서 정리.
+  - 인자 형이 틀리거나 모자라면, 개체가 없으면 경고 한 줄 후 버린다(예외로 게임이 멈추지 않음). 잘못된 꾸러미는 조용히 버린다. `Received`·`Dropped` 수를 센다.
+  - 개체 찾기는 아직 `PhotonView.Find(번호)` — S4c에서 감싸는 층 개체 목록으로 바꾼다.
+- 바꾼 RPC 12개(`[PunRPC]`는 주석으로 남김):
+  - `HideOrSeekPlayer`: 잡힘(1)·놓임(2)·처형 요청(3)·잡기 거절(4)·처형 거절(5)·버둥(6)·빠져나가기(7)
+  - `MonsterController`: 내려찍기 시작(1)·돌진 예고(2)·돌진 출발(3)·돌진 끝(4)
+  - `GameManager`: 채팅·접속·나감 알림(1)
+- 보내는 곳: `HideOrSeekPlayer`·`MonsterController`·`GameManager`·`RoomExitController`·`MonsterGrabKillTrigger`·`PlayerGrabController`, 에디터 조작 시험 도구 `NetTamperMenu`.
+
+**검증**
+- 컴파일 오류·경고 0. 시험: `Request105Tests`(문구 기대값을 `NetRpc`로 갱신)·Net 시험 전부 통과. 새 지킴 시험 `NetMigrationGuardTests` — 게임·에디터 코드에 주석 아닌 `[PunRPC]`·`.RPC(`·`RpcTarget.`이 다시 생기면 실패, 동작 번호가 클래스 안에서 겹치면 실패.
+- Play Mode(오프라인 방, 사탕 숲):
+  - 대기실·게임: 접속 알림이 `NetRpc`로 와서 채팅 창에 표시, 채팅 보내기 → 같은 호출 안에서 한 줄 추가.
+  - 쿠키: 처형 거절(All)·빠져나가기(나에게 ToPlayer) 바로 실행, 버둥(Others)은 혼자라 보낼 곳 없음, 감싸는 층을 거친 왕복(다음 Tick) 1건 받음.
+  - 괴물: 공개 메서드 `BeginSlam` → 내려찍기 상태 시작(남은 시간 2초), 돌진 예고·출발 바로 실행, 감싸는 층 왕복 1건 받음. 잘못된 인자·없는 개체 → 경고 2줄(일부러 넣은 값)과 버림, 잘못된 꾸러미 1건 조용히 버림. 그 밖의 Console 오류·경고 0.
+- 시험 중 알게 된 것(코드 문제 아님): 오프라인 괴물 시험에서 괴물 목록을 방을 만든 뒤에 넣으면 혼자 있던 쿠키가 괴물로 바뀌어 판이 바로 끝난다 → 방을 만들 때 방 속성으로 넣는다.
+
+#### S4b 위치·상태 동기화 → NetSyncLoop — ✅ 완료(2026-11-26)
+
+**만든 것**
+- `Core/NetSync.cs`
+  - `INetSyncTarget`(개체 번호·내가 주인인가·주인 번호·쓰기·읽기) — 개체는 켜질 때 `NetSync.Register`, 꺼질 때 `Unregister`만 한다.
+  - `NetSyncBatch`(순수 로직): 패킷 = [보낸 시각][칸 수] + 칸마다 [개체 번호][길이][내용]. 내용이 그대로면 보내지 않고 1초마다 한 번은 보낸다(예전 PhotonView `UnreliableOnChange`와 같은 뜻 + 늦게 들어온 사람). 받을 때 **주인이 보낸 칸만** 넣고(위치 위조 막기), 모르는 개체(아직 생성 전)·내 개체 칸은 길이만큼 건너뛰며, 깨진 패킷은 경고 한 줄 후 버린다(예외 없음). 길이가 있어 칸을 덧붙인 빌드와도 섞여 돈다.
+  - `NetSyncLoop`(숨은 DontDestroyOnLoad): `GameSettings.CharacterSyncRate`(초당 10번)마다 묶어 감싸는 층 `NetEventCodes.EntitySync = 18`(바이너리)로 남에게 **Unreliable** 전송, 방식(Photon·Steam·Local)이 바뀌면 다시 등록. 혼자면 보내지 않는다.
+- `NetworkTransformSync`·`PlayerNetworkSync`: `PhotonStream` → `NetWriter/NetReader`(같은 순서: 위치·회전·상태 int + 들기·든 쪽·춤 번호·조준). 예전 메서드는 주석으로 남김.
+- `HideOrSeekPlayer`·`MonsterController`: `IPunObservable`·`OnPhotonSerializeView` → `INetSyncTarget`(주석으로 남김). 받으면 예전처럼 `PositionHistory.RecordRemote(보낸 시각)` — 방장 되감기 판정이 그대로 쓴다.
+- 프리팹 `HideOrSeekPlayer`·`MonsterPlayer`: PhotonView 관찰 끔(Synchronization Off, 관찰 목록 비움). `NetworkDefaults`의 `PhotonNetwork.SerializationRate` 설정은 쓰지 않아 주석.
+- 감싸는 층: `NetReader.Skip`, `BlobPatch.Hash(배열, 길이)`.
+
+**검증**
+- 컴파일 오류·경고 0. 시험: `NetSyncBatchTests` 6개(주인 개체가 받는 쪽 사본에 도착·바뀐 것만/1초 유지·주인 아닌 사람이 보낸 칸 거부·모르는 개체 건너뛰고 다음 칸 적용·잘린 패킷 예외 없이 버림·등록 해제), `RuleTests` 직렬화 2개를 NetWriter로 갱신(37바이트·남는 바이트 0), 지킴 시험 추가(주석 아닌 `OnPhotonSerializeView`·`IPunObservable` 금지, 캐릭터 프리팹 PhotonView 관찰 꺼짐). 관련 시험 전부 통과.
+- Play Mode(오프라인 방, 사탕 숲):
+  - 보내는 쪽: 루프 생성, 쿠키 등록 1, 묶음 55바이트(혼자라 실제 전송 0). 괴물: 칸 32바이트·묶음 48바이트.
+  - 받는 쪽: 2번 플레이어 소유 쿠키 사본(Play 중에만, 저장 안 함)에 패킷을 넣음 → 첫 패킷 위치로 바로 맞춤, 3번이 보낸 위조 패킷 거부, 다음 패킷 위치로 1초 안에 보간 도착, 상태 Run·조준·방향 90° 반영, 방장 위치 기록(PositionHistory) 들어감. 내 쿠키로 온 칸은 건너뜀(움직이지 않음). 사본을 지우면 등록에서 빠짐. Console 오류·경고 0.
+- 알게 된 것: 가만히 서 있어도 쿠키 칸 내용이 매 주기 조금씩 바뀌어(물리·애니메이션 미세 움직임) 초당 10번 나간다 — 예전 PhotonView `UnreliableOnChange`도 값 비교라 같은 동작. 대역폭(칸 45바이트 × 10번 × 인원)은 작아 그대로 둔다.
+- 남은 확인: 실제 두 PC 사이 위치 동기화는 S7(여러 PC 시험)에서.
+
+#### S4c 개체 생성·번호 → NetEntity·NetSpawner — ✅ 완료(2026-11-26) · **S4 전체 ✅**
+
+**만든 것**
+- `Core/NetEntity.cs` — PhotonView 자리. 게임 코드가 쓰던 이름(`ViewID`·`IsMine`·`Owner`·`OwnerActorNr`·`IsRoomView`·`Find`)을 그대로 둬 바꾸는 범위를 줄였다. 번호 구간은 PUN과 같다: 장면 개체 1~999(`sceneId`, 주인 = 방장), 생성 개체 = 주인 번호 × 1000 + k. `Owner`는 아직 Photon Player를 돌려준다(플레이어 목록 정리는 S5).
+- `Core/NetSpawner.cs` — `INetSpawner`(Spawn·Despawn) / `INetPrefabSource`(지금은 Resources) / `NetSpawner` / 창구 `NetEntities`.
+  - 생성: 꺼진 부모 아래 만들어 번호·주인을 정한 뒤 켠다 → Awake·OnEnable이 바로 `IsMine`·`ViewID`를 쓴다(예전 PUN 순서). 남에게 `EntitySpawn = 19`(번호·주인·프리팹·위치·회전·씬).
+  - PUN 방 이벤트 캐시 대신: 늦게 들어온 사람에게 주인이 자기 개체를 다시 알림(PlayerJoined), 받는 쪽이 아직 그 씬이 아니면 그 씬이 열릴 때 만들고 다른 씬용은 버림(옛 씬 캐릭터가 대기실에 생기지 않음), 나간 사람의 개체 삭제(예전 CleanupCacheOnLeave).
+  - 받을 때: 주인이 보낸 생성만(번호 구간도 주인과 맞아야), 주인·방장이 보낸 `EntityDespawn = 20`만 받는다(가짜 캐릭터 막기).
+- 바꾼 곳: `PhotonNetwork.Instantiate` 3곳(PlayerSpawner·MonsterJoinController·에디터 MapPlaytestDriver) → `NetEntities.Spawn`, `PhotonNetwork.Destroy`(괴물 아닌 사람의 괴물 지우기) → `NetEntities.Despawn`, `PhotonView` 형·`PhotonView.Find` 27개 파일 → `NetEntity`(예전 줄은 주석으로).
+- 에디터 도구 `Tools/TagOfChaos/Network/Migrate PhotonView to NetEntity`(`NetEntityMigration`): 프리팹 3개(쿠키·괴물·GameSceneCore)와 대기실 씬 개체 2개(GameManager 1, MonsterManagers 2)의 PhotonView → NetEntity, 직렬화 칸 다시 잇기(쿠키 6·괴물 2·GameSceneCore 2·대기실 2), PhotonView 제거. GameSceneCore는 맵마다 장면 덮어쓰기로 갖던 번호 1을 프리팹 자체에 넣었다.
+
+**검증**
+- 컴파일 오류·경고 0. 시험: 지킴 시험 추가(게임·에디터 코드의 주석 아닌 `PhotonView`·`PhotonNetwork.Instantiate/Destroy` 금지, 네트워크 프리팹에 NetEntity 있음·PhotonView 없음·NetEntity 칸 모두 이어짐), `RuleTests` 장면 핵심 검사를 NetEntity 번호로 갱신. **전체 EditMode 724개 중 722개 통과** — 실패 2개는 이번 일과 무관한 기존 에셋 시험(`Request1107Tests` 슬라임 클립 비율, `Request1122Tests` 베이커리 음악 길이).
+- Play Mode(오프라인 방, 사탕 숲):
+  - 내 쿠키: `NetEntities.Spawn` → 번호 1001·내 것·생성 개체, 장면 개체 1(GameManager, 방장 것), 접속 알림·채팅 RPC가 장면 개체로 감.
+  - 2번이 보낸 자기 쿠키 생성 → 생기고 켜짐(남의 것) / 3번이 2번 것인 척 → 거부 / 다른 씬용 → 대기열(만들지 않음).
+  - 그 원격 쿠키에 위치 묶음 → 적용(S4b 경로). 새로 들어온 사람에게 내 개체 다시 알림 1건.
+  - 3번이 보낸 삭제 → 거부, 주인(2번)이 보낸 삭제 → 지워짐, 4번이 나가면 4번 쿠키 지워짐.
+  - 괴물로 시작: `MonsterJoinController` → `NetEntities.Spawn` → 괴물 번호 1001·내 것.
+  - Console: 일부러 넣은 위조 생성 거부 경고 1줄, 시험으로 원격 쿠키를 36 m 옮겨 난 순간이동 감시 경고 1줄 외 오류·경고 0.
+- 남은 확인: 실제 두 PC에서 늦게 들어오기·나가기는 S7.
+
+#### S5 방장 이전·씬 동기화 — ✅ 코드 완료 · ⏳ 여러 PC 시험은 S7(2026-11-26)
+
+**만든 것**
+- `Net/Core/HostMigration.cs`(서버 없는 방식의 `ReplicatedState`용): 방장이 바뀌면 모두 자기 사본의 판 번호를 새 방장에게 알리고(Report), 새 방장은 0.5초(또는 모두 알릴 때까지) 모아 자기 사본이 최신이면 그대로, 다른 사람이 더 최신이면 받아 와서(Pull → Push) 이어받은 뒤 모두에게 스냅숏을 보내 같은 판 번호로 맞춘다. 받아 오기가 2초 안에 안 오면 자기 사본으로 이어 간다. Photon은 서버가 방 속성을 들고 있어 쓰지 않는다. `ReplicatedState`에서 스냅숏 쓰기/읽기를 `WriteSnapshot`·`AdoptSnapshot`으로 뺐다(예전 몸통은 주석).
+- 방장 정책: `IHostPolicy` + `EarliestNonMonsterHostPolicy`(괴물 아닌 사람 중 입장 순 — 예전 규칙 그대로). `MasterClientPolicy`는 PUN 콜백 → 감싸는 층 세션 알림(HostChanged·PlayerJoined·PlayerLeft), `PhotonNetwork.SetMasterClient` → `Net.Session.RequestHostTransfer`. 정책상 자격자의 "되찾기"는 누구나 방장이 될 수 있는 방식만(`NetCapabilities.HostReclaim` + `Net.Session.ClaimHost()`, Photon) — Steam은 방장만 넘길 수 있어 새 방장이 정책대로 넘긴다.
+- `MasterRequestResend`: PUN 콜백 → 감싸는 층(HostChanged면 최근 요청 다시 보내기, 입장·퇴장이면 비우기, 방식이 바뀌면 다시 연결).
+- 씬 동기화 `ISceneSync`(`Net.Scenes`): 방의 씬·로드 중·진행도·메시지 보류·자동 따라가기·방장 씬 이동·로컬 로드·로드 보정.
+  - `PhotonSceneSync`(Net/Photon): 예전 게임 코드 `PunSceneLoad`의 PUN 처리(LoadLevel 취소 되살리기·옛 씬 먼저 열림 시 큐 잡기·`curScn`·`IsMessageQueueRunning`)를 그대로 옮김. 방장 씬 이동 = 방 이벤트 캐시 비우기 + LoadLevel.
+  - `ReplicatedSceneSync`(Steam·Local): 방장이 공유 상태 `curScn`에 쓰면 모두 불러오고, 로드 동안 `Holding`(받은 메시지 보류) → 끝나면 순서대로 풂. 로드 중 방의 씬이 또 바뀌면 끝난 뒤 따라감. 늦게 들어온 사람도 스냅숏으로 따라감. 씬 로더는 `ISceneLoader`로 분리(시험은 가짜 로더).
+  - 게임: `PunSceneLoad`는 `Net.Scenes`로 넘기는 창구로 남김(부르는 곳 그대로), `RoomSceneFollower`·`RoomSceneTransition`·`LoadingOverlay`(진행도)·`RegionMove`(Photon 지역 기능일 때만) 전환. 감싸는 층 씬 기록은 `SceneSyncLog` → 게임 `RoomSyncLog`.
+
+**검증**
+- 컴파일 오류·경고 0. 새 시험: `HostMigrationTests` 3개(마지막 변경을 놓친 새 방장이 더 최신인 사람에게 받아 옴·최신인 새 방장은 자기 사본을 알림·계획된 방장 넘기기 뒤 모두 같은 값, 이어서 쓴 값도 끊김 없음), `ReplicatedSceneSyncTests` 3개(방장 씬 기록 → 모두 로드·로드 중 메시지 보류 후 순서대로 풂·늦게 들어온 사람 따라감·로드 중 바뀐 씬 따라감). 씬 로드·큐 재개 허용 파일 규칙 시험(`Request1031Tests`·`Audit11Tests`)에 `PhotonSceneSync.cs` 추가. 관련 시험 전부 통과.
+- Play Mode(오프라인 방): `Net.Scenes` = PhotonSceneSync, 정책 = EarliestNonMonsterHostPolicy(자격자 1 = 나), 방장이 `RoomSceneTransition`으로 사탕 숲 → 대기실 이동 → 로드 완료·메시지 큐 정상·새 씬에서 쿠키 생성(1002)·`LoadedScene` 보고 = GameLobbyScene·Console 오류·경고 0.
+- 남은 확인(S7): 판 도중 방장 강제 종료 ×10(두 방식), 괴물이 방장이 되지 않는지 — 여러 클라이언트가 필요하다. `GameStartAuthority`의 Photon 플레이어 목록·방 닫기(`IsOpen`)는 플레이어 목록 정리와 함께 S7 "using Photon 0" 단계에서.
+
+#### S6 음성 → IVoiceService — ✅ 코드 완료 · ⏳ Steam 음성 실연결은 S7(2026-11-26)
+
+**만든 것**
+- `Net/Core/IVoiceService.cs`: `IVoiceService`(마이크 사용 중·소리 크기·마이크 켜기/끄기·보내기·장치·말하는 사람 목록·Tick), `VoiceSpeaker`(게임 번호 + AudioSource), `VoiceSetup`(붙일 오브젝트·소리 틀), `NetVoiceRegistry`(방식 이름 → 음성 서비스, 방식이 스스로 등록 — 없는 방식은 음성 없이, 만들다 실패해도 경고 한 줄 후 음성 없이).
+- `Core/PhotonVoiceService.cs`(개발 빌드, 결정 2): 예전 `VoiceChat`의 Photon Voice 부분(녹음기·PunVoiceClient·말하는 사람 연결·음성 방 닉네임 = 게임 번호로 짝 찾기)을 옮김. Photon Voice를 직접 쓰는 파일은 이것 하나(시험으로 지킴).
+- `Net/Steam/SteamVoiceService.cs`(출시 빌드, 결정 2 — 무료·Valve 중계): `SteamUser` 음성 녹음(압축까지 Steam이 함) → 감싸는 층 음성 통로(`NetChannel.Voice`, 내부 코드 `Voice = 243`)로 남에게 → 받는 쪽은 `DecompressVoice` → 말하는 사람마다 하나인 AudioSource에 고리 버퍼로 흘림(넘치면 오래된 것부터 버려 지연이 쌓이지 않게, 받을 때마다 새 배열을 만들지 않음).
+- `Core/VoiceChat.cs`: 어느 방식이든 같은 화면 쪽만 — 누르면서 말하기/항상 말하기, 녹음기 아이템 녹음 중 마이크 넘기기·들어오는 음성 끄기, 말하는 사람 소리를 그 사람 캐릭터 머리에(`NetEntity.OwnerActorNr`로 찾음), 사람별 음량. 예전 코드는 주석으로.
+
+**검증**
+- 컴파일 오류·경고 0(Steam 어셈블리 포함). 시험 `NetVoiceRegistryTests` 3개(Photon·Steam 둘 다 등록됨, 등록된 공장 사용·실패하는 공장은 null, Photon Voice 직접 사용은 PhotonVoiceService만).
+- Play Mode(오프라인 방): 맵에서는 음성 없음(설정대로), 방장이 대기실로 옮기자 `VoiceChat` → `PhotonVoiceService` 생성·마이크 사용 중·누르면서 말하기라 보내기 꺼짐·말하는 사람 0·마이크 끄기/켜기 동작, Console 오류·경고 0.
+- 남은 확인(S7): Steam 음성은 Steam 클라이언트 + PC 2대에서 실제로 들리는지.

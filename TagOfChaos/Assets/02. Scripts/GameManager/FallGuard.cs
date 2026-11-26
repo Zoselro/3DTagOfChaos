@@ -1,4 +1,5 @@
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 캐릭터(쿠키·괴물) 공용 낙하 최후 방어선 — VoidKillZone 배치를 놓친 맵에서도 일정 높이 아래로 떨어지면
 // 스폰 지점으로 되돌린다(Bug-fix-plan.md §30.4). 예전에는 HideOrSeekPlayer.FixedUpdate에만 있어 괴물은 복귀하지 못했다.
@@ -19,7 +20,7 @@ public class FallGuard : MonoBehaviour
         if (!(target is HideOrSeekPlayer cookie) || cookie.IsBroken) return false;
         EscapeManager m = EscapeManager.Instance;
         if (!EscapeManager.IsActive || m == null || m.State == null || !SkyFallRules.MapHasSkyFall(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)) return false;
-        int actor = Photon.Pun.PhotonNetwork.LocalPlayer != null ? Photon.Pun.PhotonNetwork.LocalPlayer.ActorNumber : -1;
+        int actor = NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
         return !RoomState.IsMonster(actor) && !m.State.HasLeftMap(actor) && m.State.GlideIndex(actor) < 0;
     }
 

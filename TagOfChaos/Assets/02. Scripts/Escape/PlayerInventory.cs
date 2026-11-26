@@ -1,7 +1,9 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 using UnityEngine.EventSystems;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 쿠키·스파이 공용 4칸 인벤토리(EscapePlan.md §1.9, D26·D30~D32). 아이템이 어디 있는지는 방장의 EscapeState가 정하고,
 // 이 컴포넌트는 내 칸을 읽어 고른 칸(SelectedSlot, 본인만 쓰는 Player Prop)을 관리한다.
@@ -58,8 +60,8 @@ public class PlayerInventory : MonoBehaviour
 
     private void OnStateChanged()
     {
-        if (manager.State == null || PhotonNetwork.LocalPlayer == null) return;
-        int actor = PhotonNetwork.LocalPlayer.ActorNumber;
+        if (manager.State == null || NetPlayer.Local == null) return;
+        int actor = Net.Session.LocalSlot();
         int previousSelected = heldItems[Selected];
         int newTwoHandedSlot = -1;
         for (int i = 0; i < SlotCount; i++)
@@ -147,9 +149,9 @@ public class PlayerInventory : MonoBehaviour
 
     private void Publish()
     {
-        if (publishedSlot == Selected || PhotonNetwork.LocalPlayer == null) return;
+        if (publishedSlot == Selected || NetPlayer.Local == null) return;
         publishedSlot = Selected;
-        PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { NetKeys.SelectedSlot, Selected } });
+        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SelectedSlot, Selected } });
     }
 
     private static bool IsPointerOverUi() => EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();

@@ -99,7 +99,7 @@ public class DecoyAiTests
     public void RouteBook_ReadsPrefixedKeysAndCutsPointsOutsideTheMap()
     {
         var book = new DecoyRouteBook(p => p.x < 50f); // x ≥ 50 = 맵 밖
-        var props = new Hashtable
+        var props = new TagOfChaos.Networking.NetProps // §115 S2: Hashtable → NetProps
         {
             { DecoyRouteBook.KeyOf(4), DecoyRoute.Encode(Line(0, 2, Vector3.zero, new Vector3(40, 0, 0), new Vector3(80, 0, 0))) },
             { NetKeys.EscapeState, new byte[3] },
@@ -112,7 +112,7 @@ public class DecoyAiTests
         Assert.AreEqual(new Vector3(40, 0, 0), book.PositionOf(d, 1000));
         Assert.AreEqual(new Vector3(9, 9, 9), book.PositionOf(new EscapeState.Decoy { Id = 5, Pos = new Vector3(9, 9, 9) }, 1000), "no route → stored spot");
 
-        book.Read(new Hashtable { { DecoyRouteBook.KeyOf(4), null } }, full: false);
+        book.Read(new TagOfChaos.Networking.NetProps { { DecoyRouteBook.KeyOf(4), null } }, full: false);
         Assert.IsFalse(book.TryGet(4, out _), "null clears the route");
         Assert.IsTrue(DecoyRouteBook.TryParseKey("DR_123", out int id) && id == 123);
         Assert.IsFalse(DecoyRouteBook.TryParseKey("DoorStates", out _));

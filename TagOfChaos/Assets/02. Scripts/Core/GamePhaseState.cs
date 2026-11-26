@@ -1,4 +1,5 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
+using TagOfChaos.Networking;
 
 // 한 판의 진행 단계(research.md §12 E2). 단계는 여전히 Room Props 조합(PaintPhaseEndTime·MonsterJoined·GameResult)으로
 // 동기화되지만(네트워크 프로토콜 불변), 그 조합을 "지금 어느 단계인가"로 해석하는 곳을 여기 한 곳으로 모았다 —
@@ -23,7 +24,7 @@ public static class GamePhaseState
             bool hasResult = RoomState.TryGetInt(NetKeys.GameResult, out _);
             // 마녀 타이머는 첫 탈출 뒤 남은 사람이 있을 때만(타이머 끝 시각이 기록된 경우)
             bool witchTimer = RoomState.TryGetDouble(NetKeys.TimeAttackEndTime, out _);
-            return Evaluate(hasPrepareEnd, prepareEnd, hasResult, PhotonNetwork.Time, witchTimer);
+            return Evaluate(hasPrepareEnd, prepareEnd, hasResult, Net.Clock.Time, witchTimer);
         }
     }
 

@@ -1,9 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
-using Hashtable = ExitGames.Client.Photon.Hashtable;
-using Photon.Pun;
-using Photon.Realtime;
+// using Hashtable = ExitGames.Client.Photon.Hashtable; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // §109 R2·R7·R8 대기실(GameLobbyScene)에서 접착 녹음기를 손에 쥐어 준다.
 // - 내 캐릭터: LobbyToolHolder — 왼쪽 클릭을 누르고 있는 동안 녹음(5초를 채우면 저장), 도중에 떼면 취소.
@@ -94,8 +95,8 @@ public class LobbyToolHolder : MonoBehaviour
     private void SetProps(byte toolId, bool recording)
     {
         sentRec = recording;
-        if (PhotonNetwork.LocalPlayer == null || !PhotonNetwork.InRoom) return;
-        PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { LobbyToolPresenter.ToolProp, toolId }, { LobbyToolPresenter.RecProp, recording } });
+        if (NetPlayer.Local == null || !Net.Session.InRoom) return;
+        Net.State.SetPlayer(Net.Session.Local, new NetProps { { LobbyToolPresenter.ToolProp, toolId }, { LobbyToolPresenter.RecProp, recording } });
     }
 
     private void OnApplicationFocus(bool focus) { if (!focus) tool?.Release(); } // 창을 벗어나면 취소
@@ -112,13 +113,13 @@ public class LobbyToolHolder : MonoBehaviour
 }
 
 // ---------------- 모든 화면: 속성 → 손 모델 + Recorder 레이어 ----------------
-public class LobbyToolPresenter : MonoBehaviourPunCallbacks
+public class LobbyToolPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     public const string ToolProp = "LTool", RecProp = "LRec";
     public const string LayerName = "Recorder", HoldState = "Hold", MouthState = "ToMouth";
     private const float Crossfade = 0.2f;
 
-    private PhotonView view;
+    private NetEntity view;
     private Animator animator;
     private int layer = -2;
     private Transform hand, forearm;
@@ -132,27 +133,43 @@ public class LobbyToolPresenter : MonoBehaviourPunCallbacks
 
     private void Start()
     {
-        view = GetComponent<PhotonView>();
+        view = GetComponent<NetEntity>();
         Refresh(view != null ? view.Owner : null);
     }
 
-    public override void OnPlayerPropertiesUpdate(Player target, Hashtable changed)
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnEnable()
     {
+        base.OnEnable();
+        Net.State.PlayerChanged += OnPlayerStateChanged; // §115 S2
+    }
+
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        Net.State.PlayerChanged -= OnPlayerStateChanged; // §115 S2
+    }
+
+    // public override void OnPlayerPropertiesUpdate(Player target, Hashtable changed)
+    private void OnPlayerStateChanged(PlayerId targetId, IReadOnlyDictionary<string, object> changed)
+    {
+        NetPlayer target = RoomState.PlayerOf(targetId); // §115 S2: 감싸는 층 번호 → Photon Player(PhotonView 비교용, S4에서 정리)
         if (view == null || target != view.Owner) return;
         if (changed.ContainsKey(ToolProp) || changed.ContainsKey(RecProp)) Refresh(target);
     }
 
     // 속성 값 → 보여 줄 것(순수 — 시험)
-    public static void Read(Hashtable props, out byte tool, out bool rec)
+    public static void Read(IReadOnlyDictionary<string, object> props, out byte tool, out bool rec) // §115 S2
     {
         tool = props != null && props.TryGetValue(ToolProp, out object t) && t is byte b ? b : (byte)0;
         rec = tool != 0 && props != null && props.TryGetValue(RecProp, out object r) && r is bool on && on;
     }
 
-    private void Refresh(Player owner)
+    private void Refresh(NetPlayer owner)
     {
         if (owner == null) return;
-        Read(owner.CustomProperties, out byte tool, out bool rec);
+        Read(Net.State.PlayerSnapshot(RoomState.IdOf(owner)), out byte tool, out bool rec);
         if (RoomState.TryGetDouble(NetKeys.PrepareEndTime, out _)) { tool = 0; rec = false; }
         Show(tool);
         recording = rec;

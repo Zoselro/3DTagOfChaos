@@ -1,9 +1,10 @@
-using Photon.Pun;
-using Photon.Realtime;
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
 
 // 판 시작 로딩 화면(Request1009Plan.md §73 L5). 방이 맵으로 옮겨 가는 동안 화면 전체를 가리고 진행도를 보여 준다 — 예전에는 멈춘
 // 대기실 화면이 그대로 남아 "씬 이동이 느림"으로 보였다. 맵에 들어온 뒤 준비 단계에서 아직 안 온 사람이 있으면 위쪽에
@@ -88,14 +89,15 @@ public class LoadingOverlay : MonoBehaviour
         nextRefresh = Time.unscaledTime + RefreshSeconds;
         EscapeTextsSO texts = EscapeTextsSO.Current;
 
-        bool sceneLoading = PhotonNetwork.InRoom && PunSceneLoad.IsBusy;
+        bool sceneLoading = Net.Session.InRoom && PunSceneLoad.IsBusy;
         bool waitingHost = !sceneLoading && RoundStartGate.Waiting();   // §108 L2 판 시작 값이 올 때까지 로딩 화면을 그대로
         bool loading = sceneLoading || waitingHost;
         if (sceneLoading)
         {
             ApplyFont();
-            AsyncOperation op = PunSceneLoad.Current;
-            int percent = op != null ? Mathf.RoundToInt(Mathf.Clamp01(op.progress / 0.9f) * 100f) : 0;
+            // AsyncOperation op = PunSceneLoad.Current;
+            // int percent = op != null ? Mathf.RoundToInt(Mathf.Clamp01(op.progress / 0.9f) * 100f) : 0;
+            int percent = Mathf.RoundToInt(PunSceneLoad.Progress * 100f); // §115 S5
             fullText.text = string.Format(texts.loadingMap, percent);
         }
         else if (waitingHost)
@@ -119,11 +121,11 @@ public class LoadingOverlay : MonoBehaviour
     private static bool TryCountArrivals(out int arrived, out int total)
     {
         arrived = total = 0;
-        if (!PhotonNetwork.InRoom || GamePhaseState.Current != GamePhase.Prepare) return false;
+        if (!Net.Session.InRoom || GamePhaseState.Current != GamePhase.Prepare) return false;
         string map = SceneManager.GetActiveScene().name;
         if (map == SceneNames.GameLobby || map == SceneNames.Lobby || map != RoomSceneFollower.RoomScene()) return false;
         if (Time.timeSinceLevelLoad >= RoomLifecycleWatcher.MaxArrivalWait) return false;
-        foreach (Player p in PhotonNetwork.CurrentRoom.Players.Values)
+        foreach (NetPlayer p in NetPlayer.All)
         {
             total++;
             if (RoomState.LoadedScene(p) == map) arrived++;

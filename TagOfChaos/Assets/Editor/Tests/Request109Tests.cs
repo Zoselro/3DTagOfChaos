@@ -129,10 +129,10 @@ public class Request109Tests
     [Test]
     public void LobbyToolProps_ReadToolAndRecording()
     {
-        var p = new ExitGames.Client.Photon.Hashtable { { LobbyToolPresenter.ToolProp, (byte)1 }, { LobbyToolPresenter.RecProp, true } };
+        var p = new TagOfChaos.Networking.NetProps { { LobbyToolPresenter.ToolProp, (byte)1 }, { LobbyToolPresenter.RecProp, true } };
         LobbyToolPresenter.Read(p, out byte tool, out bool rec);
         Assert.AreEqual(1, tool); Assert.IsTrue(rec);
-        LobbyToolPresenter.Read(new ExitGames.Client.Photon.Hashtable { { LobbyToolPresenter.RecProp, true } }, out tool, out rec);
+        LobbyToolPresenter.Read(new TagOfChaos.Networking.NetProps { { LobbyToolPresenter.RecProp, true } }, out tool, out rec);
         Assert.AreEqual(0, tool); Assert.IsFalse(rec, "도구가 없으면 입에 대지 않음");
     }
 

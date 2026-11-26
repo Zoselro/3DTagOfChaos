@@ -1,6 +1,7 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
+using TagOfChaos.Networking;
 
 // 대기실 강퇴(Request1009Plan.md §19.6). 호스트(시작 버튼 주인)만, 자기 자신 제외, 대기실 단계에서만.
 // 시작·방 설정과 같은 "호스트 요청 → 방장 실행" 구조: 방장이 검증해 대상에게만 Kicked를 보내면 대상이 스스로 방을 나간다.
@@ -16,11 +17,11 @@ public static class LobbyKick
         requester == host && target != host && targetInRoom && phase == GamePhase.Lobby;
 
     // 이 화면에서 대상 줄에 강퇴 버튼을 보여 줄지.
-    public static bool LocalCanKick(Player target)
+    public static bool LocalCanKick(NetPlayer target)
     {
-        Player me = PhotonNetwork.LocalPlayer;
+        NetPlayer me = NetPlayer.Local;
         return target != null && me != null && RoomState.IsInRoom()
-            && CanKick(me.ActorNumber, RoomState.HostActor(), target.ActorNumber, PhotonNetwork.CurrentRoom.GetPlayer(target.ActorNumber) != null, GamePhaseState.Current);
+            && CanKick(me.ActorNumber, RoomState.HostActor(), target.ActorNumber, NetPlayer.Find(target.ActorNumber) != null, GamePhaseState.Current);
     }
 
     // 호스트 → 방장 요청(호스트가 방장이 아닐 때).
@@ -30,18 +31,19 @@ public static class LobbyKick
     // 방장: 검증한 뒤 대상에게만 Kicked를 보낸다. 받아들였으면 true.
     public static bool Handle(int sender, int target)
     {
-        if (!PhotonNetwork.IsMasterClient || !RoomState.IsInRoom()) return false;
-        Player player = PhotonNetwork.CurrentRoom.GetPlayer(target);
+        if (!Net.Session.IsHost || !RoomState.IsInRoom()) return false;
+        NetPlayer player = NetPlayer.Find(target);
         if (!CanKick(sender, RoomState.HostActor(), target, player != null, GamePhaseState.Current)) return false;
-        PhotonNetwork.RaiseEvent(NetEventCodes.Kicked, target, new RaiseEventOptions { TargetActors = new[] { target } }, SendOptions.SendReliable);
+        // PhotonNetwork.RaiseEvent(NetEventCodes.Kicked, target, new RaiseEventOptions { TargetActors = new[] { target } }, SendOptions.SendReliable);
+        NetEvents.ToPlayer(target, NetEventCodes.Kicked, target); // §115 S1
         UnityEngine.Debug.Log($"[LobbyKick] Host (actor {sender}) kicked actor {target}.");
         return true;
     }
 
     // 받은 Kicked가 나에게 온 진짜 강퇴인지: 방장이 보냈고 대상이 나.
     public static bool IsForMe(int sender, object data) =>
-        data is int target && PhotonNetwork.LocalPlayer != null && target == PhotonNetwork.LocalPlayer.ActorNumber
-        && RoomState.IsInRoom() && (PhotonNetwork.OfflineMode || sender == PhotonNetwork.CurrentRoom.MasterClientId);
+        data is int target && NetPlayer.Local != null && target == Net.Session.LocalSlot()
+        && RoomState.IsInRoom() && (Net.Session.IsOffline || sender == Net.Session.HostSlot());
 
     // 강퇴되어 로비로 돌아갈 때 로비 화면이 한 번 알려 주도록 남겨 둔다.
     public static void MarkKicked() => kickedNotice = true;

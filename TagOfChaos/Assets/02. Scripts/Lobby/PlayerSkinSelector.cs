@@ -1,15 +1,17 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // GameLobbyScene 상시 노출 UI에 부착. 대기실에서 언제든 다시 눌러 바꿀 수 있다(GameRule.md §1.5).
 // 버튼은 캐릭터 목록(SkinCatalogSO — 마카롱 할아버지·쿠키신사·에이드공주·마들렌잉어, Request1009Plan.md §25.5 B) 수만큼 템플릿에서 만든다.
 // 캐릭터는 겹쳐 고를 수 없다: 다른 사람이 고른 캐릭터 버튼은 누를 수 없게 흐리게 보인다. 동시에 눌러 겹쳐도 판이 시작될 때 방장이
 // 입장 순서대로 인정하고 나머지는 남은 캐릭터로 바꾼다(CharacterAssignment). 고르지 않은 사람도 그때 남은 캐릭터를 받는다.
-public class PlayerSkinSelector : MonoBehaviourPunCallbacks
+public class PlayerSkinSelector : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     [SerializeField] private SkinCatalogSO catalog;
     [SerializeField] private Button buttonTemplate; // 복제 원본(보통 첫 버튼), 버튼들은 이 오브젝트의 직계 자식
@@ -42,16 +44,26 @@ public class PlayerSkinSelector : MonoBehaviourPunCallbacks
     public override void OnEnable()
     {
         base.OnEnable();
+        Net.State.PlayerChanged += OnPlayerStateChanged; // §115 S2
         RefreshTaken();
     }
 
-    public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps)
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnDisable()
     {
+        base.OnDisable();
+        Net.State.PlayerChanged -= OnPlayerStateChanged; // §115 S2
+    }
+
+    // public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps)
+    private void OnPlayerStateChanged(PlayerId targetPlayerId, IReadOnlyDictionary<string, object> changedProps)
+    {
+        NetPlayer targetPlayer = RoomState.PlayerOf(targetPlayerId); // §115 S2: 감싸는 층 번호 → Photon Player(PhotonView 비교용, S4에서 정리)
         if (changedProps.ContainsKey(NetKeys.SkinIndex)) RefreshTaken();
     }
 
-    public override void OnPlayerEnteredRoom(Player newPlayer) => RefreshTaken();
-    public override void OnPlayerLeftRoom(Player otherPlayer) => RefreshTaken();
+    public override void OnPlayerEnteredRoom(NetPlayer newPlayer) => RefreshTaken();
+    public override void OnPlayerLeftRoom(NetPlayer otherPlayer) => RefreshTaken();
     public override void OnJoinedRoom() => RefreshTaken();
 
     // 다른 사람이 고른 캐릭터는 누를 수 없다(내가 고른 것은 그대로 눌린 상태로 둔다).
@@ -63,10 +75,10 @@ public class PlayerSkinSelector : MonoBehaviourPunCallbacks
 
     public static bool IsTakenByOther(int index)
     {
-        if (!RoomState.IsInRoom() || PhotonNetwork.LocalPlayer == null) return false;
-        foreach (Player p in RoomState.Players)
+        if (!RoomState.IsInRoom() || NetPlayer.Local == null) return false;
+        foreach (NetPlayer p in RoomState.Players)
         {
-            if (p.ActorNumber == PhotonNetwork.LocalPlayer.ActorNumber) continue;
+            if (p.ActorNumber == Net.Session.LocalSlot()) continue;
             if (RoomState.TryGetPlayerInt(p, NetKeys.SkinIndex, out int s) && s == index) return true;
         }
         return false;
@@ -77,6 +89,6 @@ public class PlayerSkinSelector : MonoBehaviourPunCallbacks
         // 누른 버튼이 UI 선택으로 남으면 스페이스(= UI 확인)가 다시 누른다 — 고르자마자 선택을 푼다(§69 A5)
         if (UnityEngine.EventSystems.EventSystem.current != null) UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
         if (IsTakenByOther(index)) return;
-        PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { NetKeys.SkinIndex, index } });
+        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index } });
     }
 }

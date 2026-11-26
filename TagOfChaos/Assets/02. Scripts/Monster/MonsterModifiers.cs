@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 술래 능력치를 바꾸는 것 하나(Request1009Plan.md §99.5 — 추상화). 바주카 조준·껌·마지막 재료가 같은 틀을 따른다.
 public interface IMonsterModifier
@@ -39,7 +40,7 @@ public static class MonsterModifiers
 
     private static EscapeState CurrentState => EscapeManager.Instance != null ? EscapeManager.Instance.State : null;
 
-    public static float Speed(MonsterController m) => Speed(m, CurrentState, PhotonNetwork.Time);
+    public static float Speed(MonsterController m) => Speed(m, CurrentState, Net.Clock.Time);
     public static float Speed(MonsterController m, EscapeState s, double now)
     {
         float f = 1f;

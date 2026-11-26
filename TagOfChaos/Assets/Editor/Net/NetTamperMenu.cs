@@ -21,7 +21,7 @@ public static class NetTamperMenu
     {
         if (p == null) return null;
         foreach (HideOrSeekPlayer c in Object.FindObjectsByType<HideOrSeekPlayer>(FindObjectsSortMode.None))
-            if (c.View != null && c.View.Owner == p) return c;
+            if (c.View != null && c.View.OwnerActorNr == p.ActorNumber) return c; // §115 S7: NetEntity 주인 번호로 비교(이 도구는 Photon 방 속성을 직접 쓰는 조작 시험이라 Photon Player를 쓴다)
         return null;
     }
 
@@ -73,7 +73,7 @@ public static class NetTamperMenu
         HideOrSeekPlayer target = CookieOf(FirstOther());
         HideOrSeekPlayer mine = CookieOf(PhotonNetwork.LocalPlayer);
         if (target == null || mine == null) { Debug.Log("[NetTamper] Need my cookie and another cookie."); return; }
-        target.View.RPC(HideOrSeekPlayer.RpcOnGrabbedByOwner, target.View.Owner, mine.View.ViewID);
+        NetRpc.ToPlayer(target.View.Owner, target.View.ViewID, HideOrSeekPlayer.OpOnGrabbedByOwner, mine.View.ViewID); // §115 S4a
         Debug.Log($"[NetTamper] Asked actor {target.View.Owner.ActorNumber} to be carried by me ({Vector3.Distance(target.transform.position, mine.transform.position):F1} m). Expected: rejected when far.");
     }
 
@@ -86,8 +86,8 @@ public static class NetTamperMenu
             if (m.photonViewOwner() == PhotonNetwork.LocalPlayer) monster = m;
         if (target == null || monster == null) { Debug.Log("[NetTamper] Need to be a monster and another cookie."); return; }
         // 실제 위치를 그대로 보낸다(멀다) — 방장은 OutOfReach로 거절하고 모두에게 거절을 알린다(§46.2 GK3).
-        target.View.RPC(HideOrSeekPlayer.RpcRequestGrabKill, RpcTarget.All, monster.GetComponent<PhotonView>().ViewID,
-            monster.transform.position, target.transform.position, PhotonNetwork.ServerTimestamp);
+        NetRpc.ToAll(target.View.ViewID, HideOrSeekPlayer.OpRequestGrabKill, monster.GetComponent<NetEntity>().ViewID,
+            monster.transform.position, target.transform.position, PhotonNetwork.ServerTimestamp); // §115 S4a
         Debug.Log("[NetTamper] Sent a grab-kill request from afar. Expected: the master logs [GrabKill] Rejected, the cookie stays alive.");
     }
 
@@ -100,7 +100,7 @@ public static class NetTamperMenu
 
     private static Player photonViewOwner(this MonsterController m)
     {
-        var view = m.GetComponent<PhotonView>();
-        return view != null ? view.Owner : null;
+        var view = m.GetComponent<NetEntity>();
+        return view != null && PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.GetPlayer(view.OwnerActorNr) : null; // §115 S7
     }
 }

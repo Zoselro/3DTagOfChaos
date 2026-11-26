@@ -1,8 +1,10 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 방 씬 따라가기(Request1009Plan.md §43 F1). PUN의 자동 씬 동기화는 curScn이 바뀌는 순간 "방장인" 클라이언트를 따라가게 하지 않고,
 // 그 뒤로는 다음 Room Props 변경이 있어야 다시 확인한다. 시작 직후 방장이 괴물 호스트에게 잠깐 넘어가면 호스트만 대기실에 남고
@@ -11,7 +13,7 @@ using UnityEngine.SceneManagement;
 // (시작 조건 — 모두 대기실에 있음, 맵 도착 감시가 쓴다).
 // 씬과 무관하게 방 안이면 늘 동작해야 하므로 RoomPropertyGuard처럼 씬 로드 뒤 스스로 만들어 남는다.
 [DefaultExecutionOrder(-1000)] // 매 프레임 큐 잡기(V-05): 씬의 Start보다는 늦고 PUN의 LateUpdate 메시지 처리보다는 먼저
-public class RoomSceneFollower : MonoBehaviourPunCallbacks
+public class RoomSceneFollower : MonoBehaviour // §115 S5: 예전 MonoBehaviourPunCallbacks — 감싸는 층 알림(입장·퇴장·방장 교체)을 받는다
 {
     // PUN 내부 키(PhotonNetwork.CurrentSceneProperty는 internal).
     public const string CurrentSceneKey = "curScn";
@@ -39,14 +41,17 @@ public class RoomSceneFollower : MonoBehaviourPunCallbacks
     private static void Bootstrap()
     {
         if (instance != null) return;
+        SceneSyncLog.Noted -= RoomSyncLog.Note; // §115 S5: 감싸는 층의 씬 기록을 이 로그로
+        SceneSyncLog.Noted += RoomSyncLog.Note;
         var go = new GameObject(nameof(RoomSceneFollower));
         DontDestroyOnLoad(go);
         instance = go.AddComponent<RoomSceneFollower>();
     }
 
     // 방이 가리키는 씬(없으면 null).
-    public static string RoomScene() =>
-        RoomState.IsInRoom() && PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(CurrentSceneKey, out object v) ? v as string : null;
+    // public static string RoomScene() =>
+    //     RoomState.IsInRoom() && Net.State.TryGetRoom(CurrentSceneKey, out object v) ? v as string : null;
+    public static string RoomScene() => RoomState.IsInRoom() ? Net.Scenes.RoomScene : null; // §115 S5
 
     // PUN LoadLevel이 씬을 불러오는 중인지(대기열에서 기다리는 중 포함 — 예전에는 진행도 0을 "안 불러옴"으로 봐서 큐를 되살리고
     // 다시 불러오기를 반복했다, §46 후속).
@@ -82,7 +87,7 @@ public class RoomSceneFollower : MonoBehaviourPunCallbacks
         ApplyLoadingPriority(loading);
         RestoreQueueIfStuck(now, loading);
         RoomSceneTransition.TickDeferred();
-        if (!RoomState.IsInRoom() || !PhotonNetwork.IsMessageQueueRunning) { mismatchSince = -1f; return; }
+        if (!RoomState.IsInRoom() || Net.Scenes.MessagesPaused) { mismatchSince = -1f; return; } // §115 S5
 
         PublishLoadedScene(now, loading);
         FollowRoomScene(now, loading);
@@ -92,7 +97,7 @@ public class RoomSceneFollower : MonoBehaviourPunCallbacks
     {
         string room = RoomScene();
         string active = SceneManager.GetActiveScene().name;
-        if (string.IsNullOrEmpty(room) || room == active || loading || !PhotonNetwork.AutomaticallySyncScene
+        if (string.IsNullOrEmpty(room) || room == active || loading || !Net.Scenes.AutoFollow
             || SceneSyncRules.TrustOwnLoad(ownLoadScene, active, now - ownLoadAt, OwnLoadTrustSeconds))
         {
             mismatchSince = -1f;
@@ -103,7 +108,7 @@ public class RoomSceneFollower : MonoBehaviourPunCallbacks
 
         mismatchSince = -1f;
         FollowCount++;
-        RoomSyncLog.Note($"Stranded in {active} while the room is in {room}. Loading it (master: {PhotonNetwork.IsMasterClient}).");
+        RoomSyncLog.Note($"Stranded in {active} while the room is in {room}. Loading it (master: {Net.Session.IsHost}).");
         PunSceneLoad.Load(room); // 방장이어도 curScn과 같은 값이라 Props는 다시 쓰지 않고 로컬만 로드한다
     }
 
@@ -117,13 +122,13 @@ public class RoomSceneFollower : MonoBehaviourPunCallbacks
 
     private void RestoreQueueIfStuck(float now, bool loading)
     {
-        if (PhotonNetwork.IsMessageQueueRunning || loading) { queuePausedSince = -1f; return; }
+        if (!Net.Scenes.MessagesPaused || loading) { queuePausedSince = -1f; return; } // §115 S5
         if (queuePausedSince < 0f) queuePausedSince = now;
         if (!SceneSyncRules.ShouldRestoreQueue(false, loading, now - queuePausedSince, RestoreQueueAfterSeconds)) return;
 
         queuePausedSince = -1f;
         QueueRestoreCount++;
-        PhotonNetwork.IsMessageQueueRunning = true;
+        Net.Scenes.MessagesPaused = false; // §115 S5
         RoomSyncLog.Note("Message queue was paused without a scene load. Restored it.");
     }
 
@@ -132,28 +137,55 @@ public class RoomSceneFollower : MonoBehaviourPunCallbacks
     {
         if (loading) return;
         if (RoundStartGate.Waiting()) return;   // §108 L2 판 시작 값이 아직이면 "맵에 들어왔다"고 알리지 않는다(준비 시간이 시작되지 않게)
-        Player me = PhotonNetwork.LocalPlayer;
+        PlayerId me = Net.Session.Local; // §115 S5: 예전 PhotonNetwork.LocalPlayer
         string active = SceneManager.GetActiveScene().name;
-        if (me.CustomProperties.TryGetValue(NetKeys.LoadedScene, out object v) && v as string == active) return;
+        if (Net.State.TryGetPlayer(me, NetKeys.LoadedScene, out object v) && v as string == active) return;
         if (publishedScene == active && now - publishedAt < RepublishSeconds) return;
 
         publishedScene = active;
         publishedAt = now;
-        me.SetCustomProperties(new Hashtable { { NetKeys.LoadedScene, active } });
+        Net.State.SetPlayer(me, new NetProps { { NetKeys.LoadedScene, active } });
     }
 
-    public override void OnJoinedRoom()
+    // public override void OnJoinedRoom()
+    private void OnJoinedRoom() // §115 S5
     {
         publishedScene = null;
         mismatchSince = -1f;
     }
 
-    public override void OnLeftRoom() => PunSceneLoad.Reset(); // V-05 — 방을 나가면 로드 추적을 버린다
+    // public override void OnLeftRoom() => PunSceneLoad.Reset();
+    private void OnLeftRoom() => PunSceneLoad.Reset(); // V-05 — 방을 나가면 로드 추적을 버린다
 
-    public override void OnMasterClientSwitched(Player newMasterClient) =>
-        RoomSyncLog.Note("Master switched to " + (newMasterClient != null ? newMasterClient.ActorNumber : -1));
+    // public override void OnMasterClientSwitched(Player newMasterClient) => ...
+    private void OnHostChanged(PlayerId previous, PlayerId current) =>
+        RoomSyncLog.Note("Master switched to " + Net.Session.ToSlot(current));
 
-    public override void OnRoomPropertiesUpdate(Hashtable changed)
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    private INetBackend attached;
+
+    private void OnEnable()
+    {
+        Net.State.RoomChanged += OnRoomStateChanged; // §115 S2
+        attached = Net.Backend; // §115 S5: 예전 PUN 콜백 자리
+        attached.Joined += OnJoinedRoom;
+        attached.Left += OnLeftRoom;
+        attached.HostChanged += OnHostChanged;
+    }
+
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    private void OnDisable()
+    {
+        Net.State.RoomChanged -= OnRoomStateChanged; // §115 S2
+        if (attached == null) return;
+        attached.Joined -= OnJoinedRoom;
+        attached.Left -= OnLeftRoom;
+        attached.HostChanged -= OnHostChanged;
+        attached = null;
+    }
+
+    // public override void OnRoomPropertiesUpdate(Hashtable changed)
+    private void OnRoomStateChanged(IReadOnlyDictionary<string, object> changed)
     {
         if (!changed.ContainsKey(CurrentSceneKey)) return;
         RoomSyncLog.Note("Room scene changed to " + (changed[CurrentSceneKey] ?? "-"));

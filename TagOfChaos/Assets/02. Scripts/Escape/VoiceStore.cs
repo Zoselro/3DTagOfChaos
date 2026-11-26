@@ -1,10 +1,11 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
 
 // 접착 목소리 녹음기(Request1009Plan.md §25.3 Q6, §25.3.1 R2): 게임 시작 전(대기실) 5초 동안 내 목소리를 녹음해 두고,
 // 녹음하자마자 방 안 사람들에게 조각을 나눠 미리 보낸다(§72 E2). 녹음기가 붙은 내 AI가 이 목소리를 3D로 낸다. 녹음하지 않은 사람은 녹음기를 쓸 수 없다(§26 H7).
@@ -22,7 +23,7 @@ public static class VoiceStore
     public static void SetLocal(float[] samples)
     {
         localSamples = samples;
-        if (PhotonNetwork.LocalPlayer != null) clips.Remove(PhotonNetwork.LocalPlayer.ActorNumber);
+        if (NetPlayer.Local != null) clips.Remove(Net.Session.LocalSlot());
         VoiceNet.OnLocalChanged(); // 대기실에서 바로 조각을 나눠 미리 보낸다(§72 E2)
     }
 
@@ -42,28 +43,51 @@ public static class VoiceStore
     {
         localSamples = null;
         clips.Clear();
-        if (PhotonNetwork.LocalPlayer != null) PhotonNetwork.LocalPlayer.CustomProperties.Remove(NetKeys.HasVoice);
+        if (NetPlayer.Local != null) Net.State.ForgetLocal(NetKeys.HasVoice);
     }
+
+    // §115 S7: 예전 PUN 콜백(IMatchmakingCallbacks) 대신 감싸는 층 "방을 나감" 알림 — 방식이 바뀌면 새 방식에 다시 붙는다
+    private static TagOfChaos.Networking.INetBackend leaveWatched;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void WatchRoomExit() => PhotonNetwork.AddCallbackTarget(new RoomExitWatcher());
-
-    private sealed class RoomExitWatcher : IMatchmakingCallbacks
+    private static void WatchRoomExit()
     {
-        public void OnLeftRoom() => ClearLocal();
-        public void OnFriendListUpdate(List<FriendInfo> friendList) { }
-        public void OnCreatedRoom() { }
-        public void OnCreateRoomFailed(short returnCode, string message) { }
-        public void OnJoinedRoom() { }
-        public void OnJoinRoomFailed(short returnCode, string message) { }
-        public void OnJoinRandomFailed(short returnCode, string message) { }
+        TagOfChaos.Networking.Net.BackendReady -= AttachLeave;
+        TagOfChaos.Networking.Net.BackendReady += AttachLeave;
+        AttachLeave(TagOfChaos.Networking.Net.Backend);
     }
+
+    private static void AttachLeave(TagOfChaos.Networking.INetBackend backend)
+    {
+        if (leaveWatched == backend) return;
+        if (leaveWatched != null) leaveWatched.Left -= OnLeftRoomStatic;
+        leaveWatched = backend;
+        if (leaveWatched != null) leaveWatched.Left += OnLeftRoomStatic;
+    }
+
+    private static void OnLeftRoomStatic()
+    {
+        ClearLocal();
+    }
+
+    // private static void WatchRoomExit() => PhotonNetwork.AddCallbackTarget(new RoomExitWatcher());
+    //
+    // private sealed class RoomExitWatcher : IMatchmakingCallbacks
+    // {
+    //     public void OnLeftRoom() => ClearLocal();
+    //     public void OnFriendListUpdate(List<FriendInfo> friendList) { }
+    //     public void OnCreatedRoom() { }
+    //     public void OnCreateRoomFailed(short returnCode, string message) { }
+    //     public void OnJoinedRoom() { }
+    //     public void OnJoinRoomFailed(short returnCode, string message) { }
+    //     public void OnJoinRandomFailed(short returnCode, string message) { }
+    // }
 
     // 그 사람의 목소리(녹음이 없으면 null — 기본 합성 목소리는 없앴다, §26 H7).
     public static AudioClip ClipFor(int actor)
     {
         if (clips.TryGetValue(actor, out AudioClip clip) && clip != null) return clip;
-        if (PhotonNetwork.LocalPlayer != null && actor == PhotonNetwork.LocalPlayer.ActorNumber && HasLocal)
+        if (NetPlayer.Local != null && actor == Net.Session.LocalSlot() && HasLocal)
         {
             SetRemote(actor, localSamples);
             return clips[actor];
@@ -138,8 +162,8 @@ public static class VoiceNet
 
     private static void QueueEveryone()
     {
-        if (!VoiceStore.HasLocal || !PhotonNetwork.InRoom || PhotonNetwork.OfflineMode) return;
-        foreach (Player p in PhotonNetwork.PlayerListOthers) Queue(p.ActorNumber);
+        if (!VoiceStore.HasLocal || !Net.Session.InRoom || Net.Session.IsOffline) return;
+        foreach (NetPlayer p in NetPlayer.Others) Queue(p.ActorNumber);
     }
 
     private static void Queue(int actor)
@@ -169,7 +193,7 @@ public static class VoiceNet
 
     private static void Tick()
     {
-        if (!PhotonNetwork.InRoom || PhotonNetwork.OfflineMode || !VoiceStore.HasLocal) { job = null; waiting.Clear(); return; }
+        if (!Net.Session.InRoom || Net.Session.IsOffline || !VoiceStore.HasLocal) { job = null; waiting.Clear(); return; }
         if (job == null)
         {
             if (waiting.Count == 0) return;
@@ -184,8 +208,9 @@ public static class VoiceNet
         int len = Mathf.Min(ChunkBytes, job.Bytes.Length - c * ChunkBytes);
         var chunk = new byte[len];
         System.Array.Copy(job.Bytes, c * ChunkBytes, chunk, 0, len);
-        PhotonNetwork.RaiseEvent(NetEventCodes.VoiceClip, new object[] { c, total, chunk, job.Version },
-            new RaiseEventOptions { TargetActors = job.Targets }, SendOptions.SendReliable);
+        // PhotonNetwork.RaiseEvent(NetEventCodes.VoiceClip, new object[] { c, total, chunk, job.Version },
+        //     new RaiseEventOptions { TargetActors = job.Targets }, SendOptions.SendReliable);
+        NetEvents.ToPlayers(job.Targets, NetEventCodes.VoiceClip, new object[] { c, total, chunk, job.Version }); // §115 S1
         ChunksSent++;
         job.Next++;
         job.NextAt = Time.unscaledTime + ChunkGap;
@@ -228,7 +253,8 @@ public static class VoiceNet
     }
 
     // 씬과 무관하게 방 안에서 늘 도는 송수신기.
-    private sealed class Runner : MonoBehaviourPunCallbacks, IOnEventCallback
+    // private sealed class Runner : MonoBehaviourPunCallbacks, IOnEventCallback
+    private sealed class Runner : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
     {
         public static Runner Instance { get; private set; }
 
@@ -236,9 +262,24 @@ public static class VoiceNet
 
         private void Update() => Tick();
 
-        public void OnEvent(EventData e)
+        // public void OnEvent(EventData e)
+        // {
+        //     if (e.Code == NetEventCodes.VoiceClip) Receive(e.Sender, e.CustomData);
+        // }
+        // §115 S1: 감싸는 층(Net)으로 받는다
+        private NetEventListener netEvents;
+
+        public override void OnEnable()
         {
-            if (e.Code == NetEventCodes.VoiceClip) Receive(e.Sender, e.CustomData);
+            base.OnEnable();
+            if (netEvents == null) netEvents = new NetEventListener(e => Receive(e.Sender, e.Data), NetEventCodes.VoiceClip);
+            netEvents.Enable();
+        }
+
+        public override void OnDisable()
+        {
+            base.OnDisable();
+            if (netEvents != null) netEvents.Disable();
         }
 
         public override void OnJoinedRoom()
@@ -249,8 +290,8 @@ public static class VoiceNet
 
         public override void OnLeftRoom() => Reset();
 
-        public override void OnPlayerEnteredRoom(Player newPlayer) => Queue(newPlayer.ActorNumber);
+        public override void OnPlayerEnteredRoom(NetPlayer newPlayer) => Queue(newPlayer.ActorNumber);
 
-        public override void OnPlayerLeftRoom(Player otherPlayer) => Forget(otherPlayer.ActorNumber);
+        public override void OnPlayerLeftRoom(NetPlayer otherPlayer) => Forget(otherPlayer.ActorNumber);
     }
 }

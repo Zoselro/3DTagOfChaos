@@ -1,9 +1,10 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
 
 // §90 T2 술래 순간이동 — 모든 화면. EscapeManager.Start가 붙인다.
 // 본인(술래): T = 화면 가운데 지도(§106 — 구워 둔 맵 그림 위에 재료 건물의 재료 그림·이름·번호·넣었으면 ✓, 내 위치 화살표; 그리기는 MonsterWarpMapView),
@@ -50,7 +51,7 @@ public class MonsterWarpPresenter : MonoBehaviour
 
     private bool CanUse(MonsterController m) =>
         m != null && EscapeManager.ActionsAllowed && MonsterElevator.PhaseAllows(GamePhaseState.Current) && m.CanInteract && manager.State != null
-        && PhotonNetwork.LocalPlayer != null && manager.State.WarpIndex(PhotonNetwork.LocalPlayer.ActorNumber) < 0;
+        && NetPlayer.Local != null && manager.State.WarpIndex(Net.Session.LocalSlot()) < 0;
 
     private void UpdateInput()
     {
@@ -112,7 +113,7 @@ public class MonsterWarpPresenter : MonoBehaviour
     private void UpdateWarps()
     {
         EscapeState s = manager != null ? manager.State : null;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         var keep = new HashSet<int>();
         holding.Clear();
         if (s != null)

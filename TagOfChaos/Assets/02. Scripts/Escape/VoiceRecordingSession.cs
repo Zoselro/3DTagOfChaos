@@ -1,6 +1,8 @@
 using System.Collections;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // §109 R1 대기실 목소리 녹음 한 번(예전 VoiceRecorderPanel 안에 있던 순서를 그대로 옮김): 마이크 고르기 → 음성 채팅이 마이크를 놓을 때까지 기다림
 // → 5초 녹음 → 8 kHz로 줄이고 키움 → VoiceStore.SetLocal + HasVoice. 녹음 중에는 VoiceChat이 마이크를 놓는다(남에게 안 들림 — 기존 명세).
@@ -87,8 +89,8 @@ public sealed class VoiceRecordingSession
             VoiceStore.SetLocal(samples);
             Debug.Log($"[VoiceRecorder] Recorded {samples.Length} samples, peak {InputDevicePage.Peak(samples):F3}.");
             // 녹음이 있는 사람만 녹음기를 쓸 수 있다 — 방장이 이 값을 본다(§26 H7).
-            if (PhotonNetwork.LocalPlayer != null)
-                PhotonNetwork.LocalPlayer.SetCustomProperties(new ExitGames.Client.Photon.Hashtable { { NetKeys.HasVoice, true } });
+            if (NetPlayer.Local != null)
+                Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.HasVoice, true } });
         }
         clip = null;
         Finished?.Invoke();
@@ -109,8 +111,8 @@ public static class LobbyVoiceReset
     {
         if (VoiceRecordingSession.IsRecording) VoiceRecordingSession.Current.Cancel();
         VoiceStore.ClearLocal();
-        if (PhotonNetwork.LocalPlayer != null && PhotonNetwork.InRoom)
-            PhotonNetwork.LocalPlayer.SetCustomProperties(new ExitGames.Client.Photon.Hashtable { { NetKeys.HasVoice, false } });
+        if (NetPlayer.Local != null && Net.Session.InRoom)
+            Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.HasVoice, false } });
         Debug.Log("[VoiceRecorder] Lobby entered — local recording cleared.");
     }
 }

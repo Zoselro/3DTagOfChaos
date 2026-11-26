@@ -1,17 +1,18 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 채팅 전담(스폰은 PlayerSpawner, 퇴장은 RoomExitController로 분리됨). 외부에서 참조하는 곳이 없던 싱글톤
 // Inst와 Is_Conversating은 제거했다(research.md §8.21).
-public class GameManager : MonoBehaviour
+public class GameManager : MonoBehaviour, INetRpcTarget
 {
     const int MAX_CHAT = 50; // 채팅 최대 갯수
 
-    [SerializeField] private PhotonView pv;
+    [SerializeField] private NetEntity pv;
     [SerializeField] private TMP_InputField InputFdChat; // 채팅 입력 필드
     [SerializeField] private TextMeshProUGUI txtLogMsg;
 
@@ -56,12 +57,12 @@ public class GameManager : MonoBehaviour
 
     private IEnumerator SendConnectedMessageWhenInRoom()
     {
-        while (!PhotonNetwork.InRoom)
+        while (!Net.Session.InRoom)
             yield return null;
 
         // AllBuffered는 방 이벤트 캐시에 무한히 쌓이고, 씬마다 PhotonView ID가 달라 다른 씬의 오브젝트로
         // 재생되기도 했다(research.md §8.19, Bug-fix-plan.md §24.6 ⑰-D). 현재 방에 있는 사람에게만 보낸다.
-        pv.RPC(RpcLogMsg, RpcTarget.All, KindConnected, string.Empty);
+        NetRpc.ToAll(pv.ViewID, OpLogMsg, KindConnected, string.Empty); // §115 S4a
     }
 
     private void Update()
@@ -110,11 +111,17 @@ public class GameManager : MonoBehaviour
     // 중계 하기 위함
     // 다른 클래스(RoomExitController)도 보내는 RPC 이름 — 메서드 이름 변경 시 컴파일 단계에서 함께 바뀐다(research.md §12 E3).
     public const string RpcLogMsg = nameof(LogMsg);
+    public const byte OpLogMsg = 1; // §115 S4a
 
-    [PunRPC]
-    private void LogMsg(byte kind, string text, PhotonMessageInfo info)
+    void INetRpcTarget.OnNetRpc(byte op, object[] a, in NetRpcInfo info)
     {
-        Photon.Realtime.Player sender = info.Sender;
+        if (op == OpLogMsg) LogMsg((byte)a[0], (string)a[1], info);
+    }
+
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void LogMsg(byte kind, string text, NetRpcInfo info)
+    {
+        NetPlayer sender = info.Sender;
         int actor = sender != null ? sender.ActorNumber : 0;
         if (!rateLimiter.Allow(actor, Time.unscaledTime)) return; // 도배(초당 2개 초과)는 버린다
 
@@ -126,7 +133,7 @@ public class GameManager : MonoBehaviour
             case KindChat:
                 string body = ChatText.Sanitize(text);
                 if (body.Length == 0) return;
-                if (!ChatRules.IsVisible(ChatRules.RoundActive, ChatRules.IsOut(sender), ChatRules.IsOut(PhotonNetwork.LocalPlayer))) return;
+                if (!ChatRules.IsVisible(ChatRules.RoundActive, ChatRules.IsOut(sender), ChatRules.IsOut(NetPlayer.Local))) return;
                 msg = string.Format(sender != null && sender.IsLocal ? ownChatFormat : chatFormat, name, body);
                 break;
             case KindConnected:
@@ -156,14 +163,14 @@ public class GameManager : MonoBehaviour
     //채팅 내용을 중계하는 함수
     private void BroadcastingChat()
     {
-        if (!PhotonNetwork.InRoom)
+        if (!Net.Session.InRoom)
         {
             return;
         }
 
         string text = InputFdChat.text.Trim();
         if (text.Length > ChatText.MaxLength) text = text.Substring(0, ChatText.MaxLength);
-        pv.RPC(RpcLogMsg, RpcTarget.All, KindChat, text);
+        NetRpc.ToAll(pv.ViewID, OpLogMsg, KindChat, text); // §115 S4a
 
         InputFdChat.text = "";
     }

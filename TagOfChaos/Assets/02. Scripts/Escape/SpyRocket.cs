@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 스파이 로켓(EscapePlan.md §1.5, §5.6). 맵마다 모양이 다르고 재료 2개가 필요하다. 스파이만 보고 쓸 수 있다(쿠키·괴물에게는
 // 아이콘이 뜨지 않는다). 재료나 공구상자를 들고 누르면 끼우고, 2개가 차면 빈손으로 눌러 탄다. 남은 스파이가 모두 타면 떠난다.
@@ -150,7 +151,7 @@ public class SpyRocket : MonoBehaviour, IHoldInteractable, IInteractionLabel
             return;
         }
         if (!baseSaved) { basePosition = transform.position; baseSaved = true; }
-        float t = (float)(PhotonNetwork.Time - escapedAt);
+        float t = (float)(Net.Clock.Time - escapedAt);
         // 소리(SoundPlan.md S6): 점화 → 떠오름. 맵 연출과 같은 경계 규칙(늦게 들어온 사람은 지난 소리를 듣지 않음)
         if (EscapeCue.ShouldCue(0f, lastLaunchTime, t)) GameAudio.PlayOn(SoundId.RocketIgnite, transform);
         if (EscapeCue.ShouldCue(IgniteSeconds, lastLaunchTime, t)) GameAudio.PlayOn(SoundId.RocketLiftoff, transform);

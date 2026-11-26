@@ -1,7 +1,8 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
 
 // 오른쪽 아래 스킬 칸(Request1009Plan.md §26 H9 — 임시 모양): 이름 · 키 · 쿨타임(어둡게 덮고 남은 초).
 //   괴물: 돌진(15초) · 사이렌 함정(20초, 깔려 있으면 "설치됨", §68 GP5) · 수색 폭탄(25초, §68 GP5)   쿠키·스파이: 회피(3초) · 생존자 스킬("미정")
@@ -60,7 +61,7 @@ public class SkillHud : MonoBehaviour
         if (Time.unscaledTime < nextRefresh || root == null) return;
         nextRefresh = Time.unscaledTime + RefreshSeconds;
         IGameCharacter me = LocalCharacter();
-        bool show = me != null && PhotonNetwork.LocalPlayer != null && !EscapeManager.HasLeftMap(PhotonNetwork.LocalPlayer.ActorNumber);
+        bool show = me != null && NetPlayer.Local != null && !EscapeManager.HasLeftMap(Net.Session.LocalSlot());
         if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
         if (!show) return;
         if (me is MonsterController monster)
@@ -92,9 +93,9 @@ public class SkillHud : MonoBehaviour
         left = 0f;
         charges = NoiseBombPresenter.LocalChargesLeft(manager);
         EscapeState s = manager != null ? manager.State : null;
-        if (charges > 0 || s == null || PhotonNetwork.LocalPlayer == null) return;
-        int me = PhotonNetwork.LocalPlayer.ActorNumber;
-        double now = PhotonNetwork.Time;
+        if (charges > 0 || s == null || NetPlayer.Local == null) return;
+        int me = Net.Session.LocalSlot();
+        double now = Net.Clock.Time;
         float soonest = float.MaxValue;
         foreach (EscapeState.Bomb b in s.Bombs)
             if (b.Owner == me && b.Spent) soonest = Mathf.Min(soonest, (float)(b.SpentAt + EscapeAuthority.BombCooldownFor(s) - now));

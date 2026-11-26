@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 방장 저속 경고(Request1009Plan.md §72 E1). 방장 화면의 프레임이 오래 떨어지면(창이 뒤에 있는 에디터, 한 PC에 빌드 여러 개 등)
 // 방장이 하는 판정·AI 경로·상태 쓰기가 모두 늦어져 다른 화면에서 순간이동·늦은 판정으로 보인다. 그때 로그를 남긴다(빌드는 Player.log).
@@ -32,7 +33,7 @@ public class MasterFrameWatch : MonoBehaviour
 
     private void Update()
     {
-        if (!PhotonNetwork.InRoom || PhotonNetwork.OfflineMode || !PhotonNetwork.IsMasterClient)
+        if (!Net.Session.InRoom || Net.Session.IsOffline || !Net.Session.IsHost)
         {
             frames = 0;
             windowStart = Time.unscaledTime;

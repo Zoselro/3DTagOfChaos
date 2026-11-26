@@ -1,14 +1,14 @@
 using System.Collections;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 
 // 쿠키↔쿠키 그랩/캐리 시작·해제(그랩버 측, GameRule.md §4.1). 소유권 이전 없이 들린 쿠키는 자기 PhotonView를 그대로 유지하고,
 // 모든 화면이 그 몸을 그랩버의 두 손 위에 놓는다(CarriedBodyPresenter, Request1009Plan.md §16.3 — 예전의 등 뒤 carrySocket은 쓰지 않는다).
 // 그랩버 화면은 들린 쿠키의 동기화가 오기 전에도 바로 손 위에 놓이도록 그 쿠키에 로컬로 알려 둔다.
-[RequireComponent(typeof(PhotonView))]
+[RequireComponent(typeof(NetEntity))]
 public class PlayerGrabController : MonoBehaviour
 {
-    [SerializeField] private PhotonView pv;
+    [SerializeField] private NetEntity pv;
     [SerializeField] private HideOrSeekPlayer self;
     [SerializeField] private float grabRange = 1.5f;
     [SerializeField] private LayerMask cookieLayer; // 프리팹에서 Cookie 레이어(쿠키 루트 캡슐)로 설정(research.md §8.6)
@@ -69,7 +69,7 @@ public class PlayerGrabController : MonoBehaviour
             // 받는 쪽도 같은 규칙으로 거절한다(HideOrSeekPlayer.OnGrabbedByOwner) — 동시에 들려는 경합은 그쪽에서 정리된다.
             if (target.CurrentCarrierViewId >= 0 || target.IsCarryingSomeone || EscapeManager.HasLeftMap(targetPv.Owner.ActorNumber)) continue;
 
-            targetPv.RPC(HideOrSeekPlayer.RpcOnGrabbedByOwner, targetPv.Owner, pv.ViewID);
+            NetRpc.ToPlayer(targetPv.Owner, targetPv.ViewID, HideOrSeekPlayer.OpOnGrabbedByOwner, pv.ViewID); // §115 S4a
             carriedPlayer = target;
             target.SetLocalCarrierOverride(pv.ViewID);
             // 들고 있는 쿠키(이 클라이언트에서는 원격·키네마틱)가 내 몸을 밀어내지 않도록 서로의 충돌을 무시한다.
@@ -100,7 +100,7 @@ public class PlayerGrabController : MonoBehaviour
             // 내려놓을 자리는 내 화면(드는 사람)이 정한다 — 탈것을 타기 직전 자리 기준(§71 B1·§72 E6)
             Vector3 dropAt = transform.position + transform.forward * PlayerCarryFollower.ReleaseDistance;
             if (targetPv != null && targetPv.Owner != null)
-                targetPv.RPC(HideOrSeekPlayer.RpcOnReleased, targetPv.Owner, dropAt);
+                NetRpc.ToPlayer(targetPv.Owner, targetPv.ViewID, HideOrSeekPlayer.OpOnReleased, dropAt); // §115 S4a
             carriedPlayer.SetLocalCarrierOverride(-1);
             StartCoroutine(RestoreCollisionLater(carriedPlayer.gameObject));
         }

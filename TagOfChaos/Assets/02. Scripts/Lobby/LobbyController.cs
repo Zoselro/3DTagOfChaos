@@ -4,6 +4,7 @@ using Photon.Realtime;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
 
 public class LobbyController : MonoBehaviourPunCallbacks
 {
@@ -40,7 +41,8 @@ public class LobbyController : MonoBehaviourPunCallbacks
     [SerializeField] private string kickedMessage = "You were kicked by the host."; // Request1009Plan.md §19.6
     [SerializeField] private string regionMoveFailedMessage = "Could not follow the room to the new region.";
 
-    private readonly Dictionary<string, RoomInfo> cachedRoomList = new Dictionary<string, RoomInfo>();
+    // private readonly Dictionary<string, RoomInfo> cachedRoomList = new Dictionary<string, RoomInfo>();
+    private readonly Dictionary<string, RoomListing> cachedRoomList = new Dictionary<string, RoomListing>(); // §115 S3: 감싸는 층 방 목록
     private readonly Dictionary<string, RoomListItem> roomListItems = new Dictionary<string, RoomListItem>();
 
     // 방 목록 새로고침(GameFixPlan.md F3). OnRoomListUpdate는 변경분만 주므로 한 번 놓치면 그 방이 다음 변경 때까지
@@ -55,10 +57,31 @@ public class LobbyController : MonoBehaviourPunCallbacks
     private string targetRegion;
     private bool reconnectAfterDisconnect;
     private string pendingRoomName;
-    private RoomOptions pendingRoomOptions;
+    private RoomOptions pendingRoomOptions; // 지역 옮기기(RegionMove — Photon만)용
+    private RoomSpec pendingRoomSpec;       // §115 S3: 다른 지역에 방 만들기(감싸는 층으로 만든다)
     private bool pendingJoinOrCreate; // true = 지역 옮기기(같은 이름의 방에 들어가거나 먼저 도착했으면 만든다)
 
     private static string CurrentRegion => PhotonRegions.Current;
+
+    // §115 S3: 지역 고르기·옮기기는 Photon만 가진 기능이다(Steam은 Valve 중계가 길을 고른다)
+    private static bool HasRegions => (Net.Session.Capabilities & NetCapabilities.RegionSelect) != 0;
+
+    // §115 S3: 방 목록·입장·실패는 감싸는 층(Net.Lobby)의 알림으로 받는다
+    public override void OnEnable()
+    {
+        base.OnEnable();
+        Net.Lobby.RoomListUpdated += OnRoomList;
+        Net.Lobby.Joined += OnLobbyJoined;
+        Net.Lobby.JoinFailed += OnLobbyFailed;
+    }
+
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        Net.Lobby.RoomListUpdated -= OnRoomList;
+        Net.Lobby.Joined -= OnLobbyJoined;
+        Net.Lobby.JoinFailed -= OnLobbyFailed;
+    }
 
     private void Awake()
     {
@@ -76,8 +99,19 @@ public class LobbyController : MonoBehaviourPunCallbacks
 
     private void Start()
     {
-        userIdInput.text = !string.IsNullOrEmpty(PhotonNetwork.NickName) ? PhotonNetwork.NickName : "Player" + Random.Range(1000, 10000); // 기본값, 직접 수정 가능
+        // userIdInput.text = !string.IsNullOrEmpty(PhotonNetwork.NickName) ? PhotonNetwork.NickName : "Player" + Random.Range(1000, 10000);
+        string nick = Net.Lobby.Nickname;
+        userIdInput.text = !string.IsNullOrEmpty(nick) ? nick : "Player" + Random.Range(1000, 10000); // 기본값, 직접 수정 가능
         if (LobbyKick.ConsumeKickedNotice()) ShowError(kickedMessage); // 대기실에서 강퇴되어 돌아왔다
+
+        if (!HasRegions)
+        {
+            // §115 S3: 지역이 없는 방식(Steam): 지역 칸을 숨기고 방 목록만 받는다
+            if (viewRegion != null) viewRegion.gameObject.SetActive(false);
+            if (createRegion != null) createRegion.gameObject.SetActive(false);
+            Net.Lobby.Connect();
+            return;
+        }
 
         string region = CurrentRegion ?? PhotonRegions.Saved;
         if (RegionMove.HasPending) // 대기실에서 호스트가 지역을 바꿔 방을 옮기는 중
@@ -115,7 +149,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
         targetRegion = region;
         if (PhotonNetwork.IsConnected && CurrentRegion == region)
         {
-            if (PhotonNetwork.IsConnectedAndReady && !PhotonNetwork.InLobby && !PhotonNetwork.InRoom)
+            if (PhotonNetwork.IsConnectedAndReady && !PhotonNetwork.InLobby && !Net.Session.InRoom)
             {
                 if (!RunPendingRoom()) PhotonNetwork.JoinLobby();
             }
@@ -160,8 +194,11 @@ public class LobbyController : MonoBehaviourPunCallbacks
         pendingRoomName = null;
         pendingRoomOptions = null;
         pendingJoinOrCreate = false;
-        if (joinOrCreate) PhotonNetwork.JoinOrCreateRoom(name, options, TypedLobby.Default);
-        else PhotonNetwork.CreateRoom(name, options, TypedLobby.Default);
+        RoomSpec spec = pendingRoomSpec;
+        pendingRoomSpec = null;
+        if (joinOrCreate) PhotonNetwork.JoinOrCreateRoom(name, options, TypedLobby.Default); // 지역 옮기기(Photon만)
+        // else PhotonNetwork.CreateRoom(name, options, TypedLobby.Default);
+        else if (spec != null) Net.Lobby.CreateRoom(spec); // §115 S3
         return true;
     }
 
@@ -176,6 +213,14 @@ public class LobbyController : MonoBehaviourPunCallbacks
 
     public void OnRefreshButtonClicked()
     {
+        if (!HasRegions)
+        {
+            // §115 S3: Steam은 목록을 다시 요청하면 된다
+            if (Time.unscaledTime < refreshReadyTime) return;
+            refreshReadyTime = Time.unscaledTime + RefreshCooldown;
+            Net.Lobby.Connect();
+            return;
+        }
         if (Time.unscaledTime < refreshReadyTime || !PhotonNetwork.IsConnectedAndReady || rejoinLobbyAfterLeave) return;
         refreshReadyTime = Time.unscaledTime + RefreshCooldown;
 
@@ -209,19 +254,11 @@ public class LobbyController : MonoBehaviourPunCallbacks
         ClearRoomListView();
     }
 
-    public override void OnRoomListUpdate(List<RoomInfo> roomList)
+    // public override void OnRoomListUpdate(List<RoomInfo> roomList) … (§115 S3: 감싸는 층이 바뀐 것을 모아 전체 목록으로 준다)
+    private void OnRoomList(IReadOnlyList<RoomListing> rooms)
     {
-        foreach (RoomInfo info in roomList)
-        {
-            if (info.RemovedFromList)
-            {
-                cachedRoomList.Remove(info.Name);
-                continue;
-            }
-
-            cachedRoomList[info.Name] = info; // IsOpen==false여도 목록에는 남겨둔다 (0.1-5)
-        }
-
+        cachedRoomList.Clear();
+        for (int i = 0; i < rooms.Count; i++) cachedRoomList[rooms[i].Key] = rooms[i]; // IsOpen==false여도 목록에는 남겨둔다 (0.1-5)
         RefreshRoomListView();
     }
 
@@ -273,39 +310,39 @@ public class LobbyController : MonoBehaviourPunCallbacks
         GameSettingsSO settings = GameSettings.Current;
         int players = playersField != null ? playersField.Value : settings.DefaultPlayers;
         int spies = settings.SpiesFor(players); // §99.4
-        var options = new RoomOptions
-        {
-            MaxPlayers = players,
-            CustomRoomProperties = new ExitGames.Client.Photon.Hashtable
-            {
-                { NetKeys.RoomSpyCount, spies }, // 마녀 타이머는 방 속성으로 쓰지 않는다(10분 고정, §74 P8)
-            },
-        };
+        // var options = new RoomOptions { MaxPlayers = players, CustomRoomProperties = new Hashtable { { NetKeys.RoomSpyCount, spies } } };
+        // §115 S3: 방식과 무관한 방 만들기 설정 — 스파이 수는 처음 게임 값(공유 상태)으로 넣는다(마녀 타이머는 10분 고정, §74 P8)
+        var spec = new RoomSpec { Name = roomName, MaxPlayers = players };
+        spec.InitialState[NetKeys.RoomSpyCount] = spies;
         string region = createRegion != null ? createRegion.Code : CurrentRegion;
         if (region != null && region != CurrentRegion)
         {
             // 다른 지역에 만든다: 그 지역으로 다시 접속한 뒤(OnConnectedToMaster) 만든다. 로비의 볼 지역도 그 지역으로 맞춘다.
             pendingRoomName = roomName;
-            pendingRoomOptions = options;
+            // pendingRoomOptions = options;
+            pendingRoomSpec = spec;
             pendingJoinOrCreate = false;
             PhotonRegions.Saved = region;
             if (viewRegion != null) viewRegion.SetCode(region);
             SwitchRegion(region);
             return;
         }
-        PhotonNetwork.CreateRoom(roomName, options, TypedLobby.Default);
+        // PhotonNetwork.CreateRoom(roomName, options, TypedLobby.Default);
+        Net.Lobby.CreateRoom(spec);
     }
 
     public void OnRandomJoinButtonClicked()
     {
         if (!TryApplyNickname()) return;
-        PhotonNetwork.JoinRandomRoom(null, 0, MatchmakingMode.RandomMatching, null, null);
+        // PhotonNetwork.JoinRandomRoom(null, 0, MatchmakingMode.RandomMatching, null, null);
+        Net.Lobby.QuickJoin(); // §115 S3
     }
 
     public void JoinRoom(string roomName) // RoomListItem에서 호출
     {
         if (!TryApplyNickname()) return;
-        PhotonNetwork.JoinRoom(roomName);
+        // PhotonNetwork.JoinRoom(roomName);
+        Net.Lobby.JoinRoom(roomName); // §115 S3: Photon은 방 이름, Steam은 로비 번호
     }
 
     private bool TryApplyNickname()
@@ -316,27 +353,30 @@ public class LobbyController : MonoBehaviourPunCallbacks
             ShowError(enterUserIdMessage);
             return false;
         }
-        PhotonNetwork.NickName = nickname;
+        // PhotonNetwork.NickName = nickname;
+        Net.Lobby.Nickname = nickname; // §115 S3
         return true;
     }
 
-    public override void OnCreateRoomFailed(short returnCode, string message)
+    // §115 S3: Photon 실패 콜백 3개(OnCreateRoomFailed·OnJoinRandomFailed·OnJoinRoomFailed) → 감싸는 층 실패 알림 하나
+    private void OnLobbyFailed(LobbyFailure kind, string reason)
     {
-        Debug.LogWarning($"[Lobby] Create room failed ({returnCode}): {message}");
-        if (FailRegionMove()) return;
-        ShowError(roomNameExistsMessage); // 대부분 이 케이스 (ErrorCode.GameIdAlreadyExists)
-    }
-
-    public override void OnJoinRandomFailed(short returnCode, string message)
-    {
-        ShowError(noRoomAvailableMessage);
-    }
-
-    public override void OnJoinRoomFailed(short returnCode, string message)
-    {
-        Debug.LogWarning($"[Lobby] Join room failed ({returnCode}): {message}");
-        if (FailRegionMove()) return;
-        ShowError(cannotJoinRoomMessage); // 방금 꽉 찼거나 방장이 이미 게임을 시작한 경우 등
+        switch (kind)
+        {
+            case LobbyFailure.CreateFailed:
+                Debug.LogWarning($"[Lobby] Create room failed: {reason}");
+                if (FailRegionMove()) return;
+                ShowError(roomNameExistsMessage); // 대부분 이 케이스 (ErrorCode.GameIdAlreadyExists)
+                break;
+            case LobbyFailure.NoRoomAvailable:
+                ShowError(noRoomAvailableMessage);
+                break;
+            default:
+                Debug.LogWarning($"[Lobby] Join room failed: {reason}");
+                if (FailRegionMove()) return;
+                ShowError(cannotJoinRoomMessage); // 방금 꽉 찼거나 방장이 이미 게임을 시작한 경우 등
+                break;
+        }
     }
 
     // 지역 옮기기 중 실패: 옮기기를 끝내고 그 지역의 로비에 남는다.
@@ -355,9 +395,10 @@ public class LobbyController : MonoBehaviourPunCallbacks
         UiSoundCues.Error();
     }
 
-    public override void OnJoinedRoom()
+    // public override void OnJoinedRoom()
+    private void OnLobbyJoined() // §115 S3
     {
-        if (RegionMove.HasPending)
+        if (RegionMove.HasPending && HasRegions)
         {
             // 옮겨 간 방이 맞는지(같은 이름의 남의 방이 아닌지) 표로 확인한다.
             bool expected = RegionMove.IsExpectedRoom(PhotonNetwork.CurrentRoom);
@@ -369,7 +410,8 @@ public class LobbyController : MonoBehaviourPunCallbacks
                 return;
             }
         }
-        if (PhotonNetwork.CurrentRoom.PlayerCount == 1)
+        // if (PhotonNetwork.CurrentRoom.PlayerCount == 1)
+        if (Net.Session.Players.Count == 1)
             PunSceneLoad.Load(SceneNames.GameLobby); // 방을 새로 만든 최초 1인만 로드, 나머지는 자동 동기화
     }
 }

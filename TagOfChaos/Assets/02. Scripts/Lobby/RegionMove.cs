@@ -1,6 +1,7 @@
 using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
+using TagOfChaos.Networking;
 
 // 대기실에서 호스트가 서버 지역을 바꿀 때 방 전원이 새 지역의 "같은 방"으로 옮겨 가는 절차(2026-10-03, Request1003Plan.md §1).
 // Photon 방은 한 지역 서버 안에만 있어 방째로 옮길 수 없다. 그래서:
@@ -38,7 +39,8 @@ public static class RegionMove
     // 2) 방 안에서: 지금 방의 이름·인원·설정으로 새 방 옵션을 만들어 두고 나간다.
     public static void Begin(string region, string token)
     {
-        if (HasPending || !PhotonNetwork.InRoom) return;
+        if (HasPending || !Net.Session.InRoom) return;
+        if ((Net.Session.Capabilities & NetCapabilities.RegionSelect) == 0) return; // §115 S5: 지역 옮기기는 Photon만(Steam은 지역 개념 없음)
         Room room = PhotonNetwork.CurrentRoom;
         var props = new Hashtable { { NetKeys.RegionMoveToken, token } };
         if (RoomState.TryGetInt(NetKeys.RoomSpyCount, out int spies)) props[NetKeys.RoomSpyCount] = spies;
@@ -49,7 +51,8 @@ public static class RegionMove
         PhotonRegions.Saved = region; // 로비의 볼 지역도 새 지역으로
 
         foreach (string key in NetKeys.RoundPlayerKeys) PhotonNetwork.LocalPlayer.CustomProperties.Remove(key); // 나가기와 같은 정리
-        if (!PhotonNetwork.IsMessageQueueRunning) PhotonNetwork.IsMessageQueueRunning = true;
+        // if (!PhotonNetwork.IsMessageQueueRunning) PhotonNetwork.IsMessageQueueRunning = true;
+        Net.Scenes.MessagesPaused = false; // §115 S5
         UnityEngine.Debug.Log($"[RegionMove] Moving room '{room.Name}' to {region}.");
         PhotonNetwork.LeaveRoom();
     }

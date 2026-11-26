@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 
 // Request1009Plan.md §108 C1 — PC마다 서버 시계 추정(PhotonNetwork.ServerTimestamp)이 0.2초쯤 다를 수 있다(접속 때 왕복 시간을 반반으로 나눠 추정 —
 // 가는 길·오는 길이 다르면 틀린다). 방장이 "술래가 본 시각"을 자기 시계와 그대로 비교하면, 시계가 앞선 술래의 잡기는 미래에서 온 것으로 보여

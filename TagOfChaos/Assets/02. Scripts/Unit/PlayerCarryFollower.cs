@@ -1,4 +1,4 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 
 // 들린 쿠키(로컬 소유자) 쪽의 캐리 추종 — HideOrSeekPlayer에서 분리한 협력 클래스(research.md §12 E6).
@@ -33,7 +33,7 @@ public class PlayerCarryFollower
     // 드는 쪽 몸과 서로 밀어내지 않도록 두 캐릭터 사이 충돌을 무시한다(research.md §8.6).
     public bool TryAttach(int newCarrierViewId)
     {
-        PhotonView carrierPv = PhotonView.Find(newCarrierViewId);
+        NetEntity carrierPv = NetEntity.Find(newCarrierViewId);
         if (carrierPv == null) return false;
 
         carrierViewId = newCarrierViewId;

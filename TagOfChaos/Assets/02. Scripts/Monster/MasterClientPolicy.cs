@@ -1,7 +1,9 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // GameLobbyScene·GameScene 배치. 방장을 항상 "괴물이 아닌 사람 중 입장 순서가 가장 빠른 사람"으로 맞춘다
 // (사용자 결정, Bug-fix-plan.md §26.8 — 방 생성자 → 두 번째 입장자 → 세 번째 입장자 …, RoomState.DesiredMasterActor).
@@ -17,8 +19,23 @@ using UnityEngine;
 // Request1009Plan.md §43 F3: 교체 요청은 시간 제한(서버가 거절하면 콜백이 오지 않아 영영 다시 보내지 않았다)과 반환값 확인,
 // 되찾기는 0.5초 뒤 다시 판단(캐시 응답이 따라올 시간)하고 방의 씬에 없는 사람은 되찾지 않는다. 진행 중인 교체·마지막 교체 시각은
 // 시작 절차(GameStartAuthority)가 읽는다 — 교체가 엇갈리는 동안 시작하지 않는다.
-public class MasterClientPolicy : MonoBehaviourPunCallbacks
+// §115 S5: 방장 자격 정책을 감싸는 층(Net.Session)과 분리 — 정책(누가 방장이어야 하나)은 게임 층, 실행(넘기기·되찾기)은 Net.Session.
+public interface IHostPolicy
 {
+    int DesiredHostSlot(); // 방장이어야 하는 사람의 번호(없으면 -1)
+}
+
+// 괴물이 아닌 사람 중 입장 순서가 가장 빠른 사람(RoomState.DesiredMasterActor)
+public sealed class EarliestNonMonsterHostPolicy : IHostPolicy
+{
+    public int DesiredHostSlot() => RoomState.DesiredMasterActor();
+}
+
+public class MasterClientPolicy : MonoBehaviour // §115 S5: 예전 MonoBehaviourPunCallbacks — 감싸는 층 세션 알림을 받는다
+{
+    public static IHostPolicy Policy { get; set; } = new EarliestNonMonsterHostPolicy();
+    private INetSession session;
+
     // 서버 응답(OnMasterClientSwitched) 전 같은 요청을 반복하지 않기 위한 기록. 씬이 바뀌어도 요청은 살아 있으므로 정적으로 둔다.
     private static int requestedActor = -1;
     private static float requestedAt = -100f;
@@ -58,7 +75,8 @@ public class MasterClientPolicy : MonoBehaviourPunCallbacks
         }
     }
 
-    public override void OnMasterClientSwitched(Player newMasterClient)
+    // public override void OnMasterClientSwitched(Player newMasterClient)
+    private void OnHostChanged(PlayerId previous, PlayerId current) // §115 S5
     {
         requestedActor = -1;
         LastSwitchAt = Time.realtimeSinceStartup;
@@ -69,61 +87,91 @@ public class MasterClientPolicy : MonoBehaviourPunCallbacks
     // 자격자가 나인데 방장이 아니면 되찾는다. 방장이 나간 뒤 서버가 아무나 고른 경우에도 같은 결과(자격자에게 감)라 정상 흐름과 충돌하지 않는다.
     private void ReclaimIfTaken()
     {
-        if (!RoomState.IsInRoom() || PhotonNetwork.OfflineMode || PhotonNetwork.LocalPlayer == null) return;
-        Player master = PhotonNetwork.CurrentRoom.GetPlayer(PhotonNetwork.CurrentRoom.MasterClientId);
-        if (master == null) return;
-        int desired = RoomState.DesiredMasterActor();
-        if (!NetSecurityRules.ShouldReclaimMaster(master.ActorNumber, desired, PhotonNetwork.LocalPlayer.ActorNumber, RoomSceneFollower.InRoomScene())) return;
+        // if (!RoomState.IsInRoom() || PhotonNetwork.OfflineMode || PhotonNetwork.LocalPlayer == null) return;
+        // Player master = PhotonNetwork.CurrentRoom.GetPlayer(Net.Session.HostSlot());
+        // §115 S5: 되찾기는 누구나 방장이 될 수 있는 방식(Photon)만. Steam은 방장만 넘길 수 있어 새 방장이 EnforcePolicy로 넘긴다.
+        if (!RoomState.IsInRoom() || (Net.Session.Capabilities & NetCapabilities.HostReclaim) == 0 || Net.Session.Players.Count < 2) return;
+        int masterSlot = Net.Session.HostSlot();
+        if (masterSlot <= 0) return;
+        int desired = Policy.DesiredHostSlot();
+        if (!NetSecurityRules.ShouldReclaimMaster(masterSlot, desired, Net.Session.LocalSlot(), RoomSceneFollower.InRoomScene())) return;
 
         float now = Time.realtimeSinceStartup;
         if (now - reclaimWindowStart > ReclaimWindowSeconds) { reclaimWindowStart = now; reclaimCount = 0; }
         if (++reclaimCount > MaxReclaimsPerWindow)
         {
-            Debug.LogWarning($"[MasterClientPolicy] Master keeps moving to actor {master.ActorNumber}; not reclaiming again for a while.");
+            Debug.LogWarning($"[MasterClientPolicy] Master keeps moving to actor {masterSlot}; not reclaiming again for a while.");
             return;
         }
-        Debug.LogWarning($"[MasterClientPolicy] Actor {master.ActorNumber} became master against the policy. Reclaiming as actor {desired}.");
+        Debug.LogWarning($"[MasterClientPolicy] Actor {masterSlot} became master against the policy. Reclaiming as actor {desired}.");
         RoomSyncLog.Note("Reclaiming master");
-        PhotonNetwork.SetMasterClient(PhotonNetwork.LocalPlayer);
+        // PhotonNetwork.SetMasterClient(PhotonNetwork.LocalPlayer);
+        Net.Session.ClaimHost(); // §115 S5
     }
 
-    public override void OnPlayerLeftRoom(Player otherPlayer)
+    // public override void OnPlayerLeftRoom(Player otherPlayer)
+    private void OnPlayerLeft(PlayerId player) // §115 S5
     {
         EnforcePolicy();
     }
 
     // 새 입장자는 항상 가장 큰 번호라 방장이 바뀌지 않지만, 괴물 혼자 방에 있던 상태에서 첫 쿠키가 들어온 경우
     // (방장이 괴물) 넘겨줘야 한다.
-    public override void OnPlayerEnteredRoom(Player newPlayer)
+    // public override void OnPlayerEnteredRoom(Player newPlayer)
+    private void OnPlayerJoined(PlayerId player) // §115 S5
     {
         EnforcePolicy();
     }
 
-    public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    private void OnEnable()
+    {
+        Net.State.RoomChanged += OnRoomStateChanged; // §115 S2
+        session = Net.Session; // §115 S5: 예전 PUN 콜백(방장 교체·입장·퇴장) 자리
+        session.HostChanged += OnHostChanged;
+        session.PlayerJoined += OnPlayerJoined;
+        session.PlayerLeft += OnPlayerLeft;
+    }
+
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    private void OnDisable()
+    {
+        Net.State.RoomChanged -= OnRoomStateChanged; // §115 S2
+        if (session == null) return;
+        session.HostChanged -= OnHostChanged;
+        session.PlayerJoined -= OnPlayerJoined;
+        session.PlayerLeft -= OnPlayerLeft;
+        session = null;
+    }
+
+    // public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
+    private void OnRoomStateChanged(IReadOnlyDictionary<string, object> propertiesThatChanged)
     {
         if (propertiesThatChanged.ContainsKey(NetKeys.MonsterActorNumbers)) EnforcePolicy();
     }
 
     private static void EnforcePolicy()
     {
-        if (!PhotonNetwork.IsMasterClient || !RoomState.IsInRoom()) return;
+        if (!Net.Session.IsHost || !RoomState.IsInRoom()) return;
 
-        int desired = RoomState.DesiredMasterActor();
-        if (desired < 0 || desired == PhotonNetwork.LocalPlayer.ActorNumber) return;
+        int desired = Policy.DesiredHostSlot(); // §115 S5
+        if (desired < 0 || desired == Net.Session.LocalSlot()) return;
         if (desired == requestedActor && SwitchPending) return;
 
-        Player target = PhotonNetwork.CurrentRoom.GetPlayer(desired);
-        if (target == null) return;
+        // Player target = PhotonNetwork.CurrentRoom.GetPlayer(desired);
+        // if (!PhotonNetwork.SetMasterClient(target))
+        PlayerId target = Net.Session.FromSlot(desired);
+        if (!target.IsValid) return;
 
-        if (!PhotonNetwork.SetMasterClient(target))
+        if (!Net.Session.RequestHostTransfer(target)) // §115 S5
         {
             requestedActor = -1;
-            Debug.LogWarning($"[MasterClientPolicy] SetMasterClient({desired}) was not sent. Will retry.");
+            Debug.LogWarning($"[MasterClientPolicy] Host transfer to {desired} was not sent. Will retry.");
             return;
         }
         requestedActor = desired;
         requestedAt = Time.realtimeSinceStartup;
-        Debug.Log($"[MasterClientPolicy] Master {PhotonNetwork.LocalPlayer.ActorNumber} -> {desired} (earliest joined non-monster).");
+        Debug.Log($"[MasterClientPolicy] Master {Net.Session.LocalSlot()} -> {desired} (earliest joined non-monster).");
         RoomSyncLog.Note("Handing master to " + desired);
     }
 }

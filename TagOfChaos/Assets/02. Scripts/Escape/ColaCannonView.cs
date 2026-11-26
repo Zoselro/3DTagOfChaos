@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 콜라 대포 한 대(Request1009Plan.md §68.9) — 모든 화면. ColaCannonPresenter가 만든다.
 // 해치·회전대·포신 각도, 발사 거품, 착지 연기는 상태 시각(PhotonNetwork.Time)으로 모든 화면이 같게 그린다.
@@ -37,7 +38,7 @@ public class ColaCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabe
         if (hatch != null) hatchRest = hatch.localRotation;
         colliders = GetComponentsInChildren<Collider>(true);
         spawnedAt = Time.time;
-        if (PhotonNetwork.Time - cannon.SummonedAt < 1.0)
+        if (Net.Clock.Time - cannon.SummonedAt < 1.0)
         {
             ColaCannonPresenter.Smoke(cannon.Pos, 1.5f);
             GameAudio.PlayAt(SoundId.PortalOpen, cannon.Pos);
@@ -78,7 +79,7 @@ public class ColaCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabe
         if (pop < 1f) transform.localScale = Vector3.one * Mathf.LerpUnclamped(0.2f, 1f, BackOut(pop));
         else if (transform.localScale != Vector3.one) transform.localScale = Vector3.one;
 
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         float turn = ColaCannonRules.TurretYawAt(data.Yaw, data.AimYaw, data.BoardAt, now);
         float pitch = ColaCannonRules.PitchAt(data.BoardAt, now);
         float t = data.Boarded ? (float)(now - data.BoardAt) : -1f;
@@ -115,7 +116,7 @@ public class ColaCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabe
         {
             Vector3 breech = ColaCannonRules.Breech(data.Pos, data.Yaw, ColaCannonRules.RestPitch) + Vector3.down * 0.9f;
             Vector3 inside = ColaCannonRules.Inside(data.Pos, worldYaw, pitch);
-            float k = ColaCannonRules.EnterProgress(data.BoardAt, PhotonNetwork.Time);
+            float k = ColaCannonRules.EnterProgress(data.BoardAt, Net.Clock.Time);
             target = k < 1f ? (k < 0.5f ? Vector3.Lerp(enterFrom, breech, k / 0.5f) : Vector3.Lerp(breech, inside, (k - 0.5f) / 0.5f)) : inside;
             Vector3 look = ColaCannonRules.BarrelDirection(worldYaw, 0f);
             me.transform.rotation = Quaternion.LookRotation(look);
@@ -167,7 +168,7 @@ public class ColaCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabe
 
     private static float BackOut(float x) { const float c = 1.7f; x -= 1f; return 1f + (c + 1f) * x * x * x + c * x * x; }
 
-    private static int LocalActor => PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
+    private static int LocalActor => NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
 
     private static HideOrSeekPlayer LocalCookie()
     {
@@ -188,7 +189,7 @@ public class ColaCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabe
     public bool CanInteract(IGameCharacter character) =>
         EscapeManager.ActionsAllowed && !vanishing && !data.Boarded && Time.time - requestedAt > 1f
         && character != null && character.View != null && character.View.IsMine && data.Owner == LocalActor
-        && ColaCannonRules.StageAt(data.SummonedAt, 0, 0f, PhotonNetwork.Time) == ColaCannonRules.Stage.Waiting;
+        && ColaCannonRules.StageAt(data.SummonedAt, 0, 0f, Net.Clock.Time) == ColaCannonRules.Stage.Waiting;
 
     public float HoldSecondsFor(IGameCharacter character) => 0f;
 

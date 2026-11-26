@@ -1,5 +1,6 @@
+using TagOfChaos.Networking;
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 
 // Request1009Plan.md §105 M1 — 방에 "실제로 있는" 술래를 매번 센다(결과를 저장하지 않는다 — 저장 값은 최대 1초 늦어 그 사이 술래 없는 판이 시작될 수 있다).
 // 방장이 로딩 중이라 술래가 나가는 순간(OnPlayerLeftRoom)을 놓쳐도, 맵 도착·방장 교체·1초 점검에서 같은 판단으로 잡는다.
@@ -34,14 +35,14 @@ public static class MonsterPresence
 }
 
 // 실제 방(Photon) — 방장이 마지막으로 보낸 목록(MonsterRoster.Current)과 방 인원.
-public sealed class PhotonMonsterRoomView : IMonsterRoomView
+public sealed class NetMonsterRoomView : IMonsterRoomView
 {
-    public static readonly PhotonMonsterRoomView Instance = new PhotonMonsterRoomView();
+    public static readonly NetMonsterRoomView Instance = new NetMonsterRoomView();
     private static readonly int[] None = new int[0];
-    private PhotonMonsterRoomView() { }
+    private NetMonsterRoomView() { }
 
     public int[] MonsterList => MonsterRoster.Current();
-    public ICollection<int> PresentActors => PhotonNetwork.CurrentRoom != null ? (ICollection<int>)PhotonNetwork.CurrentRoom.Players.Keys : None;
+    public ICollection<int> PresentActors => Net.Session.InRoom ? (ICollection<int>)NetPlayer.Slots : None;
     public bool WitchTimeStarted => RoomState.TryGetDouble(NetKeys.TimeAttackEndTime, out _);
     public bool ResultDecided => RoomState.TryGetInt(NetKeys.GameResult, out _);
 }

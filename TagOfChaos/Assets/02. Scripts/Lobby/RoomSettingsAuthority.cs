@@ -1,7 +1,9 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 방 설정(인원·스파이 수·마녀 타이머, Request1009Plan.md §25.5 A) 변경의 단일 실행 지점(research.md R5-22).
 // 시작 버튼과 같은 호스트(RoomState.HostActor — 괴물이어도 됨)가 바꿀 수 있고, 실제 반영은 Photon 방장이 요청자와
@@ -19,9 +21,9 @@ public static class RoomSettingsAuthority
     // 호스트 화면에서 호출. 방장이면 바로 반영하고, 아니면 방장에게 요청한다(결과는 Room Props로 모두에게 보인다).
     public static Result Request(int players, int spies, string region = KeepRegion)
     {
-        if (!RoomState.IsInRoom() || PhotonNetwork.LocalPlayer == null) return Result.NotInRoom;
+        if (!RoomState.IsInRoom() || NetPlayer.Local == null) return Result.NotInRoom;
         if (!CanLocalEdit()) return Result.NotHost;
-        if (PhotonNetwork.IsMasterClient) return TryApply(PhotonNetwork.LocalPlayer.ActorNumber, players, spies, region);
+        if (Net.Session.IsHost) return TryApply(Net.Session.LocalSlot(), players, spies, region);
 
         int regionIndex = PhotonRegions.IndexOf(region);
         MasterRequestResend.Send(NetEventCodes.RoomSettingsRequest, new[] { players, spies, 0, regionIndex }); // §72 E3 — 셋째 칸(옛 마녀 타이머)은 비워 둔다(§74 P8, 형식 유지)
@@ -33,14 +35,14 @@ public static class RoomSettingsAuthority
     public static Result TryApply(int requesterActor, int players, int spies, string region = KeepRegion)
     {
         if (!RoomState.IsInRoom()) return Result.NotInRoom;
-        if (!PhotonNetwork.IsMasterClient) return Result.NotMaster;
+        if (!Net.Session.IsHost) return Result.NotMaster;
         if (requesterActor != RoomState.HostActor()) return Result.NotHost;
 
         GameSettingsSO settings = GameSettings.Current;
-        Room room = PhotonNetwork.CurrentRoom;
+        // Room room = PhotonNetwork.CurrentRoom; — §115 S7: 감싸는 층 방 정보
         int clampedPlayers = ClampPlayers(players);
-        room.MaxPlayers = clampedPlayers;
-        var props = new Hashtable
+        Net.Lobby.RoomMaxPlayers = clampedPlayers;
+        var props = new NetProps
         {
             { NetKeys.RoomSpyCount, settings.ClampSpies(spies, clampedPlayers) }, // 마녀 타이머는 10분 고정(§74 P8)
         };
@@ -48,20 +50,22 @@ public static class RoomSettingsAuthority
         if (ShouldMoveRegion(region, PhotonRegions.Current, GamePhaseState.Current))
         {
             props[NetKeys.RegionMove] = RegionMove.Encode(region, RegionMove.NewToken());
-            room.IsOpen = false;
-            room.IsVisible = false;
+            Net.Lobby.RoomOpen = false;
+            Net.Lobby.RoomVisible = false;
         }
         AuthorityProps.SetRoom(props);
         return clampedPlayers > players ? Result.PlayersRaised : Result.Applied; // 지금 인원보다 적게 고르면 올려서 알린다
     }
 
     // 방장 쪽: 요청 이벤트를 풀어 실행한다. 형식이 맞지 않으면 무시.
-    public static void HandleRequest(EventData photonEvent)
+    // public static void HandleRequest(EventData photonEvent)
+    // §115 S1: 보낸 사람 번호와 내용만 받는다(Photon EventData를 모른다)
+    public static void HandleRequest(int sender, object data)
     {
-        if (!(photonEvent.CustomData is int[] values) || values.Length < 3) return;
+        if (!(data is int[] values) || values.Length < 3) return;
         string region = values.Length > 3 && values[3] >= 0 && values[3] < PhotonRegions.Codes.Length ? PhotonRegions.Codes[values[3]] : KeepRegion;
-        Result result = TryApply(photonEvent.Sender, values[0], values[1], region);
-        Debug.Log($"[RoomSettings] Request from actor {photonEvent.Sender}: {result}");
+        Result result = TryApply(sender, values[0], values[1], region);
+        Debug.Log($"[RoomSettings] Request from actor {sender}: {result}");
     }
 
     // 순수 판정(테스트용): 올바른 다른 지역이고 판이 시작되기 전일 때만 옮긴다.
@@ -71,7 +75,7 @@ public static class RoomSettingsAuthority
     private static int ClampPlayers(int players)
     {
         GameSettingsSO settings = GameSettings.Current;
-        int floor = Mathf.Max(settings.MinPlayers, PhotonNetwork.CurrentRoom.PlayerCount);
+        int floor = Mathf.Max(settings.MinPlayers, NetPlayer.Count);
         return Mathf.Clamp(players, floor, Mathf.Max(floor, settings.MaxPlayers));
     }
 }

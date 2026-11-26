@@ -1,6 +1,8 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 맵 진입 시 마스터가 준비 시간(Request1009Plan.md §25.5 C — 예전 60초 색칠 자리)을 시작한다. 맵 씬에 1개 배치.
 // 정상 흐름에서는 GameLobbyController가 시작 버튼 시점에 PrepareEndTime을 이미 기록하므로
@@ -13,10 +15,10 @@ public class GamePhaseStarter : MonoBehaviour
     private void Update()
     {
         if (started) return;
-        if (!PhotonNetwork.IsMasterClient) return;
-        if (!PhotonNetwork.InRoom || PhotonNetwork.CurrentRoom == null) return;
+        if (!Net.Session.IsHost) return;
+        if (!Net.Session.InRoom || !Net.Session.InRoom) return;
 
-        if (PhotonNetwork.CurrentRoom.CustomProperties.ContainsKey(NetKeys.PrepareEndTime))
+        if (Net.State.TryGetRoom(NetKeys.PrepareEndTime, out _))
         {
             started = true; // 이미 세팅됨(늦게 합류한 마스터 등) — 다시 쓰지 않음
             return;
@@ -27,9 +29,9 @@ public class GamePhaseStarter : MonoBehaviour
         if (Time.timeSinceLevelLoad < GameSettings.Current.SceneLoadGrace) return;
 
         started = true;
-        AuthorityProps.SetRoom(new Hashtable
+        AuthorityProps.SetRoom(new NetProps
         {
-            { NetKeys.PrepareEndTime, PhotonNetwork.Time + GameSettings.Current.PrepareSeconds },
+            { NetKeys.PrepareEndTime, Net.Clock.Time + GameSettings.Current.PrepareSeconds },
         });
     }
 }

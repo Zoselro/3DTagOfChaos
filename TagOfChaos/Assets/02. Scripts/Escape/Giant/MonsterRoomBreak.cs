@@ -1,8 +1,9 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 거대 괴물이 술래방을 부수며 나온다(Request1009Plan.md §81 R, 사용자 결정). EscapeManager.Start가 붙인다.
 // - 거대 괴물은 술래방 가운데에서 솟아오른다(GiantBrain.TryPickSpawn). 솟기 시작하는 순간(GiantRules.RevealStart) 모든 화면이 같은 시각에
@@ -49,7 +50,7 @@ public class MonsterRoomBreak : MonoBehaviour
     {
         if (Broken || manager == null || manager.MonsterRoom == null) return;
         if (!GiantState.TryGetCurrent(out _) || !WitchTimeline.TryGetAppearAt(out double appearAt)) return;
-        double since = PhotonNetwork.Time - GiantRules.RevealStart(appearAt);
+        double since = Net.Clock.Time - GiantRules.RevealStart(appearAt);
         if (since < 0) return;
         Break(since < AnimateWindow);
     }
@@ -65,7 +66,7 @@ public class MonsterRoomBreak : MonoBehaviour
         if (presenter != null) presenter.PresentExtra(u, animate);
         else DestructionNet.SetBroken(u, true);
         Debug.Log($"[MonsterRoomBreak] Monster room broken by the giant (animate {animate}, {u.Renderers.Length} renderers, {u.Colliders.Length} colliders).");
-        if (animate && PhotonNetwork.IsMasterClient) KillInside();
+        if (animate && Net.Session.IsHost) KillInside();
     }
 
     // 술래방 전체를 건물 하나로(목록 밖 — Id −1)
@@ -108,11 +109,11 @@ public class MonsterRoomBreak : MonoBehaviour
         {
             Vector3 p = c.gameObject.transform.position;
             if (!manager.InMonsterRoom(p)) continue;
-            Player owner = c.View.Owner;
+            NetPlayer owner = c.View.Owner;
             if (c.Role == CharacterRole.Monster)
-                AuthorityProps.SetPlayer(owner, new Hashtable { { NetKeys.DeathCause, (int)DeathCause.Giant } });
+                AuthorityProps.SetPlayer(owner.ActorNumber, new NetProps { { NetKeys.DeathCause, (int)DeathCause.Giant } });
             else
-                AuthorityProps.SetPlayer(owner, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Giant } });
+                AuthorityProps.SetPlayer(owner.ActorNumber, new NetProps { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Giant } });
             Debug.Log($"[MonsterRoomBreak] Actor {owner.ActorNumber} ({c.Role}) was crushed inside the monster room.");
         }
     }

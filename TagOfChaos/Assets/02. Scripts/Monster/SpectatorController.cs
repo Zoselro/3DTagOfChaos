@@ -1,6 +1,7 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 파괴된 쿠키(hitCount>=2)·탈출한 쿠키의 관전 모드(GameRule.md §6.3). HideOrSeekPlayer.prefab에 부착, 로컬 소유자 전용 —
 // 부서지는 순간(HideOrSeekPlayer·CookieLifeStatePresenter)·마녀에게 죽는 순간은 EnterSpectatorMode(Broken),
@@ -28,7 +29,7 @@ public class SpectatorController : MonoBehaviour
     // 자기가 탄 탈것을 보는 중인지(true면 안내에 "Space: 다른 사람 보기").
     public static event System.Action<bool> SpectatingVehicleChanged;
 
-    [SerializeField] private PhotonView pv;
+    [SerializeField] private NetEntity pv;
     [SerializeField] private SpectateTargets targets = SpectateTargets.AliveCookies;
 
     // 볼 대상이 하나도 없을 때 후보 재탐색 간격 — 매 프레임 후보를 다시 모으지 않도록 한다.
@@ -47,7 +48,7 @@ public class SpectatorController : MonoBehaviour
     public SpectatorKind Kind => kind;
 
     // 코드로 붙일 때(판 도중 죽은 술래 — MonsterEscapeState, §64.6).
-    public void Init(PhotonView view) => pv = view;
+    public void Init(NetEntity view) => pv = view;
 
     public void EnterSpectatorMode(SpectatorKind reason)
     {
@@ -131,7 +132,7 @@ public class SpectatorController : MonoBehaviour
         EscapeManager manager = EscapeManager.Instance;
         if (manager == null || manager.State == null) return null;
         if (manager.Rocket != null && RoomState.TryGetDouble(NetKeys.SpyEscapedAt, out double launchedAt)
-            && PhotonNetwork.Time < launchedAt + EscapeManager.RocketLaunchShowSeconds + 1f)
+            && Net.Clock.Time < launchedAt + EscapeManager.RocketLaunchShowSeconds + 1f)
             return manager.Rocket.transform;
         return null;
     }
@@ -196,7 +197,7 @@ public class SpectatorController : MonoBehaviour
     private bool IsCandidate(IGameCharacter character)
     {
         if (character == null || !CharacterRegistry.IsAlive(character)) return false; // 퇴장 등으로 파괴됨
-        PhotonView view = character.View;
+        NetEntity view = character.View;
         if (view == null || view.Owner == null || view.IsMine) return false; // 자기 자신(이미 파괴됨) 제외
         return SpectateRules.IsCandidate(kind, character.Role, RoomState.IsSpy(view.Owner.ActorNumber), character.IsSpectatable,
             targets == SpectateTargets.AliveCookiesAndMonsters);
@@ -204,7 +205,7 @@ public class SpectatorController : MonoBehaviour
 
     private static int GetActorNumber(IGameCharacter character)
     {
-        PhotonView view = character.View;
+        NetEntity view = character.View;
         return view != null && view.Owner != null ? view.Owner.ActorNumber : int.MaxValue;
     }
 

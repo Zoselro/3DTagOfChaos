@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // Monster 프리팹에 부착. 괴물이 조준한 쿠키(스파이 포함)를 상호작용 키(E)로 잡는다(GameFixPlan.md F1).
 // 예전에는 몸 주변 구 트리거에 쿠키가 닿으면 자동으로 처형했지만, 두 쿠키가 겹쳐 있을 때 누구를 잡을지 괴물이
@@ -9,7 +10,7 @@ using UnityEngine;
 [RequireComponent(typeof(Collider))]
 public class MonsterGrabKillTrigger : MonoBehaviour
 {
-    [SerializeField] private PhotonView monsterPv;
+    [SerializeField] private NetEntity monsterPv;
     [SerializeField] private MonsterController monsterController; // GrabKill 애니메이션 트리거용
     [Tooltip("괴물 중심에서 몸 앞면까지의 거리(m). MonsterPlayer 프리팹 측정값 약 1.87m. 잡기 거리는 몸 앞면부터 잰다.")]
     [SerializeField, Min(0f)] private float bodyFrontOffset = 1.87f;
@@ -141,7 +142,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
 
     private static bool IsCatchable(HideOrSeekPlayer cookie)
     {
-        PhotonView view = cookie.View;
+        NetEntity view = cookie.View;
         if (view == null || view.Owner == null || RoomState.IsBroken(view.Owner) || cookie.IsBroken) return false;
         if (cookie.IsDodgeInvulnerable) return false; // 구르는 중(§69 C3)
         // 감옥 풍선 안의 쿠키는 잡지 못한다(Request1009Plan.md §25.5 J). 헬리콥터 모자로 높이 오른 쿠키는 잡기 높이 검사가 막는다.
@@ -180,7 +181,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         if (onCooldown || cookie == null) return false;
         if (!monsterPv.IsMine) return false; // 판정 시도는 괴물 소유 클라이언트만
 
-        var cookiePv = cookie.GetComponent<PhotonView>();
+        var cookiePv = cookie.GetComponent<NetEntity>();
         if (cookiePv == null || cookiePv.Owner == null) return false;
 
         // 이미 파괴된 쿠키(렌더러만 꺼진 시체)가 쿨다운을 소모하지 않도록 제외한다(research.md §8.11).
@@ -193,8 +194,8 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         // 전원에게 보낸다: 모든 클라이언트가 쿠키를 이 괴물의 Grab_Socket에 붙여 처형 연출을 보여야 하므로 괴물 ViewID를 함께 넘긴다.
         // 파괴 확정(HitCount)은 여전히 피해자 본인 클라이언트만 한다(소유권 원칙, Bug-fix-plan.md §36).
         // 이 화면이 판정한 순간의 두 위치와 시각을 함께 보낸다 — 방장이 그 순간으로 되돌려 잰다(§46.2 GK1).
-        cookiePv.RPC(HideOrSeekPlayer.RpcRequestGrabKill, RpcTarget.All, monsterPv.ViewID,
-            monsterAt, cookie.transform.position, PhotonNetwork.ServerTimestamp);
+        NetRpc.ToAll(cookiePv.ViewID, HideOrSeekPlayer.OpRequestGrabKill, monsterPv.ViewID,
+            monsterAt, cookie.transform.position, Net.Clock.Stamp); // §115 S4a
         // 파괴·잡은 횟수는 방장이 거리·단계를 검증한 뒤 쓴다(GrabKillAuthority, AuditFixPlan.md §8.1).
         return true;
     }

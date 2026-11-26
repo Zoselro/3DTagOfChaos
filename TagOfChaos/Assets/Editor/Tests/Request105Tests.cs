@@ -90,8 +90,11 @@ public class Request105Tests
         StringAssert.Contains("interval.SecondsSinceLast(monsterActor, stamp)", authority);
 
         string player = File.ReadAllText(Path.Combine(root, "Unit/HideOrSeekPlayer.cs"));
-        StringAssert.Contains("pv.RPC(RpcGrabKillRejected, RpcTarget.All, monsterViewId, (byte)verdict)", player);
-        StringAssert.Contains("private void GrabKillRejected(int monsterViewId, byte reason, PhotonMessageInfo info)", player);
+        // StringAssert.Contains("pv.RPC(RpcGrabKillRejected, RpcTarget.All, monsterViewId, (byte)verdict)", player);
+        // StringAssert.Contains("private void GrabKillRejected(int monsterViewId, byte reason, PhotonMessageInfo info)", player);
+        // §115 S4a: RPC → 감싸는 층 개체 메시지(NetRpc). 거절 이유를 함께 보내는 것은 그대로다.
+        StringAssert.Contains("NetRpc.ToAll(pv.ViewID, OpGrabKillRejected, monsterViewId, (byte)verdict)", player);
+        StringAssert.Contains("private void GrabKillRejected(int monsterViewId, byte reason, NetRpcInfo info)", player);
 
         string start = File.ReadAllText(Path.Combine(root, "Escape/EscapeManager.cs"));
         StringAssert.Contains("RoomState.PresentMonsterCount()", start);

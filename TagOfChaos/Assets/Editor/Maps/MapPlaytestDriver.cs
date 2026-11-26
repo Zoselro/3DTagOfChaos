@@ -107,7 +107,8 @@ public static class MapPlaytestDriver
         Vector3 monsterSpawn = GameObject.Find(SceneSpawnPoints.Monster).transform.position;
         Vector3 cookieSpawn = GameObject.Find(SceneSpawnPoints.Cookie).transform.position;
         GameObject monster = GameObject.Find("MonsterPlayer(Clone)")
-                             ?? Photon.Pun.PhotonNetwork.Instantiate("MonsterPlayer", monsterSpawn + Vector3.up * 0.2f, Quaternion.identity, 0);
+                             // ?? Photon.Pun.PhotonNetwork.Instantiate("MonsterPlayer", monsterSpawn + Vector3.up * 0.2f, Quaternion.identity, 0);
+                             ?? NetEntities.Spawn("MonsterPlayer", monsterSpawn + Vector3.up * 0.2f, Quaternion.identity); // §115 S4c
         // 잡기 판정은 게임 규칙이라 지형 검증 동안만 끈다(두 캐릭터 길이 엇갈리면 괴물이 쿠키를 잡아 쿠키가 키네마틱이 된다)
         Begin("monster", monster, monsterTo ?? cookieSpawn, false, 6f, "MonsterController", "MonsterGrabKillTrigger");
         Begin("cookie", cookie, cookieTo ?? monsterSpawn, true, 5f, "HideOrSeekPlayer");

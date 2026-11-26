@@ -1,6 +1,8 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using System.Collections.Generic;
+using TagOfChaos.Networking;
 
 // §90 B3 술래 바주카포(MonsterController가 붙인다). 본인: 우클릭(시점 키)을 누르고 있으면 어깨에 메고 조준(걷기 50%, 돌진·잡기 불가, 시야 0.85배),
 // 그 상태에서 좌클릭 = 발사(쿨타임 10초, 사냥 시간만). 로켓은 ProjectileSystem(방장 판정)으로 날고, 터지면 EscapeAuthority.BazookaExplode가 판정한다.
@@ -16,7 +18,7 @@ public class BazookaSkill : MonoBehaviour
     public static BazookaSkill Local { get; private set; }
 
     private MonsterController monster;
-    private PhotonView pv;
+    private NetEntity pv;
     private Animator animator;
     private Transform chest;
     private GameObject model;
@@ -30,7 +32,7 @@ public class BazookaSkill : MonoBehaviour
     public void Init(MonsterController owner)
     {
         monster = owner;
-        pv = owner.GetComponent<PhotonView>();
+        pv = owner.GetComponent<NetEntity>();
         animator = owner.GetComponentInChildren<Animator>(true);
         foreach (Transform t in owner.GetComponentsInChildren<Transform>(true)) if (t.name == "Chest") { chest = t; break; }
         // if (pv != null && pv.IsMine) Local = this;
@@ -72,7 +74,7 @@ public class BazookaSkill : MonoBehaviour
         if (pv == null) return;
         // if (pv.IsMine) UpdateLocal();
         if (pv.IsMine && pv.Owner != null) UpdateLocal(); // §91 씬에 직접 놓은 술래 복사본은 입력을 받지 않는다(그 자리에서 쏘면 방장이 거절)
-        else aiming = pv.Owner != null && pv.Owner.CustomProperties.TryGetValue(AimProp, out object v) && v is bool b && b;
+        else aiming = pv.Owner != null && Net.State.TryGetPlayer(RoomState.IdOf(pv.Owner), AimProp, out object v) && v is bool b && b;
         UpdateVisual();
     }
 
@@ -86,10 +88,10 @@ public class BazookaSkill : MonoBehaviour
         if (want != aiming) { aiming = want; if (want) aimSince = Time.time; }
         PlayerInput.BazookaAiming = aiming;
         monster.AimSpeedScale = aiming ? BazookaRules.AimWalkScale : 1f;
-        if (aiming != sentAim && PhotonNetwork.LocalPlayer != null)
+        if (aiming != sentAim && NetPlayer.Local != null)
         {
             sentAim = aiming;
-            PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { AimProp, aiming } });
+            Net.State.SetPlayer(Net.Session.Local, new NetProps { { AimProp, aiming } });
         }
         UpdateFov();
         if (aiming && PlayerInput.BazookaFirePressed) TryFire();

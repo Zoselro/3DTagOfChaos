@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 맵 가장자리 탈출구 하나(Request1009Plan.md §25.5 F). 테스트 맵의 Exit_N/E/S/W(문 Door_*, 바깥 트리거 자리 ExitTrigger_*)에 붙는다.
 // 모든 건물이 가동되면 방장이 4개 중 2개를 연다 — 열린 문은 땅으로 내려가고, 쿠키가 문 안으로 들어서면 탈출(§104, 방장이 거리 확인).
@@ -103,7 +104,7 @@ public class EscapeGate : MonoBehaviour
         bool open = IsOpen;
         if (door != null)
         {
-            float t = open && manager.State.ExitsOpenedAt > 0 ? Mathf.Clamp01((float)(PhotonNetwork.Time - manager.State.ExitsOpenedAt) / DoorOpenSeconds) : 0f;
+            float t = open && manager.State.ExitsOpenedAt > 0 ? Mathf.Clamp01((float)(Net.Clock.Time - manager.State.ExitsOpenedAt) / DoorOpenSeconds) : 0f;
             Vector3 target = doorClosed + Vector3.down * (doorDrop * Mathf.SmoothStep(0f, 1f, t));
             if ((door.localPosition - target).sqrMagnitude > 1e-6f) door.localPosition = target;
             var col = door.GetComponent<Collider>();

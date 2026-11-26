@@ -1,15 +1,18 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.SceneManagement;
+using TagOfChaos.Networking;
 
 // 맵 씬마다 하나(EscapeSetup 루트, EscapeMapSetup 에디터 도구가 배치). 탈출 상태의 사본을 들고 화면(상자·바닥 아이템·
 // 건물·탈출구·로켓·무지개 상자·AI·폭탄·HUD)을 맞추고, 로컬 요청을 방장에게 보낸다. 방장이면 EscapeAuthority로 요청을 처리한다(EscapePlan.md §5.2).
 // 개편(Request1009Plan.md §25): 사분면 건물 4곳 + 동서남북 탈출구 4개 + 후보 자리(로켓·무지개 상자) — 테스트 맵 이름 규칙(§25.5 O)을 쓴다.
-public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
+// public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
+// §115 S1: 이벤트는 IOnEventCallback 대신 NetEventListener(감싸는 층 Net)로 받는다
+public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     public static EscapeManager Instance { get; private set; }
 
@@ -62,22 +65,22 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     // 방장: 투사체가 AI를 맞혔다(§76 A4) — 세워 두기·도망·갇힘 기록(EscapeAuthority.ApplyDecoyHits).
     public void ApplyDecoyHits(int sender, ToolSO tool, int[] targets)
     {
-        if (PhotonNetwork.IsMasterClient && authority != null && authority.State != null) authority.ApplyDecoyHits(sender, tool, targets);
+        if (Net.Session.IsHost && authority != null && authority.State != null) authority.ApplyDecoyHits(sender, tool, targets);
     }
 
     // §90 G6 방장: 껌 투사체가 터졌다 — 맞은 술래 느려짐 또는 바닥 웅덩이.
     public void GumLanded(int owner, Vector3 at, int[] monsterViews)
     {
-        if (PhotonNetwork.IsMasterClient && authority != null && authority.State != null) authority.GumLanded(owner, at, monsterViews);
+        if (Net.Session.IsHost && authority != null && authority.State != null) authority.GumLanded(owner, at, monsterViews);
     }
 
     // §90 B3 방장: 로켓이 터졌다 — 물체·사람·AI 판정. 기절 대상(ToolHit 별 효과)을 돌려준다.
     public int[] BazookaExplode(int monster, Vector3 at, Collider touched) =>
-        PhotonNetwork.IsMasterClient && authority != null && authority.State != null ? authority.BazookaExplode(monster, at, touched) : new int[0];
+        Net.Session.IsHost && authority != null && authority.State != null ? authority.BazookaExplode(monster, at, touched) : new int[0];
 
     // §89.24 방장 화면의 권한(AI가 하늘 대포를 탈 때 DecoyBrain이 쓴다). 방장이 아니면 null.
-    public EscapeAuthority MasterAuthority => Photon.Pun.PhotonNetwork.IsMasterClient ? authority : null;
-    public EscapeAuthority OfflineAuthority => Photon.Pun.PhotonNetwork.OfflineMode && Photon.Pun.PhotonNetwork.IsMasterClient ? authority : null;
+    public EscapeAuthority MasterAuthority => Net.Session.IsHost ? authority : null;
+    public EscapeAuthority OfflineAuthority => Net.Session.IsOffline && Net.Session.IsHost ? authority : null;
 
     // 콜라 대포(§68.9): 탄 순간부터 착지까지 이동 잠금, 해치가 닫힌 뒤 착지까지 잡히지 않는다.
     public static bool IsRidingCannon(int actor) => CannonTimeCheck(actor, ColaCannonRules.Riding);
@@ -92,14 +95,14 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         int i = Instance.State.RiddenCannonOf(actor);
         if (i < 0) return false;
         EscapeState.Cannon c = Instance.State.Cannons[i];
-        return rule(c.BoardAt, c.Flight, Photon.Pun.PhotonNetwork.Time);
+        return rule(c.BoardAt, c.Flight, Net.Clock.Time);
     }
 
     private static bool CarriageTimeCheck(int actor, System.Func<double, double, bool> rule)
     {
         if (Instance == null || Instance.State == null) return false;
         int i = Instance.State.RiddenCarriageOf(actor);
-        return i >= 0 && rule(Instance.State.Carriages[i].BoardAt, Photon.Pun.PhotonNetwork.Time);
+        return i >= 0 && rule(Instance.State.Carriages[i].BoardAt, Net.Clock.Time);
     }
 
     // 쿠키가 모두 끝나 타임어택 없이 스파이 로켓만 떠나는 경우(D10): 발사 연출이 보이도록 잠시 끝 판정을 미룬다.
@@ -195,7 +198,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     {
         get
         {
-            if (!RoomState.IsInRoom() || !PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(NetKeys.FirstEscapePoint, out object raw) || !(raw is Vector3 p))
+            if (!RoomState.IsInRoom() || !Net.State.TryGetRoom(NetKeys.FirstEscapePoint, out object raw) || !(raw is Vector3 p))
                 return null;
             if (firstEscapeFocus == null) firstEscapeFocus = new GameObject("FirstEscapeFocus").transform;
             firstEscapeFocus.SetParent(transform, false);
@@ -297,7 +300,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
             authority.TrackPositions(); // 방장이 아니어도 기록한다(F-10)
         }
         TickOutbox();
-        if (!PhotonNetwork.IsMasterClient)
+        if (!Net.Session.IsHost)
         {
             TrackBrokenPlayers(asMaster: false); // 방장이 아니어도 잡힌 사람을 기억해 둔다 — 방장이 되면 다시 알리지 않게(research.md R4.10-9)
             return;
@@ -320,13 +323,13 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     // 판 시작 신호(PrepareEndTime)가 있고 방에 술래가 실제로 있으면 시작한다. 오프라인 개발 방은 바로 시작한다.
     // §105 M4: 예전에는 목록만 봤다(HasMonster) — 로딩 중 튕긴 술래의 번호가 남아 있으면 술래 없는 판이 시작됐다. 그때그때 센다(저장 값 아님).
     private static bool CanInitialize() =>
-        CanInitialize(PhotonNetwork.OfflineMode, RoomState.TryGetDouble(NetKeys.PrepareEndTime, out _), RoomState.PresentMonsterCount());
+        CanInitialize(Net.Session.IsOffline, RoomState.TryGetDouble(NetKeys.PrepareEndTime, out _), RoomState.PresentMonsterCount());
 
     public static bool CanInitialize(bool offline, bool startSignal, int presentMonsters) => offline || (startSignal && presentMonsters > 0);
 
     private void TrackBrokenPlayers(bool asMaster)
     {
-        foreach (Player p in RoomState.Players)
+        foreach (NetPlayer p in RoomState.Players)
         {
             if (!RoomState.IsBroken(p) || !brokenReported.Add(p.ActorNumber)) continue;
             if (asMaster) authority.OnPlayerBroken(p);
@@ -336,7 +339,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     // 마녀 타이머 시작(방장 — 안전 상한, §25.3 Q4).
     public void StartWitchTimer(Vector3 point)
     {
-        if (PhotonNetwork.IsMasterClient && authority != null) authority.StartWitchTimer(point);
+        if (Net.Session.IsHost && authority != null) authority.StartWitchTimer(point);
     }
 
     // ---------------- state sync ----------------
@@ -344,17 +347,18 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     private void ReadStateFromRoom()
     {
         if (!RoomState.IsInRoom()) return;
-        Routes.Read(PhotonNetwork.CurrentRoom.CustomProperties, full: true);
-        if (PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(NetKeys.EscapeState, out object raw) && raw is byte[] data)
+        Routes.Read(Net.State.RoomSnapshot(), full: true);
+        if (Net.State.TryGetRoom(NetKeys.EscapeState, out object raw) && raw is byte[] data)
             ApplyLocalState(EscapeState.Decode(data));
     }
 
     public override void OnJoinedRoom() => ReadStateFromRoom();
 
-    public override void OnRoomPropertiesUpdate(Hashtable changed)
+    // public override void OnRoomPropertiesUpdate(Hashtable changed)
+    private void OnRoomStateChanged(IReadOnlyDictionary<string, object> changed)
     {
         // AI 경로: 방장은 자기가 쓴 값(DecoyBrain)이 원본이라 늦게 돌아온 옛 값으로 되돌아가지 않게 읽지 않는다(조작은 RoomPropertyGuard가 되돌린다).
-        if (!PhotonNetwork.IsMasterClient) Routes.Read(changed, full: false);
+        if (!Net.Session.IsHost) Routes.Read(changed, full: false);
         if (changed.ContainsKey(NetKeys.EscapeState))
         {
             if (changed[NetKeys.EscapeState] is byte[] data) ApplyLocalState(EscapeState.Decode(data));
@@ -364,10 +368,10 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
     // 새 방장이 이어받는다. §72 E4: 바로 이어받으면 이전 방장이 나가기 직전에 쓴 상태가 아직 도착하지 않아 옛 상태로 덮어쓸 수 있었다 —
     // AdoptDelay초 동안 요청을 모아 두고(Tick도 쉼) 그사이 도착한 최신 상태로 이어받는다.
-    public override void OnMasterClientSwitched(Player newMasterClient)
+    public override void OnMasterClientSwitched(NetPlayer newMasterClient)
     {
         seenSeq.Clear();
-        if (!PhotonNetwork.IsMasterClient)
+        if (!Net.Session.IsHost)
         {
             adoptAt = -1f;
             deferred.Clear();
@@ -376,18 +380,18 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         adoptAt = Time.unscaledTime + AdoptDelay;
     }
 
-    public override void OnPlayerLeftRoom(Player otherPlayer)
+    public override void OnPlayerLeftRoom(NetPlayer otherPlayer)
     {
-        if (PhotonNetwork.IsMasterClient) authority.OnPlayerLeft(otherPlayer);
+        if (Net.Session.IsHost) authority.OnPlayerLeft(otherPlayer);
     }
 
     public void ApplyLocalState(EscapeState state)
     {
         if (state == null) return;
         // 방장 화면: 커밋 직후 바로 맞춘 상태보다 옛 상태(앞선 커밋의 서버 응답)가 늦게 오면 무시한다(F-18).
-        if (PhotonNetwork.IsMasterClient && State != null && state.Revision < State.Revision) return;
+        if (Net.Session.IsHost && State != null && state.Revision < State.Revision) return;
         State = state;
-        if (PhotonNetwork.IsMasterClient && authority.State == null) authority.Adopt(state);
+        if (Net.Session.IsHost && authority.State == null) authority.Adopt(state);
         RefreshViews();
         StateChanged?.Invoke();
     }
@@ -435,16 +439,16 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
     public void Request(EscapeOp op, int a = 0, int b = 0, Vector3 pos = default, int[] targets = null)
     {
-        if (!RoomState.IsInRoom() || PhotonNetwork.LocalPlayer == null) return;
-        var r = new EscapeRequest { Op = op, Sender = PhotonNetwork.LocalPlayer.ActorNumber, A = a, B = b, Pos = pos, Targets = targets };
+        if (!RoomState.IsInRoom() || NetPlayer.Local == null) return;
+        var r = new EscapeRequest { Op = op, Sender = Net.Session.LocalSlot(), A = a, B = b, Pos = pos, Targets = targets };
         Send(r);
     }
 
     // 던지기(§70.3): 손을 떠난 순간의 시작점·속도·시각과 던진 사람이 붙인 번호.
     public void RequestThrow(int slot, int color, Vector3 origin, Vector3 velocity, int stamp, int localKey)
     {
-        if (!RoomState.IsInRoom() || PhotonNetwork.LocalPlayer == null) return;
-        var r = new EscapeRequest { Op = EscapeOp.Throw, Sender = PhotonNetwork.LocalPlayer.ActorNumber, A = slot, B = color, Pos = origin,
+        if (!RoomState.IsInRoom() || NetPlayer.Local == null) return;
+        var r = new EscapeRequest { Op = EscapeOp.Throw, Sender = Net.Session.LocalSlot(), A = slot, B = color, Pos = origin,
                                     Targets = new[] { localKey }, Dir = velocity, Stamp = stamp };
         Send(r);
     }
@@ -476,7 +480,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     // 방장이면 바로(유예 중이면 미뤄) 처리하고, 아니면 번호를 붙여 보내고 확인을 기다린다.
     private void Send(EscapeRequest r)
     {
-        if (PhotonNetwork.IsMasterClient)
+        if (Net.Session.IsHost)
         {
             HandleAsMaster(r);
             return;
@@ -486,11 +490,12 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         Raise(r);
     }
 
-    private static void Raise(EscapeRequest r) =>
-        PhotonNetwork.RaiseEvent(NetEventCodes.EscapeRequest, r.ToPayload(),
-            new RaiseEventOptions { Receivers = ReceiverGroup.MasterClient }, SendOptions.SendReliable);
+    // private static void Raise(EscapeRequest r) =>
+    //     PhotonNetwork.RaiseEvent(NetEventCodes.EscapeRequest, r.ToPayload(),
+    //         new RaiseEventOptions { Receivers = ReceiverGroup.MasterClient }, SendOptions.SendReliable);
+    private static void Raise(EscapeRequest r) => NetEvents.ToHost(NetEventCodes.EscapeRequest, r.ToPayload());
 
-    private static int MasterActor() => PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.MasterClientId : -1;
+    private static int MasterActor() => Net.Session.InRoom ? Net.Session.HostSlot() : -1;
 
     private void HandleAsMaster(EscapeRequest r)
     {
@@ -516,7 +521,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         if (outbox.Count == 0) return;
         float now = Time.unscaledTime;
         int master = MasterActor();
-        bool iAmMaster = PhotonNetwork.IsMasterClient;
+        bool iAmMaster = Net.Session.IsHost;
         outboxDrop.Clear();
         foreach (KeyValuePair<int, Outgoing> kv in outbox)
         {
@@ -568,16 +573,36 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         deferred.Clear();
     }
 
-    public void OnEvent(EventData e)
+    // §115 S1: 예전 IOnEventCallback.OnEvent 자리 — 감싸는 층(Net)으로 받는다. 이벤트 번호·내용 형식은 그대로다.
+    private NetEventListener netEvents;
+
+    public override void OnEnable()
+    {
+        base.OnEnable();
+        Net.State.RoomChanged += OnRoomStateChanged; // §115 S2
+        if (netEvents == null)
+            netEvents = new NetEventListener(OnNetEvent, NetEventCodes.EscapeRequest, NetEventCodes.EscapeNotice, NetEventCodes.ProjectileSpawn, NetEventCodes.ToolHit);
+        netEvents.Enable();
+    }
+
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        Net.State.RoomChanged -= OnRoomStateChanged; // §115 S2
+        if (netEvents != null) netEvents.Disable();
+    }
+
+    // public void OnEvent(EventData e)
+    private void OnNetEvent(NetEvent e)
     {
         switch (e.Code)
         {
             case NetEventCodes.EscapeRequest:
-                if (PhotonNetwork.IsMasterClient && EscapeRequest.TryParse(e.CustomData, e.Sender, out EscapeRequest r)) ReceiveRequest(r);
+                if (Net.Session.IsHost && EscapeRequest.TryParse(e.Data, e.Sender, out EscapeRequest r)) ReceiveRequest(r);
                 break;
             case NetEventCodes.EscapeNotice:
                 if (!SentByMaster(e)) return;
-                if (!(e.CustomData is object[] n) || n.Length < 2 || !(n[0] is byte kind)) return;
+                if (!(e.Data is object[] n) || n.Length < 2 || !(n[0] is byte kind)) return;
                 if ((EscapeNoticeKind)kind == EscapeNoticeKind.StolenFromDevice)
                 {
                     if (n.Length >= 4 && n[2] is int itemIndex && n[3] is double showAt) EscapeHud.ScheduleStolen(n[1] as string, itemIndex, showAt);
@@ -606,21 +631,21 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
                 {
                     // 내 AI 잡기가 거절됐다: 빈손 잡기 동작을 끊고 바로 다시 잡을 수 있게 한다(§70.2.5 D5)
                     string[] rejected = (n[1] as string ?? string.Empty).Split('|');   // §108 C3 "AI 번호|이유"
-                    if (CharacterRegistry.FindByOwner(PhotonNetwork.LocalPlayer.ActorNumber) is MonsterController me)
+                    if (CharacterRegistry.FindByOwner(Net.Session.LocalSlot()) is MonsterController me)
                         me.CancelGrabKill("AI " + (rejected.Length > 1 ? rejected[1] : "rejected"));
                 }
                 else EscapeHud.Notice((EscapeNoticeKind)kind, n[1] as string);
                 break;
             case NetEventCodes.ProjectileSpawn:
                 if (!SentByMaster(e)) return;
-                if (ProjectileSystem.Instance != null) ProjectileSystem.Instance.OnSpawn(e.CustomData);
-                if (e.CustomData is object[] sp && sp.Length > 2 && sp[1] is string spItem && sp[2] is int spOwner)
+                if (ProjectileSystem.Instance != null) ProjectileSystem.Instance.OnSpawn(e.Data);
+                if (e.Data is object[] sp && sp.Length > 2 && sp[1] is string spItem && sp[2] is int spOwner)
                     authority.NoteApprovedUse(spOwner, catalog.Find(spItem)); // 쿨타임을 따라 적는다(§72 E5)
                 break;
             case NetEventCodes.ToolHit:
                 if (!SentByMaster(e)) return;
-                ToolHitReceiver.Handle(e.CustomData);
-                if (e.CustomData is object[] th && th.Length > 1 && th[0] is string thItem && th[1] is int thActor)
+                ToolHitReceiver.Handle(e.Data);
+                if (e.Data is object[] th && th.Length > 1 && th[0] is string thItem && th[1] is int thActor)
                 {
                     ItemSO used = catalog.Find(thItem);
                     if (used != null && used.IsTool && used.Tool.Projectile == null) authority.NoteApprovedUse(thActor, used); // 투사체 명중은 던질 때 이미 적었다
@@ -631,11 +656,13 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     }
 
     // 알림·도구 명중은 방장만 보낸다 — 다른 클라이언트가 직접 보낸 것은 무시한다(research.md R4.10-8).
-    private static bool SentByMaster(EventData e)
+    // private static bool SentByMaster(EventData e)
+    private static bool SentByMaster(NetEvent e)
     {
-        if (PhotonNetwork.OfflineMode) return true;
-        Room room = PhotonNetwork.CurrentRoom;
-        if (room != null && e.Sender == room.MasterClientId) return true;
+        // if (PhotonNetwork.OfflineMode) return true;
+        // Room room = PhotonNetwork.CurrentRoom;
+        // if (room != null && e.Sender == room.MasterClientId) return true;
+        if (e.FromHost) return true; // 전송 계층이 확인한 보낸 사람이 지금 방장(오프라인 방은 나 = 방장)
         Debug.LogWarning($"[EscapeManager] Ignored event {e.Code} from actor {e.Sender} (not the master client).");
         return false;
     }

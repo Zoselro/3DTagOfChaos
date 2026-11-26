@@ -1,7 +1,9 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 판 시작 절차의 단일 실행 지점(Bug-fix-plan.md §33 A안). 시작 버튼은 호스트(RoomState.HostActor — 괴물 여부와
 // 무관하게 가장 먼저 들어온 사람)에게 보이지만, 실제 시작은 게임 진행 권한을 가진 Photon 방장(괴물이 아닌 사람,
@@ -26,25 +28,51 @@ public static class GameStartAuthority
     private static int pendingRequester = -1;
     private static float pendingUntil = float.NegativeInfinity;
 
+    // §115 S7: 예전 PUN 콜백(IMatchmakingCallbacks) 대신 감싸는 층 "방을 나감" 알림 — 방식이 바뀌면 새 방식에 다시 붙는다
+    private static INetBackend leaveWatched;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void WatchRoomLeave() => PhotonNetwork.AddCallbackTarget(new RoomLeaveWatcher());
+    private static void WatchRoomLeave()
+    {
+        Net.BackendReady -= AttachLeave;
+        Net.BackendReady += AttachLeave;
+        AttachLeave(Net.Backend);
+    }
+
+    private static void AttachLeave(INetBackend backend)
+    {
+        if (leaveWatched == backend) return;
+        if (leaveWatched != null) leaveWatched.Left -= OnLeftRoom;
+        leaveWatched = backend;
+        if (leaveWatched != null) leaveWatched.Left += OnLeftRoom;
+    }
 
     // 방을 나가면 이 방의 시작 기록을 버린다(research.md V-19). 같은 맵 피하기(lastMap)는 그대로 둔다(V11FixPlan.md Q3).
-    private sealed class RoomLeaveWatcher : IMatchmakingCallbacks
+    private static void OnLeftRoom()
     {
-        public void OnLeftRoom()
-        {
-            lastStartTime = float.NegativeInfinity;
-            pendingRequester = -1;
-            pendingUntil = float.NegativeInfinity;
-        }
-        public void OnFriendListUpdate(System.Collections.Generic.List<FriendInfo> friendList) { }
-        public void OnCreatedRoom() { }
-        public void OnCreateRoomFailed(short returnCode, string message) { }
-        public void OnJoinedRoom() { }
-        public void OnJoinRoomFailed(short returnCode, string message) { }
-        public void OnJoinRandomFailed(short returnCode, string message) { }
+        lastStartTime = float.NegativeInfinity;
+        pendingRequester = -1;
+        pendingUntil = float.NegativeInfinity;
     }
+
+    // private static void WatchRoomLeave() => PhotonNetwork.AddCallbackTarget(new RoomLeaveWatcher());
+    //
+    // // 방을 나가면 이 방의 시작 기록을 버린다(research.md V-19). 같은 맵 피하기(lastMap)는 그대로 둔다(V11FixPlan.md Q3).
+    // private sealed class RoomLeaveWatcher : IMatchmakingCallbacks
+    // {
+    //     public void OnLeftRoom()
+    //     {
+    //         lastStartTime = float.NegativeInfinity;
+    //         pendingRequester = -1;
+    //         pendingUntil = float.NegativeInfinity;
+    //     }
+    //     public void OnFriendListUpdate(System.Collections.Generic.List<FriendInfo> friendList) { }
+    //     public void OnCreatedRoom() { }
+    //     public void OnCreateRoomFailed(short returnCode, string message) { }
+    //     public void OnJoinedRoom() { }
+    //     public void OnJoinRoomFailed(short returnCode, string message) { }
+    //     public void OnJoinRandomFailed(short returnCode, string message) { }
+    // }
 
     // 시작 조건: 정원이 모두 찼고(사용자 결정 D1), 이번 판에 필요한 괴물이 모두 정해졌고(괴물 선정은 GameLobbyScene에만
     // 있으므로, 괴물 없이 시작하면 GameScene에서 괴물이 영영 정해지지 않는다), 모두 대기실에 들어와 있다(§43 — 막 재입장해
@@ -55,17 +83,17 @@ public static class GameStartAuthority
     // 호스트 화면에서 호출: 내가 진행 권한을 가진 방장이면 바로 실행하고, 아니면 방장에게 요청을 보낸다.
     public static void RequestStart()
     {
-        if (!RoomState.IsInRoom() || PhotonNetwork.LocalPlayer == null) return;
+        if (!RoomState.IsInRoom() || NetPlayer.Local == null) return;
 
         if (IsIntendedMaster())
         {
-            Result result = TryStart(PhotonNetwork.LocalPlayer.ActorNumber);
+            Result result = TryStart(Net.Session.LocalSlot());
             RoomSyncLog.Note($"Local start: {result}");
             return;
         }
 
         MasterRequestResend.Send(NetEventCodes.StartGameRequest, null); // 방장이 바뀌면 새 방장에게 다시 보낸다(§72 E3)
-        RoomSyncLog.Note($"Start requested to master (actor {PhotonNetwork.CurrentRoom.MasterClientId})");
+        RoomSyncLog.Note($"Start requested to master (actor {Net.Session.HostSlot()})");
     }
 
     // 방장 쪽 실행. 요청자가 호스트인지, 조건을 만족하는지 다시 확인한다.
@@ -103,20 +131,20 @@ public static class GameStartAuthority
         // (같은 클라이언트의 Props 변경은 보낸 순서대로 도착). 괴물도 이제 모두와 함께 맵으로 가서 술래방에서 시작한다(Request1009Plan.md §25.5 C).
         // 판마다 새 값을 쓰므로 이전 판의 값이 남아 판이 시작되지 않던 문제도 함께 막는다.
         lastMap = map;
-        int[] spies = PickSpies(settings.SpiesFor(PhotonNetwork.CurrentRoom.PlayerCount));   // §99.4 늘 1명(방 설정 값은 쓰지 않음)
-        AuthorityProps.SetRoom(new Hashtable
+        int[] spies = PickSpies(settings.SpiesFor(NetPlayer.Count));   // §99.4 늘 1명(방 설정 값은 쓰지 않음)
+        AuthorityProps.SetRoom(new NetProps
         {
             // §74 P6: 준비 시간은 모두 맵에 들어왔을 때부터 센다. 그 전까지는 최대 대기(MaxArrivalWait)를 더한 임시 값이고, 모두 도착하면
             // (또는 2분이 지나면) 방장(RoomLifecycleWatcher)이 "지금 + 준비 시간"으로 맞춘다. 임시 값인 동안 카운트다운은 숨긴다.
             // (§73.10의 첫 프레임 멈춤은 조각 모델 동기 로드가 원인이었고 §73 L5에서 고쳤다.)
-            { NetKeys.PrepareEndTime, PhotonNetwork.Time + settings.SceneLoadGrace + RoomLifecycleWatcher.MaxArrivalWait + settings.PrepareSeconds },
+            { NetKeys.PrepareEndTime, Net.Clock.Time + settings.SceneLoadGrace + RoomLifecycleWatcher.MaxArrivalWait + settings.PrepareSeconds },
             { NetKeys.GameMapScene, map },
             { NetKeys.MapLayout, global::MapLayout.Roll(new System.Random()) },   // 판마다 바뀌는 맵 배치(§89 — 배치가 없는 맵은 쓰지 않는다)
             { NetKeys.SpyActorNumbers, spies },
             { NetKeys.CharacterAssignments, AssignCharacters() },
         });
 
-        PhotonNetwork.CurrentRoom.IsOpen = false; // 씬 전환 도중 새로 입장하는 걸 방지(대기실 복귀 시 RoundStateResetter가 다시 연다)
+        Net.Lobby.RoomOpen = false; // 씬 전환 도중 새로 입장하는 걸 방지(대기실 복귀 시 RoundStateResetter가 다시 연다)
         LoadTiming.Begin("start pressed, map " + map); // §73 L7
         RoomSceneTransition.LoadLevelForRoom(map); // 방장만 호출, 나머지는 AutomaticallySyncScene으로 함께 이동
         RoomSyncLog.Note($"Start by actor {requesterActor}. Map: {map}");
@@ -136,7 +164,7 @@ public static class GameStartAuthority
     public static void TickPending()
     {
         if (pendingRequester < 0) return;
-        if (!PhotonNetwork.IsMasterClient || Time.unscaledTime >= pendingUntil)
+        if (!Net.Session.IsHost || Time.unscaledTime >= pendingUntil)
         {
             pendingRequester = -1;
             return;
@@ -158,7 +186,7 @@ public static class GameStartAuthority
     {
         var actors = new System.Collections.Generic.List<int>();
         var preferences = new System.Collections.Generic.Dictionary<int, int>();
-        foreach (Player p in RoomState.Players)
+        foreach (NetPlayer p in RoomState.Players)
         {
             if (RoomState.IsMonster(p.ActorNumber)) continue;
             actors.Add(p.ActorNumber);
@@ -179,7 +207,7 @@ public static class GameStartAuthority
     private static int[] PickSpies(int count)
     {
         var candidates = new System.Collections.Generic.List<int>();
-        foreach (Player p in PhotonNetwork.PlayerList)
+        foreach (NetPlayer p in NetPlayer.All)
             if (!RoomState.IsMonster(p.ActorNumber)) candidates.Add(p.ActorNumber);
         var spies = new System.Collections.Generic.List<int>();
         for (int i = 0; i < count && candidates.Count > 1; i++) // 쿠키가 최소 1명은 남는다
@@ -195,10 +223,10 @@ public static class GameStartAuthority
     // 괴물 목록은 캐시가 아니라 방장이 마지막으로 보낸 목록으로 본다(§43 — 방금 확정한 괴물이 캐시에 아직 없을 때 시작하지 않도록).
     private static bool IsIntendedMaster()
     {
-        if (!PhotonNetwork.IsMasterClient || !RoomState.IsInRoom()) return false;
-        var actors = PhotonNetwork.CurrentRoom.Players.Keys;
+        if (!Net.Session.IsHost || !RoomState.IsInRoom()) return false;
+        var actors = NetPlayer.Slots;
         int[] present = new int[actors.Count];
         actors.CopyTo(present, 0);
-        return RoomState.DesiredMasterActor(present, MonsterRoster.Current()) == PhotonNetwork.LocalPlayer.ActorNumber;
+        return RoomState.DesiredMasterActor(present, MonsterRoster.Current()) == Net.Session.LocalSlot();
     }
 }

@@ -1,8 +1,9 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 using UnityEngine.AI;
+using TagOfChaos.Networking;
 
 // 방장만 돌리는 AI(미끼) 판단(Request1009Plan.md §44.4). AI마다 할 일을 정해 경로(DecoyRoute)를 Room Prop "DR_<id>"로 쓴다.
 // 배회·쉬기·재료 건물(수리하는 척)·숨기·도망(술래가 추격 BGM 거리 안)·춤(한 행동을 끝낼 때 아주 가끔).
@@ -62,10 +63,10 @@ public class DecoyBrain : MonoBehaviour
     // 끝나면 쓴 사람 반대쪽으로 도망친다(Q6 — 세 가지 모두).
     public void OnHit(int decoyId, Vector3 from, float seconds)
     {
-        if (!PhotonNetwork.IsMasterClient || seconds <= 0f || !agents.TryGetValue(decoyId, out Agent a) || manager.State == null) return;
+        if (!Net.Session.IsHost || seconds <= 0f || !agents.TryGetValue(decoyId, out Agent a) || manager.State == null) return;
         int i = manager.State.DecoyIndex(decoyId);
         if (i < 0 || manager.State.Decoys[i].Caught) return;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         if (a.Flying(now)) return; // §89.24 대포 안·비행 중에는 맞지 않는다
         Vector3 pos = manager.Routes.PositionOf(manager.State.Decoys[i], now);
         Release(a);
@@ -92,7 +93,7 @@ public class DecoyBrain : MonoBehaviour
     private readonly List<int> order = new List<int>();
     private readonly List<int> gone = new List<int>();
     private readonly Dictionary<int, int> claims = new Dictionary<int, int>();
-    private readonly Hashtable pending = new Hashtable();
+    private readonly NetProps pending = new NetProps();
     private readonly List<Vector3> monsters = new List<Vector3>();
     private InteractableDoor[] doors = new InteractableDoor[0];
     private NavMeshPath path;
@@ -123,7 +124,7 @@ public class DecoyBrain : MonoBehaviour
 
     private void Update()
     {
-        bool master = RoomState.IsInRoom() && PhotonNetwork.IsMasterClient;
+        bool master = RoomState.IsInRoom() && Net.Session.IsHost;
         if (!master) { wasMaster = false; return; }
         EscapeState s = manager.State;
         if (s == null) { if (agents.Count > 0) { agents.Clear(); claims.Clear(); } return; }
@@ -132,7 +133,7 @@ public class DecoyBrain : MonoBehaviour
 
         GamePhase phase = GamePhaseState.Current;
         bool active = phase == GamePhase.Prepare || phase == GamePhase.Hunt || phase == GamePhase.TimeAttack;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         SyncAgents(s, now);
         if (active)
         {
@@ -199,7 +200,7 @@ public class DecoyBrain : MonoBehaviour
         agents.Clear();
         order.Clear();
         claims.Clear();
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         foreach (EscapeState.Decoy d in s.Decoys)
         {
             if (d.Caught) continue;
@@ -592,8 +593,8 @@ public class DecoyBrain : MonoBehaviour
     {
         if (pending.Count == 0 || Time.unscaledTime < nextWrite) return;
         nextWrite = Time.unscaledTime + WriteInterval;
-        var send = new Hashtable();
-        foreach (System.Collections.DictionaryEntry e in pending) send[e.Key] = e.Value;
+        var send = new NetProps();
+        foreach (KeyValuePair<string, object> e in pending) send[e.Key] = e.Value;
         pending.Clear();
         AuthorityProps.SetRoom(send);
     }

@@ -1,6 +1,7 @@
 using System.Linq;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 괴물 스폰(Request1009Plan.md §25.5 C). 예전에는 괴물이 대기실에서 색칠 시간(60초)을 기다렸다가 혼자 맵으로 와 합류했지만,
 // 이제는 모두와 함께 맵으로 오고 술래방(MonsterSpawnPos) 안에서 시작한다 — 술래문(MonsterRoomDoor)이 준비 시간 뒤 열린다.
@@ -19,9 +20,9 @@ public class MonsterJoinController : MonoBehaviour
 
     private void TryLocalSpawn()
     {
-        if (!PhotonNetwork.InRoom || PhotonNetwork.LocalPlayer == null) return;
+        if (!Net.Session.InRoom || NetPlayer.Local == null) return;
         if (!RoomState.TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters)) return;
-        if (!monsters.Contains(PhotonNetwork.LocalPlayer.ActorNumber)) return;
+        if (!monsters.Contains(Net.Session.LocalSlot())) return;
 
         hasSpawnedLocally = true;
 
@@ -33,6 +34,7 @@ public class MonsterJoinController : MonoBehaviour
         }
 
         Vector3 spawnPos = SpawnPositionFinder.FindClearPosition(spawnPointObj.transform.position, GameSettings.Current.MonsterSpawnRange);
-        PhotonNetwork.Instantiate(MonsterPrefabName, spawnPos, Quaternion.identity, 0);
+        // PhotonNetwork.Instantiate(MonsterPrefabName, spawnPos, Quaternion.identity, 0);
+        NetEntities.Spawn(MonsterPrefabName, spawnPos, Quaternion.identity); // §115 S4c
     }
 }

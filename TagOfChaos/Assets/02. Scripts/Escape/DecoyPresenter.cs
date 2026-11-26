@@ -1,6 +1,7 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 맵에 깔린 AI(미끼, Request1009Plan.md §25.5 L)를 그린다. PhotonView 없이 상태의 Decoys만 보고 각 화면이 만든다.
 // 모습 = 그 사람 캐릭터(쿠키 프리팹을 겉모습만 남기고 복제 + 그 캐릭터 모델·색, 캐릭터마다 본보기 하나, §45 CH6). 경로를 따라 움직이고(§44), 녹음기가 붙으면
@@ -58,7 +59,7 @@ public class DecoyPresenter : MonoBehaviour
     {
         EscapeState s = manager.State;
         if (s == null) return;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         foreach (EscapeState.Decoy d in s.Decoys)
             if (views.TryGetValue(d.Id, out DecoyView view) && view != null) view.Tick(d, now);
     }
@@ -113,7 +114,7 @@ public class DecoyPresenter : MonoBehaviour
 
     private static int CharacterIndexOf(int owner)
     {
-        Photon.Realtime.Player p = PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.GetPlayer(owner) : null;
+        NetPlayer p = Net.Session.InRoom ? NetPlayer.Find(owner) : null;
         if (p != null) return PlayerSkinApplier.CharacterIndexOf(p);
         return CharacterAssignment.Current(owner, CharacterAssignment.Unselected);
     }

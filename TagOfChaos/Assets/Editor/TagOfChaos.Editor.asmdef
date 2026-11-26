@@ -6,7 +6,8 @@
         "Unity.ugui",
         "PhotonUnityNetworking",
         "PhotonRealtime",
-        "Unity.Postprocessing.Runtime"
+        "Unity.Postprocessing.Runtime",
+        "TagOfChaos.Net"
     ],
     "includePlatforms": [
         "Editor"

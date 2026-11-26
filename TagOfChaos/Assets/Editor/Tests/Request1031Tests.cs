@@ -329,6 +329,7 @@ public class Request1031Tests
         foreach (string file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
         {
             if (file.EndsWith("PunSceneLoad.cs")) continue;
+            if (file.EndsWith("PhotonSceneSync.cs")) continue; // §115 S5: PunSceneLoad의 실제 처리를 감싸는 층 Photon 구현으로 옮겼다
             foreach (string line in File.ReadAllLines(file))
             {
                 string code = line.Contains("//") ? line.Substring(0, line.IndexOf("//")) : line;

@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 탈출 모드 소리(SoundPlan.md S5). EscapeManager가 붙이고, 상태가 바뀔 때마다 직전 상태와 비교해 무엇이 일어났는지 소리로 낸다.
 // 방장 코드(EscapeAuthority)에서 소리를 내지 않으므로 모든 화면이 같은 상태 차이로 같은 소리를 듣는다. 방장 화면은 같은 상태가
@@ -39,7 +40,7 @@ public class EscapeAudioPresenter : MonoBehaviour
     // §110 W 내려찍는 술래 본인: 카메라(귀)가 머리 위 7 m로 빠져 있어 상자 소리가 "다른 층"으로 15%까지 줄었다(사용자: 소리가 묻힘) — 본인은 2D로.
     private static void PlaySlamSound(SoundId id, Vector3 at)
     {
-        int me = PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
+        int me = NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
         if (CharacterRegistry.FindByOwner(me) is MonsterController m && (m.IsSlamming || (MonsterViewSwitcher.Local != null && MonsterViewSwitcher.Local.SlamViewActive))) GameAudio.Play(id);
         else GameAudio.PlayAt(id, at);
     }
@@ -95,7 +96,7 @@ public class EscapeAudioPresenter : MonoBehaviour
         // foreach (EscapeState.Flight f in now.Flights)
         //     if (before.FlightIndex(f.Actor) < 0) PlayOnActor(SoundId.CoasterStartup, f.Actor);   // Request1009Plan §99.9 떠오를 때 소리 삭제(로터 반복음 HeliHatRotor만)
 
-        int me = PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
+        int me = NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
         foreach (int actor in now.Boarded)
             if (!before.Boarded.Contains(actor)) GameAudio.PlayAt(SoundId.RocketHatch, manager.RocketPosition);
 
@@ -112,7 +113,7 @@ public class EscapeAudioPresenter : MonoBehaviour
             lastHeartSecond = -1;
             return;
         }
-        int seconds = Mathf.CeilToInt((float)(end - PhotonNetwork.Time));
+        int seconds = Mathf.CeilToInt((float)(end - Net.Clock.Time));
         if (seconds == lastHeartSecond) return;
         lastHeartSecond = seconds;
         if (seconds > 0 && seconds <= HeartBeatFromSeconds) GameAudio.Play(SoundId.HeartBeat);

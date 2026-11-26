@@ -1,6 +1,7 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
+// using ExitGames.Client.Photon; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 모든 화면이 가진 AI 경로 모음(Request1009Plan.md §44.3·§44.6). Room Prop "DR_<id>"를 읽어 두고,
 // 화면(DecoyView)·방장 판정(잡기 거리)·방장 판단(DecoyBrain)이 같은 경로로 AI 위치를 계산한다.
@@ -33,12 +34,12 @@ public sealed class DecoyRouteBook
     public bool TryGet(int id, out DecoyRoute route) => routes.TryGetValue(id, out route);
 
     // 방 속성 전체(입장·방장 교체) 또는 바뀐 것만(OnRoomPropertiesUpdate). 바뀐 경로가 있으면 true.
-    public bool Read(Hashtable props, bool full)
+    public bool Read(IReadOnlyDictionary<string, object> props, bool full) // §115 S2: Hashtable → 읽기 전용 묶음
     {
         if (full) { routes.Clear(); previous.Clear(); }
         bool changed = full;
         if (props == null) return changed;
-        foreach (System.Collections.DictionaryEntry e in props)
+        foreach (KeyValuePair<string, object> e in props)
         {
             if (!TryParseKey(e.Key, out int id)) continue;
             changed = true;

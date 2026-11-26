@@ -1,4 +1,4 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using TMPro;
 using UnityEngine;
 
@@ -7,7 +7,7 @@ using UnityEngine;
 // 버그(Bug-fix-plan.md §10)가 구조적으로 재발할 수 없다.
 public class PlayerBillBoard : MonoBehaviour
 {
-    [SerializeField] private PhotonView pv; // 부모(캐릭터 루트)의 PhotonView
+    [SerializeField] private NetEntity pv; // 부모(캐릭터 루트)의 PhotonView
     [SerializeField] private TextMeshPro nameText;
 
     private void Start()

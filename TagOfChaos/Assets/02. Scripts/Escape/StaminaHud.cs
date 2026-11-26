@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
 
 // 인벤토리 1~4칸 바로 위 스태미나 막대(Request1009Plan.md §46.3 — 쿠키·스파이 본인만, 2026-10-31 사용자 요청으로 위치 옮김). 가득 차면 1초 뒤 사라지고,
 // 지친 동안(0 → 35까지)은 빨갛게 깜빡인다. EscapeHud가 붙인다. 괴물·관전·탈출한 사람에게는 보이지 않는다.
@@ -53,7 +54,7 @@ public class StaminaHud : MonoBehaviour
     {
         if (group == null) return;
         StaminaModel s = LocalStamina();
-        bool left = Photon.Pun.PhotonNetwork.LocalPlayer != null && EscapeManager.HasLeftMap(Photon.Pun.PhotonNetwork.LocalPlayer.ActorNumber);
+        bool left = NetPlayer.Local != null && EscapeManager.HasLeftMap(Net.Session.LocalSlot());
         float target = 0f;
         if (s != null && !left)
         {

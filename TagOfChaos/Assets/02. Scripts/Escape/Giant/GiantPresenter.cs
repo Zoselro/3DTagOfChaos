@@ -1,9 +1,10 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using TagOfChaos.Networking;
 
 // 거대 괴물 연출(모든 화면, Request1009Plan.md §64.5·64.7). EscapeManager.Start가 붙인다. 위치·동작·마법진은 모두
 // 방 속성(NetKeys.Giant = GiantState, 마녀 시각)과 공통 시계로 계산해 모든 화면이 같다.
@@ -13,7 +14,7 @@ using UnityEngine.Playables;
 // - 밟기: StompAt부터 Monster_Stomp(0.9초)을 그 시각에 맞춰 재생, 발이 닿는 순간 쿵·흔들림·먼지.
 // - 층 이동(§113): 몸 앞에 선 마법진으로 걸어 들어가고, 다른 곳 마법진에서 걸어 나온다(GiantState.Sink 0→1 = 들어간 정도). 마녀가 도착하면(걷기 끝) 0.5초 동안 사라진다.
 // 동작은 Animator 컨트롤러 없이 PlayableGraph(Idle·Walk·Stomp 섞기)로 돌려 시각을 직접 정한다.
-public class GiantPresenter : MonoBehaviourPunCallbacks
+public class GiantPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     private const float VanishSeconds = 0.5f;
     private const float WeightSpeed = 6f;        // 동작 섞기(초당)
@@ -68,7 +69,22 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
         skin?.Destroy();
     }
 
-    public override void OnRoomPropertiesUpdate(Hashtable changed)
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnEnable()
+    {
+        base.OnEnable();
+        Net.State.RoomChanged += OnRoomStateChanged; // §115 S2
+    }
+
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        Net.State.RoomChanged -= OnRoomStateChanged; // §115 S2
+    }
+
+    // public override void OnRoomPropertiesUpdate(Hashtable changed)
+    private void OnRoomStateChanged(IReadOnlyDictionary<string, object> changed)
     {
         if (changed.ContainsKey(NetKeys.Giant)) ReadState();
     }
@@ -87,7 +103,7 @@ public class GiantPresenter : MonoBehaviourPunCallbacks
         }
         if (root == null && !Build()) { hasState = false; return; }
 
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         double walkStart = WitchTimeline.WalkStart(appearAt);
         double walkEnd = WitchTimeline.WalkEnd(appearAt);
         UpdateIntroPortal(now, appearAt);

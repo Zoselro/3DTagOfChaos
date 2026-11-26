@@ -1,5 +1,5 @@
-using Photon.Pun;
-using Photon.Realtime;
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine.SceneManagement;
 
 // 배경음 지휘(SoundPlan.md §3.3·S3). AudioRuntime이 소유하고 매 프레임 Tick을 부르면 0.25초마다 지금 상황을 모아
@@ -71,14 +71,14 @@ public class MusicDirector
     // 내 결과로 징글을 고른다. 탈출 판정은 결과 화면과 같은 기준(EscapeManager.HasEscaped — 방장이 쓴 탈출 상태, F-07).
     private static MusicId Jingle(GameResult result)
     {
-        Player local = PhotonNetwork.LocalPlayer;
+        NetPlayer local = NetPlayer.Local;
         bool localIsMonster = RoomState.IsLocalMonster();
         bool survivedOrEscaped = result == GameResult.EscapeEnded ? local != null && EscapeManager.HasEscaped(local.ActorNumber) : !RoomState.IsBroken(local);
         bool anyCookieEscaped = false; // 스파이의 로켓 탈출은 세지 않는다(결과 화면의 괴물 승리 기준과 같게)
         if (result == GameResult.EscapeEnded)
         {
             RoomState.TryGetIntArray(NetKeys.SpyActorNumbers, out int[] spies);
-            foreach (Player p in RoomState.Players)
+            foreach (NetPlayer p in RoomState.Players)
             {
                 if (RoomState.IsMonster(p.ActorNumber) || (spies != null && System.Array.IndexOf(spies, p.ActorNumber) >= 0)) continue;
                 if (EscapeManager.HasEscaped(p.ActorNumber)) { anyCookieEscaped = true; break; }

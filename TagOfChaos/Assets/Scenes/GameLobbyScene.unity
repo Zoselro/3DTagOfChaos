@@ -4238,9 +4238,9 @@ GameObject:
   - component: {fileID: 478262773}
   - component: {fileID: 478262772}
   - component: {fileID: 478262771}
-  - component: {fileID: 478262770}
   - component: {fileID: 478262775}
   - component: {fileID: 478262776}
+  - component: {fileID: 478262777}
   m_Layer: 0
   m_Name: MonsterManagers
   m_TagString: Untagged
@@ -4248,28 +4248,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &478262770
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 478262769}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: aa584fbee541324448dd18d8409c7a41, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ObservedComponentsFoldoutOpen: 1
-  Group: 0
-  prefixField: -1
-  Synchronization: 3
-  OwnershipTransfer: 0
-  observableSearch: 2
-  ObservedComponents: []
-  sceneViewId: 2
-  InstantiationId: 0
-  isRuntimeInstantiated: 0
 --- !u!114 &478262771
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4339,6 +4317,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6c5c11dc63bc56a44b79d693d47fa644, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &478262777
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 478262769}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ddbcdd1d1cfda040ae1f9d55e99c888, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  sceneId: 2
 --- !u!1 &478382258
 GameObject:
   m_ObjectHideFlags: 0
@@ -13511,10 +13502,10 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1603680380}
-  - component: {fileID: 1603680379}
   - component: {fileID: 1603680378}
   - component: {fileID: 1603680382}
   - component: {fileID: 1603680381}
+  - component: {fileID: 1603680383}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -13534,7 +13525,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 036b0332201ea214996e1cb36ae04344, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 1603680379}
+  pv: {fileID: 1603680383}
   InputFdChat: {fileID: 289572171}
   txtLogMsg: {fileID: 1855154143}
   chatFormat: '
@@ -13546,28 +13537,6 @@ MonoBehaviour:
   connectedFormat: '
 
     <color=#33ff33>[{0}] Connected</color>'
---- !u!114 &1603680379
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1603680377}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: aa584fbee541324448dd18d8409c7a41, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ObservedComponentsFoldoutOpen: 1
-  Group: 0
-  prefixField: -1
-  Synchronization: 3
-  OwnershipTransfer: 0
-  observableSearch: 2
-  ObservedComponents: []
-  sceneViewId: 1
-  InstantiationId: 0
-  isRuntimeInstantiated: 0
 --- !u!4 &1603680380
 Transform:
   m_ObjectHideFlags: 0
@@ -13595,7 +13564,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9bbcdb569b5a1c041a844f00c2665a0f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 1603680379}
+  pv: {fileID: 1603680383}
   confirmDialog: {fileID: 1240989584}
   leaveConfirmMessage: "\uB85C\uBE44\uB85C \uB098\uAC00\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?"
   leaveLogFormat: "\n<color=#ff0000>[{0}] \uBC29 \uB098\uAC10</color>"
@@ -13612,6 +13581,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   skipConfirmedMonster: 0
+--- !u!114 &1603680383
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1603680377}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ddbcdd1d1cfda040ae1f9d55e99c888, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  sceneId: 1
 --- !u!1 &1607338256
 GameObject:
   m_ObjectHideFlags: 0

@@ -1,16 +1,17 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
 
 // 참가자 목록(Request1009Plan.md §59 PL): 게임 맵에서 목록 키(기본 Tab, KeyAction.PlayerList)를 누르고 있는 동안만 보이고 떼면 숨는다.
 // 한 줄 = 닉네임 + 역할(괴물/쿠키) + 나·방장 표시. 상태(잡힘·탈출)는 보여 주지 않는다(사용자 결정).
 // 스파이는 쿠키로 보인다 — 본인 화면과 판이 끝나 공개된 뒤(RevealedSpies)에만 스파이 표시.
 // 보이는 동안에만, 사람이 들어오고 나가거나 방·플레이어 속성이 바뀔 때 다시 그린다(줄은 미리 만든 것을 재사용). 문구는 EscapeTextsSO.
-public class PlayerListHud : MonoBehaviourPunCallbacks
+public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     private const int MaxRows = 12;
     private const float Width = 620f, RowHeight = 46f, TitleHeight = 64f;
@@ -113,21 +114,39 @@ public class PlayerListHud : MonoBehaviourPunCallbacks
         if (visible && dirty) Refresh();
     }
 
-    public override void OnPlayerEnteredRoom(Player newPlayer) => dirty = true;
-    public override void OnPlayerLeftRoom(Player otherPlayer) => dirty = true;
-    public override void OnMasterClientSwitched(Player newMasterClient) => dirty = true;
-    public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps) => dirty = true;
-    public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged) => dirty = true;
+    public override void OnPlayerEnteredRoom(NetPlayer newPlayer) => dirty = true;
+    public override void OnPlayerLeftRoom(NetPlayer otherPlayer) => dirty = true;
+    public override void OnMasterClientSwitched(NetPlayer newMasterClient) => dirty = true;
+    // public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps) => dirty = true;
+    private void OnPlayerStateChanged(PlayerId targetPlayerId, IReadOnlyDictionary<string, object> changedProps) => dirty = true;
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnEnable()
+    {
+        base.OnEnable();
+        Net.State.PlayerChanged += OnPlayerStateChanged; // §115 S2
+        Net.State.RoomChanged += OnRoomStateChanged; // §115 S2
+    }
+
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        Net.State.PlayerChanged -= OnPlayerStateChanged; // §115 S2
+        Net.State.RoomChanged -= OnRoomStateChanged; // §115 S2
+    }
+
+    // public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged) => dirty = true;
+    private void OnRoomStateChanged(IReadOnlyDictionary<string, object> propertiesThatChanged) => dirty = true;
 
     private void Refresh()
     {
         dirty = false;
         EscapeTextsSO t = EscapeTextsSO.Current;
         rows.Clear();
-        int local = PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
+        int local = NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
         RoomState.TryGetIntArray(NetKeys.RevealedSpies, out int[] revealed);
         bool localSpy = RoomState.IsLocalSpy();
-        foreach (Player p in RoomState.Players)
+        foreach (NetPlayer p in RoomState.Players)
             rows.Add(new Row
             {
                 Actor = p.ActorNumber,

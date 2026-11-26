@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 마녀 연출(EscapePlan.md §1.2, §5.7, D38 → Request1009Plan.md §23). 맵 밖 멀리서 나타나 걸어와 맵을 내리친다. 시각은 모두 WitchTimeline.
 // - 나타나는 시각(WitchAppearAt)부터 3초 동안 알파 0 → 1로 서서히 나타나며 숙인 자세에서 일어선다(Rise).
@@ -150,7 +151,7 @@ public class WitchPresenter : MonoBehaviour
     {
         // 마녀가 오는 판(타임어택)에서 나타날 시각이 되었을 때만(남은 쿠키가 없으면 로켓만 떠나고 마녀는 없다, D10)
         WitchMode mode = WitchTimeline.Mode;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         if (mode == WitchMode.None || !WitchTimeline.TryGetAppearAt(out double appearAt) || now < appearAt)
         {
             if (model.gameObject.activeSelf) model.gameObject.SetActive(false);

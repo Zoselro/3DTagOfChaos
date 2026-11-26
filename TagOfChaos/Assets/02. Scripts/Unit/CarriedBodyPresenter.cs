@@ -1,4 +1,4 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 
 // 다른 쿠키에게 들린 몸을 모든 화면에서 드는 쪽 두 손 위에 놓는다(Request1009Plan.md §16.3).
@@ -47,7 +47,7 @@ public class CarriedBodyPresenter : MonoBehaviour
     {
         position = transform.position;
         rotation = transform.rotation;
-        PhotonView carrierView = PhotonView.Find(carrierViewId);
+        NetEntity carrierView = NetEntity.Find(carrierViewId);
         if (carrierView == null) return false;
         Transform carrier = carrierView.transform;
         Vector3 hands = CarryPose.HandsCenter(carrier, carrierView.GetComponent<Animator>());

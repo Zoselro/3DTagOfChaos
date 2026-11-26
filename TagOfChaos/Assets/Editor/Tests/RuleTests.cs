@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Photon.Pun;
 using UnityEditor;
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 네트워크·씬 없이 검증할 수 있는 게임 규칙의 EditMode 테스트(research.md §12 E10).
 // 오프라인 Play Mode 검증으로는 재현이 어려운 규칙(방장 정책, 인원별 수치, 키 수명 분류, 단계 해석, 직렬화 순서)을
@@ -170,7 +171,15 @@ public class RuleTests
         Assert.AreEqual(sceneOwnedTypes.Length, scriptGuids.Count, "Could not resolve every scene-core script.");
 
         var corePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/04. Prefabs/Scene/GameSceneCore.prefab");
-        int sceneViewCount = corePrefab.GetComponentsInChildren<Photon.Pun.PhotonView>(true).Length;
+        // int sceneViewCount = corePrefab.GetComponentsInChildren<Photon.Pun.PhotonView>(true).Length;
+        // §115 S4c: PhotonView → NetEntity. 장면 번호는 프리팹 자체에 들어 있다(장면 인스턴스 덮어쓰기 불필요) — 0이 아니고 겹치지 않아야 한다.
+        var coreIds = new HashSet<int>();
+        foreach (NetEntity entity in corePrefab.GetComponentsInChildren<NetEntity>(true))
+        {
+            Assert.IsTrue(entity.IsRoomView, $"{entity.name}: GameSceneCore NetEntity needs a non-zero sceneId.");
+            Assert.IsTrue(coreIds.Add(new SerializedObject(entity).FindProperty("sceneId").intValue), $"{entity.name}: duplicate sceneId.");
+        }
+        Assert.Greater(coreIds.Count, 0, "GameSceneCore must carry a NetEntity (chat/log messages).");
 
         // 개발용 PlayerTestScene은 빌드 목록에서 뺐다(2026-10-12) — 디스크에 있을 때만 함께 검사한다.
         var paths = new List<string>();
@@ -187,10 +196,10 @@ public class RuleTests
             // PUN은 프리팹 안의 PhotonView를 sceneViewId 0으로 되돌린다 — 씬 인스턴스가 0이 아닌 ID를 오버라이드로 가져야 한다.
             // GameSceneCore를 대상으로 한 오버라이드만 센다(테스트 씬에 직접 둔 캐릭터 프리팹 등 다른 PhotonView는 제외).
             // 0이면 실행 중 ViewID가 0이 되어 채팅 RPC가 실패했다(Bug-fix-plan.md §41 ㊶ 검증 중 발견).
-            var ids = new HashSet<string>();
-            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, $@"guid: {coreGuid}, type: 3}}\s*\n\s*propertyPath: sceneViewId\s*\n\s*value: (\d+)"))
-                if (m.Groups[1].Value != "0") ids.Add(m.Groups[1].Value);
-            Assert.AreEqual(sceneViewCount, ids.Count, $"{path}: every GameSceneCore PhotonView needs a unique non-zero sceneViewId override.");
+            // var ids = new HashSet<string>();
+            // foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, $@"guid: {coreGuid}, type: 3}}\s*\n\s*propertyPath: sceneViewId\s*\n\s*value: (\d+)"))
+            //     if (m.Groups[1].Value != "0") ids.Add(m.Groups[1].Value);
+            // Assert.AreEqual(sceneViewCount, ids.Count, $"{path}: every GameSceneCore PhotonView needs a unique non-zero sceneViewId override.");
             foreach (string guid in scriptGuids)
                 StringAssert.DoesNotContain($"m_Script: {{fileID: 11500000, guid: {guid}", text,
                     $"{path} serializes a scene-core component directly ({AssetDatabase.GUIDToAssetPath(guid)}). Edit GameSceneCore.prefab instead.");
@@ -250,14 +259,7 @@ public class RuleTests
 
     // ---- 캐릭터 동기화 직렬화(research.md §12 E1 — 공용 제네릭으로 바꿔도 순서·값이 같아야 기존 빌드와 호환) ----
 
-    // 쓰기 스트림의 버퍼는 PUN 내부(SetWriteStream, internal)에서만 설정되므로 테스트에서는 리플렉션으로 빈 버퍼를 넣는다.
-    private static PhotonStream CreateWriteStream()
-    {
-        var stream = new PhotonStream(true, null);
-        typeof(PhotonStream).GetField("writeData", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(stream, new List<object>());
-        return stream;
-    }
-
+    // §115 S4b: PhotonStream → 감싸는 층 NetWriter/NetReader(NetSyncLoop). 예전 시험은 아래 주석으로 남긴다.
     [Test]
     public void PlayerSync_RoundTripsStateAndCarryFlag()
     {
@@ -265,19 +267,17 @@ public class RuleTests
         try
         {
             go.transform.SetPositionAndRotation(new Vector3(1, 2, 3), Quaternion.Euler(0, 90, 0));
-            PhotonStream writer = CreateWriteStream();
+            var writer = new NetWriter(64);
             new PlayerNetworkSync().Write(writer, go.transform, PlayerMoveState.Dodge, true, 1007, 3, true);
+            Assert.AreEqual(12 + 16 + 4 + 1 + 4 + 1 + 1, writer.Length); // 위치·회전·상태 int + 들기·든 쪽·춤 번호(§44.9)·조준(§45.6)
 
-            object[] sent = writer.ToArray();
-            Assert.AreEqual(7, sent.Length); // + 춤 번호(§44.9) + 조준(§45.6)
-            Assert.AreEqual((int)PlayerMoveState.Dodge, sent[2]); // 상태는 int로 전송
-
-            var reader = new PhotonStream(false, sent);
+            var reader = new NetReader(writer.ToArray());
             var sync = new PlayerNetworkSync();
             var target = new GameObject("SyncTarget");
             try
             {
                 sync.Read(reader, target.transform);
+                Assert.AreEqual(0, reader.Remaining);
                 Assert.AreEqual(PlayerMoveState.Dodge, sync.RemoteState);
                 Assert.IsTrue(sync.RemoteIsCarrying);
                 Assert.AreEqual(1007, sync.RemoteCarrierViewId);
@@ -296,14 +296,69 @@ public class RuleTests
         var go = new GameObject("MonsterSyncTest");
         try
         {
-            PhotonStream writer = CreateWriteStream();
+            var writer = new NetWriter(64);
             new NetworkTransformSync<MonsterMoveState>().Write(writer, go.transform, MonsterMoveState.GrabKill);
             var sync = new NetworkTransformSync<MonsterMoveState>();
-            sync.Read(new PhotonStream(false, writer.ToArray()), go.transform);
+            sync.Read(new NetReader(writer.ToArray()), go.transform);
             Assert.AreEqual(MonsterMoveState.GrabKill, sync.RemoteState);
         }
         finally { Object.DestroyImmediate(go); }
     }
+
+    // // 쓰기 스트림의 버퍼는 PUN 내부(SetWriteStream, internal)에서만 설정되므로 테스트에서는 리플렉션으로 빈 버퍼를 넣는다.
+    // private static PhotonStream CreateWriteStream()
+    // {
+    //     var stream = new PhotonStream(true, null);
+    //     typeof(PhotonStream).GetField("writeData", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(stream, new List<object>());
+    //     return stream;
+    // }
+    //
+    // [Test]
+    // public void PlayerSync_RoundTripsStateAndCarryFlag()
+    // {
+    //     var go = new GameObject("SyncTest");
+    //     try
+    //     {
+    //         go.transform.SetPositionAndRotation(new Vector3(1, 2, 3), Quaternion.Euler(0, 90, 0));
+    //         PhotonStream writer = CreateWriteStream();
+    //         new PlayerNetworkSync().Write(writer, go.transform, PlayerMoveState.Dodge, true, 1007, 3, true);
+    //
+    //         object[] sent = writer.ToArray();
+    //         Assert.AreEqual(7, sent.Length); // + 춤 번호(§44.9) + 조준(§45.6)
+    //         Assert.AreEqual((int)PlayerMoveState.Dodge, sent[2]); // 상태는 int로 전송
+    //
+    //         var reader = new PhotonStream(false, sent);
+    //         var sync = new PlayerNetworkSync();
+    //         var target = new GameObject("SyncTarget");
+    //         try
+    //         {
+    //             sync.Read(reader, target.transform);
+    //             Assert.AreEqual(PlayerMoveState.Dodge, sync.RemoteState);
+    //             Assert.IsTrue(sync.RemoteIsCarrying);
+    //             Assert.AreEqual(1007, sync.RemoteCarrierViewId);
+    //             Assert.AreEqual(3, sync.RemoteDanceId);
+    //             Assert.IsTrue(sync.RemoteAiming);
+    //             Assert.AreEqual(new Vector3(1, 2, 3), target.transform.position); // 첫 수신은 스냅
+    //         }
+    //         finally { Object.DestroyImmediate(target); }
+    //     }
+    //     finally { Object.DestroyImmediate(go); }
+    // }
+    //
+    // [Test]
+    // public void MonsterSync_RoundTripsState()
+    // {
+    //     var go = new GameObject("MonsterSyncTest");
+    //     try
+    //     {
+    //         PhotonStream writer = CreateWriteStream();
+    //         new NetworkTransformSync<MonsterMoveState>().Write(writer, go.transform, MonsterMoveState.GrabKill);
+    //         var sync = new NetworkTransformSync<MonsterMoveState>();
+    //         sync.Read(new PhotonStream(false, writer.ToArray()), go.transform);
+    //         Assert.AreEqual(MonsterMoveState.GrabKill, sync.RemoteState);
+    //     }
+    //     finally { Object.DestroyImmediate(go); }
+    // }
 
     // ---- UI 배치(Bug-fix-plan.md §28 R2의 검사 도구를 회귀 테스트로) ----
 

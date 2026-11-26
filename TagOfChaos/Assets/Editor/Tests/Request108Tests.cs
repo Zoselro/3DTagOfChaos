@@ -63,7 +63,8 @@ public class Request108Tests
         StringAssert.Contains("NetSecurityRules.JudgeGrabClaim(claim.Monster, claim.Cookie, reach, maxHeight, claimAge,", grab);
         StringAssert.Contains("Clock.SenderNowStamp(monsterActor) + FutureSlackMs", grab);
         string history = File.ReadAllText(Path.Combine(root, "Core/PositionHistory.cs"));
-        StringAssert.Contains("SkewCorrectedClock.Shared.Sample(view.OwnerActorNr, PhotonNetwork.Time, sentAt)", history);
+        // StringAssert.Contains("SkewCorrectedClock.Shared.Sample(view.OwnerActorNr, PhotonNetwork.Time, sentAt)", history);
+        StringAssert.Contains("SkewCorrectedClock.Shared.Sample(view.OwnerActorNr, Net.Clock.Time, sentAt)", history); // §115 S1: 공용 시계는 감싸는 층(Net)
     }
 
     // ---------------- L1~L3 판 시작 값 ----------------

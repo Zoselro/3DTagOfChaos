@@ -1,7 +1,8 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
 
 // 대기실(GameLobbyScene)에서 호스트(시작 버튼 주인, RoomState.HostActor)가 ESC → 설정으로 여는 방 설정 창. 로비에서 방을 만들 때 고른 값(인원·스파이 수·
 // 지역, Request1009Plan.md §25.5 A — 마녀 타이머 칸은 §79에서 없앴다, 10분 고정)을 다시 바꾼다. 입력 칸은 로비와 같은 RoomSettingField(같은 허용 범위·경고)를 쓴다.
@@ -34,9 +35,9 @@ public class RoomSettingsMenu : MonoBehaviour
         gameObject.SetActive(true);
         UiSoundCues.WindowOpened();
         if (feedbackText != null) feedbackText.text = string.Empty;
-        if (!PhotonNetwork.InRoom) return;
+        if (!Net.Session.InRoom) return;
         // 지금 방의 값으로 채운다
-        if (playersField != null) playersField.SubmitText(PhotonNetwork.CurrentRoom.MaxPlayers.ToString());
+        if (playersField != null) playersField.SubmitText(Net.Lobby.RoomMaxPlayers.ToString());
         if (spyCountField != null) spyCountField.SubmitText(RoomState.SpyCount().ToString());
         if (regionField != null) regionField.SetCode(PhotonRegions.Current ?? PhotonRegions.Saved);
     }
@@ -50,15 +51,15 @@ public class RoomSettingsMenu : MonoBehaviour
     // 반영은 RoomSettingsAuthority가 한다(호스트 확인·범위 맞춤·방장에게 요청). 창을 연 뒤 호스트가 바뀌었으면 안내한다.
     private void Apply()
     {
-        if (!PhotonNetwork.InRoom) return;
-        Photon.Realtime.Room room = PhotonNetwork.CurrentRoom;
-        int players = playersField != null ? playersField.Value : room.MaxPlayers;
+        if (!Net.Session.InRoom) return;
+        // Photon.Realtime.Room room = PhotonNetwork.CurrentRoom; — §115 S7: 감싸는 층 방 정보
+        int players = playersField != null ? playersField.Value : TagOfChaos.Networking.Net.Lobby.RoomMaxPlayers;
         int spies = GameSettings.Current.SpiesFor(players); // §99.4
 
         string region = regionField != null ? regionField.Code : RoomSettingsAuthority.KeepRegion;
         RoomSettingsAuthority.Result result = RoomSettingsAuthority.Request(players, spies, region);
         if (result == RoomSettingsAuthority.Result.PlayersRaised && playersField != null)
-            playersField.SubmitText(Mathf.Max(players, room.PlayerCount).ToString());
+            playersField.SubmitText(Mathf.Max(players, NetPlayer.Count).ToString());
         if (result == RoomSettingsAuthority.Result.Applied)
         {
             UiSoundCues.Saved();

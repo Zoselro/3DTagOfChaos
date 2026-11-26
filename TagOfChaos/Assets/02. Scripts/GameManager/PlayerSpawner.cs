@@ -1,6 +1,7 @@
 using System.Collections;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 캐릭터 스폰 전담. GameManager.cs에서 분리됨(architecture-review.md §1.1).
 public class PlayerSpawner : MonoBehaviour
@@ -28,12 +29,12 @@ public class PlayerSpawner : MonoBehaviour
 
     private IEnumerator SpawnWhenInRoom()
     {
-        while (!PhotonNetwork.InRoom)
+        while (!Net.Session.InRoom)
             yield return null;
 
         if (skipConfirmedMonster && IsAlreadyMonster())
         {
-            Debug.Log($"[PlayerSpawner] Skip cookie spawn: local actor {PhotonNetwork.LocalPlayer.ActorNumber} is the monster.");
+            Debug.Log($"[PlayerSpawner] Skip cookie spawn: local actor {Net.Session.LocalSlot()} is the monster.");
             yield break; // 이미 괴물로 확정된 플레이어는 이 씬에서 쿠키를 스폰하지 않음
         }
 
@@ -44,10 +45,10 @@ public class PlayerSpawner : MonoBehaviour
     // 괴물이 아닌 사람을 입장 순서로 세어 차례대로. 시작 자리가 없는 씬(대기실 등)은 null(예전 PlayerSpawnPos).
     private static GameObject QuadrantSpawnPoint()
     {
-        if (!RoomState.IsInRoom() || PhotonNetwork.LocalPlayer == null) return null;
+        if (!RoomState.IsInRoom() || NetPlayer.Local == null) return null;
         int order = 0;
-        foreach (int actor in PhotonNetwork.CurrentRoom.Players.Keys)
-            if (actor < PhotonNetwork.LocalPlayer.ActorNumber && !RoomState.IsMonster(actor)) order++;
+        foreach (int actor in NetPlayer.Slots)
+            if (actor < Net.Session.LocalSlot() && !RoomState.IsMonster(actor)) order++;
         return SceneSpawnPoints.Find($"{QuadrantSpawnPrefix}{order % 4 + 1}");
     }
 
@@ -77,7 +78,8 @@ public class PlayerSpawner : MonoBehaviour
 
         Vector3 spawnPos = SpawnPositionFinder.FindClearPosition(spawnPointObj.transform.position, GameSettings.Current.CookieSpawnRange);
 
-        GameObject spawned = PhotonNetwork.Instantiate(PlayerPrefabName, spawnPos, Quaternion.identity, 0);
+        // GameObject spawned = PhotonNetwork.Instantiate(PlayerPrefabName, spawnPos, Quaternion.identity, 0);
+        GameObject spawned = NetEntities.Spawn(PlayerPrefabName, spawnPos, Quaternion.identity); // §115 S4c
 
         // Bug-fix-plan.md §9.4 진단 로그 — 스폰이 실제로 네트워크상 정상 등록되었는지(ViewID != 0)를
         // 각 클라이언트 콘솔에서 바로 확인할 수 있게 남겨둔다 — 실제 다중 클라이언트 테스트에서
@@ -85,14 +87,14 @@ public class PlayerSpawner : MonoBehaviour
         // "네트워크 전파 실패"로 명확히 구분할 수 있다.
         if (spawned != null)
         {
-            PhotonView spawnedView = spawned.GetComponent<PhotonView>();
+            NetEntity spawnedView = spawned.GetComponent<NetEntity>();
             Debug.Log($"[PlayerSpawner] Spawned cookie: ViewID={spawnedView.ViewID}, IsMine={spawnedView.IsMine}, " +
-                      $"IsRoomView={spawnedView.IsRoomView}, LocalActorNr={PhotonNetwork.LocalPlayer.ActorNumber}, " +
-                      $"IsMasterClient={PhotonNetwork.IsMasterClient}, RoomPlayerCount={PhotonNetwork.CurrentRoom.PlayerCount}");
+                      $"IsRoomView={spawnedView.IsRoomView}, LocalActorNr={Net.Session.LocalSlot()}, " +
+                      $"IsMasterClient={Net.Session.IsHost}, RoomPlayerCount={NetPlayer.Count}");
         }
         else
         {
-            Debug.LogWarning("[PlayerSpawner] PhotonNetwork.Instantiate returned null. Local instantiation failed.");
+            Debug.LogWarning("[PlayerSpawner] NetEntities.Spawn returned null. Local instantiation failed.");
         }
     }
 }

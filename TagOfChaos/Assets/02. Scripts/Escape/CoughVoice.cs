@@ -1,4 +1,4 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 
 // §109 C1 수색 폭탄 기침 소리를 그 사람의 캐릭터 목소리로. SearchBombFx는 "누구의 기침"만 묻는다.
@@ -19,7 +19,7 @@ public sealed class CharacterCoughVoice : ICoughVoice
 
     public SoundId For(Transform body)
     {
-        PhotonView view = body != null ? body.GetComponentInParent<PhotonView>() : null;
+        NetEntity view = body != null ? body.GetComponentInParent<NetEntity>() : null;
         if (view == null || view.Owner == null) return SoundId.Cough;
         return ForCharacter(PlayerSkinApplier.CharacterIndexOf(view.Owner));
     }

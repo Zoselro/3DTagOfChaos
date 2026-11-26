@@ -1,6 +1,8 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 부서지는 물체 상태 공유(Request1009Plan.md §66.3). EscapeManager.Start가 붙인다.
 // - 방장: Hit()로 맞은 횟수를 올리고, 바뀐 것을 모아 FlushSeconds마다 Room Prop NetKeys.Destruction에 쓴다.
@@ -41,7 +43,7 @@ public class DestructionNet : MonoBehaviour
     public bool Hit(int id, int hits = 1)
     {
         DestructibleUnit u = Catalog.Get(id);
-        if (!PhotonNetwork.IsMasterClient || u == null || hits <= 0) return false;
+        if (!Net.Session.IsHost || u == null || hits <= 0) return false;
         EnsureMaster();
         int level = DestructionState.Get(master, id);
         if (level >= u.HitsToBreak) return false;
@@ -66,7 +68,7 @@ public class DestructionNet : MonoBehaviour
             nextBounds = Time.unscaledTime + BoundsSeconds;
             Catalog.RefreshBounds();
         }
-        bool isMaster = PhotonNetwork.IsMasterClient;
+        bool isMaster = Net.Session.IsHost;
         if (isMaster != wasMaster)
         {
             wasMaster = isMaster;
@@ -76,7 +78,7 @@ public class DestructionNet : MonoBehaviour
         {
             nextFlush = Time.unscaledTime + FlushSeconds;
             dirty = false;
-            AuthorityProps.SetRoom(new Hashtable { { NetKeys.Destruction, (byte[])master.Clone() } });
+            AuthorityProps.SetRoom(new NetProps { { NetKeys.Destruction, (byte[])master.Clone() } });
         }
         ReadRoom();
     }

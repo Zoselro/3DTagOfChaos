@@ -1,8 +1,9 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using TagOfChaos.Networking;
 
 // Request1009Plan.md §108 L1~L3 — 판 시작 값(시작 버튼 때 방장이 한 번에 쓰는 방 속성)을 맵에서 읽는 규칙.
 // 방장은 값을 쓴 직후 맵을 열어, 서버가 돌려주기 전(메시지 큐도 로딩 중 멈춤)에 맵이 값을 찾으면 비어 있었다 → 하늘 빵집 배치를 방장만 따로 뽑았다
@@ -33,8 +34,8 @@ public sealed class MapLayoutRequirement : RoomKeyRequirement
     // 이전 방장이 배치를 쓰기 전에 튕겼다: 새 방장이 뽑아 쓰고, 기다리던 모두가 이 값을 따른다.
     public override bool TryFillAsMaster()
     {
-        if (!PhotonNetwork.IsMasterClient || IsPresent()) return false;
-        AuthorityProps.SetRoom(new Hashtable { { NetKeys.MapLayout, MapLayout.Roll(new System.Random()) } });
+        if (!Net.Session.IsHost || IsPresent()) return false;
+        AuthorityProps.SetRoom(new NetProps { { NetKeys.MapLayout, MapLayout.Roll(new System.Random()) } });
         Debug.LogWarning("[RoundStart] Map layout was missing — the master rolled a new one for everyone.");
         return true;
     }
@@ -51,7 +52,7 @@ public static class RoundStartValues
     public static readonly MapLayoutRequirement Layout = new MapLayoutRequirement();
 
     // 오프라인 개발 방·방 밖(에디터 시험)은 기다리지 않는다.
-    public static bool Exempt => !DebugForceWait && (PhotonNetwork.OfflineMode || !RoomState.IsInRoom());
+    public static bool Exempt => !DebugForceWait && (Net.Session.IsOffline || !RoomState.IsInRoom());
 
     // 재현 도구(§108 L4, 에디터 전용): 오프라인 방에서도 온라인처럼 기다리게 한다(SessionState "RoundStart.ForceWait").
 #if UNITY_EDITOR

@@ -1,7 +1,9 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 대기실(GameLobbyScene)의 목소리 녹음(§25.3.1 R2, §26 H11). 판이 시작되기 전까지 몇 번이든 다시 녹음할 수 있고 마지막 녹음을 쓴다.
 // §109 R4: "목소리 녹음(5초)" 버튼은 없앴다 — 손에 든 접착 녹음기로 왼쪽 클릭을 누르고 있는 동안 녹음한다(LobbyToolHolder, R8).
@@ -145,8 +147,8 @@ public class VoiceRecorderPanel : MonoBehaviour
 
     private void Listen()
     {
-        if (VoiceRecordingSession.IsRecording || !VoiceStore.HasLocal || PhotonNetwork.LocalPlayer == null) return;
-        AudioClip clip = VoiceStore.ClipFor(PhotonNetwork.LocalPlayer.ActorNumber);
+        if (VoiceRecordingSession.IsRecording || !VoiceStore.HasLocal || NetPlayer.Local == null) return;
+        AudioClip clip = VoiceStore.ClipFor(Net.Session.LocalSlot());
         if (clip == null) return;
         preview.clip = clip;
         preview.Play();
@@ -198,8 +200,8 @@ public class VoiceRecorderPanel : MonoBehaviour
         var samples = new float[VoiceStore.SampleRate];
         for (int i = 0; i < samples.Length; i++) samples[i] = 0.2f * Mathf.Sin(i * 0.15f);
         VoiceStore.SetLocal(samples);
-        if (PhotonNetwork.LocalPlayer != null)
-            PhotonNetwork.LocalPlayer.SetCustomProperties(new ExitGames.Client.Photon.Hashtable { { NetKeys.HasVoice, true } });
+        if (NetPlayer.Local != null)
+            Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.HasVoice, true } });
         if (instance != null) instance.ShowIdle();
     }
 }

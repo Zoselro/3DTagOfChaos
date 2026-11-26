@@ -1,9 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
 
 // 탈출 모드 화면 표시(EscapePlan.md §1.9, §1.11). 프리팹 없이 코드로 만든다(맵 씬마다 EscapeManager가 하나 만든다).
 // - 오른쪽 위: 건물 4곳 상태(Request1009Plan.md §25.5 P) — 쿠키: 재료 그림·이름·게이지, 스파이: "?"·가동 여부(+ 로켓 수리), 괴물: 가동 여부.
@@ -101,7 +102,7 @@ public class EscapeHud : MonoBehaviour
         {
             StolenNotice n = pendingStolen[i];
             EscapeState state = manager.State;
-            StolenNotice.Decision d = n.Decide(PhotonNetwork.Time, state != null && n.ItemIndex >= 0 && n.ItemIndex < state.Items.Count ? state.Items[n.ItemIndex].Loc : ItemLocation.Held);
+            StolenNotice.Decision d = n.Decide(Net.Clock.Time, state != null && n.ItemIndex >= 0 && n.ItemIndex < state.Items.Count ? state.Items[n.ItemIndex].Loc : ItemLocation.Held);
             if (d == StolenNotice.Decision.Wait) continue;
             pendingStolen.RemoveAt(i);
             if (d == StolenNotice.Decision.Cancel) continue;
@@ -253,12 +254,12 @@ public class EscapeHud : MonoBehaviour
 
         // 마녀 타이머는 등장 연출이 끝난 뒤부터 보인다 — 그 순간 정확히 타이머 값부터 센다(§25 결정 1)
         bool timeAttack = RoomState.TryGetDouble(NetKeys.TimeAttackEndTime, out double end) && GamePhaseState.Current == GamePhase.TimeAttack
-                          && WitchTimeline.TryGetAppearAt(out double appearAt) && PhotonNetwork.Time >= WitchTimeline.WalkStart(appearAt);
+                          && WitchTimeline.TryGetAppearAt(out double appearAt) && Net.Clock.Time >= WitchTimeline.WalkStart(appearAt);
         if (timeAttackShown && !timeAttack) { board.Clear(NoticeLaneKind.Timer, instant: true); lastTimeAttackSeconds = -1; }
         timeAttackShown = timeAttack;
         if (timeAttack)
         {
-            int seconds = Mathf.Max(0, Mathf.CeilToInt((float)(end - PhotonNetwork.Time)));
+            int seconds = Mathf.Max(0, Mathf.CeilToInt((float)(end - Net.Clock.Time)));
             if (seconds != lastTimeAttackSeconds)
             {
                 if (lastTimeAttackSeconds >= 0) UiSoundCues.CountdownTick(seconds); // 타임어택 마지막 10초
@@ -335,7 +336,7 @@ public class EscapeHud : MonoBehaviour
         RefreshHotbar();
         EscapeState s = manager.State;
         entries.Clear();
-        if (s != null) ViewForLocal().Fill(s, PhotonNetwork.Time, entries);
+        if (s != null) ViewForLocal().Fill(s, Net.Clock.Time, entries);
         for (int i = 0; i < rows.Count; i++)
         {
             bool show = i < entries.Count;
@@ -357,9 +358,9 @@ public class EscapeHud : MonoBehaviour
     public static string CookieCaughtText(EscapeTextsSO t, string actorText)
     {
         string name = actorText;
-        if (int.TryParse(actorText, out int actor) && PhotonNetwork.CurrentRoom != null)
+        if (int.TryParse(actorText, out int actor) && Net.Session.InRoom)
         {
-            Photon.Realtime.Player p = PhotonNetwork.CurrentRoom.GetPlayer(actor);
+            NetPlayer p = NetPlayer.Find(actor);
             if (p != null) name = string.IsNullOrEmpty(p.NickName) ? "#" + actor : p.NickName;
         }
         string format = !KoreanText.EndsWithHangul(name) ? t.cookieCaughtOther

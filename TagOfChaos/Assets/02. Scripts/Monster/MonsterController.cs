@@ -1,6 +1,7 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 using UnityEngine.Serialization;
+using TagOfChaos.Networking;
 
 // 괴물 전용 이동 컨트롤러(GameRule.md §6.2). 시점은 1인칭(MonsterFirstPersonCamera, 몸은 카메라의 수평 방향을
 // 바라봄)과 3인칭(쿠키와 같은 Camera_Ctrl 궤도 카메라, 몸은 이동 방향을 바라봄) 두 가지를 모두 지원하고,
@@ -9,10 +10,10 @@ using UnityEngine.Serialization;
 //
 // 이동 방식은 Rigidbody 물리 기반으로 확정됨(사용자 확인, GameRule.md v3.4) — HideOrSeekPlayer.cs와
 // 동일한 패턴(로컬만 실제 물리 시뮬레이션, 원격은 isKinematic)을 그대로 따른다.
-public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IGameCharacter
+public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnable, IGameCharacter, INetRpcTarget, INetSyncTarget
 
 {
-    [SerializeField] private PhotonView pv;
+    [SerializeField] private NetEntity pv;
     [SerializeField] private Transform eyeSocket; // 3인칭 카메라 시선 높이 기준(머리 안쪽 지점)
     [SerializeField] private float cameraTargetHeight = 2.2f; // eyeSocket이 비어 있을 때만 쓰는 대체값
     [SerializeField] private float cameraDistance = 4.5f;
@@ -126,7 +127,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
 
     // IGameCharacter — 관전·카메라가 캐릭터 종류를 몰라도 되도록 하는 공통 계약(research.md §12 E1).
     public CharacterRole Role => CharacterRole.Monster;
-    public PhotonView View => pv;
+    public NetEntity View => pv;
     public bool IsSpectatable => true;
     public bool CanInteract => !IsGrabKilling && !IsTentacleDashing && !IsStunned && !IsSlamming; // 처형·돌진 연출·기절·내려찍기 중에는 상호작용 불가
 
@@ -145,10 +146,10 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
 
     // 술래 본인(MonsterSlamAction)이 부른다 — 모두의 화면에서 같은 동작(높이 섞기 포함)
     public void BeginSlam(Vector3 stand, Vector3 target, float blend, bool finalBlow) =>
-        pv.RPC(nameof(SlamStart), RpcTarget.All, stand, target, blend, finalBlow);
+        NetRpc.ToAll(pv.ViewID, OpSlamStart, stand, target, blend, finalBlow); // §115 S4a
 
-    [PunRPC]
-    private void SlamStart(Vector3 stand, Vector3 target, float blend, bool finalBlow, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void SlamStart(Vector3 stand, Vector3 target, float blend, bool finalBlow, NetRpcInfo info)
     {
         if (info.Sender != null && pv.Owner != null && info.Sender.ActorNumber != pv.Owner.ActorNumber) return; // 주인만
         if (animator != null) animator.SetFloat(SlamHeightHash, Mathf.Clamp01(blend));
@@ -186,14 +187,33 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     private StunReceiver stun; // 도구에 맞아 기절(EscapePlan.md §1.8, D24 — 괴물은 세 도구 모두에 기절)
     public bool IsStunned => stun != null && stun.IsStunned;
 
+    // §115 S4a: 감싸는 층 개체 메시지 동작 번호(예전 RPC 이름 자리)
+    private const byte OpSlamStart = 1;
+    private const byte OpDashIntent = 2;
+    private const byte OpDashStarted = 3;
+    private const byte OpDashEnd = 4;
+
+    void INetRpcTarget.OnNetRpc(byte op, object[] a, in NetRpcInfo info)
+    {
+        switch (op)
+        {
+            case OpSlamStart: SlamStart((Vector3)a[0], (Vector3)a[1], (float)a[2], (bool)a[3], info); break;
+            case OpDashIntent: DashIntent((Vector3)a[0], (Vector3)a[1], (double)a[2], info); break;
+            case OpDashStarted: DashStarted((double)a[0], info); break;
+            case OpDashEnd: DashEnd((Vector3)a[0], info); break;
+        }
+    }
+
     private void OnEnable()
     {
         CharacterRegistry.Register(this);
+        NetSync.Register(this); // §115 S4b
     }
 
     private void OnDisable()
     {
         CharacterRegistry.Unregister(this);
+        NetSync.Unregister(this); // §115 S4b
     }
 
     private void Awake()
@@ -227,10 +247,11 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     // 괴물은 방장이 지우고, 다른 화면은 숨긴다(AuditFixPlan.md §2 — 가짜 괴물로 처형을 보내는 경로 차단). 오프라인 시험은 제외.
     private bool RejectIfNotMonster()
     {
-        if (PhotonNetwork.OfflineMode || !RoomState.IsInRoom() || pv == null || pv.Owner == null || !RoomState.HasMonster()) return false;
+        if (Net.Session.IsOffline || !RoomState.IsInRoom() || pv == null || pv.Owner == null || !RoomState.HasMonster()) return false;
         if (RoomState.IsMonster(pv.Owner.ActorNumber)) return false;
         Debug.LogWarning($"[MonsterController] Actor {pv.Owner.ActorNumber} is not a monster but owns a monster character. Removing it.");
-        if (PhotonNetwork.IsMasterClient) PhotonNetwork.Destroy(gameObject);
+        // if (Net.Session.IsHost) PhotonNetwork.Destroy(gameObject);
+        if (Net.Session.IsHost) NetEntities.Despawn(gameObject); // §115 S4c
         else gameObject.SetActive(false);
         return true;
     }
@@ -296,7 +317,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
         {
             // 예고한 돌진의 이동이 끝났다(다 감·벽·닿음·취소) — 다른 화면이 여기서 멈추게 알린다(§70.2.5 D6).
             dashIntentOpen = false;
-            pv.RPC(nameof(DashEnd), RpcTarget.Others, rb.position);
+            NetRpc.ToOthers(pv.ViewID, OpDashEnd, rb.position); // §115 S4a
         }
 
         if (IsGrabKilling)
@@ -333,7 +354,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
             {
                 if (passThrough != null) passThrough.Begin(rb.position, dashWindupForward, GameSettings.Current.TentacleDashDistance, bodyRadius, bodyHeight);
                 // 실제로 출발했다고 늘 알린다(§71 C1) — 다른 화면은 이것을 받은 뒤에만 길을 따라 움직인다(준비 중 기절·잡기로 취소되면 움직이지 않음).
-                if (dashIntentOpen) pv.RPC(nameof(DashStarted), RpcTarget.All, System.Math.Max(NetAuthority.Time, dashMoveStartsAt));
+                if (dashIntentOpen) NetRpc.ToAll(pv.ViewID, OpDashStarted, System.Math.Max(NetAuthority.Time, dashMoveStartsAt)); // §115 S4a
 
                 tentacleDashAnimRemaining = Mathf.Max(tentacleDashAnimDuration, GameSettings.Current.TentacleDashDuration);
                 dashRecoverAt = -1f;
@@ -357,7 +378,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
             tentacleDashAnimRemaining = 0f;
         }
 
-        if (PhotonNetwork.Time < WarpLockedUntil)
+        if (Net.Clock.Time < WarpLockedUntil)
         {
             // §90 T2 벽장 안에서 문이 열리기를 기다린다
             moveInput = Vector3.zero;
@@ -386,7 +407,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
             // 돌진 예고(§70.2.5 D1): 준비 자세(0.35초)가 지연보다 길어, 출발 전에 방장과 모든 화면이 돌진 길을 안다.
             dashIntentOpen = true;
             dashMoveStartsAt = NetAuthority.Time + DashWindupSeconds;
-            pv.RPC(nameof(DashIntent), RpcTarget.All, rb.position, dashWindupForward, dashMoveStartsAt);
+            NetRpc.ToAll(pv.ViewID, OpDashIntent, rb.position, dashWindupForward, dashMoveStartsAt); // §115 S4a
             moveInput = Vector3.zero;
             ChangeState(MonsterMoveState.TentacleDashWindup);
         }
@@ -542,8 +563,8 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     private const float RemoteDashCatchUp = 1.5f;   // 받은 위치가 끝 자리에 이만큼 가까워지면 평소 보간으로 돌아간다(m)
 
     // 준비 자세가 시작됐다: 시작 위치·방향·출발 시각. 모든 화면이 적어 두고(방장은 검사), 원격 화면은 출발 시각부터 그 길을 따라 그린다.
-    [PunRPC]
-    private void DashIntent(Vector3 start, Vector3 direction, double moveStartsAt, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void DashIntent(Vector3 start, Vector3 direction, double moveStartsAt, NetRpcInfo info)
     {
         if (pv == null || info.Sender == null || info.Sender != pv.Owner) return;
         direction.y = 0f;
@@ -566,8 +587,8 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     }
 
     // 예고보다 늦게 출발했다(본인 → 모두): 출발 시각만 옮긴다(1초 안까지).
-    [PunRPC]
-    private void DashStarted(double actualStart, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void DashStarted(double actualStart, NetRpcInfo info)
     {
         if (pv == null || info.Sender == null || info.Sender != pv.Owner) return;
         MonsterDashLedger.Delay(pv.ViewID, actualStart); // 늦었으면 판정 창을 옮긴다(늦지 않았으면 그대로)
@@ -579,8 +600,8 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     }
 
     // 돌진 이동이 끝난 자리(본인 → 다른 화면).
-    [PunRPC]
-    private void DashEnd(Vector3 position, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void DashEnd(Vector3 position, NetRpcInfo info)
     {
         if (pv == null || pv.IsMine || info.Sender == null || info.Sender != pv.Owner || !remoteDash.IsValid) return;
         if (!remoteDashConfirmed) { remoteDash = default; return; } // 출발하지 않고 취소됐다(기절·잡기)
@@ -766,14 +787,18 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
         StateChanged?.Invoke(old, newState);
     }
 
-    public void OnPhotonSerializeView(PhotonStream stream, PhotonMessageInfo info)
+    // public void OnPhotonSerializeView(PhotonStream stream, PhotonMessageInfo info) — §115 S4b: 아래 INetSyncTarget(NetSyncLoop)로 옮김
+
+    // §115 S4b 위치·상태 동기화(주인만 쓰고, 주인이 보낸 것만 받는다)
+    int INetSyncTarget.SyncId => pv != null ? pv.ViewID : 0;
+    bool INetSyncTarget.SyncOwned => pv != null && pv.IsMine;
+    int INetSyncTarget.SyncOwnerSlot => pv != null ? pv.OwnerActorNr : 0;
+
+    void INetSyncTarget.WriteSync(NetWriter writer) => networkSync.Write(writer, transform, currentState);
+
+    void INetSyncTarget.ReadSync(NetReader reader, double sentAt)
     {
-        if (stream.IsWriting)
-            networkSync.Write(stream, transform, currentState);
-        else
-        {
-            networkSync.Read(stream, transform);
-            PositionHistory.RecordRemote(pv.ViewID, info.SentServerTime, networkSync.RemotePosition); // 방장: 패킷 기준 기록(§70.2.5 D4)
-        }
+        networkSync.Read(reader, transform);
+        PositionHistory.RecordRemote(pv.ViewID, sentAt, networkSync.RemotePosition); // 방장: 패킷 기준 기록(§70.2.5 D4)
     }
 }

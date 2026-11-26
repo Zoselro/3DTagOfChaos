@@ -1707,10 +1707,10 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8281991385904799554}
-  - component: {fileID: 1656112787983422565}
   - component: {fileID: 7854469721931818293}
   - component: {fileID: 2409439422615776468}
   - component: {fileID: 8415509958961991961}
+  - component: {fileID: 5575754396650649288}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -1733,28 +1733,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 8451625545258373567}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1656112787983422565
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3690434449916584486}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: aa584fbee541324448dd18d8409c7a41, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ObservedComponentsFoldoutOpen: 1
-  Group: 0
-  prefixField: 0
-  Synchronization: 3
-  OwnershipTransfer: 0
-  observableSearch: 2
-  ObservedComponents: []
-  sceneViewId: 0
-  InstantiationId: 0
-  isRuntimeInstantiated: 0
 --- !u!114 &7854469721931818293
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1767,7 +1745,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 036b0332201ea214996e1cb36ae04344, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 1656112787983422565}
+  pv: {fileID: 5575754396650649288}
   InputFdChat: {fileID: 5791630891273520054}
   txtLogMsg: {fileID: 8800032250260124332}
   chatFormat: '
@@ -1804,11 +1782,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9bbcdb569b5a1c041a844f00c2665a0f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pv: {fileID: 1656112787983422565}
+  pv: {fileID: 5575754396650649288}
   confirmDialog: {fileID: 2487863755707203770}
   leaveConfirmMessage: "\uAC8C\uC784\uC774 \uC9C4\uD589\uC911\uC785\uB2C8\uB2E4.
     \uB098\uAC00\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?"
   leaveLogFormat: "\n<color=#ff0000>[{0}] \uBC29 \uB098\uAC10</color>"
+--- !u!114 &5575754396650649288
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3690434449916584486}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ddbcdd1d1cfda040ae1f9d55e99c888, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  sceneId: 1
 --- !u!1 &4051733762240161121
 GameObject:
   m_ObjectHideFlags: 0

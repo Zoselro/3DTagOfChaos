@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // AI 하나의 모습: 방장이 정한 경로(DecoyRoute, Room Prop "DR_<id>")를 모든 화면이 같은 시각으로 따라간다(Request1009Plan.md §44.5).
 // 걷기·달리기·서기·춤을 진짜 쿠키와 같은 Animator 상태로 틀고, 달릴 때 진짜 쿠키와 같은 발소리를 낸다(괴물이 소리로 구별하지 못하게).
@@ -86,7 +87,7 @@ public class DecoyView : MonoBehaviour
     public void RequestCatch()
     {
         requestedAt = Time.unscaledTime;
-        manager.Request(EscapeOp.DecoyCatch, id, PhotonNetwork.ServerTimestamp, RoutePosition); // 본 순간의 경로 위치·시각(§46.2 GK4, §71 A2)
+        manager.Request(EscapeOp.DecoyCatch, id, Net.Clock.Stamp, RoutePosition); // 본 순간의 경로 위치·시각(§46.2 GK4, §71 A2)
     }
 
     // 상태가 바뀔 때: 경로가 없는 AI만 상태의 자리에 놓는다(경로가 있으면 Tick이 따라간다).

@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 헬리콥터 모자 비행(Request1009Plan.md §25.5 H, §25.3.1 R6·S3). 쿠키 캐릭터(스파이 포함)마다 붙고, 상태의 Flights에 내 번호가 있으면 난다.
 // - 모든 화면: 머리에 무지개 모자 + 도는 프로펠러.
@@ -56,7 +57,7 @@ public class HatFlight : MonoBehaviour
         if (propeller != null && flying) propeller.Rotate(spinAxis, 900f * Time.deltaTime, Space.Self);
         if (!flying || !cookie.IsMine) return;
 
-        float since = (float)(PhotonNetwork.Time - s.Flights[f].StartAt);
+        float since = (float)(Net.Clock.Time - s.Flights[f].StartAt);
         float y = startY + Mathf.Min(CruiseHeight, since * RiseSpeed);
         Vector3 p = transform.position;
         if (since * RiseSpeed >= CruiseHeight)

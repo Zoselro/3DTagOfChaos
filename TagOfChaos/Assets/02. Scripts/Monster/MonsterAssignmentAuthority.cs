@@ -1,9 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 마스터 전용 — 가마솥 선착순 신청 확정(GameRule.md §2.1). 괴물은 가마솥에 들어간 사람만 된다(인원표상 괴물이 2명이면
 // 두 사람이 각각 들어가야 한다).
@@ -11,7 +12,8 @@ using UnityEngine;
 //
 // 뽑는 괴물 수는 인원표(GameSettings.MonsterCountFor)를 따른다. MonsterActorNumbers 배열을 채우는 방식이라
 // 인원이 늘어 괴물이 여럿이어도 같은 코드로 동작한다(Bug-fix-plan.md §27 확장성).
-public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCallback
+// public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCallback
+public class MonsterAssignmentAuthority : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     // 온라인에서는 SetCustomProperties가 서버 응답 전까지 로컬 캐시에 반영되지 않는다(PUN 기본
     // BroadcastPropsChangeToAll=true). 그래서 목록은 캐시가 아니라 방장이 마지막으로 보낸 목록(MonsterRoster.Current)에서
@@ -23,13 +25,30 @@ public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCal
     private readonly List<(int actor, double enteredAt)> claims = new List<(int, double)>();
     private float decideAt = -1f;
 
-    public void OnEvent(EventData photonEvent)
+    // §115 S1: 예전 IOnEventCallback.OnEvent 자리 — 감싸는 층(Net)으로 받는다
+    private NetEventListener netEvents;
+
+    public override void OnEnable()
     {
-        if (photonEvent.Code != NetEventCodes.ClaimMonster) return;
-        if (!PhotonNetwork.IsMasterClient) return;
+        base.OnEnable();
+        if (netEvents == null) netEvents = new NetEventListener(OnNetEvent, NetEventCodes.ClaimMonster);
+        netEvents.Enable();
+    }
+
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        if (netEvents != null) netEvents.Disable();
+    }
+
+    // public void OnEvent(EventData photonEvent)
+    private void OnNetEvent(NetEvent netEvent)
+    {
+        if (netEvent.Code != NetEventCodes.ClaimMonster) return;
+        if (!Net.Session.IsHost) return;
         // 지원자는 이벤트를 보낸 사람이다 — 내용에 담긴 번호를 믿으면 조작된 클라이언트가 남을 괴물로 지원시킬 수 있었다(F-06).
-        int claimantActorNumber = photonEvent.Sender > 0 ? photonEvent.Sender
-            : PhotonNetwork.OfflineMode && PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
+        int claimantActorNumber = netEvent.Sender > 0 ? netEvent.Sender
+            : Net.Session.IsOffline && NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
         if (claimantActorNumber <= 0) return;
         // 정원 미달이면 거절한다 — 가마솥(클라이언트)도 거르지만, 정원이 찬 순간 누가 나가는 경합까지 마스터가 최종 거부한다(Bug-fix-plan.md §30.2 C).
         if (!RoomState.IsRoomFull())
@@ -44,8 +63,8 @@ public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCal
             Answer(claimantActorNumber, ClaimOutcome.NotAtCauldron);
             return;
         }
-        double now = PhotonNetwork.Time;
-        double entered = photonEvent.CustomData is object[] d && d.Length > 1 && d[1] is double at ? at : now;
+        double now = Net.Clock.Time;
+        double entered = netEvent.Data is object[] d && d.Length > 1 && d[1] is double at ? at : now;
         if (double.IsNaN(entered) || entered > now) entered = now; // 미래 시각은 믿지 않는다
         for (int i = 0; i < claims.Count; i++)
             if (claims[i].actor == claimantActorNumber) return; // 다시 보낸 신청(§71 L4) — 이미 모으는 중
@@ -58,7 +77,7 @@ public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCal
     {
         decideAt = -1f;
         claims.Sort((a, b) => a.enteredAt.CompareTo(b.enteredAt));
-        int capacity = GameSettings.Current.MonsterCountFor(PhotonNetwork.CurrentRoom.PlayerCount);
+        int capacity = GameSettings.Current.MonsterCountFor(NetPlayer.Count);
         int[] roster = MonsterRoster.Current();
         bool changed = false;
         foreach (var claim in claims)
@@ -83,8 +102,9 @@ public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCal
     private static void Answer(int actor, ClaimOutcome outcome)
     {
         // 오프라인 방은 대상 지정(TargetActors)을 무시하므로 모두에게(혼자뿐)
-        var options = PhotonNetwork.OfflineMode ? new RaiseEventOptions { Receivers = ReceiverGroup.All } : new RaiseEventOptions { TargetActors = new[] { actor } };
-        PhotonNetwork.RaiseEvent(NetEventCodes.ClaimResult, (byte)outcome, options, SendOptions.SendReliable);
+        // var options = PhotonNetwork.OfflineMode ? new RaiseEventOptions { Receivers = ReceiverGroup.All } : new RaiseEventOptions { TargetActors = new[] { actor } };
+        // PhotonNetwork.RaiseEvent(NetEventCodes.ClaimResult, (byte)outcome, options, SendOptions.SendReliable);
+        NetEvents.ToPlayer(actor, NetEventCodes.ClaimResult, (byte)outcome); // §115 S1
     }
 
     // 지원자의 캐릭터가 가마솥 근처인지. §71 L2: 방장 화면의 지금 위치뿐 아니라 받은 위치 기록(최근 RecentSeconds초)도 본다 —
@@ -110,13 +130,13 @@ public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCal
         Vector3 newest = track.NewestPoint;
         Vector3 center = new Vector3(b.center.x, newest.y, b.center.z);
         float radius = Mathf.Max(b.extents.x, b.extents.z);
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         return track.TryMinDistance(center, now - RecentSeconds, now, newest, out float off) && off <= radius + CauldronReachSlack;
     }
 
     private void Update()
     {
-        if (!PhotonNetwork.IsMasterClient || !RoomState.IsInRoom())
+        if (!Net.Session.IsHost || !RoomState.IsInRoom())
         {
             claims.Clear();
             decideAt = -1f;
@@ -129,16 +149,16 @@ public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCal
     // 대기실에서 괴물이 나가면 그 사람만 목록에서 빼고, 모자란 자리는 가마솥으로 다시 뽑는다(Bug-fix-plan.md
     // §24.4). 그러지 않으면 떠난 사람이 괴물로 남은 채 시작 버튼이 활성화돼 괴물 없는 판이 시작됐다.
     // (GameScene에서의 이탈은 RoomLifecycleWatcher가 처리한다.)
-    public override void OnPlayerLeftRoom(Player otherPlayer)
+    public override void OnPlayerLeftRoom(NetPlayer otherPlayer)
     {
-        if (!PhotonNetwork.IsMasterClient) return;
+        if (!Net.Session.IsHost) return;
         int[] monsters = MonsterRoster.Current();
         if (!monsters.Contains(otherPlayer.ActorNumber)) return;
 
         // 지금 방에 남은 사람과의 교집합 — 응답 전에 두 번째 괴물이 나가도 둘 다 빠진다(F-04).
-        int[] remaining = MonsterRoster.Remaining(monsters, PhotonNetwork.CurrentRoom.Players.Keys);
+        int[] remaining = MonsterRoster.Remaining(monsters, NetPlayer.Slots);
         Debug.Log($"[MonsterAssignment] Monster (actor {otherPlayer.ActorNumber}) left the lobby. Remaining monsters: {remaining.Length}. Selection restarts for missing seats.");
-        AuthorityProps.SetRoom(new Hashtable
+        AuthorityProps.SetRoom(new NetProps
         {
             { NetKeys.MonsterActorNumbers, remaining.Length > 0 ? remaining : null },
         });
@@ -160,7 +180,7 @@ public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCal
         if (resetRequested) return true;
 
         resetRequested = true;
-        AuthorityProps.SetRoom(new Hashtable
+        AuthorityProps.SetRoom(new NetProps
         {
             { NetKeys.MonsterActorNumbers, null },
         });
@@ -172,7 +192,7 @@ public class MonsterAssignmentAuthority : MonoBehaviourPunCallbacks, IOnEventCal
     {
         if (monsterActorNumbers.Length == 0) return;
 
-        var props = new Hashtable
+        var props = new NetProps
         {
             { NetKeys.MonsterActorNumbers, monsterActorNumbers },
         };

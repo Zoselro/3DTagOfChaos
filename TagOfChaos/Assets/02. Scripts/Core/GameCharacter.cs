@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 
 // 캐릭터 공통 계약(research.md §12 E1). 관전·카메라·목록 조회가 캐릭터 종류(쿠키/괴물)를 직접 알지 않고
@@ -22,7 +22,7 @@ public interface ICameraFollowTarget
 public interface IGameCharacter : ICameraFollowTarget
 {
     CharacterRole Role { get; }
-    PhotonView View { get; }
+    NetEntity View { get; }
     GameObject gameObject { get; }
 
     // 관전 대상이 될 수 있는 상태인지(예: 파괴된 쿠키는 false).

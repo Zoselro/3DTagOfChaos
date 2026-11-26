@@ -1,8 +1,9 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 날아가는 투척물 전체(Request1009Plan.md §70.3.3). 모든 화면이 같은 목록을 갖고 같은 계산(BallisticSim)으로 그린다.
 // - 던진 사람: 손을 떠나는 순간 예측 투사체를 바로 띄우고 방장에게 EscapeOp.Throw를 보낸다.
@@ -66,12 +67,12 @@ public class ProjectileSystem : MonoBehaviour
     // 손을 떠나는 순간: 예측 투사체를 띄우고 방장에게 요청한다. slot = 인벤토리 칸(술래 수색 폭탄은 -1).
     public void Throw(ItemSO item, int slot, int color, ThrowAim aim, Transform thrower)
     {
-        if (item == null || !item.IsTool || item.Tool.Projectile == null || PhotonNetwork.LocalPlayer == null) return;
+        if (item == null || !item.IsTool || item.Tool.Projectile == null || NetPlayer.Local == null) return;
         int key = nextLocalKey++;
         double t0 = NetAuthority.Time;
         var p = new Live
         {
-            LocalKey = key, Item = item, Config = item.Tool.Projectile, Owner = PhotonNetwork.LocalPlayer.ActorNumber, Color = color,
+            LocalKey = key, Item = item, Config = item.Tool.Projectile, Owner = Net.Session.LocalSlot(), Color = color,
             Origin = aim.Origin, Velocity = aim.Velocity, T0 = t0, State = ProjectileState.Launch(aim.Origin, aim.Velocity),
             SpawnedAt = Time.time, Thrower = thrower,
         };
@@ -87,7 +88,8 @@ public class ProjectileSystem : MonoBehaviour
     {
         int id = nextId++;
         var content = new object[] { id, item.ItemId, owner, origin, velocity, t0, color, localKey };
-        PhotonNetwork.RaiseEvent(NetEventCodes.ProjectileSpawn, content, new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
+        // PhotonNetwork.RaiseEvent(NetEventCodes.ProjectileSpawn, content, new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
+        NetEvents.ToAll(NetEventCodes.ProjectileSpawn, content); // §115 S1
     }
 
     // ---------------- 모든 화면 ----------------
@@ -101,7 +103,7 @@ public class ProjectileSystem : MonoBehaviour
         if (id >= nextId) nextId = id + 1; // 방장이 바뀌어도 번호가 겹치지 않게
         if (Find(id) != null) return;
 
-        bool mine = PhotonNetwork.LocalPlayer != null && owner == PhotonNetwork.LocalPlayer.ActorNumber;
+        bool mine = NetPlayer.Local != null && owner == Net.Session.LocalSlot();
         Live p = mine ? live.Find(x => x.Id == 0 && x.LocalKey == key) : null;
         if (p == null)
         {
@@ -218,7 +220,8 @@ public class ProjectileSystem : MonoBehaviour
         if (manager != null && !rocket) manager.ApplyDecoyHits(p.Owner, p.Item.Tool, targets); // AI도 맞는다(§76 A4) — 세워 두기·도망·갇힘 기록(바주카는 BazookaExplode가 직접)
         // ToolHit 형식(EscapeAuthority.ToolUse와 같음) 뒤에 투사체 번호를 덧붙인다.
         var payload = new object[] { p.Item.ItemId, p.Owner, targets, at, p.Color, NetAuthority.Time, false, p.Id };
-        PhotonNetwork.RaiseEvent(NetEventCodes.ToolHit, payload, new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
+        // PhotonNetwork.RaiseEvent(NetEventCodes.ToolHit, payload, new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
+        NetEvents.ToAll(NetEventCodes.ToolHit, payload); // §115 S1
         Debug.Log($"[Projectile] {p.Item.ItemId} #{p.Id} by actor {p.Owner} ended at {at} after {p.State.Age:F2}s ({p.State.Bounces} bounce(s)): {targets.Length} target(s).");
     }
 

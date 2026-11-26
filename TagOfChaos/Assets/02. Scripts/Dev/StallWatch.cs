@@ -1,3 +1,4 @@
+using TagOfChaos.Networking;
 using System.Text;
 using System.Threading;
 using ExitGames.Client.Photon;
@@ -124,7 +125,7 @@ public static class StallWatch
             stallStart = clock.Elapsed.TotalSeconds - since.Elapsed.TotalSeconds;
             for (int i = 0; i < 256; i++) atStart[i] = Volatile.Read(ref eventCounts[i]);
             Debug.LogWarning($"[Stall] main thread has not moved for {since.Elapsed.TotalSeconds:F1}s — stuck in {phase} (scene {lastScene}, " +
-                             $"last mark {LastMark()}, last Photon event {lastEventCode}, message queue {(PhotonNetwork.IsMessageQueueRunning ? "on" : "off")})");
+                             $"last mark {LastMark()}, last Photon event {lastEventCode}, message queue {(!Net.Scenes.MessagesPaused ? "on" : "off")})");
         }
     }
 

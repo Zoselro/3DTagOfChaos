@@ -1,16 +1,19 @@
 using System.Linq;
 using System.Text;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 대기실 패널: 참가자 목록, 상태 문구(대기 사유), 호스트 전용 시작 버튼.
 // 시작 버튼 주인(호스트 = 가장 먼저 들어온 사람, 괴물 여부 무관)과 게임 진행 권한(Photon 방장 = 괴물이 아닌 사람)을
 // 분리했다(Bug-fix-plan.md §33 A안). 실제 시작 절차는 GameStartAuthority가 방장 쪽에서 실행한다.
-public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
+// public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
+public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     [SerializeField] private Transform playerListContent;
     [SerializeField] private PlayerListItem playerListItemPrefab;
@@ -49,14 +52,14 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
     private readonly StringBuilder nameBuilder = new StringBuilder();
 
     // 강퇴: 응답하지 않는 대상은 방장이 연결을 끊는다 — PUN 2.55는 보내는 쪽·받는 쪽 모두 켜 두어야 한다.
-    private void Awake() => PhotonNetwork.EnableCloseConnection = true;
+    // private void Awake() => PhotonNetwork.EnableCloseConnection = true; — §115 S7: PhotonBackend.ForceDisconnect가 켠다
 
     // 게임 씬에서는 끈다(F-17): 켜 둔 채 넘어가면 방장이 아닌 사람이 방장이 된 뒤 보낸 연결 끊기 요청에 게임 중에도 응한다.
-    private void OnDestroy() => PhotonNetwork.EnableCloseConnection = false;
+    // private void OnDestroy() => PhotonNetwork.EnableCloseConnection = false;
 
     private void Start()
     {
-        if (!PhotonNetwork.InRoom || PhotonNetwork.CurrentRoom == null) return; // 방에 들어오지 않은 채 씬만 단독 실행된 경우 방어
+        if (!Net.Session.InRoom || !Net.Session.InRoom) return; // 방에 들어오지 않은 채 씬만 단독 실행된 경우 방어
 
         RefreshPlayerList();
         RefreshStartButton();
@@ -69,10 +72,10 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
 
     private void Update()
     {
-        if (!PhotonNetwork.InRoom || PhotonNetwork.CurrentRoom == null) return;
+        if (!Net.Session.InRoom || !Net.Session.InRoom) return;
         if (regionMovePending) ApplyRegionMove();
 
-        int currentCount = PhotonNetwork.CurrentRoom.PlayerCount;
+        int currentCount = NetPlayer.Count;
         int currentHost = RoomState.HostActor();
 
         bool kickable = RoomState.IsLocalHost() && GamePhaseState.Current == GamePhase.Lobby;
@@ -96,60 +99,84 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
         GameStartAuthority.TickPending(); // 방장 교체가 가라앉기를 기다리던 시작 요청을 다시 시도(§43)
     }
 
-    public override void OnPlayerEnteredRoom(Player newPlayer)
+    public override void OnPlayerEnteredRoom(NetPlayer newPlayer)
     {
         RefreshPlayerList();
         RefreshStartButton();
     }
 
     // 누가 목소리를 녹음하면 목록의 녹음 표시를 바꾼다.
-    public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps)
+    // public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps)
+    private void OnPlayerStateChanged(PlayerId targetPlayerId, IReadOnlyDictionary<string, object> changedProps)
     {
+        NetPlayer targetPlayer = RoomState.PlayerOf(targetPlayerId); // §115 S2: 감싸는 층 번호 → Photon Player(PhotonView 비교용, S4에서 정리)
         if (changedProps == null) return;
         if (changedProps.ContainsKey(NetKeys.HasVoice)) RefreshPlayerList();
         if (changedProps.ContainsKey(NetKeys.LoadedScene)) RefreshStartButton(); // 누가 대기실에 들어오면 시작 조건이 바뀐다(§43)
     }
 
-    public override void OnPlayerLeftRoom(Player otherPlayer)
+    public override void OnPlayerLeftRoom(NetPlayer otherPlayer)
     {
         RefreshPlayerList();
         RefreshStartButton();
     }
 
     // 진행 권한(Photon 방장)이 바뀌어도 시작 버튼 주인(호스트)은 그대로다. 상태 문구만 갱신한다.
-    public override void OnMasterClientSwitched(Player newMasterClient)
+    public override void OnMasterClientSwitched(NetPlayer newMasterClient)
     {
         RefreshStartButton();
     }
 
     // 방장 쪽: 호스트의 시작·방 설정 요청을 받아 각 Authority로 실행한다(요청자·조건은 그 안에서 다시 확인).
-    public void OnEvent(EventData photonEvent)
+    // §115 S1: 예전 IOnEventCallback.OnEvent 자리 — 감싸는 층(Net)으로 받는다
+    private NetEventListener netEvents;
+
+    public override void OnEnable()
     {
-        if (photonEvent.Code == NetEventCodes.Kicked)
+        base.OnEnable();
+        Net.State.PlayerChanged += OnPlayerStateChanged; // §115 S2
+        Net.State.RoomChanged += OnRoomStateChanged; // §115 S2
+        if (netEvents == null) netEvents = new NetEventListener(OnNetEvent, NetEventCodes.Kicked, NetEventCodes.KickRequest, NetEventCodes.StartGameRequest, NetEventCodes.RoomSettingsRequest);
+        netEvents.Enable();
+    }
+
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        Net.State.PlayerChanged -= OnPlayerStateChanged; // §115 S2
+        Net.State.RoomChanged -= OnRoomStateChanged; // §115 S2
+        if (netEvents != null) netEvents.Disable();
+    }
+
+    // public void OnEvent(EventData photonEvent)
+    private void OnNetEvent(NetEvent netEvent)
+    {
+        if (netEvent.Code == NetEventCodes.Kicked)
         {
-            if (LobbyKick.IsForMe(photonEvent.Sender, photonEvent.CustomData)) LeaveKicked();
+            if (LobbyKick.IsForMe(netEvent.Sender, netEvent.Data)) LeaveKicked();
             return;
         }
-        if (!PhotonNetwork.IsMasterClient) return;
-        if (photonEvent.Code == NetEventCodes.KickRequest)
+        if (!Net.Session.IsHost) return;
+        if (netEvent.Code == NetEventCodes.KickRequest)
         {
-            if (photonEvent.CustomData is int target) KickAsMaster(photonEvent.Sender, target);
+            if (netEvent.Data is int target) KickAsMaster(netEvent.Sender, target);
             return;
         }
-        if (photonEvent.Code == NetEventCodes.StartGameRequest)
+        if (netEvent.Code == NetEventCodes.StartGameRequest)
         {
-            GameStartAuthority.Result result = GameStartAuthority.TryStart(photonEvent.Sender);
-            Debug.Log($"[GameStart] Start request from actor {photonEvent.Sender}: {result}");
+            GameStartAuthority.Result result = GameStartAuthority.TryStart(netEvent.Sender);
+            Debug.Log($"[GameStart] Start request from actor {netEvent.Sender}: {result}");
         }
-        else if (photonEvent.Code == NetEventCodes.RoomSettingsRequest)
+        else if (netEvent.Code == NetEventCodes.RoomSettingsRequest)
         {
-            RoomSettingsAuthority.HandleRequest(photonEvent);
+            RoomSettingsAuthority.HandleRequest(netEvent.Sender, netEvent.Data);
         }
     }
 
     // 괴물 확정 여부와 선정 기준 시각이 시작 조건·상태 문구에 들어가므로 바뀌는 순간 갱신한다 — Update()의
     // 안전망은 인원수/방장 여부만 감시해 Room Props 변화는 잡지 못한다.
-    public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
+    // public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
+    private void OnRoomStateChanged(IReadOnlyDictionary<string, object> propertiesThatChanged)
     {
         // 호스트가 서버 지역을 바꿨다: 모두 새 지역의 같은 방으로 옮겨 간다(RegionMove). 받는 즉시 모두 방을 나가므로 방장이 쓴 값인지
         // 확인한 뒤(쓴 사람 기록은 이 콜백 직후 도착 — 다음 프레임) 옮긴다. 조작된 클라이언트 하나가 대기실 전원을 내보낼 수 있었다(S-12).
@@ -167,7 +194,7 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
     private void ApplyRegionMove()
     {
         regionMovePending = false;
-        if (!PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(NetKeys.RegionMove, out object move)
+        if (!Net.State.TryGetRoom(NetKeys.RegionMove, out object move)
             || !RegionMove.TryDecode(move, out string region, out string token)) return;
         if (!RoomPropertyGuard.WrittenByMaster(NetKeys.RegionMove))
         {
@@ -181,11 +208,11 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
     {
         foreach (Transform child in playerListContent) Destroy(child.gameObject);
 
-        foreach (Player p in PhotonNetwork.PlayerList.OrderBy(pl => pl.ActorNumber)) // 입장 순서대로 표시
+        foreach (NetPlayer p in NetPlayer.All.OrderBy(pl => pl.ActorNumber)) // 입장 순서대로 표시
         {
             var item = Instantiate(playerListItemPrefab, playerListContent);
             item.SetNickname(p.NickName, RoomState.HasVoice(p));
-            Player target = p;
+            NetPlayer target = p;
             item.SetKick(LobbyKick.LocalCanKick(target), () => ConfirmKick(target));
             item.SetVolume(target, p.IsLocal); // 사람별 목소리 음량(§69 A3)
         }
@@ -193,7 +220,7 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
 
     // ---------------- 강퇴(Request1009Plan.md §19.6) ----------------
 
-    private void ConfirmKick(Player target)
+    private void ConfirmKick(NetPlayer target)
     {
         ConfirmDialog dialog = FindFirstObjectByType<RoomExitController>()?.Dialog;
         string message = string.Format(kickConfirmFormat, DisplayName(target));
@@ -201,10 +228,10 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
         else Kick(target);
     }
 
-    private void Kick(Player target)
+    private void Kick(NetPlayer target)
     {
         if (!LobbyKick.LocalCanKick(target)) return; // 확인하는 사이 나갔거나 판이 시작됐다
-        if (PhotonNetwork.IsMasterClient) KickAsMaster(PhotonNetwork.LocalPlayer.ActorNumber, target.ActorNumber);
+        if (Net.Session.IsHost) KickAsMaster(Net.Session.LocalSlot(), target.ActorNumber);
         else LobbyKick.SendRequest(target.ActorNumber);
     }
 
@@ -217,9 +244,10 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
     private System.Collections.IEnumerator CloseIfStillHere(int target)
     {
         yield return new WaitForSecondsRealtime(LobbyKick.CloseConnectionDelay);
-        if (!PhotonNetwork.IsMasterClient || !RoomState.IsInRoom()) yield break;
-        Player player = PhotonNetwork.CurrentRoom.GetPlayer(target);
-        if (player != null) PhotonNetwork.CloseConnection(player);
+        if (!Net.Session.IsHost || !RoomState.IsInRoom()) yield break;
+        NetPlayer player = NetPlayer.Find(target);
+        // if (player != null) PhotonNetwork.CloseConnection(player);
+        if (player != null) Net.Session.ForceDisconnect(player.Id); // §115 S7: Photon만 끊을 수 있다(Steam은 강퇴 알림으로 스스로 나간다)
     }
 
     // 강퇴됐다: 로비 화면이 알려 주도록 남기고 평소 나가기 경로로 나간다.
@@ -229,13 +257,13 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
         LobbyKick.MarkKicked();
         RoomExitController exit = FindFirstObjectByType<RoomExitController>();
         if (exit != null) exit.OnClickBackBtn();
-        else PhotonNetwork.LeaveRoom();
+        else Net.Lobby.LeaveRoom();
     }
 
     // 방장(호스트)이 바뀌었다 — 먼저 들어온 사람이 나가 다음 사람이 이어받음(§69 A4). 모두의 화면에 같은 문구.
     private static void AnnounceHost(int actor)
     {
-        Player host = PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.GetPlayer(actor) : null;
+        NetPlayer host = Net.Session.InRoom ? NetPlayer.Find(actor) : null;
         if (host == null) return;
         ScreenToast.Show(string.Format(EscapeTextsSO.Current.hostChanged, host.NickName));
     }
@@ -263,7 +291,7 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
     private void RefreshStatus()
     {
         if (statusText == null || !RoomState.IsInRoom()) return;
-        Room room = PhotonNetwork.CurrentRoom;
+        // Room room = PhotonNetwork.CurrentRoom; — §115 S7: 감싸는 층 방 정보
 
         if (IsStarting())
         {
@@ -273,14 +301,14 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
 
         if (!IsRoomFull())
         {
-            statusText.text = string.Format(waitingPlayersFormat, room.PlayerCount, room.MaxPlayers);
+            statusText.text = string.Format(waitingPlayersFormat, NetPlayer.Count, Net.Lobby.RoomMaxPlayers);
             return;
         }
 
         if (!RoomState.IsMonsterSelectionComplete())
         {
             // 괴물은 가마솥에 들어간 사람만 된다(늘 1명, Request1009Plan.md §25). 여럿이 필요한 설정이면 몇 명이 더 들어가야 하는지 보여 준다.
-            int required = GameSettings.Current.MonsterCountFor(room.PlayerCount);
+            int required = GameSettings.Current.MonsterCountFor(NetPlayer.Count);
             int chosen = RoomState.PresentMonsterCount();
             statusText.text = required > 1
                 ? string.Format(selectingMonstersFormat, required, chosen, required - chosen)
@@ -303,19 +331,19 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
         }
 
         // 시작할 사람 = 호스트(가장 먼저 들어온 사람).
-        statusText.text = string.Format(readyForOthersFormat, monsterNames, DisplayName(room.GetPlayer(RoomState.HostActor())));
+        statusText.text = string.Format(readyForOthersFormat, monsterNames, DisplayName(NetPlayer.Find(RoomState.HostActor())));
     }
 
     private static int PlayersNotInLobby()
     {
         int count = 0;
-        foreach (Player p in PhotonNetwork.CurrentRoom.Players.Values)
+        foreach (NetPlayer p in NetPlayer.All)
             if (RoomState.LoadedScene(p) != SceneNames.GameLobby) count++;
         return count;
     }
 
     // 닉네임이 비어 있으면(오프라인 테스트 등) 입장 번호로 대신 표시한다.
-    private static string DisplayName(Player player)
+    private static string DisplayName(NetPlayer player)
     {
         if (player == null) return "-";
         return string.IsNullOrEmpty(player.NickName) ? "#" + player.ActorNumber : player.NickName;
@@ -327,7 +355,7 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
         if (!RoomState.TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters)) return string.Empty;
         foreach (int actor in monsters)
         {
-            Player p = PhotonNetwork.CurrentRoom.GetPlayer(actor);
+            NetPlayer p = NetPlayer.Find(actor);
             if (p == null) continue;
             if (nameBuilder.Length > 0) nameBuilder.Append(", ");
             nameBuilder.Append(DisplayName(p));
@@ -349,7 +377,7 @@ public class GameLobbyController : MonoBehaviourPunCallbacks, IOnEventCallback
 
     private static bool AnyoneUnrecorded()
     {
-        foreach (Player p in PhotonNetwork.PlayerList) if (!RoomState.HasVoice(p)) return true;
+        foreach (NetPlayer p in NetPlayer.All) if (!RoomState.HasVoice(p)) return true;
         return false;
     }
 

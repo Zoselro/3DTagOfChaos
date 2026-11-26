@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 호박 마차 한 대(Request1009Plan.md §68.7) — 모든 화면. PumpkinCarriagePresenter가 만든다.
 // 문 각도·사라짐·도착 연기는 상태 시각(PhotonNetwork.Time)으로 모든 화면이 같게 그리고, 주인 화면만 자기 캐릭터를 문 → 안 → 도착 지점으로 옮긴다.
@@ -33,7 +34,7 @@ public class PumpkinCarriageView : MonoBehaviour, IHoldInteractable, IInteractio
         colliders = GetComponentsInChildren<Collider>(true);
         spawnedAt = Time.time;
         // 이미 다 지난 마차(늦게 들어온 사람)는 연기 없이
-        if (PhotonNetwork.Time - carriage.SummonedAt < 1.0)
+        if (Net.Clock.Time - carriage.SummonedAt < 1.0)
         {
             PumpkinCarriagePresenter.Smoke(carriage.Pos, 1.4f);
             GameAudio.PlayAt(SoundId.PortalOpen, carriage.Pos);
@@ -76,7 +77,7 @@ public class PumpkinCarriageView : MonoBehaviour, IHoldInteractable, IInteractio
         if (pop < 1f) transform.localScale = Vector3.one * Mathf.LerpUnclamped(0.2f, 1f, BackOut(pop));
         else if (transform.localScale != Vector3.one) transform.localScale = Vector3.one;
 
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         if (door != null) VehicleSpot.RotateAround(door, doorClosed, -PumpkinCarriageRules.DoorAngle(data.BoardAt, now), Vector3.up);
         if (!data.Boarded) return;
 
@@ -127,7 +128,7 @@ public class PumpkinCarriageView : MonoBehaviour, IHoldInteractable, IInteractio
 
     private static float BackOut(float x) { const float c = 1.7f; x -= 1f; return 1f + (c + 1f) * x * x * x + c * x * x; }
 
-    private static int LocalActor => PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
+    private static int LocalActor => NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
 
     private static HideOrSeekPlayer LocalCookie()
     {
@@ -141,7 +142,7 @@ public class PumpkinCarriageView : MonoBehaviour, IHoldInteractable, IInteractio
     public bool CanInteract(IGameCharacter character) =>
         EscapeManager.ActionsAllowed && !vanishing && !departed && !data.Boarded && Time.time - requestedAt > 1f
         && character != null && character.View != null && character.View.IsMine && data.Owner == LocalActor
-        && PumpkinCarriageRules.StageAt(data.SummonedAt, 0, PhotonNetwork.Time) == PumpkinCarriageRules.Stage.Waiting;
+        && PumpkinCarriageRules.StageAt(data.SummonedAt, 0, Net.Clock.Time) == PumpkinCarriageRules.Stage.Waiting;
 
     public float HoldSecondsFor(IGameCharacter character) => 0f;
 

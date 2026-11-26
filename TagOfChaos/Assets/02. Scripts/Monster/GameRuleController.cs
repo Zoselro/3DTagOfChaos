@@ -1,15 +1,17 @@
 using System.Linq;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 승리 판정(마스터 전용, GameRule.md §8.1). 탈출 모드 맵은 EscapeRules(Request1009Plan.md §25.5 D — 게임 제한시간 없음),
 // 탈출 모드가 없는 씬은 쿠키 전원 파괴 → 괴물 승. 괴물 수와 무관하게 쿠키 쪽만 검사하면 되므로 다중 괴물 확장에도 그대로 동작한다.
 // EscapeEnded: 탈출 모드가 끝났다 — 이유는 NetKeys.EscapeEndReason, 사람마다 결과는 Player Props로 계산한다(EscapePlan.md §5.8).
 public enum GameResult { CookiesWin, MonsterWins, EscapeEnded }
 
-public class GameRuleController : MonoBehaviourPunCallbacks
+public class GameRuleController : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     // 온라인에서는 SetCustomProperties가 서버 응답 전까지 로컬 캐시에 반영되지 않는다. 응답 전 프레임마다 결과를 다시 보내거나,
     // 그 사이 다른 결과(파괴 완료 → 시간 종료)를 보내 나중 값이 이기지 않도록 한 판에 한 번만 보낸다(Bug-fix-plan.md §41 ㊹).
@@ -21,7 +23,7 @@ public class GameRuleController : MonoBehaviourPunCallbacks
 
     private void Update()
     {
-        if (!PhotonNetwork.IsMasterClient || resultRequested) return;
+        if (!Net.Session.IsHost || resultRequested) return;
         if (!RoomState.TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters)) return;
         GamePhase phase = GamePhaseState.Current;
         if (EscapeManager.IsActive)
@@ -39,7 +41,7 @@ public class GameRuleController : MonoBehaviourPunCallbacks
     {
         EscapeState state = EscapeManager.Instance.State;
         escapePlayers.Clear();
-        foreach (Player p in RoomState.Players)
+        foreach (NetPlayer p in RoomState.Players)
         {
             int actor = p.ActorNumber;
             bool escaped = state != null && state.HasEscaped(actor); // 방장이 쓴 탈출 상태만(본인이 쓰는 속성은 믿지 않는다, S-05)
@@ -56,7 +58,7 @@ public class GameRuleController : MonoBehaviourPunCallbacks
         // 내리친 뒤 지난 시간: 방장이 함께 쓴 시각(WitchStrikeAt) 기준이라 방장이 바뀌어도 이어진다(F-20). 없으면(옛 방) 이 방장의 시계로.
         float sinceStrike = -1f;
         if (!struck) { witchStruckAt = -1f; witchDeathsWritten = false; }
-        else if (RoomState.TryGetDouble(NetKeys.WitchStrikeAt, out double strikeAt)) sinceStrike = (float)(PhotonNetwork.Time - strikeAt);
+        else if (RoomState.TryGetDouble(NetKeys.WitchStrikeAt, out double strikeAt)) sinceStrike = (float)(Net.Clock.Time - strikeAt);
         else
         {
             if (witchStruckAt < 0f) witchStruckAt = Time.time;
@@ -72,16 +74,16 @@ public class GameRuleController : MonoBehaviourPunCallbacks
 
         // 안전 상한(§25.3 Q4): 아무도 탈출하지 못한 채 오래 지나면 마녀 타이머를 강제로 시작한다(맵 가운데를 앞 샷으로)
         if (!timeAttack && RoomState.TryGetDouble(NetKeys.PrepareEndTime, out double prepareEnd)
-            && EscapeRules.ShouldForceWitchTimer(PhotonNetwork.Time, prepareEnd, GameSettings.Current.SafetyCapSeconds, false))
+            && EscapeRules.ShouldForceWitchTimer(Net.Clock.Time, prepareEnd, GameSettings.Current.SafetyCapSeconds, false))
             EscapeManager.Instance.StartWitchTimer(Vector3.zero);
 
-        switch (EscapeRules.Evaluate(escapePlayers, timeAttack, PhotonNetwork.Time, timeAttackEnd, sinceStrike, EscapeManager.Instance.IsDeparting(PhotonNetwork.Time)))
+        switch (EscapeRules.Evaluate(escapePlayers, timeAttack, Net.Clock.Time, timeAttackEnd, sinceStrike, EscapeManager.Instance.IsDeparting(Net.Clock.Time)))
         {
             case EscapeRules.Decision.StrikeWitch:
                 if (!witchRequested)
                 {
                     witchRequested = true;
-                    AuthorityProps.SetRoom(new Hashtable { { NetKeys.WitchStrike, (int)WitchMode.TimeAttack }, { NetKeys.WitchStrikeAt, PhotonNetwork.Time } });
+                    AuthorityProps.SetRoom(new NetProps { { NetKeys.WitchStrike, (int)WitchMode.TimeAttack }, { NetKeys.WitchStrikeAt, Net.Clock.Time } });
                 }
                 break;
             case EscapeRules.Decision.EndAllResolved: FinishEscape(EscapeEndReason.AllResolved); break;
@@ -93,17 +95,17 @@ public class GameRuleController : MonoBehaviourPunCallbacks
     // 마녀에게 죽는 사람: 괴물은 모두, 쿠키·스파이는 탈출하지 않았고 살아 있으며 이번 내리침에 죽는 쪽(처단이면 스파이만, WitchTimeline).
     private static void WriteWitchDeaths(EscapeState state, int[] monsters)
     {
-        foreach (Player p in RoomState.Players)
+        foreach (NetPlayer p in RoomState.Players)
         {
             int actor = p.ActorNumber;
             if (System.Array.IndexOf(monsters, actor) >= 0)
             {
                 if (RoomState.TryGetPlayerInt(p, NetKeys.DeathCause, out int cause) && cause == (int)DeathCause.Giant) continue; // 이미 거대 괴물에게 죽었다(§64)
-                AuthorityProps.SetPlayer(p, new Hashtable { { NetKeys.DeathCause, (int)DeathCause.Witch } });
+                AuthorityProps.SetPlayer(p.ActorNumber, new NetProps { { NetKeys.DeathCause, (int)DeathCause.Witch } });
                 continue;
             }
             if (RoomState.IsBroken(p) || (state != null && state.HasEscaped(actor))) continue;
-            AuthorityProps.SetPlayer(p, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Witch } });
+            AuthorityProps.SetPlayer(p.ActorNumber, new NetProps { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Witch } });
         }
     }
 
@@ -112,7 +114,7 @@ public class GameRuleController : MonoBehaviourPunCallbacks
     {
         resultRequested = true;
         RoomState.TryGetIntArray(NetKeys.SpyActorNumbers, out int[] spies);
-        AuthorityProps.SetRoom(new Hashtable
+        AuthorityProps.SetRoom(new NetProps
         {
             { NetKeys.GameResult, (int)GameResult.EscapeEnded },
             { NetKeys.EscapeEndReason, (int)reason },
@@ -125,7 +127,7 @@ public class GameRuleController : MonoBehaviourPunCallbacks
     {
         // 방에 남은 쿠키가 한 명도 없어도 true(괴물 승)가 된다 — 쿠키 전원이 나가면 더 이상 술래잡기가
         // 성립하지 않으므로 괴물 승리로 끝내는 것을 의도된 규칙으로 명시한다(research.md §8.15).
-        foreach (Player p in RoomState.Players)
+        foreach (NetPlayer p in RoomState.Players)
         {
             if (monsters.Contains(p.ActorNumber)) continue;
             if (!RoomState.IsBroken(p)) return false;
@@ -135,7 +137,7 @@ public class GameRuleController : MonoBehaviourPunCallbacks
 
     // 결과가 도착하면(내가 보낸 것이든 이전 방장이 보낸 것이든) 단계 판정이 Result가 되므로 플래그는 그대로 둔다.
     // 방장이 바뀌면 새 방장은 캐시(GamePhaseState)로 다시 판단한다 — 응답 전에 이전 방장이 나갔으면 다시 보낸다.
-    public override void OnMasterClientSwitched(Player newMasterClient)
+    public override void OnMasterClientSwitched(NetPlayer newMasterClient)
     {
         resultRequested = false;
         witchRequested = false;
@@ -145,6 +147,6 @@ public class GameRuleController : MonoBehaviourPunCallbacks
     private void Finish(GameResult result)
     {
         resultRequested = true;
-        AuthorityProps.SetRoom(new Hashtable { { NetKeys.GameResult, (int)result } });
+        AuthorityProps.SetRoom(new NetProps { { NetKeys.GameResult, (int)result } });
     }
 }

@@ -1,11 +1,13 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 쿠키 캐릭터 조정자. 이동·점프·회피 물리와 동기화를 맡고, 입력(PlayerInput)·접지(CharacterGroundDetector)·
 // 애니메이션(PlayerAnimationDriver)·캐리 추종(PlayerCarryFollower)은 협력 객체에 맡긴다.
 // 캐릭터 공통 계약(IGameCharacter·IRespawnable)으로 관전·카메라·낙하 복귀가 종류와 무관하게 동작한다.
-public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IRespawnable, IGameCharacter
+public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */, /* IPunObservable, */ IRespawnable, IGameCharacter, INetRpcTarget, INetSyncTarget
 {
     [Header("Options")]
     [SerializeField] private float speed;
@@ -16,7 +18,7 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
     [SerializeField] private float dodgeDuration = 0.5f; // 회피 지속 시간
 
     [Header("Components")]
-    [SerializeField] private PhotonView pv;
+    [SerializeField] private NetEntity pv;
 
     private float baseSpeed;
     private const float DodgeSpeedMultiplier = 2f;
@@ -109,6 +111,29 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
     public const string RpcGrabKillRejected = nameof(GrabKillRejected);
     public const string RpcRequestBreakFree = nameof(RequestBreakFree);
 
+    // §115 S4a: 감싸는 층 개체 메시지 동작 번호(예전 RPC 이름 자리)
+    public const byte OpOnGrabbedByOwner = 1;
+    public const byte OpOnReleased = 2;
+    public const byte OpRequestGrabKill = 3;
+    public const byte OpOnGrabRejected = 4;
+    public const byte OpGrabKillRejected = 5;
+    public const byte OpStruggleMotion = 6;
+    public const byte OpRequestBreakFree = 7;
+
+    void INetRpcTarget.OnNetRpc(byte op, object[] a, in NetRpcInfo info)
+    {
+        switch (op)
+        {
+            case OpOnGrabbedByOwner: OnGrabbedByOwner((int)a[0], info); break;
+            case OpOnReleased: OnReleased((Vector3)a[0], info); break;
+            case OpRequestGrabKill: RequestGrabKill((int)a[0], (Vector3)a[1], (Vector3)a[2], (int)a[3], info); break;
+            case OpOnGrabRejected: OnGrabRejected((int)a[0], info); break;
+            case OpGrabKillRejected: GrabKillRejected((int)a[0], (byte)a[1], info); break;
+            case OpStruggleMotion: StruggleMotion((byte)a[0], info); break;
+            case OpRequestBreakFree: RequestBreakFree((int)a[0], info); break;
+        }
+    }
+
     // 회피 무적(§69 C3): 구르는 동안과 끝난 직후 잠깐은 괴물 잡기·도구 명중이 통하지 않는다. 남의 화면은 동기화된 Dodge 상태로 본다.
     private const float DodgeGrace = 0.25f;
     private float dodgeSeenUntil = -1f;
@@ -145,7 +170,7 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
 
     // IGameCharacter — 관전·카메라가 캐릭터 종류를 몰라도 되도록 하는 공통 계약(research.md §12 E1).
     public CharacterRole Role => CharacterRole.Cookie;
-    public PhotonView View => pv;
+    public NetEntity View => pv;
     // 괴물에게 붙잡혀 부서지는 중인 쿠키도 부서지는 순간까지 관전 대상으로 남긴다 — 파괴 판정은 잡힌 즉시 기록되지만 관전자도
     // 잡힌 본인처럼 분쇄 연출을 끝까지 보게 한다(Bug-fix-plan.md §38).
     public bool IsSpectatable => pv != null && pv.Owner != null && !EscapeManager.HasLeftMap(pv.Owner.ActorNumber) // 탈것에 탔거나 탈출한 쿠키는 숨겨진다
@@ -186,11 +211,11 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
 
     // 다른 쿠키가 나를 들었다(드는 쪽 → 내 주인에게만). 보낸 사람이 그 드는 쪽 캐릭터의 주인이고, 내가 이미 들렸거나 누군가를 들고 있지 않고,
     // 가까울 때만 받아들인다(F-01). 거절하면 드는 쪽에 알려 그 화면의 들기를 되돌린다.
-    [PunRPC]
-    private void OnGrabbedByOwner(int newCarrierViewId, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void OnGrabbedByOwner(int newCarrierViewId, NetRpcInfo info)
     {
         if (pv == null || !pv.IsMine) return;
-        PhotonView carrierView = PhotonView.Find(newCarrierViewId);
+        NetEntity carrierView = NetEntity.Find(newCarrierViewId);
         bool senderOwnsCarrier = carrierView != null && carrierView != pv && info.Sender != null && carrierView.Owner == info.Sender
                                  && carrierView.GetComponent<HideOrSeekPlayer>() != null;
         float distance = carrierView != null ? Vector3.Distance(carrierView.transform.position, transform.position) : float.MaxValue;
@@ -198,28 +223,28 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         if (!NetSecurityRules.CanAcceptCarry(IsBroken || awaitingDeathUntil > 0f, carryFollower.IsCarried, IsCarryingSomeone, senderOwnsCarrier, distance, range)
             || EscapeManager.HasLeftMap(pv.Owner.ActorNumber))
         {
-            if (carrierView != null && info.Sender != null) carrierView.RPC(RpcOnGrabRejected, info.Sender, pv.ViewID);
+            if (carrierView != null && info.Sender != null) NetRpc.ToPlayer(info.Sender, carrierView.ViewID, OpOnGrabRejected, pv.ViewID); // §115 S4a
             return;
         }
         if (carryFollower.TryAttach(newCarrierViewId)) animationDriver.ChangeState(PlayerMoveState.Carried);
     }
 
     // 나를 들고 있는 쪽만 내려놓을 수 있다(F-01 — 예전에는 아무나 보내도 떨어졌다).
-    [PunRPC]
-    private void OnReleased(Vector3 dropAt, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void OnReleased(Vector3 dropAt, NetRpcInfo info)
     {
         if (pv == null || !pv.IsMine || !carryFollower.IsCarried) return;
-        PhotonView carrierView = PhotonView.Find(carryFollower.CarrierViewId);
+        NetEntity carrierView = NetEntity.Find(carryFollower.CarrierViewId);
         if (carrierView != null && info.Sender != null && carrierView.Owner != info.Sender) return;
         ReleaseFromCarrierLocally(dropAt); // 드는 사람이 정한 자리에(§71 B1)
     }
 
     // 내가 들려던 쿠키가 거절했다(드는 쪽 캐릭터에서 받는다). 보낸 사람이 그 쿠키의 주인일 때만.
-    [PunRPC]
-    private void OnGrabRejected(int targetViewId, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void OnGrabRejected(int targetViewId, NetRpcInfo info)
     {
         if (pv == null || !pv.IsMine || grabController == null) return;
-        PhotonView target = PhotonView.Find(targetViewId);
+        NetEntity target = NetEntity.Find(targetViewId);
         if (target == null || target.Owner != info.Sender) return;
         grabController.OnGrabRejected(targetViewId);
     }
@@ -243,13 +268,13 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
 
     // 괴물 소유 클라이언트가 전원에게 보낸다(MonsterGrabKillTrigger). 모든 클라이언트가 쿠키를 그 괴물의 Grab_Socket에 붙여 처형 연출을
     // 보여 주고(CookieLifeStatePresenter), 파괴 확정은 본인 클라이언트만 한다(Bug-fix-plan.md §36).
-    [PunRPC]
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
     // seenMonster·seenCookie·seenStamp: 괴물 화면이 잡기를 판정한 순간의 두 위치와 PhotonNetwork.ServerTimestamp(§46.2 GK1).
-    private void RequestGrabKill(int monsterViewId, Vector3 seenMonster, Vector3 seenCookie, int seenStamp, PhotonMessageInfo info)
+    private void RequestGrabKill(int monsterViewId, Vector3 seenMonster, Vector3 seenCookie, int seenStamp, NetRpcInfo info)
     {
         if (pv == null) return;
         // 보낸 사람이 그 괴물 캐릭터의 주인인지 확인한다 — 아무 클라이언트나 쿠키를 파괴할 수 없게(research.md R4.10-2).
-        PhotonView monsterView = PhotonView.Find(monsterViewId);
+        NetEntity monsterView = NetEntity.Find(monsterViewId);
         MonsterController monster = monsterView != null ? monsterView.GetComponent<MonsterController>() : null;
         if (monster == null || info.Sender == null || monsterView.Owner != info.Sender)
         {
@@ -261,7 +286,7 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         // 방장이 확정을 검증한다 — 처형 연출이 몸을 괴물 손으로 옮기기 전에, 괴물 화면이 본 순간으로 되돌려(S-06, §46.2 GK1).
         // 확정하면 방장이 HitCount·DeathCause·CatchCount를 쓰고, 아이템은 EscapeAuthority.OnPlayerBroken이 그 자리에 떨어뜨린다(D11).
         NetSecurityRules.GrabVerdict verdict = NetSecurityRules.GrabVerdict.Confirmed;
-        bool rejected = PhotonNetwork.IsMasterClient && !GrabKillAuthority.TryConfirm(this, monster, info.Sender,
+        bool rejected = Net.Session.IsHost && !GrabKillAuthority.TryConfirm(this, monster, info.Sender,
             new GrabKillAuthority.GrabClaim { Valid = true, Monster = seenMonster, Cookie = seenCookie, SeenStamp = seenStamp }, out verdict);
 
         // 붙잡힘 연출을 먼저 시작해야 곧이어 오는 HitCount 변경에 즉시 사라지지 않는다.
@@ -269,7 +294,7 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
 
         // 거절은 모두에게 바로 알린다(GK3). 방장 자신에게는 RpcTarget.All이 즉시 실행되므로 이 처리(연출·확정 대기)를 마친 뒤에 보낸다.
         if (pv.IsMine) BeginAwaitingDeath(presented);
-        if (rejected) pv.RPC(RpcGrabKillRejected, RpcTarget.All, monsterViewId, (byte)verdict); // §105.4 G4: 거절 이유도 함께
+        if (rejected) NetRpc.ToAll(pv.ViewID, OpGrabKillRejected, monsterViewId, (byte)verdict); // §105.4 G4: 거절 이유도 함께
     }
 
     // 본인: 붙잡혀 확정을 기다린다.
@@ -295,8 +320,10 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
     }
 
     // 방장이 내 파괴를 확정했다(처형 또는 마녀): 들기 관계를 끊고 물리를 멈춘다. 관전 전환은 CookieLifeStatePresenter.
-    public override void OnPlayerPropertiesUpdate(Photon.Realtime.Player targetPlayer, Hashtable changedProps)
+    // public override void OnPlayerPropertiesUpdate(Photon.Realtime.Player targetPlayer, Hashtable changedProps)
+    private void OnPlayerStateChanged(PlayerId targetPlayerId, IReadOnlyDictionary<string, object> changedProps)
     {
+        NetPlayer targetPlayer = RoomState.PlayerOf(targetPlayerId); // §115 S2: 감싸는 층 번호 → Photon Player(PhotonView 비교용, S4에서 정리)
         if (pv == null || !pv.IsMine || targetPlayer != pv.Owner || !changedProps.ContainsKey(NetKeys.HitCount) || !IsBroken) return;
         awaitingDeathUntil = -1f;
         if (grabController != null) grabController.Release();
@@ -329,15 +356,15 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
     }
 
     // 방장이 잡기를 거절했다(§46.2 GK3): 모든 화면이 붙잡힘 연출을 끝내고, 쿠키 본인은 바로 움직이고, 괴물 본인은 잡는 동작과 쿨다운을 되돌린다.
-    [PunRPC]
-    private void GrabKillRejected(int monsterViewId, byte reason, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void GrabKillRejected(int monsterViewId, byte reason, NetRpcInfo info)
     {
-        if (pv == null || (info.Sender != null && !info.Sender.IsMasterClient && !PhotonNetwork.OfflineMode)) return;
+        if (pv == null || (info.Sender != null && !info.Sender.IsMasterClient && !Net.Session.IsOffline)) return;
         if (IsBroken) return;
         string why = ((NetSecurityRules.GrabVerdict)reason).ToString(); // §105.4 G4: 방장 로그 없이도 술래·쿠키 로그에 이유가 남는다
         if (lifePresenter != null) lifePresenter.CancelGrabKill();
         if (pv.IsMine && awaitingDeathUntil > 0f) CancelAwaitedDeath(rejected: true, why);
-        PhotonView monsterView = PhotonView.Find(monsterViewId);
+        NetEntity monsterView = NetEntity.Find(monsterViewId);
         if (monsterView != null && monsterView.IsMine && monsterView.TryGetComponent(out MonsterController monster)) monster.CancelGrabKill(why);
     }
 
@@ -346,8 +373,8 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
     private float struggleFxSentAt = -10f;
 
     // §109 K 남의 화면: 업힌 쿠키 주인이 보낸 버둥 동작(0 = 왼쪽, 1 = 오른쪽). 주인이 보낸 것만.
-    [PunRPC]
-    private void StruggleMotion(byte side, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void StruggleMotion(byte side, NetRpcInfo info)
     {
         if (pv == null || info.Sender != pv.Owner) return;
         StruggleFx.On(gameObject).Play(side == 0 ? -1 : 1);
@@ -370,20 +397,20 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         if (Time.time >= struggleFxSentAt + StruggleFxInterval)
         {
             struggleFxSentAt = Time.time;
-            pv.RPC(nameof(StruggleMotion), RpcTarget.Others, (byte)(side < 0 ? 0 : 1));
+            NetRpc.ToOthers(pv.ViewID, OpStruggleMotion, (byte)(side < 0 ? 0 : 1)); // §115 S4a
         }
         strugglePressTimes.Enqueue(Time.time);
         if (strugglePressTimes.Count < StrugglePresses || Time.time - breakFreeSentAt < BreakFreeRetry) return;
-        PhotonView carrierView = PhotonView.Find(carryFollower.CarrierViewId);
+        NetEntity carrierView = NetEntity.Find(carryFollower.CarrierViewId);
         if (carrierView == null || carrierView.Owner == null) return;
         breakFreeSentAt = Time.time;
         strugglePressTimes.Clear();
-        carrierView.RPC(RpcRequestBreakFree, carrierView.Owner, pv.ViewID);
+        NetRpc.ToPlayer(carrierView.Owner, carrierView.ViewID, OpRequestBreakFree, pv.ViewID); // §115 S4a
     }
 
     // 드는 쪽 주인: 들고 있는 쿠키의 주인이 빠져나갔다고 알렸다 — 그 쿠키를 들고 있을 때만 내려놓는다(남이 보낸 요청은 무시).
-    [PunRPC]
-    private void RequestBreakFree(int carriedViewId, PhotonMessageInfo info)
+    // [PunRPC] (§115 S4a: NetRpc → OnNetRpc로 받는다)
+    private void RequestBreakFree(int carriedViewId, NetRpcInfo info)
     {
         if (pv == null || !pv.IsMine || grabController == null) return;
         HideOrSeekPlayer carried = grabController.CarriedPlayer;
@@ -495,13 +522,17 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
     public override void OnEnable()
     {
         base.OnEnable();
+        Net.State.PlayerChanged += OnPlayerStateChanged; // §115 S2
         CharacterRegistry.Register(this);
+        NetSync.Register(this); // §115 S4b
     }
 
     public override void OnDisable()
     {
         base.OnDisable();
+        Net.State.PlayerChanged -= OnPlayerStateChanged; // §115 S2
         CharacterRegistry.Unregister(this);
+        NetSync.Unregister(this); // §115 S4b
     }
 
     private void Update()
@@ -795,19 +826,19 @@ public class HideOrSeekPlayer : MonoBehaviourPunCallbacks, IPunObservable, IResp
         animationDriver.ResumePlayback();
     }
 
-    public void OnPhotonSerializeView(PhotonStream stream, PhotonMessageInfo info)
-    {
-        if (!PhotonNetwork.InRoom)
-            return;
+    // public void OnPhotonSerializeView(PhotonStream stream, PhotonMessageInfo info) — §115 S4b: 아래 INetSyncTarget(NetSyncLoop)로 옮김
 
-        if (stream.IsWriting) // 로컬 플레이어의 상태 정보 송신
-        {
-            networkSync.Write(stream, transform, animationDriver.CurrentState, grabController != null && grabController.IsCarrying, carryFollower.CarrierViewId, animationDriver.DanceId, ToolUser.AimView); // 조준 자세는 세 도구 모두(§77 TP3)
-        }
-        else // 원격 플레이어의 상태 정보 수신
-        {
-            networkSync.Read(stream, transform);
-            PositionHistory.RecordRemote(pv.ViewID, info.SentServerTime, networkSync.RemotePosition); // 방장: 패킷 기준 기록(§70.2.5 D4)
-        }
+    // §115 S4b 위치·상태 동기화: 주인이 쓰고(초당 CharacterSyncRate번, 바뀐 때만 + 1초마다 한 번), 주인이 보낸 것만 받는다.
+    int INetSyncTarget.SyncId => pv != null ? pv.ViewID : 0;
+    bool INetSyncTarget.SyncOwned => pv != null && pv.IsMine;
+    int INetSyncTarget.SyncOwnerSlot => pv != null ? pv.OwnerActorNr : 0;
+
+    void INetSyncTarget.WriteSync(NetWriter writer) =>
+        networkSync.Write(writer, transform, animationDriver.CurrentState, grabController != null && grabController.IsCarrying, carryFollower.CarrierViewId, animationDriver.DanceId, ToolUser.AimView); // 조준 자세는 세 도구 모두(§77 TP3)
+
+    void INetSyncTarget.ReadSync(NetReader reader, double sentAt)
+    {
+        networkSync.Read(reader, transform);
+        PositionHistory.RecordRemote(pv.ViewID, sentAt, networkSync.RemotePosition); // 방장: 패킷 기준 기록(§70.2.5 D4)
     }
 }

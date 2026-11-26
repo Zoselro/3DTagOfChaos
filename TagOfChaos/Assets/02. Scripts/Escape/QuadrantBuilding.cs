@@ -1,6 +1,7 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 사분면 건물 하나(Request1009Plan.md §25.5 E). 테스트 맵의 Building_Q1~Q4(동서남북 문 4개, 가운데 Repair_Point·Socket·ESC_Glow)에 붙는다.
 // - 쿠키: 그 건물 재료를 들고 E를 누르고 있으면 10초 게이지가 찬다. 떼면 게이지는 방장이 천천히 줄인다(초당 1%). 다시 누르면 이어서 찬다.
@@ -207,7 +208,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
     private void Update()
     {
         if (gauge == null || !TryGetState(out EscapeState.Building b)) return;
-        float p = b.ProgressAtTime(PhotonNetwork.Time);
+        float p = b.ProgressAtTime(Net.Clock.Time);
         bool show = b.Active && !b.Repaired && p > 0.001f; // 수리 중인 게이지는 모두에게 보인다(괴물도 알 수 있다)
         if (gauge.gameObject.activeSelf != show) gauge.gameObject.SetActive(show);
         if (hint != null) hint.transform.Rotate(0f, 60f * Time.deltaTime, 0f, Space.World);
@@ -235,7 +236,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
         if (held.Category != ItemCategory.Material) return Mode.None;
         bool fits = held.ItemId == b.MaterialId;
         if (!fits) return spy ? Mode.WrongMaterial : Mode.None; // 쿠키에게는 맞는 건물에서만 E가 뜬다
-        int me = PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : 0;
+        int me = NetPlayer.Local != null ? Net.Session.LocalSlot() : 0;
         return b.Repairer != 0 && b.Repairer != me ? Mode.Busy : Mode.Repair;
     }
 
@@ -264,7 +265,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
         if (mode == Mode.Repair)
         {
             TryGetState(out EscapeState.Building b);
-            localStartProgress = b.ProgressAtTime(PhotonNetwork.Time);
+            localStartProgress = b.ProgressAtTime(Net.Clock.Time);
             retries = 0;
             nextRetryTime = Time.time + RetryInterval;
             manager.Request(EscapeOp.RepairBegin, index, PlayerInventory.Local.Selected);
@@ -285,15 +286,15 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
     {
         if (dismantling || localStartProgress < 0f) return holdProgress;
         if (!TryGetState(out EscapeState.Building b)) return localStartProgress;
-        int me = PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : 0;
-        if (b.Repairer == me) return b.ProgressAtTime(PhotonNetwork.Time);
+        int me = NetPlayer.Local != null ? Net.Session.LocalSlot() : 0;
+        if (b.Repairer == me) return b.ProgressAtTime(Net.Clock.Time);
         if (Time.time >= nextRetryTime && retries <= MaxRetries)
         {
             nextRetryTime = Time.time + RetryInterval;
             if (retries++ < MaxRetries && PlayerInventory.Local != null) manager.Request(EscapeOp.RepairBegin, index, PlayerInventory.Local.Selected);
             else { EscapeHud.Toast(EscapeTextsSO.Current.repairRetry); UiSoundCues.Error(); }
         }
-        return b.ProgressAtTime(PhotonNetwork.Time);
+        return b.ProgressAtTime(Net.Clock.Time);
     }
 
     public void Interact(IGameCharacter character)
@@ -312,7 +313,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
         EscapeTextsSO t = EscapeTextsSO.Current;
         if (!LocalSeesMaterials) return t.unknownMaterial;
         ItemSO material = manager.Catalog.Find(b.MaterialId);
-        int percent = Mathf.RoundToInt(b.ProgressAtTime(PhotonNetwork.Time) * 100f);
+        int percent = Mathf.RoundToInt(b.ProgressAtTime(Net.Clock.Time) * 100f);
         return material != null ? $"{material.DisplayName} {percent}%" : null;
     }
 }

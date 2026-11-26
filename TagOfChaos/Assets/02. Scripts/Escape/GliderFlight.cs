@@ -1,4 +1,4 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 
 // §90 P5 패러글라이더(Heaven Of Bakery 전용 아이템, 1회용). 쿠키(스파이 포함)마다 붙고, 상태의 Glides에 내 번호가 있으면 활공한다.

@@ -30,6 +30,7 @@ public class Audit11Tests
         var allowed = new System.Collections.Generic.HashSet<string>
         {
             "RoomSceneFollower.cs", "PunSceneLoad.cs", "RoomExitController.cs", "RegionMove.cs",
+            "PhotonSceneSync.cs", // §115 S5: PunSceneLoad의 큐 잡기/풀기를 감싸는 층 Photon 구현으로 옮겼다
         };
         foreach (string path in System.IO.Directory.GetFiles("Assets/02. Scripts", "*.cs", System.IO.SearchOption.AllDirectories))
         {

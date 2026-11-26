@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Photon.Pun;
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 순간이동 기록 도구(Request1009Plan.md §71.4.5 N0). 모든 화면에서 남의 캐릭터·AI가 한 프레임에 JumpMeters 넘게 움직이면
 // (긴 프레임이면 그만큼 더 여유를 둔다) 그때 상황(들림·원격 돌진·마지막 패킷 뒤 시간·방장·핑)과 함께 로그를 남긴다 — 빌드에서는 Player.log에 남는다.
@@ -52,7 +53,7 @@ public class NetJumpProbe : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!PhotonNetwork.InRoom)
+        if (!Net.Session.InRoom)
         {
             if (last.Count > 0) { last.Clear(); firstSeen.Clear(); }
             return;
@@ -72,7 +73,7 @@ public class NetJumpProbe : MonoBehaviour
         }
         EscapeManager m = EscapeManager.Instance;
         foreach (DecoyView v in decoys)
-            if (v != null && v.isActiveAndEnabled && m != null && m.Routes.TryActive(v.Id, PhotonNetwork.Time, out DecoyRoute fly) && fly.Gait == DecoyGait.Fly && PhotonNetwork.Time < fly.EndsAt + 0.5)
+            if (v != null && v.isActiveAndEnabled && m != null && m.Routes.TryActive(v.Id, Net.Clock.Time, out DecoyRoute fly) && fly.Gait == DecoyGait.Fly && Net.Clock.Time < fly.EndsAt + 0.5)
                 last[v.transform] = v.transform.position; // §89.24 하늘 대포 비행 중인 AI
             else if (v != null && v.isActiveAndEnabled) Check(v.transform, null, v);
 
@@ -101,7 +102,7 @@ public class NetJumpProbe : MonoBehaviour
             {
                 JumpCount++;
                 Debug.LogWarning($"[NetJump] {Who(character, decoy)} jumped {moved:F1} m in one frame ({Why(character)}, frame {Time.unscaledDeltaTime * 1000f:F0} ms, " +
-                                 $"master {PhotonNetwork.MasterClient?.ActorNumber}, ping {PhotonNetwork.GetPing()} ms)");
+                                 $"master {NetPlayer.Host?.ActorNumber}, ping {PhotonNetwork.GetPing()} ms)");
             }
         }
         last[t] = t.position;

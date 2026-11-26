@@ -1,4 +1,5 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S4b: PhotonStream → NetWriter/NetReader
+using TagOfChaos.Networking;
 using UnityEngine;
 
 // 쿠키 동기화 — 공용 NetworkTransformSync에 캐리 여부·들고 있는 쪽 두 필드를 덧붙인다(research.md §12 E1, Request1009Plan.md §16.3).
@@ -17,21 +18,25 @@ public class PlayerNetworkSync : NetworkTransformSync<PlayerMoveState>
     // 스턴건 조준 중(우클릭 유지) — 다른 화면에서도 조준 자세가 보이게(Request1009Plan.md §45.6).
     public bool RemoteAiming { get; private set; }
 
-    public void Write(PhotonStream stream, Transform transform, PlayerMoveState state, bool isCarrying, int carrierViewId, byte danceId, bool aiming)
+    // public void Write(PhotonStream stream, Transform transform, PlayerMoveState state, bool isCarrying, int carrierViewId, byte danceId, bool aiming)
+    // public override void Read(PhotonStream stream, Transform transform)
+    // §115 S4b: 같은 순서로 NetWriter/NetReader에(NetSyncLoop가 묶어 보낸다)
+
+    public void Write(NetWriter writer, Transform transform, PlayerMoveState state, bool isCarrying, int carrierViewId, byte danceId, bool aiming)
     {
-        Write(stream, transform, state);
-        stream.SendNext(isCarrying);
-        stream.SendNext(carrierViewId);
-        stream.SendNext(danceId);
-        stream.SendNext(aiming);
+        Write(writer, transform, state);
+        writer.WriteBool(isCarrying);
+        writer.WriteInt(carrierViewId);
+        writer.WriteByte(danceId);
+        writer.WriteBool(aiming);
     }
 
-    public override void Read(PhotonStream stream, Transform transform)
+    public override void Read(NetReader reader, Transform transform)
     {
-        base.Read(stream, transform);
-        RemoteIsCarrying = (bool)stream.ReceiveNext();
-        RemoteCarrierViewId = (int)stream.ReceiveNext();
-        RemoteDanceId = (byte)stream.ReceiveNext();
-        RemoteAiming = (bool)stream.ReceiveNext();
+        base.Read(reader, transform);
+        RemoteIsCarrying = reader.ReadBool();
+        RemoteCarrierViewId = reader.ReadInt();
+        RemoteDanceId = reader.ReadByte();
+        RemoteAiming = reader.ReadBool();
     }
 }

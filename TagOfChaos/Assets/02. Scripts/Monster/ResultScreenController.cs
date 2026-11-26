@@ -1,17 +1,19 @@
 using System.Collections;
 using System.Linq;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // GameScene에 1개, 전원 대상 — 결과 화면 표시/자동 복귀(GameRule.md §8.2).
 //
 // root가 이 컴포넌트 자신의 GameObject이므로 SetActive(false)로 숨기면 OnDisable에서 Photon 콜백
 // 등록이 풀려 GameResult를 영영 받지 못했다(Bug-fix-plan.md §23.7) — CanvasGroup으로만 숨긴다.
-public class ResultScreenController : MonoBehaviourPunCallbacks
+public class ResultScreenController : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     [SerializeField] private GameObject root;
     [SerializeField] private TMP_Text remainingCountText;
@@ -38,7 +40,22 @@ public class ResultScreenController : MonoBehaviourPunCallbacks
     // 이 콜백 직후에 도착한다, RoomPropertyGuard) 보여 준다(AuditFixPlan.md §7.2).
     private bool resultPending;
 
-    public override void OnRoomPropertiesUpdate(ExitGames.Client.Photon.Hashtable changedProps)
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnEnable()
+    {
+        base.OnEnable();
+        Net.State.RoomChanged += OnRoomStateChanged; // §115 S2
+    }
+
+    // §115 S2: 예전 Photon 속성 콜백 자리 — 감싸는 층 공유 상태(Net.State)의 바뀜 알림을 받는다
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        Net.State.RoomChanged -= OnRoomStateChanged; // §115 S2
+    }
+
+    // public override void OnRoomPropertiesUpdate(ExitGames.Client.Photon.Hashtable changedProps)
+    private void OnRoomStateChanged(IReadOnlyDictionary<string, object> changedProps)
     {
         if (changedProps.ContainsKey(NetKeys.GameResult)) resultPending = true;
     }
@@ -101,7 +118,7 @@ public class ResultScreenController : MonoBehaviourPunCallbacks
         int aliveCount = 0;
         int cookieCount = 0;
 
-        foreach (Player p in PhotonNetwork.PlayerList.OrderBy(pl => pl.ActorNumber))
+        foreach (NetPlayer p in NetPlayer.All.OrderBy(pl => pl.ActorNumber))
         {
             bool isMonster = monsters != null && monsters.Contains(p.ActorNumber);
             bool isBroken = RoomState.IsBroken(p);
@@ -136,7 +153,7 @@ public class ResultScreenController : MonoBehaviourPunCallbacks
 
         int cookieCount = 0, escapedCookies = 0, totalCatches = 0;
         var jarEntries = new System.Collections.Generic.List<MonsterJarTrophy.Entry>();
-        foreach (Player p in PhotonNetwork.PlayerList.OrderBy(pl => pl.ActorNumber))
+        foreach (NetPlayer p in NetPlayer.All.OrderBy(pl => pl.ActorNumber))
         {
             int actor = p.ActorNumber;
             bool isMonster = monsters != null && monsters.Contains(actor);
@@ -202,12 +219,12 @@ public class ResultScreenController : MonoBehaviourPunCallbacks
     // 결과 화면을 본 사람 중 "복귀할 때가 된" 사람이 방장이면 옮긴다. 방장이 나가면 새 방장이 이어서 옮긴다(research.md V-02).
     private void TryReturnToLobby()
     {
-        if (!returnDue || returnRequested || !PhotonNetwork.IsMasterClient) return;
+        if (!returnDue || returnRequested || !Net.Session.IsHost) return;
         returnRequested = true;
         RoomSceneTransition.LoadLevelForRoom(SceneNames.GameLobby); // 방 재개방은 대기실의 RoundStateResetter가 한다(§26.3)
     }
 
-    public override void OnMasterClientSwitched(Player newMasterClient)
+    public override void OnMasterClientSwitched(NetPlayer newMasterClient)
     {
         returnRequested = false; // 이전 방장의 요청이 끝나지 않았을 수 있다 — 아직 이 씬이면 다시 요청한다
         TryReturnToLobby();

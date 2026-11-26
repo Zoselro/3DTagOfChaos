@@ -1,8 +1,10 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using TagOfChaos.Networking;
+using System.Collections.Generic;
 
 // 상호작용 문(GameLobbyScene.md §14). 파괴되지 않은 쿠키나 괴물이 가까이에서 상호작용 키를 누르면 여닫는다.
 // 여는 방향은 누른 캐릭터의 반대쪽이다: 밖에서 누르면 안쪽으로, 안에서 누르면 바깥쪽으로(OpenOutward 파라미터).
@@ -10,7 +12,8 @@ using UnityEngine.SceneManagement;
 // 모든 클라이언트가 Props 변경을 보고 Animator를 맞춘다. 늦게 들어온 사람도 Props로 현재 상태를 받는다(research.md G5-1).
 // 과자집 빌더(WitchCookieHouseBuilder)가 문 오브젝트(Animator가 붙은 경첩 피벗)에 붙인다.
 [RequireComponent(typeof(Animator))]
-public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEventCallback
+// public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEventCallback
+public class InteractableDoor : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */, IInteractable
 {
     public enum DoorState : byte
     {
@@ -30,7 +33,7 @@ public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEve
 
     // 방장이 보냈지만 아직 서버 응답이 오지 않은 값. 온라인에서는 SetCustomProperties가 응답 전까지 로컬 캐시에
     // 반영되지 않아, 두 문을 연달아 바꾸면 앞 변경을 덮어쓸 수 있다 — 방장은 이 값을 Props 위에 겹쳐 쓴다.
-    private static readonly Hashtable masterPendingWrites = new Hashtable();
+    private static readonly NetProps masterPendingWrites = new NetProps();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void ClearPendingOnSceneLoad()
@@ -93,16 +96,23 @@ public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEve
         ComputeGeometry();
     }
 
+    private NetEventListener netEvents; // §115 S1: 예전 IOnEventCallback — 감싸는 층(Net)으로 받는다
+
     public override void OnEnable()
     {
         base.OnEnable();
+        Net.State.RoomChanged += OnRoomStateChanged; // §115 S2
         InteractableRegistry.Register(this);
+        if (netEvents == null) netEvents = new NetEventListener(OnNetEvent, NetEventCodes.DoorStateRequest);
+        netEvents.Enable();
     }
 
     public override void OnDisable()
     {
         base.OnDisable();
+        Net.State.RoomChanged -= OnRoomStateChanged; // §115 S2
         InteractableRegistry.Unregister(this);
+        if (netEvents != null) netEvents.Disable();
     }
 
     // 씬 로드 직후 InRoom이 아직 false일 수 있으므로(Bug-fix-plan.md §12) OnJoinedRoom에서도 한 번 더 맞춘다.
@@ -137,7 +147,7 @@ public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEve
         if (state != DoorState.Closed || swingEndTime >= 0f) return;
         DoorState target = hasOutwardParameter && IsInside(from) ? DoorState.OpenOutward : DoorState.OpenInward;
         if (!RoomState.IsInRoom()) { ApplyState(target, instant: false); return; }
-        if (!PhotonNetwork.IsMasterClient || Time.time < requestExpireTime) return;
+        if (!Net.Session.IsHost || Time.time < requestExpireTime) return;
         requestExpireTime = Time.time + RequestTimeout;
         WriteState(DoorId, target);
     }
@@ -156,7 +166,7 @@ public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEve
         }
 
         requestExpireTime = Time.time + RequestTimeout;
-        if (PhotonNetwork.IsMasterClient)
+        if (Net.Session.IsHost)
         {
             WriteState(DoorId, target);
             return;
@@ -165,17 +175,18 @@ public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEve
         MasterRequestResend.Send(NetEventCodes.DoorStateRequest, new object[] { DoorId, (byte)target }); // 방장이 바뀌면 다시 보낸다(§72 E3)
     }
 
-    public void OnEvent(EventData photonEvent)
+    // public void OnEvent(EventData photonEvent)
+    private void OnNetEvent(NetEvent netEvent)
     {
-        if (photonEvent.Code != NetEventCodes.DoorStateRequest || !PhotonNetwork.IsMasterClient) return;
-        if (!(photonEvent.CustomData is object[] data) || data.Length < 2) return;
+        if (netEvent.Code != NetEventCodes.DoorStateRequest || !Net.Session.IsHost) return;
+        if (!(netEvent.Data is object[] data) || data.Length < 2) return;
         if (!(data[0] is string id) || id != DoorId) return;
         if (!(data[1] is byte raw) || raw > (byte)DoorState.OpenOutward) return;
         // 요청한 사람의 캐릭터가 문 근처일 때만(F-06 — 멀리서 문을 여닫는 조작 방지). 캐릭터를 못 찾으면(입장 직후 등) 막지 않는다.
-        IGameCharacter requester = CharacterRegistry.FindByOwner(photonEvent.Sender);
+        IGameCharacter requester = CharacterRegistry.FindByOwner(netEvent.Sender);
         if (requester != null && Vector3.Distance(requester.gameObject.transform.position, InteractionPoint) > interactionRange + RequestReachSlack)
         {
-            Debug.LogWarning($"[InteractableDoor] Ignored a request for '{id}' from actor {photonEvent.Sender}: too far away.");
+            Debug.LogWarning($"[InteractableDoor] Ignored a request for '{id}' from actor {netEvent.Sender}: too far away.");
             return;
         }
         WriteState(id, (DoorState)raw);
@@ -184,20 +195,21 @@ public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEve
     // 방장 전용. 다른 문의 값은 그대로 두고 이 문의 값만 바꾼 전체 표를 쓴다.
     private static void WriteState(string id, DoorState value)
     {
-        var doors = new Hashtable();
-        if (PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(NetKeys.DoorStates, out object current) && current is Hashtable confirmed)
-            foreach (object key in confirmed.Keys) doors[key] = confirmed[key];
-        foreach (object key in masterPendingWrites.Keys) doors[key] = masterPendingWrites[key];
+        var doors = new NetProps();
+        if (Net.State.TryGetRoom(NetKeys.DoorStates, out object current) && current is NetProps confirmed)
+            foreach (string key in confirmed.Keys) doors[key] = confirmed[key]; // §115 S2: 문자열 키
+        foreach (string key in masterPendingWrites.Keys) doors[key] = masterPendingWrites[key];
 
         doors[id] = (byte)value;
         masterPendingWrites[id] = (byte)value;
-        AuthorityProps.SetRoom(new Hashtable { { NetKeys.DoorStates, doors } });
+        AuthorityProps.SetRoom(new NetProps { { NetKeys.DoorStates, doors } });
     }
 
-    public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
+    // public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
+    private void OnRoomStateChanged(IReadOnlyDictionary<string, object> propertiesThatChanged)
     {
         if (!propertiesThatChanged.ContainsKey(NetKeys.DoorStates)) return;
-        var doors = propertiesThatChanged[NetKeys.DoorStates] as Hashtable;
+        var doors = propertiesThatChanged[NetKeys.DoorStates] as NetProps;
         if (doors == null) masterPendingWrites.Clear(); // 판 초기화(RoundStateResetter)로 지워짐 — 모두 닫힘
         else if (masterPendingWrites.TryGetValue(DoorId, out object pending) && doors.TryGetValue(DoorId, out object confirmed)
                  && Equals(pending, confirmed))
@@ -209,16 +221,16 @@ public class InteractableDoor : MonoBehaviourPunCallbacks, IInteractable, IOnEve
         ApplyState(shown, instant: false);
     }
 
-    public override void OnMasterClientSwitched(Player newMasterClient) => masterPendingWrites.Clear();
+    public override void OnMasterClientSwitched(NetPlayer newMasterClient) => masterPendingWrites.Clear();
 
     private void SyncFromRoom()
     {
         if (!RoomState.IsInRoom()) return;
-        PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(NetKeys.DoorStates, out object value);
-        ApplyState(ReadState(value as Hashtable), instant: true);
+        Net.State.TryGetRoom(NetKeys.DoorStates, out object value);
+        ApplyState(ReadState(value as NetProps), instant: true);
     }
 
-    private DoorState ReadState(Hashtable doors)
+    private DoorState ReadState(NetProps doors)
     {
         if (doors != null && doors.TryGetValue(DoorId, out object value) && value is byte raw && raw <= (byte)DoorState.OpenOutward)
             return (DoorState)raw;

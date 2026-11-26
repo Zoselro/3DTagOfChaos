@@ -1,8 +1,9 @@
 using System.Collections.Generic;
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 탈출 모드의 방장 전용 규칙(EscapePlan.md §5.2~§5.6, Request1009Plan.md §25). 모든 요청을 검증해 EscapeState를 바꾸고 Room Prop으로 쓴다.
 // 방장이 바뀌면 새 방장이 Room Prop의 상태를 이어받는다(Adopt). EscapeManager가 소유하는 순수 C# 클래스다.
@@ -129,7 +130,7 @@ public sealed class EscapeAuthority : IChestRoom
         if (notify)
             foreach (ChestDealer.Placement p in r.Placed)
                 if (p.Demand.Pool == ChestPool.Normal && BuildingOf(p.Demand.ItemId) >= 0)
-                    SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.MaterialRestored, p.Demand.ItemId, State.ItemInChest(p.Chest), PhotonNetwork.Time });
+                    SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.MaterialRestored, p.Demand.ItemId, State.ItemInChest(p.Chest), Net.Clock.Time });
         if (r.Placed.Count + r.Leftovers.Count > 0)
             Debug.Log($"[EscapeAuthority] Dealt {r.Placed.Count} into chests ({string.Join(", ", r.Placed.ConvertAll(p => p.Demand.ItemId + "@" + p.Chest))}), {r.Leftovers.Count} on the ground.");
         return r.Placed.Count + r.Leftovers.Count > 0;
@@ -156,7 +157,7 @@ public sealed class EscapeAuthority : IChestRoom
     public void Initialize(int chestAnchorCount)
     {
         var s = new EscapeState();
-        int players = PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.PlayerCount : 1;
+        int players = Net.Session.InRoom ? NetPlayer.Count : 1;
         int monsters = Mathf.Max(0, RoomState.PresentMonsterCount()); // §105 M4: 방에 있는 술래만(나간 번호를 세면 쿠키 수가 줄었다)
         int spies = RoomState.TryGetIntArray(NetKeys.SpyActorNumbers, out int[] spyActors) ? spyActors.Length : 0;
         int cookies = Mathf.Max(1, players - monsters - spies);
@@ -207,7 +208,7 @@ public sealed class EscapeAuthority : IChestRoom
         for (int i = 0; i < spyChests; i++) s.Chests.Add(new EscapeState.Chest { Anchor = anchors[normalChests + i], Spy = true });
 
         // AI: 쿠키·스파이 1인당 10마리를 맵에 흩어 놓는다(§25.5 L)
-        foreach (Player p in RoomState.Players)
+        foreach (NetPlayer p in RoomState.Players)
         {
             if (RoomState.IsMonster(p.ActorNumber)) continue;
             for (int k = 0; k < DecoysPerPlayer; k++)
@@ -299,7 +300,7 @@ public sealed class EscapeAuthority : IChestRoom
     public void TrackPositions()
     {
         float now = Time.realtimeSinceStartup;
-        bool judge = PhotonNetwork.IsMasterClient;
+        bool judge = Net.Session.IsHost;
         foreach (IGameCharacter c in CharacterRegistry.All)
         {
             if (!CharacterRegistry.IsAlive(c) || c.View == null || c.View.Owner == null) continue;
@@ -365,10 +366,10 @@ public sealed class EscapeAuthority : IChestRoom
         groundY[actor] = next;
         if (skip || fallJudged.Contains(actor)) return;
         if (!SkyFallRules.Dies(true, next, pos.y, gliding)) return;
-        Player p = FindPlayer(actor);
+        NetPlayer p = FindPlayer(actor);
         if (p == null || RoomState.IsBroken(p)) return;
         fallJudged.Add(actor);
-        AuthorityProps.SetPlayer(p, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Fall } });
+        AuthorityProps.SetPlayer(p.ActorNumber, new NetProps { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Fall } });
         Debug.Log($"[EscapeAuthority] Actor {actor} fell {next - pos.y:F1} m without a paraglider — broken (Fall).");
     }
 
@@ -376,7 +377,7 @@ public sealed class EscapeAuthority : IChestRoom
     private static bool OnGround(Vector3 pos) => Physics.Raycast(pos + Vector3.up * 0.3f, Vector3.down, 0.3f + GroundProbe, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
     // R2: 떨어져 부서졌거나 활공 중 잡히면 들고 있던 것은 마지막으로 디딘 땅에(없으면 지금 자리 → SafeGroundPoint).
-    private Vector3 DropPointFor(Player player, Vector3 fallback)
+    private Vector3 DropPointFor(NetPlayer player, Vector3 fallback)
     {
         int actor = player.ActorNumber;
         bool fell = RoomState.TryGetPlayerInt(player, NetKeys.DeathCause, out int cause) && cause == (int)DeathCause.Fall;
@@ -390,10 +391,10 @@ public sealed class EscapeAuthority : IChestRoom
         if (!MapHasSkyFall || State == null || RoomState.IsMonster(actor) || !IsActiveEscaper(actor) || fallJudged.Contains(actor)) return;
         if (State.GlideIndex(actor) >= 0) return;
         if (!lastPositions.TryGetValue(actor, out Vector3 at) || at.y > SkyFallRules.FloorY - SkyFallRules.LethalDrop) return;
-        Player p = FindPlayer(actor);
+        NetPlayer p = FindPlayer(actor);
         if (p == null || RoomState.IsBroken(p)) return;
         fallJudged.Add(actor);
-        AuthorityProps.SetPlayer(p, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Fall } });
+        AuthorityProps.SetPlayer(p.ActorNumber, new NetProps { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Fall } });
         Debug.Log($"[EscapeAuthority] Actor {actor} fell into the void at y={at.y:F1} — broken (Fall).");
     }
 
@@ -404,7 +405,7 @@ public sealed class EscapeAuthority : IChestRoom
         ItemSO def = item >= 0 ? catalog.Find(State.Items[item].Id) : null;
         if (def == null || !def.IsTool || def.Tool.Kind != ToolKind.Paraglider) return false;
         UseUpTool(item);   // 1회용(펴면 없어진다)
-        State.Glides.Add(new EscapeState.Glide { Actor = actor, At = PhotonNetwork.Time });
+        State.Glides.Add(new EscapeState.Glide { Actor = actor, At = Net.Clock.Time });
         return true;
     }
 
@@ -425,7 +426,7 @@ public sealed class EscapeAuthority : IChestRoom
     public void Tick()
     {
         if (State == null) return;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         bool changed = false;
 
         for (int b = 0; b < State.Buildings.Count; b++)
@@ -489,7 +490,7 @@ public sealed class EscapeAuthority : IChestRoom
         {
             nextMaterialCheck = Time.realtimeSinceStartup + MaterialCheckSeconds;
             changed |= TickChestReset(now);   // §90 C8
-            changed |= idleReturner.Tick(State, this, PhotonNetwork.Time); // §110 R 1분 동안 안 주운 것은 상자로(먼저 — 그 뒤 안전장치)
+            changed |= idleReturner.Tick(State, this, Net.Clock.Time); // §110 R 1분 동안 안 주운 것은 상자로(먼저 — 그 뒤 안전장치)
             changed |= RestoreMissingMaterials();
         }
 
@@ -574,7 +575,7 @@ public sealed class EscapeAuthority : IChestRoom
         {
             RespawnInEmptyChest(item);
         }
-        if (!spyChest && notify && BuildingOf(itemId) >= 0) SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.MaterialRestored, itemId, item, PhotonNetwork.Time });
+        if (!spyChest && notify && BuildingOf(itemId) >= 0) SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.MaterialRestored, itemId, item, Net.Clock.Time });
         Debug.Log($"[EscapeAuthority] Material safety net: {itemId} was nowhere reachable — created again ({(spyChest ? "spy" : "cookie")}).");
         return true;
     }
@@ -729,7 +730,7 @@ public sealed class EscapeAuthority : IChestRoom
         EscapeState.Item it = State.Items[item];
         it.Loc = ItemLocation.Ground;
         it.Pos = manager.SafeGroundPoint(at, rng.Next());
-        it.GroundAt = PhotonNetwork.Time;
+        it.GroundAt = Net.Clock.Time;
         State.Items[item] = it;
     }
 
@@ -840,7 +841,7 @@ public sealed class EscapeAuthority : IChestRoom
         EscapeState.Item shown = State.Items[item];
         shown.Loc = ItemLocation.Ground;
         shown.Pos = manager.ChestPosition(c.Anchor) + Vector3.up * (ChestShowHeight - 0.1f);   // 맨 아래(LayoutChest가 줄 세움)
-        shown.GroundAt = PhotonNetwork.Time;
+        shown.GroundAt = Net.Clock.Time;
         State.Items[item] = shown;
         LayoutChest(chest, item);   // §110 R 사용자: 상자의 내용물은 맨 아래, 위에 맡겨져 있던 물품은 위로
     }
@@ -851,11 +852,11 @@ public sealed class EscapeAuthority : IChestRoom
     public void GumLanded(int owner, Vector3 at, int[] monsterViews)
     {
         if (State == null) return;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         bool hit = false;
         foreach (int viewId in monsterViews ?? new int[0])
         {
-            PhotonView v = PhotonView.Find(viewId);
+            NetEntity v = NetEntity.Find(viewId);
             if (v == null || v.Owner == null || !RoomState.IsMonster(v.Owner.ActorNumber)) continue;
             AddSlow(v.Owner.ActorNumber, now);
             hit = true;
@@ -922,7 +923,7 @@ public sealed class EscapeAuthority : IChestRoom
         float ready = warpReadyAt.TryGetValue(actor, out float r) ? r - CooldownSlack : 0f;
         if (!MonsterWarpRules.Allows(State, actor, building, RoomState.IsMonster(actor), MonsterElevator.PhaseAllows(GamePhaseState.Current), Time.time, ready)) return false;
         warpReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown, State);   // §99.5
-        State.Warps.Add(new EscapeState.Warp { Actor = actor, Building = (byte)building, At = PhotonNetwork.Time + MonsterWarpRules.Lead });
+        State.Warps.Add(new EscapeState.Warp { Actor = actor, Building = (byte)building, At = Net.Clock.Time + MonsterWarpRules.Lead });
         Debug.Log($"[EscapeAuthority] Monster {actor} warps to building {building}.");
         return true;
     }
@@ -937,7 +938,7 @@ public sealed class EscapeAuthority : IChestRoom
     {
         var stunned = new List<int>();
         if (State == null) return stunned.ToArray();
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         blastUnits.Clear();
         DestructionNet net = DestructionNet.Instance;
         if (net != null && net.Catalog != null)
@@ -957,7 +958,7 @@ public sealed class EscapeAuthority : IChestRoom
             BazookaRules.Effect e = BazookaRules.EffectAt(Vector3.Distance(at, body), Blocked(at, body));
             if (e == BazookaRules.Effect.Kill)
             {
-                AuthorityProps.SetPlayer(c.View.Owner, new Hashtable { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Bazooka } });
+                AuthorityProps.SetPlayer(c.View.Owner.ActorNumber, new NetProps { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Bazooka } });
                 kills++;
             }
             else if (e == BazookaRules.Effect.Stun) stunned.Add(c.View.ViewID);
@@ -1097,7 +1098,7 @@ public sealed class EscapeAuthority : IChestRoom
         int item = State.HeldItemAt(actor, invSlot);
         if (item < 0 || State.Items[item].Id != building.MaterialId) return RejectRepair(actor, b, "wrong item"); // 맞지 않는 재료는 넣을 수 없다(스파이 포함, §25 결정 2)
 
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         building.Progress = building.ProgressAtTime(now);
         building.ProgressAt = now;
         building.Repairer = actor;
@@ -1119,7 +1120,7 @@ public sealed class EscapeAuthority : IChestRoom
         if (b < 0 || b >= State.Buildings.Count) return false;
         EscapeState.Building building = State.Buildings[b];
         if (building.Repairer != actor || building.Repaired) return false;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         float progress = building.ProgressAtTime(now);
         // 누르는 사람 화면에서 다 찼다(finish) — 방장 계산이 왕복 지연만큼 늦을 수 있어 여유를 둔다. 떼기만 했으면 지금 값에서 멈춘다.
         if (progress >= 1f - (finish ? RepairFinishTolerance : 0f) && HeldMaterialFor(actor, b) >= 0)
@@ -1215,7 +1216,7 @@ public sealed class EscapeAuthority : IChestRoom
         int item = building.ItemIndex;
         building.ItemIndex = -1;
         building.Progress = 0f;
-        building.ProgressAt = PhotonNetwork.Time;
+        building.ProgressAt = Net.Clock.Time;
         State.Buildings[b] = building;
         UseUpTool(HeldTool(actor, ToolKind.Dismantle)); // 먼저 도구를 써서 칸을 비운다
         Give(actor, item, manager.DropPointNear(manager.BuildingRepairPoint(b), rng.Next())); // 뺀 재료는 스파이 손으로(§26 R15)
@@ -1296,12 +1297,12 @@ public sealed class EscapeAuthority : IChestRoom
         if (!RoomState.TryGetIntArray(NetKeys.SpyActorNumbers, out int[] spies)) return;
         foreach (int spy in spies)
         {
-            Player p = FindPlayer(spy);
+            NetPlayer p = FindPlayer(spy);
             if (p == null || RoomState.IsBroken(p)) continue; // 나갔거나 잡힌 스파이는 뺀다
             if (!State.Boarded.Contains(spy)) return;
         }
         launchRequested = true;
-        AuthorityProps.SetRoom(new Hashtable { { NetKeys.SpyEscapedAt, PhotonNetwork.Time } }); // 로켓 발사(연출 기준) — 늘 기록한다
+        AuthorityProps.SetRoom(new NetProps { { NetKeys.SpyEscapedAt, Net.Clock.Time } }); // 로켓 발사(연출 기준) — 늘 기록한다
         StartWitchTimerIfOthersLeft(manager.RocketPosition);
         Debug.Log("[EscapeAuthority] Rocket launched.");
     }
@@ -1317,13 +1318,13 @@ public sealed class EscapeAuthority : IChestRoom
     {
         if (witchTimerRequested || RoomState.TryGetDouble(NetKeys.TimeAttackEndTime, out _) || RoomState.TryGetInt(NetKeys.GameResult, out _)) return;
         witchTimerRequested = true;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         double appearAt = WitchTimeline.RocketAppearAt(now);
         // 거대 괴물(§64): 이때 한 번 정한다(오프라인 개발 방은 OfflineModeBootstrap 체크박스, 그 밖에는 30 %). 나오면 시작 연출이 5초 길다.
         var rng = new System.Random(unchecked((int)(now * 1000)));
         GiantState giantState = default;
         bool giant = GiantBrain.RollSpawn(rng) && GiantBrain.TryPickSpawn(manager, rng, out giantState);
-        var props = new Hashtable
+        var props = new NetProps
         {
             { NetKeys.FirstEscapeAt, now },
             { NetKeys.FirstEscapePoint, point },
@@ -1372,7 +1373,7 @@ public sealed class EscapeAuthority : IChestRoom
 
     private bool RainbowHit(int actor)
     {
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         if (!RainbowHitAccepted(State.Rainbow, RoomState.IsMonster(actor), IsNear(actor, manager.RainbowPosition(State.RainbowAnchor), InteractReach), now, rainbowHitReadyAt)) return false;
         rainbowHitReadyAt = now + RainbowHitInterval;
         State.RainbowHits++;
@@ -1406,7 +1407,7 @@ public sealed class EscapeAuthority : IChestRoom
         if (!HatFlyRules.Allow(actor, out string why)) { Debug.Log($"[EscapeAuthority] HatFly rejected for actor {actor}: {why}."); return false; } // §110 H
         UseUpTool(item);
         if (lastPositions.TryGetValue(actor, out Vector3 takeoff)) takeoffPositions[actor] = takeoff;
-        State.Flights.Add(new EscapeState.Flight { Actor = actor, StartAt = PhotonNetwork.Time });
+        State.Flights.Add(new EscapeState.Flight { Actor = actor, StartAt = Net.Clock.Time });
         dropper.DropAll(actor, DropSites.Takeoff);   // §101.1 모자를 쓰면 들고 있던 것(재료·도구)을 모두 이륙 자리에
         return true;
     }
@@ -1416,7 +1417,7 @@ public sealed class EscapeAuthority : IChestRoom
     {
         int f = State.FlightIndex(actor);
         if (f < 0 || !IsActiveEscaper(actor)) return false;
-        if (PhotonNetwork.Time - State.Flights[f].StartAt < HatRiseSeconds - 1f) return false;
+        if (Net.Clock.Time - State.Flights[f].StartAt < HatRiseSeconds - 1f) return false;
         if (lastPositions.TryGetValue(actor, out Vector3 at) && !manager.IsOutsideMap(at, HatFlight.EscapeMargin * 0.5f)) return false;
         State.Flights.RemoveAt(f);
         State.Escaped.Add(actor);
@@ -1432,7 +1433,7 @@ public sealed class EscapeAuthority : IChestRoom
     private bool PlaceBomb(int actor, Vector3 pos)
     {
         if (!RoomState.IsMonster(actor) || !IsNear(actor, pos, 4f)) return false;
-        if (State.BombChargesLeft(actor, BombMaxCharges, PhotonNetwork.Time, BombCooldownNow) <= 0) return false;
+        if (State.BombChargesLeft(actor, BombMaxCharges, Net.Clock.Time, BombCooldownNow) <= 0) return false;
         // 재료 건물 둘레에서만(§69 F5), 이번 판에 쓰는 건물에, 재료가 꽂히지 않은 건물에, 건물당 하나(§74 P12)
         int site = manager.MaterialBuildingAt(pos, BombBuildingRadius);
         EscapeRules.BombPlace verdict = EscapeRules.CanPlaceBomb(State, site);
@@ -1451,7 +1452,7 @@ public sealed class EscapeAuthority : IChestRoom
         if (i < 0 || State.Bombs[i].Owner != actor || State.Bombs[i].Spent || State.Bombs[i].Caged || !IsNear(actor, State.Bombs[i].Pos, InteractReach)) return false;
         EscapeState.Bomb bomb = State.Bombs[i];
         bomb.Spent = true;
-        bomb.SpentAt = PhotonNetwork.Time; // 치워도 같은 쿨타임(§25.3.1 R7)
+        bomb.SpentAt = Net.Clock.Time; // 치워도 같은 쿨타임(§25.3.1 R7)
         State.Bombs[i] = bomb;
         return true;
     }
@@ -1487,8 +1488,8 @@ public sealed class EscapeAuthority : IChestRoom
         if (mashAt.TryGetValue(actor, out float last) && Time.time - last < SirenCage.MashMinInterval) return false;
         mashAt[actor] = Time.time;
         bomb.Mash++;
-        bool broken = SirenCage.ShouldRelease(bomb.Mash, bomb.CagedAt, PhotonNetwork.Time);
-        if (broken) { bomb.Spent = true; bomb.SpentAt = PhotonNetwork.Time; }
+        bool broken = SirenCage.ShouldRelease(bomb.Mash, bomb.CagedAt, Net.Clock.Time);
+        if (broken) { bomb.Spent = true; bomb.SpentAt = Net.Clock.Time; }
         State.Bombs[i] = bomb;
         return broken || bomb.Mash % 3 == 0; // 게이지는 3번마다 보낸다(상태 전송 줄이기)
     }
@@ -1509,7 +1510,7 @@ public sealed class EscapeAuthority : IChestRoom
         int i = State.CarriageIndex(id);
         if (i < 0) return false;
         EscapeState.Carriage c = State.Carriages[i];
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         if (c.Owner != actor || c.Boarded || !IsActiveEscaper(actor)) return false;
         if (PumpkinCarriageRules.StageAt(c.SummonedAt, 0, now) != PumpkinCarriageRules.Stage.Waiting) return false;
         if (!IsNear(actor, PumpkinCarriageRules.DoorPoint(c.Pos, c.Yaw), PumpkinCarriageRules.BoardReach + 1f)) return false;
@@ -1596,7 +1597,7 @@ public sealed class EscapeAuthority : IChestRoom
         int i = State.CannonIndex(id);
         if (i < 0) return false;
         EscapeState.Cannon c = State.Cannons[i];
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         if (c.Owner != actor || c.Boarded || !IsActiveEscaper(actor)) return false;
         if (c.IsSky) return false; // §89.24 하늘 대포는 SkyCannonBoard
         if (ColaCannonRules.StageAt(c.SummonedAt, 0, 0f, now) != ColaCannonRules.Stage.Waiting) return false;
@@ -1645,7 +1646,7 @@ public sealed class EscapeAuthority : IChestRoom
     private bool TryBoardSky(SkyCannonView gun, int owner, out float flight)
     {
         flight = 0f;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         if (SkyCannonRules.Busy(State, gun.Index, now)) return false;
         Vector3 dest = gun.Landing;
         flight = SkyCannonRules.FlightSeconds(gun.Pos, gun.Yaw, dest);
@@ -1694,7 +1695,7 @@ public sealed class EscapeAuthority : IChestRoom
         bool testSameActor = GrabKillAuthority.DebugJudgeSameActor && !RoomState.IsMonster(actor); // 재현 도구(§70.2.6): 위치 판정만 로그로
         if (i < 0 || (!RoomState.IsMonster(actor) && !testSameActor)) return false;
         EscapeState.Decoy d = State.Decoys[i];
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         if (testSameActor) { DecoyWithinReach(actor, d, manager.Routes.PoseOf(d, now), seen, seenStamp, now, out _); return false; }
         // 움직이는 AI는 경로 위치로 잰다(모든 화면이 같은 경로로 그린다, Request1009Plan.md §44.6).
         DecoyRoute.Pose pose = manager.Routes.PoseOf(d, now);
@@ -1803,13 +1804,13 @@ public sealed class EscapeAuthority : IChestRoom
             case ToolKind.Pumpkin:
                 // 호박 마차 소환(§68.7): 쓴 사람 앞 자리(Pos)에 Yaw(B) 방향으로. 순간이동은 E로 탄 뒤(CarriageBoard)
                 if (!CanSummonCarriage(r.Sender, r.Pos)) return false;
-                State.Carriages.Add(new EscapeState.Carriage { Id = State.NextId++, Owner = r.Sender, Pos = r.Pos, Yaw = r.B, SummonedAt = PhotonNetwork.Time });
+                State.Carriages.Add(new EscapeState.Carriage { Id = State.NextId++, Owner = r.Sender, Pos = r.Pos, Yaw = r.B, SummonedAt = Net.Clock.Time });
                 targets = new int[0];
                 break;
             case ToolKind.ColaCannon:
                 // 콜라 대포 설치(§68.9): 쓴 사람 앞 자리(Pos)에 Yaw(B) 방향으로. 발사는 E로 탄 뒤(CannonBoard)
                 if (!CanSummonCannon(r.Sender, r.Pos)) return false;
-                State.Cannons.Add(new EscapeState.Cannon { Id = State.NextId++, Owner = r.Sender, Pos = r.Pos, Yaw = r.B, SummonedAt = PhotonNetwork.Time });
+                State.Cannons.Add(new EscapeState.Cannon { Id = State.NextId++, Owner = r.Sender, Pos = r.Pos, Yaw = r.B, SummonedAt = Net.Clock.Time });
                 targets = new int[0];
                 break;
             case ToolKind.Recorder:
@@ -1827,12 +1828,13 @@ public sealed class EscapeAuthority : IChestRoom
         if (it.Charges <= 0) it.Loc = ItemLocation.Gone;
         State.Items[item] = it;
 
-        double hitAt = PhotonNetwork.Time; // 던지는 도구(물풍선·섬광탄)는 위에서 막았다 — 투사체가 닿을 때 따로 알린다(§70.3)
+        double hitAt = Net.Clock.Time; // 던지는 도구(물풍선·섬광탄)는 위에서 막았다 — 투사체가 닿을 때 따로 알린다(§70.3)
         ApplyDecoyHits(r.Sender, def.Tool, targets); // AI도 맞는다(§76 A3) — 스턴건
         // bool knock = def.Tool.Kind == ToolKind.BoxingGlove && targets.Length > 0 && gloveCombo.Register(targets[0], PhotonNetwork.Time); // 3초 안 3대 = 쓰러짐(§68 GP3)
         bool knock = false; // §91 권투 글러브 완전 삭제
         var payload = new object[] { it.Id, r.Sender, targets, r.Pos, r.B, hitAt, knock };
-        PhotonNetwork.RaiseEvent(NetEventCodes.ToolHit, payload, new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
+        // PhotonNetwork.RaiseEvent(NetEventCodes.ToolHit, payload, new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
+        NetEvents.ToAll(NetEventCodes.ToolHit, payload); // §115 S1
         return true;
     }
 
@@ -1957,15 +1959,15 @@ public sealed class EscapeAuthority : IChestRoom
 
     private bool AttachRecorder(int actor, int decoyId)
     {
-        Player owner = FindPlayer(actor);
+        NetPlayer owner = FindPlayer(actor);
         if (owner == null || !RoomState.TryGetPlayerBool(owner, NetKeys.HasVoice, out bool hasVoice) || !hasVoice) return false; // 녹음하지 않은 사람은 쓸 수 없다(§26 Q11)
         int pick = State.DecoyIndex(decoyId);
         if (pick < 0) return false;
         EscapeState.Decoy target = State.Decoys[pick];
         if (target.Owner != actor || target.VoiceAt > 0 || target.Caught) return false; // 내 AI이고, 아직 녹음기가 없고, 안 잡힘
-        if (lastPositions.TryGetValue(actor, out Vector3 at) && Flat(manager.Routes.PoseOf(target, PhotonNetwork.Time).Position - at) > RecorderReach) return false;
+        if (lastPositions.TryGetValue(actor, out Vector3 at) && Flat(manager.Routes.PoseOf(target, Net.Clock.Time).Position - at) > RecorderReach) return false;
         EscapeState.Decoy d = State.Decoys[pick];
-        d.VoiceAt = PhotonNetwork.Time;
+        d.VoiceAt = Net.Clock.Time;
         d.Seed = rng.Next();
         State.Decoys[pick] = d;
         return true;
@@ -2004,7 +2006,7 @@ public sealed class EscapeAuthority : IChestRoom
                 kept.Add(viewId);
                 continue;
             }
-            PhotonView view = PhotonView.Find(viewId);
+            NetEntity view = NetEntity.Find(viewId);
             if (view == null) continue;
             if (view.TryGetComponent(out HideOrSeekPlayer dodger) && dodger.IsDodgeInvulnerable) continue; // 구르는 중(§69 C3)
             Vector3 at = view.transform.position;
@@ -2026,7 +2028,7 @@ public sealed class EscapeAuthority : IChestRoom
     {
         int i = State.DecoyIndex(decoyId);
         if (i < 0 || State.Decoys[i].Caught) return false;
-        Vector3 at = manager.Routes.PositionOf(State.Decoys[i], PhotonNetwork.Time);
+        Vector3 at = manager.Routes.PositionOf(State.Decoys[i], Net.Clock.Time);
         return Vector3.Distance(at + Vector3.up * 0.95f, center) <= limit + 1f || Flat(at - center) <= limit;
     }
 
@@ -2039,7 +2041,7 @@ public sealed class EscapeAuthority : IChestRoom
         Vector3 from = lastPositions.TryGetValue(sender, out Vector3 p) ? p : Vector3.zero;
         IGameCharacter user = CharacterRegistry.FindByOwner(sender);
         if (user != null) from = user.gameObject.transform.position;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         float seconds = DecoyHit.HoldSeconds(tool);
         foreach (int t in targets)
         {
@@ -2055,7 +2057,7 @@ public sealed class EscapeAuthority : IChestRoom
         var kept = new List<int>(targets.Length);
         foreach (int viewId in targets)
         {
-            PhotonView view = PhotonView.Find(viewId);
+            NetEntity view = NetEntity.Find(viewId);
             IGameCharacter c = view != null ? view.GetComponent<IGameCharacter>() : null;
             if (c == null || c.Role != CharacterRole.Monster) kept.Add(viewId);
         }
@@ -2087,7 +2089,7 @@ public sealed class EscapeAuthority : IChestRoom
 
     // ---------------- room events ----------------
 
-    public void OnPlayerLeft(Player player)
+    public void OnPlayerLeft(NetPlayer player)
     {
         if (State == null || player == null) return;
         Vector3 pos = lastPositions.TryGetValue(player.ActorNumber, out Vector3 p) ? p : manager.FallbackDropPoint(rng.Next()); // 원점 = 술래방이라 쓰지 않는다(§26 B)
@@ -2099,7 +2101,7 @@ public sealed class EscapeAuthority : IChestRoom
     }
 
     // 잡히면(괴물·마녀) 그 사람의 아이템을 마지막 위치에 떨어뜨리고(D11), 수리·비행을 멈추고, 스파이였으면 모두에게 알린다(D34).
-    public void OnPlayerBroken(Player player)
+    public void OnPlayerBroken(NetPlayer player)
     {
         if (player == null) return;
         if (State != null)
@@ -2126,7 +2128,7 @@ public sealed class EscapeAuthority : IChestRoom
         foreach (EscapeState.Decoy d in State.Decoys) owners.Add(d.Owner);
         bool changed = false;
         foreach (int owner in owners)
-            if (PhotonNetwork.CurrentRoom.GetPlayer(owner) == null) changed |= RemoveDecoysOf(owner);
+            if (NetPlayer.Find(owner) == null) changed |= RemoveDecoysOf(owner);
         if (changed) Commit();
         return changed;
     }
@@ -2143,7 +2145,7 @@ public sealed class EscapeAuthority : IChestRoom
     private bool ClearPersonal(int actor)
     {
         bool changed = false;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         for (int b = 0; b < State.Buildings.Count; b++)
             if (State.Buildings[b].Repairer == actor) { StopRepair(b, now); changed = true; }
         int f = State.FlightIndex(actor);
@@ -2162,7 +2164,7 @@ public sealed class EscapeAuthority : IChestRoom
 
     private bool AnyoneStillPlaying()
     {
-        foreach (Player p in RoomState.Players)
+        foreach (NetPlayer p in RoomState.Players)
             if (IsActiveEscaper(p.ActorNumber)) return true;
         return false;
     }
@@ -2171,7 +2173,7 @@ public sealed class EscapeAuthority : IChestRoom
     private bool IsActiveEscaper(int actor)
     {
         if (RoomState.IsMonster(actor) || State.HasLeftMap(actor)) return false;
-        Player p = FindPlayer(actor);
+        NetPlayer p = FindPlayer(actor);
         return p != null && !RoomState.IsBroken(p);
     }
 
@@ -2213,7 +2215,7 @@ public sealed class EscapeAuthority : IChestRoom
     // 지금 고른 칸이 비었으면 그 칸, 아니면 첫 빈 칸.
     private int ChooseSlot(int actor)
     {
-        Player p = FindPlayer(actor);
+        NetPlayer p = FindPlayer(actor);
         int selected = p != null && RoomState.TryGetPlayerInt(p, NetKeys.SelectedSlot, out int sel) ? sel : 0;
         if (selected >= 0 && selected < InventorySlots && State.HeldItemAt(actor, selected) < 0) return selected;
         for (int i = 0; i < InventorySlots; i++) if (State.HeldItemAt(actor, i) < 0) return i;
@@ -2284,17 +2286,17 @@ public sealed class EscapeAuthority : IChestRoom
         return d.magnitude <= reach;
     }
 
-    private static Player FindPlayer(int actor)
+    private static NetPlayer FindPlayer(int actor)
     {
         if (!RoomState.IsInRoom()) return null;
-        return PhotonNetwork.CurrentRoom.GetPlayer(actor);
+        return NetPlayer.Find(actor);
     }
 
     // §72 E5: 방장이 아닌 화면도 방장이 승인한 던지기·도구 사용(모두에게 오는 ProjectileSpawn·ToolHit)을 보고 쿨타임을 적어 둔다 —
     // 예전에는 방장만 들고 있어, 방장이 바뀌면 쿨타임이 사라져 바로 다시 던질 수 있었다. 방장 자신은 승인할 때 이미 적었다.
     public void NoteApprovedUse(int actor, ItemSO def)
     {
-        if (PhotonNetwork.IsMasterClient || def == null || !def.IsTool || actor <= 0) return;
+        if (Net.Session.IsHost || def == null || !def.IsTool || actor <= 0) return;
         if (def == catalog.SearchBomb) searchReadyAt[actor] = Time.time + SearchCooldown;
         else if (def == catalog.Bazooka) bazookaReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, State);   // §90 B3
         else toolReadyAt[actor] = Time.time + def.Tool.CooldownSeconds;
@@ -2304,14 +2306,17 @@ public sealed class EscapeAuthority : IChestRoom
     public static void NoticeTo(int actor, EscapeNoticeKind kind, string text)
     {
         // 오프라인 방은 대상 지정(TargetActors)을 무시하고 아무에게도 보내지 않으므로 모두에게(혼자뿐)
-        var options = PhotonNetwork.OfflineMode ? new RaiseEventOptions { Receivers = ReceiverGroup.All } : new RaiseEventOptions { TargetActors = new[] { actor } };
-        PhotonNetwork.RaiseEvent(NetEventCodes.EscapeNotice, new object[] { (byte)kind, text ?? string.Empty }, options, SendOptions.SendReliable);
+        // var options = PhotonNetwork.OfflineMode ? new RaiseEventOptions { Receivers = ReceiverGroup.All } : new RaiseEventOptions { TargetActors = new[] { actor } };
+        // PhotonNetwork.RaiseEvent(NetEventCodes.EscapeNotice, new object[] { (byte)kind, text ?? string.Empty }, options, SendOptions.SendReliable);
+        // §115 S1: 감싸는 층은 나에게 보내는 것을 직접 전달하므로 오프라인 예외가 필요 없다
+        NetEvents.ToPlayer(actor, NetEventCodes.EscapeNotice, new object[] { (byte)kind, text ?? string.Empty });
     }
 
     private void Notice(EscapeNoticeKind kind, string itemId)
     {
-        PhotonNetwork.RaiseEvent(NetEventCodes.EscapeNotice, new object[] { (byte)kind, itemId ?? string.Empty },
-            new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
+        // PhotonNetwork.RaiseEvent(NetEventCodes.EscapeNotice, new object[] { (byte)kind, itemId ?? string.Empty },
+        //     new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
+        NetEvents.ToAll(NetEventCodes.EscapeNotice, new object[] { (byte)kind, itemId ?? string.Empty }); // §115 S1
     }
 
     // 스파이가 건물에서 재료를 뺐다는 알림(Request1003bPlan.md §2): 괴물이 아닌 사람에게만, 설정한 초 뒤에 띄우도록 "보여 줄 시각"을 담아
@@ -2322,24 +2327,25 @@ public sealed class EscapeAuthority : IChestRoom
     private void AnnounceRespawn(int item, bool onGround) =>
         SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.Respawned, State.Items[item].Id, item, StealNoticeTime(), onGround });
 
-    private static double StealNoticeTime() => PhotonNetwork.Time + GameSettings.Current.StealNoticeDelaySeconds;
+    private static double StealNoticeTime() => Net.Clock.Time + GameSettings.Current.StealNoticeDelaySeconds;
 
     // 괴물이 아닌 사람(쿠키·스파이)에게만 보낸다.
     private static void SendDelayedNoticeToCookies(object[] content)
     {
         var targets = new List<int>();
-        foreach (Player p in RoomState.Players) if (!RoomState.IsMonster(p.ActorNumber)) targets.Add(p.ActorNumber);
+        foreach (NetPlayer p in RoomState.Players) if (!RoomState.IsMonster(p.ActorNumber)) targets.Add(p.ActorNumber);
         if (targets.Count == 0) return;
         // 오프라인 방은 대상 지정(TargetActors)을 무시하고 아무에게도 보내지 않으므로 모두에게(혼자뿐)
-        var options = PhotonNetwork.OfflineMode ? new RaiseEventOptions { Receivers = ReceiverGroup.All } : new RaiseEventOptions { TargetActors = targets.ToArray() };
-        PhotonNetwork.RaiseEvent(NetEventCodes.EscapeNotice, content, options, SendOptions.SendReliable);
+        // var options = PhotonNetwork.OfflineMode ? new RaiseEventOptions { Receivers = ReceiverGroup.All } : new RaiseEventOptions { TargetActors = targets.ToArray() };
+        // PhotonNetwork.RaiseEvent(NetEventCodes.EscapeNotice, content, options, SendOptions.SendReliable);
+        NetEvents.ToPlayers(targets, NetEventCodes.EscapeNotice, content); // §115 S1
     }
 
     public void Commit()
     {
         if (State == null || !RoomState.IsInRoom()) return;
         State.Revision++;
-        AuthorityProps.SetRoom(new Hashtable { { NetKeys.EscapeState, State.Encode() } });
+        AuthorityProps.SetRoom(new NetProps { { NetKeys.EscapeState, State.Encode() } });
         manager.ApplyLocalState(State.Clone()); // 방장 화면은 서버 응답을 기다리지 않고 바로 맞춘다
     }
 

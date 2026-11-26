@@ -3,6 +3,7 @@ using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 권위 속성 감시·복구(AuditFixPlan.md §7.2, S-02·S-03). Photon Cloud는 어떤 클라이언트든 방 속성과 남의 플레이어 속성을 쓸 수 있다.
 // - 정직한 방장: 방장 키(NetKeys.Writer.Master)가 자기가 쓴 기댓값(AuthorityProps)과 다르게 바뀌면 자기 캐시를 즉시 되돌리고 다시 쓴다.
@@ -39,10 +40,12 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
         if (instance == null || PhotonNetwork.OfflineMode || !RoomState.IsInRoom()) return true;
         if (!instance.lastRoomWriter.TryGetValue(key, out int writer)) return true;
         int prev = Time.realtimeSinceStartup - instance.switchedAt < PreviousMasterGrace ? instance.previousMaster : -1;
-        return NetSecurityRules.IsAllowedRoomWriter(writer, PhotonNetwork.CurrentRoom.MasterClientId, prev);
+        return NetSecurityRules.IsAllowedRoomWriter(writer, Net.Session.HostSlot(), prev);
     }
 
-    private static bool Guarding => RoomState.IsInRoom() && !PhotonNetwork.OfflineMode && PhotonNetwork.IsMasterClient;
+    // private static bool Guarding => RoomState.IsInRoom() && !PhotonNetwork.OfflineMode && Net.Session.IsHost;
+    // §115 S2: Photon 방식에서만 지킨다 — 방장 복제 저장소(Steam·Local)는 방장이 쓰기 요청을 NetKeysWritePolicy로 걸러 남이 쓸 수 없다.
+    private static bool Guarding => RoomState.IsInRoom() && !PhotonNetwork.OfflineMode && Net.Session.IsHost && Net.Mode == NetModes.Photon;
 
     // ---------------- 방장 교체·입장 ----------------
 
@@ -50,8 +53,8 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
     {
         lastRoomWriter.Clear();
         lastSelfValue.Clear();
-        currentMaster = PhotonNetwork.CurrentRoom.MasterClientId;
-        if (PhotonNetwork.IsMasterClient) AuthorityProps.Adopt(-1);
+        currentMaster = Net.Session.HostSlot();
+        if (Net.Session.IsHost) AuthorityProps.Adopt(-1);
     }
 
     public override void OnLeftRoom()
@@ -67,7 +70,7 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
         previousMaster = currentMaster;
         currentMaster = newMasterClient != null ? newMasterClient.ActorNumber : -1;
         switchedAt = Time.realtimeSinceStartup;
-        if (PhotonNetwork.IsMasterClient) AuthorityProps.Adopt(previousMaster);
+        if (Net.Session.IsHost) AuthorityProps.Adopt(previousMaster);
     }
 
     // ---------------- 방 속성 ----------------
@@ -80,7 +83,8 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
         foreach (System.Collections.DictionaryEntry e in changed)
         {
             if (!(e.Key is string key) || !NetKeys.IsMasterKey(key, NetKeys.Target.Room)) continue;
-            cache.TryGetValue(key, out object now);
+            // cache.TryGetValue(key, out object now);
+            Net.State.TryGetRoom(key, out object now); // §115 S2: 중첩 표도 NetProps로 바꿔 기댓값과 비교
             if (AuthorityProps.InGrace) { AuthorityProps.AcceptRoom(key, now); continue; }
             object expected = AuthorityProps.ExpectedRoom(key);
             if (NetSecurityRules.ValuesEqual(now, expected)) continue;
@@ -91,7 +95,8 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
         if (restoreBuffer.Count == 0) return;
         RestoredCount += restoreBuffer.Count;
         Debug.LogWarning($"[NetGuard] Room keys changed by someone other than the master — restoring: {Keys(restoreBuffer)}");
-        AuthorityProps.SetRoom(new Hashtable { }.Merged(restoreBuffer));
+        // AuthorityProps.SetRoom(new Hashtable { }.Merged(restoreBuffer));
+        AuthorityProps.SetRoom(restoreBuffer.ToProps());
     }
 
     // ---------------- 플레이어 속성 ----------------
@@ -103,7 +108,8 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
         foreach (System.Collections.DictionaryEntry e in changed)
         {
             if (!(e.Key is string key) || !NetKeys.IsMasterKey(key, NetKeys.Target.Player)) continue;
-            target.CustomProperties.TryGetValue(key, out object now);
+            // target.CustomProperties.TryGetValue(key, out object now);
+            Net.State.TryGetPlayer(Net.Session.FromSlot(target.ActorNumber), key, out object now); // §115 S2·S7
             if (AuthorityProps.InGrace) { AuthorityProps.AcceptPlayer(target.ActorNumber, key, now); continue; }
             object expected = AuthorityProps.ExpectedPlayer(target.ActorNumber, key);
             if (NetSecurityRules.ValuesEqual(now, expected)) continue;
@@ -114,7 +120,8 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
         if (restoreBuffer.Count == 0) return;
         RestoredCount += restoreBuffer.Count;
         Debug.LogWarning($"[NetGuard] Actor {target.ActorNumber}'s master-only keys were changed — restoring: {Keys(restoreBuffer)}");
-        AuthorityProps.SetPlayer(target, new Hashtable { }.Merged(restoreBuffer));
+        // AuthorityProps.SetPlayer(target, new Hashtable { }.Merged(restoreBuffer));
+        AuthorityProps.SetPlayer(target.ActorNumber, restoreBuffer.ToProps());
     }
 
     // ---------------- 보낸 사람 기록(속성 변경 이벤트) ----------------
@@ -125,7 +132,7 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
         int writer = e.Sender;
         int target = e.Parameters.TryGetValue(ParameterCode.TargetActorNr, out object t) && t is int ti ? ti : 0;
         if (!(e.Parameters.TryGetValue(ParameterCode.Properties, out object raw) && raw is Hashtable props)) return;
-        int master = PhotonNetwork.CurrentRoom.MasterClientId;
+        int master = Net.Session.HostSlot();
         int prev = Time.realtimeSinceStartup - switchedAt < PreviousMasterGrace ? previousMaster : -1;
 
         if (target == 0)
@@ -170,5 +177,14 @@ internal static class HashtableCopyExtensions
     {
         foreach (System.Collections.DictionaryEntry e in from) into[e.Key] = e.Value;
         return into;
+    }
+
+    // §115 S2: 되돌릴 값을 감싸는 층 묶음으로(문자열 키만)
+    public static NetProps ToProps(this Hashtable from)
+    {
+        var props = new NetProps();
+        foreach (System.Collections.DictionaryEntry e in from)
+            if (e.Key is string key) props[key] = e.Value;
+        return props;
     }
 }

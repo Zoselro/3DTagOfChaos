@@ -1,6 +1,7 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 마녀 연출 카메라(Request1009Plan.md §18.4, §19.2 → §23.5 X5). 장면은 시각표가 정한다(WitchTimeline.ShotAt) — 모두가 같은 순간 같은 장면.
 //   타임어택: 로켓(3초) → 등진 마녀 전신으로(3초) → 전신을 본 채 뒤돌아섬(2초) → 얼굴 클로즈업(2초) → 내 시점으로(3초)
@@ -196,7 +197,7 @@ public class WitchRevealCamera : MonoBehaviour
         if (mode == WitchMode.None || !WitchTimeline.TryGetAppearAt(out appearAt)) { appearAt = 0; return WitchShot.None; }
         hasLead = WitchTimeline.TryGetLeadInStart(mode, out leadStart);
         walkEnd = WitchTimeline.WalkEnd(appearAt);
-        return WitchTimeline.ShotAt(mode, PhotonNetwork.Time, hasLead, leadStart, appearAt, walkEnd, RoomState.TryGetInt(NetKeys.GameResult, out _), WitchTimeline.GiantComing);
+        return WitchTimeline.ShotAt(mode, Net.Clock.Time, hasLead, leadStart, appearAt, walkEnd, RoomState.TryGetInt(NetKeys.GameResult, out _), WitchTimeline.GiantComing);
     }
 
     private void LateUpdate()
@@ -220,7 +221,7 @@ public class WitchRevealCamera : MonoBehaviour
         }
 
         ownPos = basePos; ownRot = baseRot;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
 
         // 앞 샷 자리: 대상 바닥과, 내 카메라가 있던 쪽 방향을 한 번 정해 둔다
         Transform focus = LeadFocus(mode);

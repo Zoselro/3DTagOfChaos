@@ -1,20 +1,28 @@
 using System.Collections.Generic;
-using Photon.Pun;
-using Photon.Realtime;
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // Room/Player CustomProperties를 안전하게 읽는 조회 헬퍼. 전 도메인이 쓰므로 Core/에 둔다(research.md §7).
 // 값의 타입이 예상과 다르거나(키 삭제 통지 null 포함) 없으면 예외 대신 false를 돌려준다 — 예전에는
 // (int)raw 같은 직접 캐스트라 타입이 어긋나면 InvalidCastException이 났다(research.md §8.22).
 public static class RoomState
 {
-    public static bool IsInRoom() => PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom != null;
+    // public static bool IsInRoom() => Net.Session.InRoom && PhotonNetwork.CurrentRoom != null;
+    public static bool IsInRoom() => Net.Session.InRoom; // §115 S7
+
+    // §115 S2: Photon Player ↔ 감싸는 층 번호. 플레이어 목록(Players)이 아직 Photon Player라 그 사이를 잇는다(S4·S5에서 정리).
+    public static PlayerId IdOf(NetPlayer player) => player != null ? player.Id : PlayerId.None; // §115 S7: NetPlayer가 번호를 들고 있다
+
+    public static NetPlayer PlayerOf(PlayerId id) => Net.Session.InRoom ? NetPlayer.Of(id) : null; // §115 S7
 
     public static bool TryGetInt(string key, out int value)
     {
         value = default;
         if (!IsInRoom()) return false;
-        if (!PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(key, out object raw) || !(raw is int v)) return false;
+        // if (!PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(key, out object raw) || !(raw is int v)) return false;
+        if (!Net.State.TryGetRoom(key, out object raw) || !(raw is int v)) return false; // §115 S2
         value = v;
         return true;
     }
@@ -32,8 +40,9 @@ public static class RoomState
     {
         raw = null;
         if (!IsInRoom()) return false;
-        if (RoundStartKeys.Contains(key) && PhotonNetwork.IsMasterClient && AuthorityProps.TryGetExpectedRoom(key, out object mine)) { raw = mine; return raw != null; }
-        return PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(key, out raw) && raw != null;
+        if (RoundStartKeys.Contains(key) && Net.Session.IsHost && AuthorityProps.TryGetExpectedRoom(key, out object mine)) { raw = mine; return raw != null; }
+        // return PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(key, out raw) && raw != null;
+        return Net.State.TryGetRoom(key, out raw) && raw != null; // §115 S2
     }
 
     public static bool TryGetDouble(string key, out double value)
@@ -49,7 +58,8 @@ public static class RoomState
     {
         value = null;
         if (!IsInRoom()) return false;
-        if (!PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(key, out object raw) || !(raw is byte[] v)) return false;
+        // if (!PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(key, out object raw) || !(raw is byte[] v)) return false;
+        if (!Net.State.TryGetRoom(key, out object raw) || !(raw is byte[] v)) return false; // §115 S2
         value = v;
         return true;
     }
@@ -64,20 +74,22 @@ public static class RoomState
     }
 
     // 대기실에서 목소리를 녹음했는지(§26 H11).
-    public static bool HasVoice(Player player) => TryGetPlayerBool(player, NetKeys.HasVoice, out bool v) && v;
+    public static bool HasVoice(NetPlayer player) => TryGetPlayerBool(player, NetKeys.HasVoice, out bool v) && v;
 
-    public static bool TryGetPlayerBool(Player player, string key, out bool value)
+    public static bool TryGetPlayerBool(NetPlayer player, string key, out bool value)
     {
         value = default;
-        if (player == null || !player.CustomProperties.TryGetValue(key, out object raw) || !(raw is bool v)) return false;
+        // if (player == null || !player.CustomProperties.TryGetValue(key, out object raw) || !(raw is bool v)) return false;
+        if (player == null || !Net.State.TryGetPlayer(IdOf(player), key, out object raw) || !(raw is bool v)) return false; // §115 S2
         value = v;
         return true;
     }
 
-    public static bool TryGetPlayerInt(Player player, string key, out int value)
+    public static bool TryGetPlayerInt(NetPlayer player, string key, out int value)
     {
         value = default;
-        if (player == null || !player.CustomProperties.TryGetValue(key, out object raw) || !(raw is int v)) return false;
+        // if (player == null || !player.CustomProperties.TryGetValue(key, out object raw) || !(raw is int v)) return false;
+        if (player == null || !Net.State.TryGetPlayer(IdOf(player), key, out object raw) || !(raw is int v)) return false; // §115 S2
         value = v;
         return true;
     }
@@ -88,14 +100,14 @@ public static class RoomState
     public static bool IsMonster(int actorNumber) =>
         TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters) && System.Array.IndexOf(monsters, actorNumber) >= 0;
 
-    public static bool IsLocalMonster() => PhotonNetwork.LocalPlayer != null && IsMonster(PhotonNetwork.LocalPlayer.ActorNumber);
+    public static bool IsLocalMonster() => NetPlayer.Local != null && IsMonster(Net.Session.LocalSlot());
 
-    public static bool IsBroken(Player player) => TryGetPlayerInt(player, NetKeys.HitCount, out int hitCount) && hitCount >= 2;
+    public static bool IsBroken(NetPlayer player) => TryGetPlayerInt(player, NetKeys.HitCount, out int hitCount) && hitCount >= 2;
 
     public static bool IsSpy(int actorNumber) =>
         TryGetIntArray(NetKeys.SpyActorNumbers, out int[] spies) && System.Array.IndexOf(spies, actorNumber) >= 0;
 
-    public static bool IsLocalSpy() => PhotonNetwork.LocalPlayer != null && IsSpy(PhotonNetwork.LocalPlayer.ActorNumber);
+    public static bool IsLocalSpy() => NetPlayer.Local != null && IsSpy(Net.Session.LocalSlot());
 
 
     // 방장이 정한 스파이 수(0~1)·마녀 타이머(초). 방 설정이 없으면(오프라인 개발 방 등) 기본값.
@@ -106,32 +118,33 @@ public static class RoomState
     public const int WitchTimerMinutes = 10;
 
     public static int TimeAttackSeconds() =>
-        PhotonNetwork.OfflineMode && TryGetInt(NetKeys.TimeAttackDuration, out int seconds) && seconds > 0 ? seconds : WitchTimerMinutes * 60;
+        Net.Session.IsOffline && TryGetInt(NetKeys.TimeAttackDuration, out int seconds) && seconds > 0 ? seconds : WitchTimerMinutes * 60;
 
     public static int MonsterCount() => TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters) ? monsters.Length : 0;
 
     // 방에 실제로 남아 있는 괴물 수 — 이미 나간 번호가 목록에 남아 있어도 세지 않는다(Request1009Plan.md §43).
     public static int PresentMonsterCount() =>
-        TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters) ? SceneSyncRules.PresentCount(monsters, PhotonNetwork.CurrentRoom.Players.Keys) : 0;
+        TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters) ? SceneSyncRules.PresentCount(monsters, NetPlayer.Slots) : 0;
 
     // 이번 판에 필요한 괴물 수(GameSettings.MonsterCount, 인원에 맞게 제한)를 모두 뽑았는지.
     // 괴물 1명 규칙에서는 HasMonster()와 같고, 인원이 늘어 괴물 수를 늘리면 그 수만큼 채워져야 true가 된다.
     public static bool IsMonsterSelectionComplete()
     {
         if (!IsInRoom()) return false;
-        int required = GameSettings.Current.MonsterCountFor(PhotonNetwork.CurrentRoom.PlayerCount);
+        int required = GameSettings.Current.MonsterCountFor(NetPlayer.Count);
         return PresentMonsterCount() >= required;
     }
 
     // 이 사람이 지금 들어와 있는 씬(RoomSceneFollower가 쓴다). 기록이 없으면 null.
-    public static string LoadedScene(Player player) =>
-        player != null && player.CustomProperties.TryGetValue(NetKeys.LoadedScene, out object raw) ? raw as string : null;
+    public static string LoadedScene(NetPlayer player) =>
+        // player != null && player.CustomProperties.TryGetValue(NetKeys.LoadedScene, out object raw) ? raw as string : null;
+        player != null && Net.State.TryGetPlayer(IdOf(player), NetKeys.LoadedScene, out object raw) ? raw as string : null; // §115 S2
 
     // 방 안 모든 사람이 그 씬에 들어와 있는지(시작 조건 — 막 재입장한 사람이 아직 대기실을 불러오는 중이면 false).
     public static bool AllPlayersInScene(string scene)
     {
         if (!IsInRoom()) return false;
-        foreach (Player p in PhotonNetwork.CurrentRoom.Players.Values)
+        foreach (NetPlayer p in NetPlayer.All)
             if (LoadedScene(p) != scene) return false;
         return true;
     }
@@ -141,9 +154,10 @@ public static class RoomState
     public static bool IsRoomFull()
     {
         if (!IsInRoom()) return false;
-        Room room = PhotonNetwork.CurrentRoom;
-        if (PhotonNetwork.OfflineMode && room.MaxPlayers == 0) return true;
-        return room.MaxPlayers > 0 && room.PlayerCount >= room.MaxPlayers;
+        // Room room = PhotonNetwork.CurrentRoom; — §115 S7: 감싸는 층 방 정보
+        int max = Net.Lobby.RoomMaxPlayers;
+        if (Net.Session.IsOffline && max == 0) return true;
+        return max > 0 && NetPlayer.Count >= max;
     }
 
     // 호스트 = 시작 버튼을 가진 사람(Bug-fix-plan.md §33 A안): 방에 남아 있는 사람 중 가장 먼저 들어온 사람.
@@ -153,20 +167,19 @@ public static class RoomState
     {
         if (!IsInRoom()) return -1;
         int best = -1;
-        foreach (int actor in PhotonNetwork.CurrentRoom.Players.Keys) // PlayerList는 부를 때마다 정렬·배열을 새로 만든다(F-11)
+        foreach (int actor in NetPlayer.Slots) // PlayerList는 부를 때마다 정렬·배열을 새로 만든다(F-11)
             if (best < 0 || actor < best) best = actor;
         return best;
     }
 
     // 방 안 사람들(순서 없음). 매 프레임 도는 곳에서 PhotonNetwork.PlayerList 대신 쓴다 — 할당 없이 순회된다(F-11).
-    public static Dictionary<int, Player>.ValueCollection Players =>
-        IsInRoom() ? PhotonNetwork.CurrentRoom.Players.Values : EmptyPlayers.Values;
-    private static readonly Dictionary<int, Player> EmptyPlayers = new Dictionary<int, Player>();
+    // §115 S7: 감싸는 층 플레이어 목록(번호 순, 한 프레임에 한 번만 다시 만든다)
+    public static IReadOnlyList<NetPlayer> Players => NetPlayer.All;
 
     // 네트워크 상태와 분리한 순수 계산(테스트용): 최소 ActorNumber, 없으면 -1.
     public static int HostActor(int[] actorNumbers) => DesiredMasterActor(actorNumbers, null);
 
-    public static bool IsLocalHost() => PhotonNetwork.LocalPlayer != null && HostActor() == PhotonNetwork.LocalPlayer.ActorNumber;
+    public static bool IsLocalHost() => NetPlayer.Local != null && HostActor() == Net.Session.LocalSlot();
 
     // 방장 정책(Bug-fix-plan.md §26.8): "괴물이 아닌 사람 중 입장 순서가 가장 빠른 사람". Photon ActorNumber는
     // 방 안에서 입장 순으로 1,2,3…이 부여되고 재사용되지 않으므로 최소 ActorNumber = 가장 먼저 들어온 사람이다
@@ -176,7 +189,7 @@ public static class RoomState
         if (!IsInRoom()) return -1;
         TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters);
         int best = -1;
-        foreach (int actor in PhotonNetwork.CurrentRoom.Players.Keys)
+        foreach (int actor in NetPlayer.Slots)
         {
             if (monsters != null && System.Array.IndexOf(monsters, actor) >= 0) continue;
             if (best < 0 || actor < best) best = actor;

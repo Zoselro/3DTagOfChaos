@@ -1,6 +1,7 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // Heaven Of Bakery 하늘 대포 한 대(Request1009Plan.md §89.24·§89.25) — 맵 씬에 박혀 있다(HeavenOfBakeryMapBuilder.BuildSkyCannons가 붙인다).
 // 생기거나 사라지지 않고, 탑승 기록(EscapeState.Cannons 중 Sky = Index + 1)이 있으면 그 시각표로 해치·포신·발사·착지를 모든 화면이 같게 그린다.
@@ -139,7 +140,7 @@ public class SkyCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabel
     private void Update()
     {
         EscapeManager manager = EscapeManager.Instance;
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         EscapeState.Cannon ride = default;
         if (manager == null || !SkyCannonRules.TryActive(manager.State, index, now, out ride)) { Rest(); return; }
         if (ride.Id != rideId) Begin(ride);
@@ -164,7 +165,7 @@ public class SkyCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabel
         rideId = ride.Id;
         fired = landed = closeSound = ownerSetup = boardSound = false;
         // 이미 진행 중인 탑승을 늦게 본 화면(늦게 들어옴): 지난 소리·거품은 건너뛴다
-        float t = (float)(PhotonNetwork.Time - ride.BoardAt);
+        float t = (float)(Net.Clock.Time - ride.BoardAt);
         if (t > 0.5f) boardSound = true;
         if (t > ColaCannonRules.EnterEnd + 0.5f) closeSound = true;
         if (t > ColaCannonRules.FireAt + 0.5f) fired = true;
@@ -201,7 +202,7 @@ public class SkyCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabel
         {
             Vector3 breech = SkyCannonRules.Breech(Pos, Yaw, SkyCannonRules.RestPitch) + Vector3.down * 0.9f;
             Vector3 inside = SkyCannonRules.Inside(Pos, Yaw, pitch);
-            float k = ColaCannonRules.EnterProgress(ride.BoardAt, PhotonNetwork.Time);
+            float k = ColaCannonRules.EnterProgress(ride.BoardAt, Net.Clock.Time);
             target = k < 1f ? (k < 0.5f ? Vector3.Lerp(enterFrom, breech, k / 0.5f) : Vector3.Lerp(breech, inside, (k - 0.5f) / 0.5f)) : inside;
             me.transform.rotation = SkyCannonRules.Rotation(Yaw);
         }
@@ -269,7 +270,7 @@ public class SkyCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabel
         riderRenderers = null;
     }
 
-    private static int LocalActor => PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
+    private static int LocalActor => NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
 
     private static HideOrSeekPlayer LocalCookie()
     {
@@ -296,7 +297,7 @@ public class SkyCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabel
         if (!(character is HideOrSeekPlayer) || character.View == null || !character.View.IsMine) return false;
         if (RoomState.IsMonster(LocalActor) || EscapeManager.IsRidingVehicle(LocalActor)) return false; // 술래는 타지 않는다(§89.25 Q1)
         EscapeManager manager = EscapeManager.Instance;
-        return manager != null && !SkyCannonRules.Busy(manager.State, index, PhotonNetwork.Time);
+        return manager != null && !SkyCannonRules.Busy(manager.State, index, Net.Clock.Time);
     }
 
     public float HoldSecondsFor(IGameCharacter character) => 0f;

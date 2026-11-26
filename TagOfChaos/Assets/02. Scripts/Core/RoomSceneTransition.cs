@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 방 전체를 다른 씬으로 옮기는 유일한 경로(방장 전용). 씬을 옮기기 직전에 서버의 방 이벤트 캐시를 비운다.
 //
@@ -16,7 +17,7 @@ public static class RoomSceneTransition
 
     public static void LoadLevelForRoom(string sceneName)
     {
-        if (!PhotonNetwork.IsMasterClient)
+        if (!Net.Session.IsHost)
         {
             Debug.LogWarning($"[RoomSceneTransition] Only the master client can move the room to '{sceneName}'.");
             return;
@@ -31,9 +32,10 @@ public static class RoomSceneTransition
 
         // 같은 클라이언트가 보낸 명령은 서버에서 순서대로 처리된다: 캐시 삭제 → curScn 변경(LoadLevel).
         // 다른 사람들의 새 씬 Instantiate는 curScn을 받은 뒤에 일어나므로 새 씬의 캐시는 지워지지 않는다.
-        PhotonNetwork.OpRemoveCompleteCache();
+        // PhotonNetwork.OpRemoveCompleteCache();
         RoomSceneFollower.NoteOwnLoad(sceneName); // 새 씬에 먼저 들어간 뒤 curScn 캐시가 따라오기 전에 "옛 씬으로 따라가기"를 하지 않도록
-        PunSceneLoad.Load(sceneName);
+        // PunSceneLoad.Load(sceneName);
+        Net.Scenes.LoadForRoom(sceneName); // §115 S5: Photon = 방 이벤트 캐시 비우기 + LoadLevel, Steam·Local = 공유 상태에 씬 기록 + 로드
     }
 
     // RoomSceneFollower가 주기적으로: 미뤄 둔 이동을 로드가 끝나면 실행한다(방장이 아니게 됐으면 버린다).
@@ -42,6 +44,6 @@ public static class RoomSceneTransition
         if (deferredScene == null || PunSceneLoad.IsBusy) return;
         string scene = deferredScene;
         deferredScene = null;
-        if (PhotonNetwork.IsMasterClient) LoadLevelForRoom(scene);
+        if (Net.Session.IsHost) LoadLevelForRoom(scene);
     }
 }

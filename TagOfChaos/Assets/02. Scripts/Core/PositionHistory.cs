@@ -1,6 +1,7 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 모든 화면이 모든 캐릭터(쿠키·괴물)의 위치를 1.5초분 기록한다(Request1009Plan.md §46.2 GK0, §70.2.5 D4).
 // 잡기 확정(GrabKillAuthority)이 "괴물이 본 순간"의 위치와 비교할 때 쓴다. §72 E5: 예전에는 방장만 기록해, 방장이 바뀌면
@@ -42,15 +43,15 @@ public class PositionHistory : MonoBehaviour
     }
 
     // 그 캐릭터의 기록이 패킷 기준(실제보다 늦음)인지 — 그러면 판정이 기록 끝을 앞으로 늘려 본다.
-    public static bool IsRemote(PhotonView view) => view != null && (!view.IsMine || DebugRemoteLatency >= 0f);
+    public static bool IsRemote(NetEntity view) => view != null && (!view.IsMine || DebugRemoteLatency >= 0f);
 
     // 남의 캐릭터의 위치 패킷을 받았다(OnPhotonSerializeView). sentAt = 보낸 쪽이 보낸 시각(PhotonMessageInfo.SentServerTime).
     public static void RecordRemote(int viewId, double sentAt, Vector3 position)
     {
-        if (instance == null || !PhotonNetwork.InRoom) return;
+        if (instance == null || !Net.Session.InRoom) return;
         instance.TrackOf(viewId).Record(sentAt, position);
-        PhotonView view = PhotonView.Find(viewId);   // §108 C1: 보낸 사람의 시계 차이 표본
-        if (view != null) SkewCorrectedClock.Shared.Sample(view.OwnerActorNr, PhotonNetwork.Time, sentAt);
+        NetEntity view = NetEntity.Find(viewId);   // §108 C1: 보낸 사람의 시계 차이 표본
+        if (view != null) SkewCorrectedClock.Shared.Sample(view.OwnerActorNr, Net.Clock.Time, sentAt);
     }
 
     private PositionTrack TrackOf(int id)
@@ -61,13 +62,13 @@ public class PositionHistory : MonoBehaviour
 
     private void Update()
     {
-        if (!PhotonNetwork.InRoom)
+        if (!Net.Session.InRoom)
         {
             if (tracks.Count > 0) { tracks.Clear(); SkewCorrectedClock.Shared.Clear(); } // 방을 나가면 버린다
             debugPending.Clear();
             return;
         }
-        double now = PhotonNetwork.Time;
+        double now = Net.Clock.Time;
         bool simulate = DebugRemoteLatency >= 0f;
         while (debugPending.Count > 0 && (!simulate || debugPending.Peek().time + DebugRemoteLatency <= now))
         {

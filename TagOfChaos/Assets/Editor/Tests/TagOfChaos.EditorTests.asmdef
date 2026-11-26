@@ -7,7 +7,9 @@
         "PhotonUnityNetworking",
         "PhotonRealtime",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "TagOfChaos.Net",
+        "TagOfChaos.Net.Photon"
     ],
     "includePlatforms": [
         "Editor"

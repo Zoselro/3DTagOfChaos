@@ -1,5 +1,6 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 판 내내 도는 롤러코스터(Request1009Plan.md §31). 트랙 루트에 붙이고, 편성(CoasterTrain)마다 공통 시계로 레일 위 거리를 정해 준다.
 // 시계 = 방 안이면 PhotonNetwork.Time, 아니면 Time.timeAsDouble — 모든 화면이 같은 자리를 계산하므로 네트워크 메시지가 없다.
@@ -23,7 +24,7 @@ public sealed class CoasterRide : MonoBehaviour
     // 편성 i의 머리 칸이 시각 t에 있는 레일 거리(m).
     public float HeadDistance(int i, double t) => path.DistanceAtTime(t + i * path.SecondTrainOffset * path.LapTime);
 
-    public static double NetworkTime => PhotonNetwork.InRoom ? PhotonNetwork.Time : Time.timeAsDouble;
+    public static double NetworkTime => Net.Session.InRoom ? Net.Clock.Time : Time.timeAsDouble;
 
     private void Start()
     {

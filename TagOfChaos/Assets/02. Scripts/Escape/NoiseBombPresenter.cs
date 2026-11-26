@@ -1,6 +1,7 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 괴물 사이렌 함정(옛 소음폭탄 — Request1009Plan.md §25.5 K, §25.3.1 R7, §68 GP5). 스킬 키(Q)로 발밑에 놓고(한 번에 하나, 풀리거나 치운 뒤 20초),
 // 근처 건물에서 누가 수리를 시작하면 방장이 건물을 빼빼로 철창에 가둔다(SirenTrapPresenter). 놓인 함정은 괴물에게만 보이고, 자기 함정은 E로 치울 수 있다.
@@ -35,8 +36,8 @@ public class NoiseBombPresenter : MonoBehaviour
     // 지금 내 괴물의 남은 칸(HUD).
     public static int LocalChargesLeft(EscapeManager m)
     {
-        if (m == null || m.State == null || PhotonNetwork.LocalPlayer == null) return 0;
-        return m.State.BombChargesLeft(PhotonNetwork.LocalPlayer.ActorNumber, EscapeAuthority.BombMaxCharges, PhotonNetwork.Time, EscapeAuthority.BombCooldownFor(m.State));
+        if (m == null || m.State == null || NetPlayer.Local == null) return 0;
+        return m.State.BombChargesLeft(Net.Session.LocalSlot(), EscapeAuthority.BombMaxCharges, Net.Clock.Time, EscapeAuthority.BombCooldownFor(m.State));
     }
 
     // 내 수색 폭탄을 다시 쓸 수 있는 시각(Time.time, HUD — 방장도 같은 쿨타임으로 막는다).
@@ -114,9 +115,9 @@ public class NoiseBombPresenter : MonoBehaviour
         if (markers == null) markers = ScreenEdgeMarkers.Create("SirenTrapMarkers", new Color(1f, 0.15f, 0.15f));
         markers.Begin();
         EscapeState s = manager.State;
-        if (s != null && RoomState.IsLocalMonster() && PhotonNetwork.LocalPlayer != null)
+        if (s != null && RoomState.IsLocalMonster() && NetPlayer.Local != null)
         {
-            int me = PhotonNetwork.LocalPlayer.ActorNumber;
+            int me = Net.Session.LocalSlot();
             foreach (EscapeState.Bomb b in s.Bombs)
                 if (b.Owner == me && !b.Spent && !b.Caged) markers.Add(b.Pos + Vector3.up * 0.6f);
         }
@@ -167,7 +168,7 @@ public class NoiseBombPresenter : MonoBehaviour
         return monster.position + Vector3.up * HandHeight + fwd.normalized * HandAhead;
     }
 
-    private static bool IsMine(EscapeState.Bomb b) => PhotonNetwork.LocalPlayer != null && b.Owner == PhotonNetwork.LocalPlayer.ActorNumber;
+    private static bool IsMine(EscapeState.Bomb b) => NetPlayer.Local != null && b.Owner == Net.Session.LocalSlot();
 
     private void Sync()
     {

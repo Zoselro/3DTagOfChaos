@@ -1,13 +1,15 @@
-using ExitGames.Client.Photon;
-using Photon.Pun;
-using Photon.Realtime;
+using System.Collections.Generic;
+// using ExitGames.Client.Photon; // §115 S7
+// using Photon.Pun; // §115 S7
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // GameLobbyScene 배치(MonsterManagers). 한 판이 끝나 대기실로 돌아왔을 때 이전 판의 Room/Player
 // 상태를 지워, 다음 판에서 괴물을 새로 뽑고 색칠 페이즈·승패 판정이 다시 동작하게 한다(research.md §8.7,
 // Bug-fix-plan.md §24.5). 방장은 게임 시작 때 닫았던 방도 다시 연다(§26.3 ㉑-1 — 결과 화면 경로로 돌아오면
 // 방이 닫힌 채 남아 LobbyScene에서 입장할 수 없었다).
-public class RoundStateResetter : MonoBehaviourPunCallbacks
+public class RoundStateResetter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     private bool localResetDone;
     private bool roomResetPending; // 방 초기화·재개방을 아직 못 했다(씬 로드가 끝나기 전 등) — 될 때까지 매 프레임 다시 시도한다
@@ -29,7 +31,7 @@ public class RoundStateResetter : MonoBehaviourPunCallbacks
 
     // 대기실 입장 직후 방장이 바뀌어도(방장 정책으로 방 생성자에게 되돌림, 방장 퇴장) 새 방장이 이전 판 흔적을
     // 이어서 지운다 — 누가 방장이든 한 번은 초기화된다(§26.8.3 ③).
-    public override void OnMasterClientSwitched(Player newMasterClient)
+    public override void OnMasterClientSwitched(NetPlayer newMasterClient)
     {
         if (localResetDone) roomResetPending = !TryResetRoom();
     }
@@ -39,14 +41,16 @@ public class RoundStateResetter : MonoBehaviourPunCallbacks
     // 권위 속성 감시(RoomPropertyGuard)가 조작으로 보고 되돌린다(AuditFixPlan.md §7.2).
     private static void ResetLocalPlayerRoundState()
     {
-        var props = BuildNullProps(PhotonNetwork.LocalPlayer.CustomProperties, NetKeys.RoundSelfPlayerKeys);
-        if (props.Count > 0) PhotonNetwork.LocalPlayer.SetCustomProperties(props);
+        // var props = BuildNullProps(PhotonNetwork.LocalPlayer.CustomProperties, NetKeys.RoundSelfPlayerKeys);
+        // if (props.Count > 0) PhotonNetwork.LocalPlayer.SetCustomProperties(props);
+        var props = BuildNullProps(Net.State.PlayerSnapshot(Net.Session.Local), NetKeys.RoundSelfPlayerKeys); // §115 S2
+        if (props.Count > 0) Net.State.SetPlayer(Net.Session.Local, props);
     }
 
     // 끝났으면 true(방장이 아님·지울 흔적 없음 포함), 지금은 할 수 없어 다시 시도해야 하면 false.
     private static bool TryResetRoom()
     {
-        if (!PhotonNetwork.IsMasterClient || !HasFinishedRoundTrace()) return true;
+        if (!Net.Session.IsHost || !HasFinishedRoundTrace()) return true;
         // 방 씬(curScn)이 대기실이 아니거나 씬 로드 중이면 지우지 않고 다음 프레임에 다시 본다(§46 후속).
         //  - 대기실에 막 들어온 방장: 씬을 불러오는 동안 메시지 큐가 멈춰 있어, 자기가 보낸 curScn = 대기실의 서버 응답이 첫 프레임에는
         //    아직 처리되지 않아 캐시가 옛 맵을 가리킨다(온라인만 — 오프라인은 캐시가 바로 바뀐다). 예전에는 여기서 그냥 끝내 방이 닫힌 채
@@ -55,18 +59,20 @@ public class RoundStateResetter : MonoBehaviourPunCallbacks
         string roomScene = RoomSceneFollower.RoomScene();
         if ((!string.IsNullOrEmpty(roomScene) && roomScene != SceneNames.GameLobby) || PunSceneLoad.IsBusy) return false;
 
-        var props = BuildNullProps(PhotonNetwork.CurrentRoom.CustomProperties, NetKeys.RoundRoomKeys);
-        foreach (System.Collections.DictionaryEntry e in PhotonNetwork.CurrentRoom.CustomProperties)
-            if (e.Key is string key && NetKeys.IsRoundPrefixedKey(key, NetKeys.Target.Room)) props[key] = null; // AI 경로 "DR_<id>"(§44.6)
+        // §115 S2: 공유 상태 사본에서 읽고 NetProps로 지운다
+        NetProps roomNow = Net.State.RoomSnapshot();
+        var props = BuildNullProps(roomNow, NetKeys.RoundRoomKeys);
+        foreach (KeyValuePair<string, object> e in roomNow)
+            if (NetKeys.IsRoundPrefixedKey(e.Key, NetKeys.Target.Room)) props[e.Key] = null; // AI 경로 "DR_<id>"(§44.6)
         if (props.Count > 0) AuthorityProps.SetRoom(props);
-        foreach (Player p in PhotonNetwork.CurrentRoom.Players.Values)
+        foreach (PlayerId p in Net.Session.Players)
         {
-            var playerProps = BuildNullProps(p.CustomProperties, NetKeys.RoundMasterPlayerKeys);
-            if (playerProps.Count > 0) AuthorityProps.SetPlayer(p, playerProps);
+            var playerProps = BuildNullProps(Net.State.PlayerSnapshot(p), NetKeys.RoundMasterPlayerKeys);
+            if (playerProps.Count > 0) AuthorityProps.SetPlayer(Net.Session.ToSlot(p), playerProps);
         }
 
-        PhotonNetwork.CurrentRoom.IsOpen = true;    // 게임 시작 때 닫은 방을 다시 연다(두 복귀 경로 공통)
-        PhotonNetwork.CurrentRoom.IsVisible = true;
+        Net.Lobby.RoomOpen = true;    // 게임 시작 때 닫은 방을 다시 연다(두 복귀 경로 공통)
+        Net.Lobby.RoomVisible = true;
         Debug.Log($"[RoundStateResetter] Cleared {props.Count} round room keys and reopened the room.");
         return true;
     }
@@ -77,13 +83,14 @@ public class RoundStateResetter : MonoBehaviourPunCallbacks
     {
         if (RoomState.TryGetInt(NetKeys.GameResult, out _)) return true;
         if (RoomState.TryGetDouble(NetKeys.MonsterDepartedAt, out _)) return true;
-        return RoomState.TryGetDouble(NetKeys.PrepareEndTime, out double prepareEnd) && PhotonNetwork.Time >= prepareEnd;
+        return RoomState.TryGetDouble(NetKeys.PrepareEndTime, out double prepareEnd) && Net.Clock.Time >= prepareEnd;
     }
 
     // 실제로 존재하는 키만 null(=삭제)로 보낸다 — 없는 키까지 보내 불필요한 Props 이벤트를 만들지 않는다.
-    private static Hashtable BuildNullProps(Hashtable current, string[] keys)
+    // private static Hashtable BuildNullProps(Hashtable current, string[] keys)
+    private static NetProps BuildNullProps(NetProps current, string[] keys)
     {
-        var props = new Hashtable();
+        var props = new NetProps();
         foreach (string key in keys)
         {
             if (current.ContainsKey(key)) props[key] = null;

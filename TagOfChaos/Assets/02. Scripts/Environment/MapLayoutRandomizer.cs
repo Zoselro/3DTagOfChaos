@@ -1,4 +1,5 @@
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 판 배치 적용(Request1009Plan.md §89 L2). EscapeManager·DecoyNavMesh·MonsterRoomGuard보다 먼저(Awake) 서브 맵 묶음과
 // 과일 밭 건물을 정해진 자리로 옮긴다. 참조는 그대로이고 위치만 바뀌므로 수리 자리·탈출구·상자 위치가 그대로 따라온다.
@@ -36,13 +37,13 @@ public class MapLayoutRandomizer : MonoBehaviour
         MapLayout.Layout layout;
         while (!MapLayout.TryFromRoom(out layout))
         {
-            if (Photon.Pun.PhotonNetwork.IsMasterClient && waited >= FillAfterSeconds) RoundStartValues.Layout.TryFillAsMaster();
+            if (Net.Session.IsHost && waited >= FillAfterSeconds) RoundStartValues.Layout.TryFillAsMaster();
             waited += Time.unscaledDeltaTime;
             yield return null;
         }
         Current = layout;
         Apply(Current);
-        Debug.Log($"[MapLayout] {gameObject.scene.name}: layout {layout.SubMapOrder}/{layout.MaterialLot} applied after {waited:F2}s{(Photon.Pun.PhotonNetwork.IsMasterClient ? " (master)" : string.Empty)}.");
+        Debug.Log($"[MapLayout] {gameObject.scene.name}: layout {layout.SubMapOrder}/{layout.MaterialLot} applied after {waited:F2}s{(Net.Session.IsHost ? " (master)" : string.Empty)}.");
     }
 
     // §89.20 과일 밭 건물이 씬에 놓인 자세에서 자리(lot) 회전을 뺀 나머지(테스트 맵 정자의 X 90° 등) — 옮길 때 다시 곱해 눕지 않게 한다.

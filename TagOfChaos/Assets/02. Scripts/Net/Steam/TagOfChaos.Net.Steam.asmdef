@@ -1,0 +1,19 @@
+{
+    "name": "TagOfChaos.Net.Steam",
+    "rootNamespace": "TagOfChaos.Networking",
+    "references": [
+        "TagOfChaos.Net",
+        "com.rlabrecque.steamworks.net"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "NET_STEAM"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

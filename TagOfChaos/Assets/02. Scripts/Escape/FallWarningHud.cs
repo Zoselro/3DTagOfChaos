@@ -1,4 +1,4 @@
-using Photon.Pun;
+// using Photon.Pun; // §115 S7
 using UnityEngine;
 
 // §90 W2·W3 Heaven Of Bakery 낙하 경고(쿠키·스파이 본인 화면, 이 맵만). EscapeHud가 붙인다.

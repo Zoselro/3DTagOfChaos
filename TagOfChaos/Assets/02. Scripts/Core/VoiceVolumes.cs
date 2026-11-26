@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Photon.Realtime;
+// using Photon.Realtime; // §115 S7
 using UnityEngine;
 
 // 사람별 음성 채팅 음량(Request1009Plan.md §69 A3) — 대기실 참가자 목록의 슬라이더로 정하고, 이 PC에 사람(UserId, 없으면 닉네임)별로 저장한다.
@@ -10,9 +10,9 @@ public static class VoiceVolumes
     private const string PrefsPrefix = "TOC_VoiceVol_";
     private static readonly Dictionary<string, float> cache = new Dictionary<string, float>();
 
-    public static string KeyOf(Player p) => p == null ? null : !string.IsNullOrEmpty(p.UserId) ? p.UserId : p.NickName;
+    public static string KeyOf(NetPlayer p) => p == null ? null : !string.IsNullOrEmpty(p.UserId) ? p.UserId : p.NickName;
 
-    public static float Get(Player p)
+    public static float Get(NetPlayer p)
     {
         string key = KeyOf(p);
         if (string.IsNullOrEmpty(key)) return Default;
@@ -23,7 +23,7 @@ public static class VoiceVolumes
         return v;
     }
 
-    public static void Set(Player p, float value)
+    public static void Set(NetPlayer p, float value)
     {
         string key = KeyOf(p);
         if (string.IsNullOrEmpty(key)) return;

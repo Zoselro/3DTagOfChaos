@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Photon.Pun;
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 오프라인 개발 부트스트랩. 구 4라운드 색상 미니게임(ColorSelectionManager)이 GameRule.md v3.6로
 // 완전히 대체되면서 자동 시작 기능은 일단 방 생성까지만 남겨뒀다 — 새 게임 룰(가마솥→색칠→GrabKill)
@@ -79,23 +80,23 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
     {
         if (!PhotonNetwork.OfflineMode) return;
         SetCharacter(startCharacter);
-        var props = new ExitGames.Client.Photon.Hashtable { [NetKeys.TimeAttackDuration] = witchTimeSeconds };
+        var props = new NetProps { [NetKeys.TimeAttackDuration] = witchTimeSeconds };
         if (spawnAsSpy && !spawnAsMonster)
         {
-            props[NetKeys.SpyActorNumbers] = new[] { PhotonNetwork.LocalPlayer.ActorNumber };
+            props[NetKeys.SpyActorNumbers] = new[] { Net.Session.LocalSlot() };
             props[NetKeys.EscapeState] = null; // 스파이가 있는 판으로 탈출 배치를 다시 짠다
         }
         // 혼자 술래로 시험(§90): 몸만 술래로 낳으면 방의 술래 목록이 비어 방장이 쿠키로 본다 — 바주카포(던지기 거절)·순간이동(T 무반응)·수색 폭탄이 막힌다.
         // 술래 목록에 자기를 넣고 탈출 배치를 다시 짜며, 남은 쿠키가 없어도 판이 끝나지 않게 한다(에디터 전용).
         if (spawnAsMonster)
         {
-            props[NetKeys.MonsterActorNumbers] = new[] { PhotonNetwork.LocalPlayer.ActorNumber };
+            props[NetKeys.MonsterActorNumbers] = new[] { Net.Session.LocalSlot() };
             props[NetKeys.EscapeState] = null;
 #if UNITY_EDITOR
             EscapeRules.EditorKeepAlive = true;
 #endif
         }
-        PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+        Net.State.SetRoom(props);
     }
 
     // PhotonNetwork.OfflineMode와 SpawnAsMonster는 static이라 씬이 바뀌어도 남는다. 에디터에서 이 테스트 씬 다음에
@@ -109,7 +110,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
 #endif
         PositionHistory.DebugRemoteLatency = -1f;
         MonsterDashLedger.DebugIgnore = false;
-        if (PhotonNetwork.OfflineMode && !PhotonNetwork.InRoom) PhotonNetwork.OfflineMode = false;
+        if (PhotonNetwork.OfflineMode && !Net.Session.InRoom) PhotonNetwork.OfflineMode = false;
     }
 
     // 사냥이 시작되면 마녀 타이머를 바로 시작한다(시험용 — 원래는 첫 탈출 때). 쿠키 자리를 앞 샷으로.
@@ -119,7 +120,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
         MonsterDashLedger.DebugIgnore = simulateRemoteMonster && ignoreDashIntent;
         if (itemTest) UpdateItemTest();
         UpdateCharacterTest();
-        if (!startWitchTimerOnHunt || witchTimerStarted || !PhotonNetwork.OfflineMode || !PhotonNetwork.IsMasterClient) return;
+        if (!startWitchTimerOnHunt || witchTimerStarted || !PhotonNetwork.OfflineMode || !Net.Session.IsHost) return;
         if (GamePhaseState.Current != GamePhase.Hunt || EscapeManager.Instance == null || EscapeManager.Instance.State == null) return;
         witchTimerStarted = true;
         HideOrSeekPlayer cookie = FindFirstObjectByType<HideOrSeekPlayer>();
@@ -142,7 +143,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
     }
 
     private static int LocalCharacter() =>
-        PhotonNetwork.LocalPlayer != null ? PlayerSkinApplier.CharacterIndexOf(PhotonNetwork.LocalPlayer) : 0;
+        PhotonNetwork.LocalPlayer != null ? PlayerSkinApplier.CharacterIndexOf(NetPlayer.Local) : 0;
 
     // 내 캐릭터를 바꾼다: SkinIndex(본인 Player Prop). 오프라인 방에 판의 배정(CharacterAssignments)이 있으면 그 안의 내 칸도 같이 바꾼다.
     private void SetCharacter(int index)
@@ -150,19 +151,19 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
         if (!PhotonNetwork.OfflineMode || PhotonNetwork.LocalPlayer == null) return;
         int count = CharacterCount();
         if (count > 0) index = Mathf.Clamp(index, 0, count - 1);
-        PhotonNetwork.LocalPlayer.SetCustomProperties(new ExitGames.Client.Photon.Hashtable { { NetKeys.SkinIndex, index } });
-        if (PhotonNetwork.InRoom && RoomState.TryGetIntArray(NetKeys.CharacterAssignments, out int[] assigned))
+        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index } });
+        if (Net.Session.InRoom && RoomState.TryGetIntArray(NetKeys.CharacterAssignments, out int[] assigned))
         {
             int[] copy = (int[])assigned.Clone();
             for (int i = 0; i + 1 < copy.Length; i += 2)
-                if (copy[i] == PhotonNetwork.LocalPlayer.ActorNumber) copy[i + 1] = index;
-            PhotonNetwork.CurrentRoom.SetCustomProperties(new ExitGames.Client.Photon.Hashtable { { NetKeys.CharacterAssignments, copy } });
+                if (copy[i] == Net.Session.LocalSlot()) copy[i + 1] = index;
+            Net.State.SetRoom(new NetProps { { NetKeys.CharacterAssignments, copy } });
         }
     }
 
     private void UpdateCharacterTest()
     {
-        if (!PhotonNetwork.OfflineMode || !PhotonNetwork.InRoom || SpawnAsMonster || !Input.GetKeyDown(nextCharacterKey)) return;
+        if (!PhotonNetwork.OfflineMode || !Net.Session.InRoom || SpawnAsMonster || !Input.GetKeyDown(nextCharacterKey)) return;
         bool back = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         SetCharacter(NextCharacter(LocalCharacter(), back ? -1 : 1, CharacterCount()));
     }
@@ -199,7 +200,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
         GamePhase phase = GamePhaseState.Current;
         if (phase != GamePhase.Hunt && phase != GamePhase.TimeAttack) return false;
         auth = EscapeManager.Instance.OfflineAuthority;
-        actor = PhotonNetwork.LocalPlayer.ActorNumber;
+        actor = Net.Session.LocalSlot();
         return auth != null && !RoomState.IsMonster(actor);
     }
 
@@ -255,7 +256,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
     private void OnGUI()
     {
         if (helpStyle == null) helpStyle = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.UpperLeft, fontSize = 13, richText = true };
-        if (showItemHelp && PhotonNetwork.OfflineMode && PhotonNetwork.InRoom && !SpawnAsMonster)
+        if (showItemHelp && PhotonNetwork.OfflineMode && Net.Session.InRoom && !SpawnAsMonster)
         {
             SkinCatalogSO catalog = GameSettings.Current != null ? GameSettings.Current.CharacterCatalog : null;
             int c = LocalCharacter();

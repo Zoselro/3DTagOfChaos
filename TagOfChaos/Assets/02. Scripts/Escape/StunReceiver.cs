@@ -1,4 +1,5 @@
 using UnityEngine;
+using TagOfChaos.Networking;
 
 // 기절(EscapePlan.md §1.8, D24·D29). 쿠키·스파이·괴물 모두 도구에 맞으면 잠깐 움직일 수 없고, 머리 위에 별이 빙글빙글 돈다.
 // 움직임 잠금은 본인 클라이언트의 캐릭터 코드가 IsStunned를 보고 한다(HideOrSeekPlayer.IsMovementLocked,
@@ -29,7 +30,7 @@ public class StunReceiver : MonoBehaviour
     public void Trap(double hitAt, float seconds)
     {
         if (seconds <= 0f) return;
-        float start = Time.time - (float)(Photon.Pun.PhotonNetwork.Time - hitAt);
+        float start = Time.time - (float)(Net.Clock.Time - hitAt);
         float release = start + seconds;
         if (release <= Time.time) return;
         if (!IsJailed) JailStartedAt = start;
@@ -44,7 +45,7 @@ public class StunReceiver : MonoBehaviour
             Animator a = GetComponentInChildren<Animator>();
             if (a != null && trappedAnimator == null) { trappedAnimator = a; animatorSpeed = a.speed; a.speed = 0.35f; } // 괴물: 느린 대기 동작
         }
-        var view = GetComponent<Photon.Pun.PhotonView>();
+        var view = GetComponent<NetEntity>();
         if (view == null || view.IsMine) WaterTrapMotion.Begin(gameObject, start, release);
         GameAudio.PlayAt(SoundId.BalloonSplash, transform.position);
     }
