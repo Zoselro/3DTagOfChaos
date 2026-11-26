@@ -115,6 +115,9 @@ public enum SoundId
     BreakTent = 753,        // 부서짐 — 천·텐트
     CollapseBuilding = 754, // 건물·계단·술래방 붕괴(3.6 s)
     CrumbleBody = 755,
+    RainbowSlamRoar = 757,   // §110 W 마지막 내려찍기를 시작할 때 술래 포효(사용자가 고른 소리의 앞 3.3초)
+    RainbowChestBreak = 758, // §110 W 무지개 상자가 부서짐(같은 소리의 뒤 3.3초)
+    RainbowSlamHit = 759,    // §110 W 1·2번째 내려찍기가 상자에 닿음 — 술래 공격소리의 '쿵'(3.85~5.15초)
     MonsterRoomCollapse = 756, // 거대 괴물이 나오며 술래방이 무너짐 — 맵 전체 2D(Request1009Plan §99.7, 클립은 CollapseBuilding과 같음)      // 마녀가 내리칠 때 쿠키·괴물 몸이 부스러짐
 
     // 환경음(반복)

@@ -46,6 +46,8 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         if (PlayerInput.MonsterGrabPressed)
         {
             // MonsterViewSwitcher.ShowActionLocal(); // §99.10 빈 클릭에도 1인칭 촉수가 깜빡였다 — 실제 잡기·돌진(IsGrabKilling·돌진)일 때만 MonsterViewSwitcher가 켠다
+            // §110 W 잡을 사람·AI를 조준하지 않았고 무지개 상자를 보고 있으면 내려찍기(잡기가 먼저)
+            if (AimTransform == null && !onCooldown && monsterController.CanInteract && monsterController.Slam.TryBegin(Time.time)) return;
             TryGrabAimTarget(); // 잡기 키(기본 마우스 왼쪽, §69 F3)
         }
     }

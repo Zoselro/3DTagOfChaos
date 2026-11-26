@@ -19286,3 +19286,433 @@ public void ShowTab(int tab)   // 탭 버튼 OnClick(0·1·2)
 - **수정**: `FracturePlayer`에 `IFractureSampler` / `PlayableFractureSampler` — 조각 모델 뿌리에 Animator(컨트롤러 없음) + 손으로 돌리는 PlayableGraph(`AnimationClipPlayable`)에 클립을 꽂아 `Evaluate`. 방향별 클립은 바꿀 때 Playable만 갈아 끼움, 지워질 때 그래프 정리.
 - 시험: 에디터 Play Mode `FracturePlayer` CHO_Shed 1.5초 뒤 조각 5.43 m 이동, `Request1119Tests` 7/7.
 - 빌드 확인(2026-11-26): 시험 빌드에서 게임 코드 `FracturePlayer`가 1.5초 뒤 조각 5.535 m 이동 → **빌드에서도 파편 날아감 확정**. 시험용 스크립트(`FractureSelfTest`·`FractureBuildCheck`)는 지움(휴지통). 시험 빌드 폴더 `_CleanupBackup/FractureBuildTest`(3.3 GB)는 Unity MCP 안전장치가 폴더 삭제를 막아 사용자가 직접 지움.
+
+---
+
+## §110 요청 7건(2026-11-26) — 스턴건 흔들림·스파이가 든 재료 즉시 재생성·스파이 재료 "?"·스파이 상자 바로 지급·업은 채 헬리 모자·진저브레드 시계탑·무지개 상자 내려찍기 — 🔧 구현 중(코드·시험 ✅, 무지개 상자 W는 디자인 확인 대기)
+
+> 원칙: 실제 코드를 읽고 세운 계획. 객체지향 4가지 — **캡슐화**(규칙·상태를 한 클래스에), **추상화**(인터페이스로 "무엇"만), **상속**(공통 뼈대 → 구체), **다형성**(같은 호출, 종류별 동작).
+> 단계마다 ✅. 코드 수정 뒤 컴파일·Console·Play Mode 확인. Blender 작업은 하나씩 사진으로 확인받은 뒤 넣는다(§109 방식).
+
+### 110.1 스턴건에 맞은 사람이 요란하게 흔들림 (Z1~Z2)
+
+**현재 코드**: `Escape/ShockFx.cs` §104 — 쓰러져 있는 동안 `LateUpdate`에서 엉덩이 뼈에 매 프레임
+- 회전: `ShiverAngles` = 세 축 사인 × **5°**, **28 Hz**
+- 위치: `Random.insideUnitSphere * 0.025 m` — **매 프레임 무작위**(프레임마다 튀어서 화면에서는 떨림이 아니라 덜컹거림처럼 보임)
+- 모든 화면에서 같은 값이라 쏜 사람 화면에서도 똑같이 요란하다.
+
+**설계**
+- `IShiverProfile`(추상화) — 세기·빠르기를 한 곳에(캡슐화). `CalmShiver`(기본): 회전 **2°**, **12 Hz**, 위치 무작위 없앰 → 대신 회전과 같은 부드러운 사인으로 **0.008 m**. 쓰러진 뒤 1초 동안 세게 시작해 일어나기 전까지 점점 약하게(감쇠).
+- `ShockFx`는 프로필만 부른다(다형성 — 나중에 "센 감전" 아이템이 생기면 프로필만 추가).
+
+```csharp
+public interface IShiverProfile { Vector3 Angles(float t, int seed, float strength); Vector3 Offset(float t, int seed, float strength); }
+
+public sealed class CalmShiver : IShiverProfile
+{
+    public const float Degrees = 2f, Hz = 12f, Meters = 0.008f;
+    public Vector3 Angles(float t, int seed, float k) =>
+        new Vector3(Mathf.Sin(t * Hz * 6.283f + seed), Mathf.Sin(t * Hz * 1.37f * 6.283f + seed * 2.1f), Mathf.Sin(t * Hz * 0.83f * 6.283f + seed * 3.7f)) * Degrees * k;
+    public Vector3 Offset(float t, int seed, float k) =>   // 무작위 대신 부드러운 사인(프레임마다 튀지 않음)
+        new Vector3(Mathf.Sin(t * Hz * 0.9f * 6.283f + seed * 1.3f), 0f, Mathf.Sin(t * Hz * 1.1f * 6.283f + seed * 0.7f)) * Meters * k;
+}
+
+// ShockFx.LateUpdate
+float k = ShiverStrength(Time.time - fellAt, getUpAt - fellAt);   // 1 → 0.4(일어나기 직전)
+shiverBone.localRotation = rot * Quaternion.Euler(profile.Angles(Time.time, seed, k));
+shiverBone.localPosition = pos + profile.Offset(Time.time, seed, k);
+```
+- ✅ Z2 확인: 쏜 사람 시점에서 맞은 쿠키 영상(전·후)을 보여 드리고 세기 결정.
+
+### 110.2 상자에서 재료를 가져가자마자 다른 상자에 "다시 나타났다"며 채워짐 (M1~M3)
+
+**현재 코드(원인 확인)**: `EscapeAuthority.RestoreMissingMaterials` → `DealChests(essentialOnly: true, notify: true)` — 매 Tick, 수리 안 된 건물 재료가 **쿠키 손이 닿는 곳**(일반 상자·바닥·쿠키 손)에 하나도 없으면 즉시(§103.2) 빈 상자에 새로 만들고 쿠키들에게 "○○이(가) 상자에 다시 나타났습니다" 알림.
+- `CountReachable(itemId, forSpy:false)`의 `Held` 줄: `RoomState.IsSpy(it.A) == forSpy` → **스파이가 든 쿠키 재료는 세지 않는다**(§26.3.3 "상대 편이 든 것은 세지 않는다").
+- 그래서 **스파이가 상자에서 쿠키 재료를 꺼내는 순간** 다른 상자에 같은 재료가 생기고 알림이 뜬다. 쿠키들은 "방금 누가 재료를 가져갔는데 바로 다시 생김 = 가져간 사람이 스파이"라는 단서까지 얻는다(정체 노출).
+
+**설계**
+- `IMaterialHolderRule`(추상화) — 누가 든 재료를 "아직 닿는 곳"으로 볼지. 지금 규칙 = `OwnSideOnly`. 새 규칙은 질문 **Q1** 답에 따라:
+  - (권장) `AnyActivePlayer`: 판에 남아 있는 사람(쿠키·스파이)이 들고 있으면 센다. 스파이가 나가거나·부서지거나·탈출하면 그때 다시 만든다. 스파이가 재료를 숨기는 것도 게임의 일부가 된다.
+  - `SpyHoldGrace`: 스파이가 든 지 N초(예 60초)가 지나도 건물에 안 들어가면 다시 만든다(즉시 X → 단서도 늦게).
+- 알림도 즉시 보내지 않고 기존 `SendDelayedNoticeToCookies` 지연 그대로.
+
+```csharp
+public interface IMaterialHolderRule { bool Counts(EscapeAuthority a, int holder, bool forSpy); }
+
+public sealed class AnyActivePlayer : IMaterialHolderRule        // 권장안
+{   public bool Counts(EscapeAuthority a, int holder, bool forSpy) => a.IsActiveEscaper(holder); }
+
+public sealed class SpyHoldGrace : IMaterialHolderRule           // 대안
+{
+    public const float Seconds = 60f;
+    public bool Counts(EscapeAuthority a, int holder, bool forSpy) =>
+        a.IsActiveEscaper(holder) && (RoomState.IsSpy(holder) == forSpy || a.HeldSince(holder) + Seconds > Time.time);
+}
+
+// CountReachable — Held 줄
+case ItemLocation.Held:
+    if (holderRule.Counts(this, it.A, forSpy)) n++;
+    break;
+```
+- ✅ M3 시험: 스파이가 쿠키 재료를 들면 → 재생성 없음/알림 없음(권장안), 스파이가 나가면 → 다시 생김.
+
+### 110.3 스파이 화면에서 들고 있는 재료가 "?"·회색 칸으로 보임 (S1~S2)
+
+**현재 코드**: `EscapeHud.IsUnknownToLocal(item)` — 스파이이고, 재료이고, 수리키트·공구상자·로켓 재료가 아니면 → 핫바 칸 그림 = 회색 사각형, 이름 = "?"(`unknownMaterial`), "다시 나타남" 알림 이름도 "?". (§25 "스파이는 건물 재료가 무엇인지 모른다"를 핫바까지 넓게 적용한 것.)
+- 진저브레드 마을 "스파이에게 재료 색을 숨기던" 처리는 지금 코드에 남아 있지 않다(가시성 개선 때 빠짐) — 남은 건 이 핫바·알림 "?"뿐.
+
+**사용자 결정**: 스파이도 재료의 **모양·이름은 안다**. 다만 **어느 건물에 필요한지(건물 표시·요구 목록)는 지금처럼 모른다**.
+
+**설계(캡슐화 — "스파이가 아는 것"을 한 클래스에)**
+```csharp
+// Escape/SpyKnowledge.cs
+public static class SpyKnowledge
+{
+    // 물건 자체(그림·이름) — 이제 모두 안다
+    public static bool KnowsItem(ItemSO item) => true;
+    // 어느 건물에 필요한지 — 쿠키만(스파이·괴물은 모름, §25 그대로)
+    public static bool KnowsWhereNeeded(bool localSpy, bool localMonster) => !localSpy && !localMonster;
+}
+
+// EscapeHud
+private bool IsUnknownToLocal(ItemSO item) => !SpyKnowledge.KnowsItem(item);           // 핫바·알림: 그림·이름 보임
+// QuadrantBuilding.LocalSeesMaterials / RequirementViews / EscapeHud 건물 목록 → SpyKnowledge.KnowsWhereNeeded(...) (지금과 같은 결과)
+```
+- ✅ S2 확인: 스파이로 재료 줍기 → 핫바에 재료 그림·이름, 건물 지붕·오른쪽 위 목록은 여전히 "?".
+
+### 110.4 스파이 상자를 열면 아이템이 바로 인벤토리로 (C1~C3)
+
+**현재 코드**: `EscapeAuthority.OpenChest` — `if (c.Spy) { Give(actor, item, ...); return true; }` "쿠키가 주워 가지 못하게" 바로 손에. 일반 상자는 상자 위에 띄우고(Ground + `ChestShowHeight`) E로 줍는다.
+
+**설계**
+- `IChestReveal`(추상화) — 열었을 때 내용물을 어떻게 내놓나. `FloatOnChest`(일반·스파이 공통: 상자 위에 띄움)로 통일. 스파이 상자에서 나온 것은 `Item.Owner`류 표시(`SpyOnly`) — **줍기 권한**은 `IPickupRule`(다형성)로: `AnyoneRule`(일반) / `SpyOnlyRule`(스파이 상자 물건). → 질문 **Q2**(쿠키가 그 물건을 보거나 주울 수 있나).
+- 권장안: 스파이 상자 물건은 **스파이만 줍는다**(쿠키 E에는 반응 없음), 쿠키 화면에서도 보이지 않음(스파이 상자 자체가 쿠키에게 잠긴 상자이므로 내용물도 숨김 — 정체 노출 방지).
+```csharp
+// OpenChest
+EscapeState.Item shown = State.Items[item];
+shown.Loc = ItemLocation.Ground;
+shown.Pos = manager.ChestPosition(c.Anchor) + Vector3.up * ChestShowHeight;
+shown.SpyOnly = c.Spy;                 // 새 칸(형식 버전 +1)
+State.Items[item] = shown;
+
+// 줍기 판정(Pickup)
+public interface IPickupRule { bool CanPick(int actor, in EscapeState.Item it); }
+public sealed class AnyoneRule : IPickupRule { public bool CanPick(int a, in EscapeState.Item it) => true; }
+public sealed class SpyOnlyRule : IPickupRule { public bool CanPick(int a, in EscapeState.Item it) => RoomState.IsSpy(a); }
+IPickupRule RuleFor(in EscapeState.Item it) => it.SpyOnly ? spyOnly : anyone;
+
+// GroundItemView: SpyOnly 물건은 스파이 화면에만 보임
+```
+- `EscapeState.FormatVersion` 14 → 15(Item.SpyOnly). 게임 버전 v029.
+
+### 110.5 다른 플레이어를 든 채 헬리콥터 모자를 쓸 수 있음 (H1~H2)
+
+**현재 코드**: `PlayerInventory`(114줄) → `EscapeOp.HatFly` → `EscapeAuthority.HatFly`: 나는 중·모자 여부만 본다. 들고 있는지(`HideOrSeekPlayer.IsCarryingSomeone`, 원격은 `networkSync.RemoteIsCarrying`)는 보지 않는다.
+
+**설계**: `IHatFlyRule`(추상화) 체인 — `NotFlying`, `HasHat`, **`NotCarrying`**(새). 본인 화면에서 먼저 막고(안내 문구 "다른 사람을 든 채로는 쓸 수 없어요"), 방장도 같은 규칙으로 거절(조작 방지).
+```csharp
+public interface IHatFlyRule { bool Allows(int actor, out string why); }
+public sealed class NotCarryingRule : IHatFlyRule
+{
+    public bool Allows(int actor, out string why)
+    {
+        why = "carrying";
+        HideOrSeekPlayer p = CharacterRegistry.CookieOf(actor);
+        return p == null || !p.IsCarryingSomeone;
+    }
+}
+// PlayerInventory: if (!HatFlyRules.AllowLocal(out string why)) { ScreenToast.Show(texts.hatWhileCarrying, 2f); return; }
+// EscapeAuthority.HatFly: if (!HatFlyRules.Allow(actor, out _)) return false;
+```
+
+### 110.6 진저브레드 마을: 거대 괴물이 시계탑을 부수지 못하게 + 시계탑 나선 지형으로 올라올 수 있게 (T1~T4)
+
+**현재 코드**
+- `DestructionRulesSO.keepUnits` = `GIN_ClockTower`(몸체는 이미 안 부서짐). 하지만 시계탑 아래 **나선 내리막(`Stairs` 등급, 10번에 부서짐 §68 GP6)**은 부서진다 — `GiantBrain` 138~146줄: 대상이 계단 구역(나선 + 시계탑)에 있으면 그 옆에서 10번 밟아 부숨 → 시계탑이 무너지는 것처럼 보인다.
+- 거대 괴물 NavMesh(`GiantNavMesh`, 몸 반지름 1.5 m + 여유)에는 나선이 좁아 안 들어가 있다 → 올라오지 못하고 밖에서 밟기만 한다.
+
+**설계**
+- ✅ T1 나선도 **부서지지 않게**: `Stairs` 등급을 진저브레드에서 `Keep`으로(규칙 SO에 `unbreakableStairs` 표시) — 계단 밟기 경로(`StairsOf`·`CanHitStairs`) 끔.
+- ✅ T2 나선을 걸어 올라오기: 하늘 빵집 경사로에 쓴 **`GiantRampLinks`**(경사로 윗면 격자 → 가운데 선 → NavMesh 연결 + 그 선을 따라 걷기)를 그대로 재사용(상속·다형성): `IRampSource`(추상화) — `HobRampSource`(지금, "Ramps" 묶음) / `SpiralRampSource`(시계탑 나선 메시). 
+- ✅ T3 나선 폭이 거대 괴물 몸보다 좁으면(재 봄) 거대 괴물이 나선 위에서는 가운데 선만 따라가고 몸 충돌은 나선 난간을 무시(이미 경사로에서 쓰는 방식).
+- ✅ T4 시계탑 안(부서지지 않는 몸체)에 숨은 사람: 지금처럼 `GiantPatience`(못 가면 포기) — 나선 위까지는 올라와 압박.
+```csharp
+public interface IRampSource { IEnumerable<Transform> RampRoots(Scene scene); string Label { get; } }
+public sealed class HobRampSource : IRampSource { /* 지금 GroupName = "Ramps" 묶음 */ }
+public sealed class SpiralRampSource : IRampSource
+{
+    public string Label => "ClockSpiral";
+    public IEnumerable<Transform> RampRoots(Scene s) => DestructibleCatalog.FindAll(s, DestructionRulesSO.Current.StairsPrefix); // 나선 내리막 노드
+}
+// GiantRampLinks.Build(scene): foreach (IRampSource src in sources) foreach (var root in src.RampRoots(scene)) AddRamp(root);
+```
+- 확인: 진저브레드에서 쿠키를 나선 중간에 세워 두고 거대 괴물 소환 → 나선을 따라 올라오는 영상, 시계탑·나선 부서짐 0.
+
+### 110.7 무지개 상자: 술래가 좌클릭 내려찍기 3번으로 부숨 + 금 가는 연출 (W1~W8, Blender)
+
+**현재 코드**: `RainbowChest`(코드로 만든 빛나는 상자, 3D 모델 없음) — `IHoldInteractable`, 술래는 **E 3초**(`breakSeconds`) → `EscapeOp.RainbowBreak` → `EscapeAuthority.RainbowBreak`: 가까우면 바로 `RainbowState.Broken` + 알림.
+
+**설계**
+- W1 **Blender — 술래 내려찍기 동작** `Monster_Slam`(0.8초: 두 팔 들어 올림 0.35초 → 내려찍음 0.15초 → 되돌림 0.3초, 내려찍는 순간 = 맞은 시각 표시). 바주카 동작과 같은 리그(`MixedMonster`). 확인받은 뒤 넣음.
+- W2 **Blender — 무지개 상자 금 3단계 + 부서짐**: 금 간 겉면 2단계(1번·2번), 3번째에 조각 모델(+ 구운 무너지는 애니메이션 — §109 D Playable 재생 그대로). 지금은 코드로 만든 상자라 **같은 모양의 상자 모델을 Blender로 만들어** 조각내는 것까지 → 질문 **Q3**(상자 모양: 지금 코드 상자 그대로 vs 새 디자인).
+- W3 입력: 술래가 무지개 상자 가까이(InteractReach)에서 상자를 보고 **왼쪽 클릭** → 내려찍기. 이때 E 길게 누르기는 없앰. 잡기와 같은 키라 **`MonsterActionGate`에 `Slam` 종류 추가**(§109 B — 처형·바주카와 한 번에 하나), 조준 대상이 사람·AI면 잡기 우선, 아니고 무지개 상자를 보고 있으면 내려찍기.
+- W4 판정(방장): `EscapeOp.RainbowHit` — 술래·거리·**간격(0.6초)** 확인 → `State.RainbowHits++`(새 칸, 형식 버전 +1). 3이 되면 `Broken` + 알림(지금 그대로). 1·2번째는 모두에게 금 단계만.
+- W5 연출(모든 화면): `IRainbowHitStage`(추상화) — `CrackStage(1)`·`CrackStage(2)`(금 간 모델로 바꿈 + 흔들림 + 무지개 가루 + 소리), `ShatterStage`(조각 모델 재생 + 큰 소리). 상속: `RainbowStageBase`(흔들림·가루 공통).
+
+```csharp
+public enum MonsterActionKind { Grab, BazookaFire, Slam }   // §109 B 문에 추가
+
+// Escape/RainbowSlam.cs — 술래 본인
+public sealed class RainbowSlamAction : IMonsterAction
+{
+    public const float Seconds = 0.8f, HitAt = 0.5f;
+    public MonsterActionKind Kind => MonsterActionKind.Slam;
+    public bool TryBegin(MonsterController m, RainbowChest chest)
+    {
+        if (chest == null || !chest.InReach(m.transform.position) || !m.Actions.TryEnter(Kind, Time.time, Seconds + 0.2f)) return false;
+        m.PlaySlam();                                             // Animator "Slam"(모두에게 상태 동기화)
+        m.StartCoroutine(HitAfter(m, HitAt));                     // 내려찍는 순간 방장에게
+        return true;
+    }
+    private static IEnumerator HitAfter(MonsterController m, float s)
+    { yield return new WaitForSeconds(s); EscapeManager.Instance.Request(EscapeOp.RainbowHit); yield return new WaitForSeconds(Seconds - s); m.Actions.Leave(MonsterActionKind.Slam, Time.time); }
+}
+
+// EscapeAuthority
+public const int RainbowHitsToBreak = 3; public const float RainbowHitInterval = 0.6f;
+private bool RainbowHit(int actor)
+{
+    if (State.Rainbow != RainbowState.Closed || !RoomState.IsMonster(actor)) return false;
+    if (!IsNear(actor, manager.RainbowPosition(State.RainbowAnchor), InteractReach)) return false;
+    if (Time.time < rainbowHitReadyAt) return false;
+    rainbowHitReadyAt = Time.time + RainbowHitInterval;
+    State.RainbowHits++;
+    if (State.RainbowHits >= RainbowHitsToBreak) { State.Rainbow = RainbowState.Broken; Notice(EscapeNoticeKind.RainbowBroken, null); }
+    return true;
+}
+
+// RainbowChest(모든 화면): 단계가 바뀌면 그 단계 연출
+public interface IRainbowHitStage { void Present(RainbowChest chest); }
+public abstract class RainbowStageBase : IRainbowHitStage
+{
+    public void Present(RainbowChest c) { c.Wobble(0.25f); c.Burst(RainbowDust); Show(c); }
+    protected abstract void Show(RainbowChest c);
+}
+public sealed class CrackStage : RainbowStageBase { private readonly int n; public CrackStage(int n) { this.n = n; } protected override void Show(RainbowChest c) => c.SetModel(n); }
+public sealed class ShatterStage : RainbowStageBase { protected override void Show(RainbowChest c) => c.PlayShatter(); }
+```
+- W6 쿠키·스파이 여는 것(E 2초)은 그대로. 금 간 상자도 쿠키가 열 수 있음(→ 모자 얻음). → **Q4**
+- W7 시험: 간격·3번째 부서짐·잡기와 겹침 없음(문), 형식 버전. Play Mode 영상(1·2·3번).
+- W8 버전 v029.
+
+### 110.8 순서·버전
+
+| 단계 | 내용 | 비고 |
+|---|---|---|
+| Z1~Z2 | 스턴 흔들림 약하게 | 영상 확인 |
+| H1~H2 | 업은 채 모자 금지 | |
+| S1~S2 | 스파이 재료 그림·이름 보임 | |
+| M1~M3 | 스파이가 든 재료 재생성 규칙 | Q1 |
+| C1~C3 | 스파이 상자도 상자 위에 띄움 | Q2, 형식 버전 15 |
+| T1~T4 | 진저브레드 시계탑·나선 | 나선 폭 재기 |
+| W1~W8 | 무지개 상자 내려찍기 3번(Blender 동작·상자) | Q3·Q4, 형식 버전 16 |
+| V | 게임 버전 v028 → **v029**(상태 형식·네트워크 동작 바뀜) | |
+
+### 110.9 질문
+- **Q1** 스파이가 쿠키 재료를 들고 있을 때: (권장) 판에 남아 있는 동안은 "아직 있음"으로 보고 다시 만들지 않음(스파이가 나가거나·부서지거나·탈출하면 다시 만듦) / N초(예 60초) 들고 있으면 다시 만듦 / 지금처럼 바로 다시 만들되 알림만 없앰?
+- **Q2** 스파이 상자에서 나온 물건: (권장) 스파이 화면에만 보이고 스파이만 E로 줍기 / 쿠키에게도 보이지만 못 줍기 / 누구나 줍기?
+- **Q3** 무지개 상자 모양: 지금 코드로 만든 빛나는 상자(무지개 띠)를 Blender 모델로 똑같이 만들어 금·조각 / 새 디자인?
+- **Q4** 금 간(1~2번 맞은) 무지개 상자를 쿠키·스파이가 E로 열면 그대로 모자를 얻나요(권장: 예)? 그리고 술래가 맞히다 멈추면 금은 그대로 남나요(권장: 예, 다시 안 붙음)?
+- **Q5** 진저브레드 나선 위에서 거대 괴물이 사람을 밟으면 죽나요(권장: 예, 바깥과 같음)? 시계탑 몸체 안은 지금처럼 안전?
+
+### 110.10 질문 답변 + 추가 요청(2026-11-26)
+
+| 질문 | 답변 |
+|---|---|
+| Q1 스파이가 든 쿠키 재료 | **판에 남아 있는 동안은 다시 만들지 않음**(`AnyActivePlayer`) — 문제점 검토는 아래 |
+| Q2 스파이 상자에서 나온 물건 | **누구나 주울 수 있음**(`AnyoneRule`, `SpyOnly` 칸 필요 없음 — 일반 상자와 똑같이 띄움). 형식 버전 변경 없음 |
+| Q3 무지개 상자 모양 | **Blender로 새로 디자인**(금 1·2단계 + 조각 모델) — 디자인 시안부터 사진 확인 |
+| Q4 금 간 상자 | 권장안: 쿠키·스파이가 열면 모자 얻음, 금은 남음(다시 안 붙음) |
+| Q5 나선 위 밟힘 | 권장안: 나선 위는 밟히면 죽음(바깥과 같음), 시계탑 몸체 안은 안전 |
+
+**Q1 문제점 검토**
+- 스파이가 쿠키 재료를 끝까지 들고 있으면 그 건물은 수리할 수 없다 → 쿠키 탈출이 막히고 마녀 시간까지 간다. 풀리는 경우: 스파이가 부서짐(아이템을 그 자리에 떨어뜨림)·헬리 모자 비행(이륙 자리에 모두 떨어뜨림)·탈출·나감, 또는 손이 닿지 않는 곳에 버림(그때는 다시 만듦).
+- Q2(누구나 주움)와 합치면 반대도 같다: 쿠키가 스파이 로켓 재료를 주워 들고 있으면 스파이 쪽도 다시 생기지 않는다(같은 규칙 — 대칭).
+- 스파이 상자는 스파이만 열 수 있으므로, 그 위에 물건이 떠 있으면 쿠키는 "누군가 스파이 상자를 열었다"는 것을 안다(누구인지는 모름).
+- 완화 선택지(사용자 결정 대기, 기본 = 없음): 상대 편 재료를 아주 오래(예 3분) 들고 있으면 알림 없이 조용히 다시 만들기.
+
+**추가 요청 — 대기실 녹음기 안내(N1·R5 바꿈)**
+- 안내 순서(각 5초, 입장 5초 뒤 시작, 처음 한 번만):
+  1. "{Alt} 키를 누르고 있으면 마우스가 보입니다"
+  2. "게임에서 '접착 녹음기' 아이템을 사용하면"
+  3. "미리 녹음한 목소리를 분신에게 부착 시킬 수 있습니다."
+  4. "실제 게임에서 사용할 목소리를 지금 녹음해 주세요!"
+- 모양: 게임 씬 "모든 AI가 사라졌다!" 팝업과 같은 것 — `HudNoticeBoard`(§101.3) 알림 줄의 **강조(alert) 모양**. 대기실에는 알림판이 없으므로 대기실 캔버스에 `HudNoticeBoard.Create`로 만들고 `Post(NoticeLaneKind.Toast, new HudNotice(text, alert: true, 5f))`.
+```csharp
+// LobbyNoticeSequencer — 출력 방법을 바꿀 수 있게(추상화·다형성)
+public interface INoticeOutput { void Show(string text, float seconds); }
+public sealed class HudBoardAlertOutput : INoticeOutput   // 게임 "모든 AI가 사라졌다!"와 같은 모양
+{
+    private readonly HudNoticeBoard board;
+    public HudBoardAlertOutput(Transform canvas) { board = HudNoticeBoard.Create(canvas); }
+    public void Show(string text, float seconds) { board.Post(NoticeLaneKind.Toast, new HudNotice(text, true, seconds)); UiSoundCues.Toast(true); }
+}
+// EscapeTextsSO: lobbyRecorderHint1a = "게임에서 '접착 녹음기' 아이템을 사용하면", lobbyRecorderHint1b = "미리 녹음한 목소리를 분신에게 부착 시킬 수 있습니다."
+```
+- 사용자 확인(2026-11-26): 위 세 가지(스파이가 끝까지 쥐고 버팀·반대 방향도 같음·스파이 상자 위 물건 단서)는 **모두 의도한 대로**(스파이는 어떤 재료가 필요한지 모르고, 생존자도 스파이에게 무엇이 필요한지 모른다). **완화책 없음** — 오래 쥐고 있어도 다시 만들지 않는다.
+
+### 110.11 추가 질문 답변(2026-11-26)
+
+| 질문 | 답변 |
+|---|---|
+| 무지개 상자 디자인 | **사용자 참고 그림** — 둥근 뚜껑(반원 아치) 보물상자. 노란·주황 금빛 테두리(둥글고 말랑한 장난감 느낌, 모서리 둥근 각진 틀): 아래 받침 틀·세로 기둥 4개·가운데 가로 띠(뚜껑과 몸통 경계)·뚜껑 양 끝 아치 틀·아치 아래 작은 꺾쇠 장식. 몸통·뚜껑 판 = 세로 무지개 띠(빨강·주황·노랑·초록·파랑·남보라), 뚜껑 띠는 아치를 따라 휨, 옆면(아치 면)도 파랑→보라 띠. 반짝이는 플라스틱 재질, 4방향 모습 일관 |
+| 내려찍기 조건 | **상자를 보고 좌클릭**(화면 가운데가 상자를 향할 때만, 조준 대상이 사람·AI면 잡기 우선) |
+| 3번 사이 시간 제한 | **없음** — 금은 계속 남고, 어느 술래가 쳐도 이어진다 |
+
+- W2 Blender 순서: ① 이 그림대로 상자 모델(뚜껑 열림 동작 포함 — 쿠키가 열 때) → ② 금 1단계(무지개 판에 가는 금 몇 줄) → ③ 금 2단계(더 넓게, 틀에도 금) → ④ 조각 모델 + 구운 부서짐 애니메이션(무지개 판·금빛 틀 조각이 튐). 단계마다 사진 확인.
+
+### 110.12 "1분 동안 안 주운 아이템은 상자로" 규칙(모든 맵, 하늘 빵집 포함) (R1~R6) — 사용자 결정(2026-11-26)
+
+**사용자 결정**
+- 바닥·열린 상자 위에 있는 아이템이 **1분 동안 아무도 줍지 않으면 닫힌 빈 상자 안으로** 되돌린다. 닫힌 빈 상자가 모자라면 **무작위 상자 위**에 띄운다.
+- 스파이 아이템(로켓 재료·수리키트·스파이 도구)은 **스파이 상자** 안으로, 스파이 상자도 모자라면 **스파이 상자 위**에.
+- 적용 대상: **재료와 도구 모두**(열린 상자 위에 떠 있는 것 포함).
+- 재료를 든 채 **탈출**한 사람(출구·모자·로켓)의 아이템은 1분 기다리지 않고 **바로 상자로**. 부서진 사람·나간 사람은 지금처럼 그 자리에 떨어뜨리고 1분 규칙.
+- 효과: "재료를 든 사람이 부서짐/탈출함 → 새로 만듦"이 필요 없어진다(아이템이 사라지지 않고 상자로 돌아옴). 지붕 위·닿지 않는 곳에 떨어진 것도 1분 뒤 상자로 돌아와 **110.11에서 찾은 지붕 구멍도 함께 막힌다**.
+
+**현재 코드**
+- `EscapeAuthority.RestoreMissingMaterials` → `DealChests(essentialOnly: true)` → `CountReachable`(일반 상자·닿는 바닥·같은 편 손) 0이면 새로 만듦(§103.2·§26 D).
+- 상자 넣기: `PickEmptyChest(spy)`, `RespawnInEmptyChest(item)`, 열린 상자 위 표시 = `Ground` + `ChestPosition + up * ChestShowHeight`.
+- 바닥 아이템에 "언제 놓였는지" 값이 없다.
+
+**설계**
+- ✅ R1 상태: `EscapeState.Item.GroundAt`(double, 바닥·상자 위에 놓인 시각, 0 = 아님) — 놓는 모든 곳(`DropAll`·`OpenChest`·`Place…`)에서 `PhotonNetwork.Time`. 형식 버전 +1.
+- ✅ R2 `IdleItemReturner`(캡슐화 — 방장만, Tick마다): `GroundAt + 60 ≤ now`인 아이템을 `IItemHome`(추상화)으로 보냄.
+  - `ItemHomeFor(item)`(다형성): `NormalChestHome`(쿠키 재료·쿠키 도구) / `SpyChestHome`(스파이 재료·스파이 도구). 공통 뼈대 `ChestHomeBase`(상속): 닫힌 빈 상자 안 → 없으면 무작위 상자 위.
+- ✅ R3 탈출: `OnEscaped(actor)` — 든 것을 모두 `ItemHomeFor(...).Return(item)`(바로).
+- ✅ R4 안전장치 정리: `CountReachable`의 "같은 편 손·닿는 바닥" 조건 → **판에 있는 것(상자·바닥·누군가의 손)**은 모두 "있음"(110.10 Q1과 같은 뜻). 새로 만들기는 **정말 없어진 것**(`Gone` — 상자 리셋·로켓에 들어감 등)만.
+- ✅ R5 알림: 상자로 돌아갈 때는 알림 없음(조용히).
+- ✅ R6 시험: 60초 경계(59초 그대로·60초 이동), 일반/스파이 상자 구분, 상자 모자랄 때 상자 위, 탈출 즉시, 지붕 위 아이템 1분 뒤 상자, 도구 남은 횟수 유지. Play Mode(하늘 빵집 포함).
+
+```csharp
+public interface IItemHome { void Return(EscapeAuthority a, int item); }
+
+public abstract class ChestHomeBase : IItemHome
+{
+    protected abstract bool Spy { get; }
+    public void Return(EscapeAuthority a, int item)
+    {
+        int chest = a.PickEmptyChest(Spy);                       // 닫힌 빈 상자(일반/스파이)
+        if (chest >= 0) a.PutInChest(item, chest);               // 안에 넣고 닫힌 채
+        else a.ShowOnChest(item, a.RandomChest(Spy));            // 모자라면 무작위 상자 위에 띄움
+    }
+}
+public sealed class NormalChestHome : ChestHomeBase { protected override bool Spy => false; }
+public sealed class SpyChestHome : ChestHomeBase { protected override bool Spy => true; }
+
+public sealed class IdleItemReturner
+{
+    public const double IdleSeconds = 60.0;
+    private readonly IItemHome normal = new NormalChestHome(), spy = new SpyChestHome();
+    public IItemHome HomeFor(ItemSO def, ChestPool pool) => pool == ChestPool.Spy ? spy : normal;   // 스파이 아이템 = 로켓 재료·수리키트·스파이 도구
+
+    // 방장 Tick: 1분 동안 아무도 안 주운 바닥·상자 위 아이템을 상자로(순수 판정은 시험)
+    public static bool IsIdle(in EscapeState.Item it, double now) => it.Loc == ItemLocation.Ground && it.GroundAt > 0 && now - it.GroundAt >= IdleSeconds;
+
+    public bool Tick(EscapeAuthority a, double now)
+    {
+        bool changed = false;
+        for (int i = 0; i < a.State.Items.Count; i++)
+            if (IsIdle(a.State.Items[i], now)) { HomeFor(a.DefOf(i), a.PoolOf(i)).Return(a, i); changed = true; }
+        return changed;
+    }
+}
+```
+- 순서 표(110.8)에 R1~R6 추가. 형식 버전·게임 버전 v029에 포함.
+- 추가 답변(2026-11-26): **헬리콥터 모자는 1분 규칙에서 뺀다**(떨어진 자리에 그대로 — `IdleItemReturner`는 `ToolKind.HeliHat`을 건너뜀). 상자로 돌아갈 때는 **떨어져 있던 자리에 작은 연기와 함께 사라짐**(모든 화면, 알림 문구·소리 없음 — `ItemReturnFx.Puff(pos)`, 상태에서 바닥 → 상자로 바뀌는 순간 각 화면이 그린다).
+
+### 110.13 길이 끊기지 않는 맵 설계 원칙 + 자동 확인 (P1~P3) — 사용자 결정(2026-11-26)
+
+- 사용자 확인: 같은 편 쿠키가 재료를 쥐고 안 움직이는 경우도 **의도대로**(판에 있는 사람이 든 것).
+- **원칙**(사용자): 어떤 맵도 거대 괴물이 부술 수 있는 것을 **모두 부순 뒤에도** 모든 상자·건물 재료 자리·출구·스파이 로켓·무지개 상자 자리까지 쿠키(스파이)가 걸어갈 수 있어야 한다. 길목이 되는 물체는 부서지지 않는 목록(`keepUnits`)에 넣는다.
+- 현재 확인: 하늘 빵집 섬 길 = 경사로 4개(`Ramp_N/S/SE/SW`) — 부서지는 목록에 없음. 진저브레드 `Helix_` 나선 = 지금 유일하게 부서지는 길(엘리베이터가 남음) → §110.6에서 안 부서지게.
+- ✅ **P1 `MapReachabilityCheck`(편집기 시험, 캡슐화)**: 맵마다 ① 쿠키 NavMesh(AI 분신 NavMesh)로 시작 자리에서 목적지 목록(`IReachTarget` — 상자·재료 자리·출구·로켓·무지개 후보, 추상화)까지 길 있음 ② 부서지는 물체를 모두 부서진 상태로 바꾸고(`SetBroken`) NavMesh를 다시 구워 ①을 반복. 하나라도 끊기면 실패 + 끊긴 목적지·가까운 길목 물체 이름.
+- ✅ **P2** 5개 맵 EditMode 시험으로 넣어, 맵을 고칠 때마다 확인(`Request110Tests.AllMaps_AllTargetsReachable_EvenFullyDestroyed`).
+- ✅ **P3** 실패가 나오면 그 길목 물체를 `keepUnits`에 넣거나 맵을 고친 뒤 사진으로 확인.
+```csharp
+public interface IReachTarget { string Name { get; } Vector3 Position { get; } }
+
+public sealed class MapReachabilityCheck
+{
+    private readonly IReadOnlyList<IReachTarget> targets;
+    public MapReachabilityCheck(IReadOnlyList<IReachTarget> targets) { this.targets = targets; }
+
+    // 시작 자리에서 모든 목적지까지 걸어갈 길이 있는가(끊긴 것 목록)
+    public List<string> Unreachable(Vector3 start, int areaMask)
+    {
+        var bad = new List<string>(); var path = new NavMeshPath();
+        foreach (IReachTarget t in targets)
+            if (!NavMesh.SamplePosition(t.Position, out NavMeshHit hit, 2.5f, areaMask)
+                || !NavMesh.CalculatePath(start, hit.position, areaMask, path) || path.status != NavMeshPathStatus.PathComplete)
+                bad.Add(t.Name);
+        return bad;
+    }
+}
+```
+
+
+### 110.14 진행 현황(2026-11-26)
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| Z1 | `CalmShiver`(2°·12 Hz 사인, 무작위 없음) + 넘어진 뒤 1→0.4로 잦아듦 | ✅ (Z2 영상 사용자 확인 ✅ 2026-11-26) |
+| H1~H2 | `HatFlyRules`/`NotCarryingRule` — 본인 화면(안내·오류음) + 방장 거절 | ✅ |
+| S1 | `SpyKnowledge` — 스파이도 재료 그림·이름, 어느 건물에 필요한지는 모름 | ✅ (S2 Play ✅) |
+| M1~M3 | `AnyActivePlayer` — 판에 남은 누구 손이든 "있음" | ✅ |
+| C1~C3 | 스파이 상자도 `ShowOnChest`로 상자 위에 띄움, 누구나 줍기 | ✅ |
+| R1~R6 | `IdleItemReturner`(60초 → 닫힌 빈 상자 / 모자라면 같은 종류 상자 위, 헬리 모자 제외), 탈출 → 바로 상자, `ItemReturnFx` 연기, 형식 15 | ✅ |
+| N | 로비 안내 4줄(각 5초, 입장 5초 뒤) — `HudBoardAlertOutput` | ✅ |
+| T1~T4 | 나선(Helix_) `keepUnits`, `HelixRampSource`로 거대 괴물이 나선 위로(한쪽 끝만 이어져도 중심선 경사로) | ✅ |
+| P1~P3 | `MapReachabilityCheck`(쿠키 길 + 거대 괴물이 닿는 것만 부순 길, 판정 = 게임 E 범위·출구 3.5 m) — 5개 맵 통과 | ✅ |
+| W1~W8 | 무지개 상자 — 아래 W 진행 참고 | ✅ (사용자 Play 확인 중) |
+
+**P3에서 찾아 고친 맵 문제(실제로 막혀 있던 것)**
+- 초콜릿 공장 5번 건물: 정문을 열면 바로 뒤에 초콜릿 벽(그림·충돌 메시 둘 다)이 입구를 막고 있었다 → 벽 사각형 2개를 잘라낸 메시(`*_DoorOpen.asset`)로 교체(프리팹).
+- 저주받은 카니발 5번 건물: 같은 입구 벽 + 충돌 셸의 입구 계단이 경사로 위로 0.7 m 튀어나와 턱 → 벽 잘라냄, 셸 계단 삼각형 26개 제거(`*_StairsOff.asset`, 경사로 상자만 남김).
+- 하늘 빵집 잼 공장(지상, 4.9 m 받침): 거대 괴물이 부수면 제단이 6 m 허공에 떠 E가 안 닿음 → `AltarSettle`(IBrokenGroundFill): 부서지는 순간 제단·수리 자리·빛기둥이 아래 땅으로 내려앉고, 되돌리면 제자리(모든 맵 공통).
+- 검사 자체: 경로 끝이 목적지 바로 밑이 아니어도 게임의 E 범위(수평 ≤ 사물 범위, 높이 차 ≤ 2.5 m) 안이면 닿음 — 초콜릿 공장 기어·쿠키휠의 1.2 m 실내 턱은 문제없음.
+
+**Play Mode 검증(2026-11-26, 오프라인 방)**
+| 항목 | 결과 |
+|---|---|
+| R 1분 뒤 상자로 | 사탕 숲: 바닥 재료가 놓인 지 60초 뒤 닫힌 일반 상자로(GroundAt 0), 옛 자리에 연기 12입자 ✅ |
+| R3 탈출 → 상자 | 든 재료가 바로 닫힌 상자로 ✅ |
+| H 업은 채 모자 | 업은 상태: 본인 규칙 거절(carrying)·방장 HatFly 거절·안내 글, 내려놓으면 허용 ✅ |
+| S 스파이 재료 표시 | 스파이 핫바에 "빨간 막대사탕" 그림·이름(회색 "?" 아님) ✅ |
+| C 스파이 상자 | 스파이 상자를 열면 수리키트가 상자 위 1.1 m에 뜸(인벤토리로 바로 안 감) ✅ |
+| Z 스턴 떨림 | 영상(shiver110.gif) — 사용자 확인 ✅ |
+| N 로비 안내 | 입장 약 5초 뒤 Alt 안내 → 녹음기 1a → 1b → "지금 녹음해 주세요!" 5초 간격, 알림판 강조 줄 ✅ |
+| T 진저브레드 나선 | 런타임 경사로 Helix_0·Helix_1 등록, 거대 괴물이 지상에서 걸어와 나선 위(y −8.7)로 올라와 나선 위 쿠키를 밟음(죽음 — Q5) ✅ |
+| P 초콜릿 공장 5번 | 쿠키가 문 안 통로를 지나(옛 벽 z −86.8) 제단 앞까지 걸어 들어감 ✅ |
+| Console | 오류 0 · 경고는 시험용 순간이동 NetGuard 1건뿐 |
+
+**W 무지개 상자 진행(2026-11-26)**
+- ✅ W2 Blender: 상자(뚜껑 경첩·앞 자물쇠·걸쇠·분홍 보석), 금 1단계(1번)·2단계(2번, 뒤쪽까지), 조각 88개 + 2초 무너짐 — z-fighting 자동 검사 0쌍(줄 판 1 mm 틈, 금 10/16 mm 띄움).
+- ✅ W1 Blender 술래 내려찍기 60프레임(팔 4·촉수 2, 손바닥으로): `Monster_Slam_Low`(손바닥 0.75 m, 허리 숙임)·`Monster_Slam_High`(2.58 m) — 대상 윗면 높이로 1D 블렌드(`SlamRules.Blend`, 다른 사물도 `ISlamTarget`만 구현하면 됨).
+- ✅ W3 입력: 좌클릭 — 사람·AI 조준이 없고 상자를 보면 내려찍기(`MonsterSlamAction`, 문 `MonsterActionKind.Slam`). 술래 E 3초 부수기 없앰. 0.6초 동안 대상 앞 1.95 m로 다가서며 돈다.
+- ✅ W4 방장 `EscapeOp.RainbowHit` 간격 1.5 s, 3번째 Broken(금은 남음), 새 상자는 금 0.
+- ✅ W5 연출: `IRainbowHitStage`(`CrackStage`·`ShatterStage`) — 흔들림·금 단계·조각 재생.
+- ✅ 소리: 사용자가 고른 A안(포효+부서짐)을 나눠 — 내려찍을 때마다 포효(`RainbowSlamRoar`), 1·2번째 닿을 때 '쿵'(`RainbowSlamHit` = 술래 공격소리 3.85~5.15 s)+금 소리, 3번째 부서짐(`RainbowChestBreak`).
+- ✅ 1인칭(사용자 결정 2026-11-26, 순서대로 바뀜):
+  - 내려찍는 동안만 시선을 바꿔도 됨 → 카메라가 머리 바로 위(살짝 앞, 높이 7 m)에서 정면 상자를 내려다봄(`MonsterFirstPersonCamera` SlamCamBack −0.3·SlamCamUp 7). 오른쪽 어깨로 옮겼던 것은 사용자 요청으로 되돌림(옆으로 빼지 않음).
+  - 위에 나무·지붕이 있으면 머리 위(4.7 m)에서 그쪽으로 SphereCast해 물체 앞까지 당김(캐노피 안에 들어가 화면이 회색으로 막혔음).
+  - 내려찍는 동안 몸통도 보임(`MonsterViewSwitcher.UpdateSlamBody` — 원래 몸 그림, 1인칭 팔·촉수 메시는 끔). 카메라가 1인칭으로 **다 돌아온 뒤**(`SlamViewActive` false) 몸통·촉수를 다시 끈다.
+  - 한계: 내려찍는 순간 술래가 상자 위로 숙여 그 순간 상자는 등·머리에 가림(끝난 뒤 금이 보임).
+  - `MonsterTentacleFlourish`(1인칭 팔·촉수를 카메라 기준으로 다시 겨눔)가 동작을 덮어쓰던 것 → 내려찍는 동안 끔.
+- ✅ 소리 묻힘(사용자 2회 지적) 고침:
+  - 1·2번째: 작은 금 소리만 → '쿵'(`RainbowSlamHit`) 추가, 포효는 3번째만 → 매번.
+  - 카메라(귀)가 7 m 위로 빠지면 상자 소리가 `SpatialGain.Floor` "다른 층"으로 15%까지 줄었음(쿵 0.15·금 0.09) → 내려찍는 본인은 2D(`EscapeAudioPresenter.PlaySlamSound`), 남은 상자 자리 3D.
+  - 포효는 `GameAudio.PlayCharacter`(본인 2D, 남은 술래 몸), 음량 0.8(쿵이 묻히지 않게). 757~759 우선순위 Critical, 최소 거리 12 m·최대 90 m.
+  - Play 확인: 닿는 순간 쿵 1.0·금 1.0·포효 0.8(모두 2D).
+- 고친 것: 처음 내보낸 동작이 술래 몸 위치(빈 경로)·뼈대 크기 100(몸 314배)을 덮어씀 → 메시 포함 + FBX_SCALE_ALL로 다시 내보냄(Idle과 같은 값).
+- ✅ W7 시험: `Request110Tests`(블렌드·설 자리·간격·문·에셋) 통과. Play: 1/3→2/3→3/3, 금 1→2, 조각 재생 확인.

@@ -133,7 +133,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
     }
 
     // 쿠키(스파이 제외)에게만 필요한 재료가 보인다.
-    private static bool LocalSeesMaterials => !RoomState.IsLocalMonster() && !RoomState.IsLocalSpy();
+    private static bool LocalSeesMaterials => SpyKnowledge.LocalKnowsWhereNeeded; // §110 S 어느 건물에 필요한지는 쿠키만
     // 지붕 표시는 쿠키와 술래 모두에게(§69 D3 — 술래도 어디를 지킬지 안다). 스파이 화면에는 보이지 않는다.
     private static bool LocalSeesRoof => !RoomState.IsLocalSpy();
 

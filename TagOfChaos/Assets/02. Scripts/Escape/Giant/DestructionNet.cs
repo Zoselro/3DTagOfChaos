@@ -129,11 +129,14 @@ public class DestructionNet : MonoBehaviour
     }
 
     // 무너진 모습(연출 없이): 남기는 부분(재료 꽂는 곳 등)만 두고 숨기고 충돌을 끈다.
+    // 유니티 물체(FloorPatch·RubbleDisc)는 파괴됐는지까지, 순수 C# 물체(AltarSettle)는 null만 본다
+    private static bool Alive(IBrokenGroundFill f) => f is Object uo ? uo != null : f != null;
+
     public static void SetBroken(DestructibleUnit u, bool broken)
     {
         foreach (Renderer r in u.Renderers) if (r != null) r.enabled = !broken;
         foreach (Collider c in u.Colliders) if (c != null) c.enabled = !broken;
         foreach (Light l in u.Lights) if (l != null) l.enabled = !broken;
-        if (u.GroundFills != null) foreach (IBrokenGroundFill f in u.GroundFills) if (f as Object != null) f.Show(broken);   // §102 비웠던 바닥을 채운다
+        if (u.GroundFills != null) foreach (IBrokenGroundFill f in u.GroundFills) if (Alive(f)) f.Show(broken);   // §102 비웠던 바닥을 채운다
     }
 }

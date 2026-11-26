@@ -7,4 +7,6 @@ public enum MonsterMoveState
     TentacleDash,
     GrabKill,
     TentacleDashWindup, // 돌진 준비 자세(§69 F2) — MonsterWindupClipBuilder가 상태·트리거를 넣는다
+    Slam,               // §110 W 무지개 상자 내려찍기(바닥용·허리 높이용 블렌드, 파라미터 SlamHeight)
 }
+

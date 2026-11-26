@@ -29,7 +29,9 @@ public sealed class EscapeState
     // public const byte FormatVersion = 11; // §74 P12: 사이렌 함정에 놓은 건물(Site)
     // public const byte FormatVersion = 12; // §89.24 하늘 대포 탑승(Cannon.Sky)
     // public const byte FormatVersion = 13; // §90
-    public const byte FormatVersion = 14; // §99.5 필요한 재료 수·넣은 최대 수·마지막 재료 강화 시각 // §90 상자 내용 지연(Chest.Filled)·껌 웅덩이(Puddles)·술래 순간이동(Warps)·껌 맞음(Slows)·패러글라이더(Glides)·스파이 상자 차례(SpyGifts)·상자 리셋
+    // public const byte FormatVersion = 14;
+    public const byte FormatVersion = 15; // §110 R 아이템이 바닥·상자 위에 놓인 시각(Item.GroundAt — 1분 뒤 상자로)·W 무지개 상자 맞은 횟수(RainbowHits)
+    // was 14: // §99.5 필요한 재료 수·넣은 최대 수·마지막 재료 강화 시각 // §90 상자 내용 지연(Chest.Filled)·껌 웅덩이(Puddles)·술래 순간이동(Warps)·껌 맞음(Slows)·패러글라이더(Glides)·스파이 상자 차례(SpyGifts)·상자 리셋
     public const int BuildingCount = 5;   // §99.5 맵마다 재료 건물 최대 5곳(5번째는 4명 판에서 쉰다). 실제 수 = 씬의 건물 수(EscapeManager.BuildingCount)
     public const int ExitCount = 4;
     public const float RepairSeconds = 10f;      // 재료 넣기(수리) 게이지가 다 차는 시간(§25.5 E)
@@ -44,6 +46,7 @@ public sealed class EscapeState
         public int B;
         public Vector3 Pos;
         public int Charges;
+        public double GroundAt;   // §110 R 바닥·열린 상자 위에 놓인 시각(0 = 아님) — 1분 동안 아무도 안 주우면 상자로
     }
 
     public struct Chest
@@ -215,6 +218,7 @@ public sealed class EscapeState
     public readonly List<int> Boarded = new List<int>(); // 로켓에 탄 스파이
     public int RainbowAnchor = -1;
     public RainbowState Rainbow;
+    public byte RainbowHits;   // §110 W 술래가 내려찍은 횟수(3이면 부서짐, 금은 남음)
     public readonly List<Flight> Flights = new List<Flight>();
     public readonly List<Bomb> Bombs = new List<Bomb>();
     public readonly List<Decoy> Decoys = new List<Decoy>();
@@ -404,6 +408,7 @@ public sealed class EscapeState
                 w.Write(it.B);
                 WriteVector(w, it.Pos);
                 w.Write((byte)Mathf.Clamp(it.Charges, 0, 255));
+                w.Write(it.GroundAt);
             }
             w.Write(Chests.Count);
             foreach (Chest c in Chests)
@@ -431,6 +436,7 @@ public sealed class EscapeState
             WriteInts(w, Boarded);
             w.Write(RainbowAnchor);
             w.Write((byte)Rainbow);
+            w.Write(RainbowHits);
             w.Write(Flights.Count);
             foreach (Flight f in Flights) { w.Write(f.Actor); w.Write(f.StartAt); }
             w.Write(Bombs.Count);
@@ -483,6 +489,7 @@ public sealed class EscapeState
                         B = r.ReadInt32(),
                         Pos = ReadVector(r),
                         Charges = r.ReadByte(),
+                        GroundAt = r.ReadDouble(),
                     });
                 }
                 int chests = r.ReadInt32();
@@ -509,6 +516,7 @@ public sealed class EscapeState
                 ReadInts(r, s.Boarded);
                 s.RainbowAnchor = r.ReadInt32();
                 s.Rainbow = (RainbowState)r.ReadByte();
+                s.RainbowHits = r.ReadByte();
                 int flights = r.ReadInt32();
                 for (int i = 0; i < flights; i++) s.Flights.Add(new Flight { Actor = r.ReadInt32(), StartAt = r.ReadDouble() });
                 int bombs = r.ReadInt32();

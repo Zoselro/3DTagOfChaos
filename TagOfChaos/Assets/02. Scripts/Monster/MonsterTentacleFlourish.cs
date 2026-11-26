@@ -75,7 +75,7 @@ public class MonsterTentacleFlourish : MonoBehaviour
 
         // 지금 단계의 목표
         Pose[] target; float wobble = 0f, wave = 0.35f, follow = Follow;
-        if (monster.IsGrabKilling || monster.IsStunned) { target = null; wave = 0f; }              // 잡기·기절: 원래 동작 그대로
+        if (monster.IsGrabKilling || monster.IsStunned || monster.IsSlamming) { target = null; wave = 0f; }   // 잡기·기절·내려찍기(§110 W): 원래 동작 그대로
         else if (monster.IsDashWindingUp) { target = Windup; wave = 1f; }
         else if (t < StrikeSeconds + HoldSeconds) { target = Strike; wave = 0.9f; follow = FollowFast; }
         else if (t < StrikeSeconds + HoldSeconds + SettleSeconds)
@@ -118,3 +118,4 @@ public class MonsterTentacleFlourish : MonoBehaviour
         }
     }
 }
+

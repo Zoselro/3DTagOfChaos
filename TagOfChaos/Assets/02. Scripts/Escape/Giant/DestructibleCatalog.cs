@@ -40,6 +40,14 @@ public sealed class DestructibleUnit
 // 맵에서 부서지는 물체를 규칙(DestructionRulesSO)으로 고른다. 씬이 바뀔 때 한 번 만든다.
 public sealed class DestructibleCatalog
 {
+    // §102 비웠던 바닥(FloorPatch) + §110.13 제단 내려앉기(AltarSettle) — 둘 다 부서질 때 Show(true)
+    public static IBrokenGroundFill[] GroundFillsOf(Transform root)
+    {
+        var fills = new List<IBrokenGroundFill>(root.GetComponentsInChildren<BrokenGroundFill>(true));
+        fills.AddRange(AltarSettle.For(root));
+        return fills.ToArray();
+    }
+
     private static readonly Regex CopySuffix = new Regex(@"( \(\d+\))$");
     private static readonly Regex CopySuffixes = new Regex(@"( \(\d+\))+$");
     private static readonly Regex NumberSuffix = new Regex(@"_\d+$");
@@ -127,7 +135,7 @@ public sealed class DestructibleCatalog
             Renderers = renderers.ToArray(),
             Colliders = colliders.ToArray(),
             Lights = lights.ToArray(),
-            GroundFills = root.GetComponentsInChildren<BrokenGroundFill>(true),
+            GroundFills = GroundFillsOf(root),
         };
         if (grade == DestructibleGrade.Stairs) unit.HasLink = NearestLink(b.center, rules.StairsLinkRadius, out unit.Link);
         unit.Zone = ZoneOf(unit);

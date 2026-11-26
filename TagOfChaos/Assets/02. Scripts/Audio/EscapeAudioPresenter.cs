@@ -36,6 +36,14 @@ public class EscapeAudioPresenter : MonoBehaviour
         previous = current.Clone();
     }
 
+    // §110 W 내려찍는 술래 본인: 카메라(귀)가 머리 위 7 m로 빠져 있어 상자 소리가 "다른 층"으로 15%까지 줄었다(사용자: 소리가 묻힘) — 본인은 2D로.
+    private static void PlaySlamSound(SoundId id, Vector3 at)
+    {
+        int me = PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
+        if (CharacterRegistry.FindByOwner(me) is MonsterController m && (m.IsSlamming || (MonsterViewSwitcher.Local != null && MonsterViewSwitcher.Local.SlamViewActive))) GameAudio.Play(id);
+        else GameAudio.PlayAt(id, at);
+    }
+
     private void PlayDifferences(EscapeState before, EscapeState now)
     {
         for (int i = 0; i < before.Chests.Count && i < now.Chests.Count; i++)
@@ -74,7 +82,15 @@ public class EscapeAudioPresenter : MonoBehaviour
             Vector3 at = manager.RainbowPosition(now.RainbowAnchor);
             if (now.Rainbow == RainbowState.Closed) GameAudio.PlayAt(SoundId.ChestRespawn, at);
             else if (now.Rainbow == RainbowState.Opened) GameAudio.PlayAt(SoundId.ChestOpen, at);
-            else if (now.Rainbow == RainbowState.Broken) GameAudio.PlayAt(SoundId.CakeCrack, at);
+            // else if (now.Rainbow == RainbowState.Broken) GameAudio.PlayAt(SoundId.CakeCrack, at);
+            else if (now.Rainbow == RainbowState.Broken) PlaySlamSound(SoundId.RainbowChestBreak, at);   // §110 W
+        }
+        // §110 W 1·2번째 내려찍기: 금 가는 소리
+        if (now.RainbowAnchor >= 0 && now.Rainbow == RainbowState.Closed && now.RainbowHits > before.RainbowHits)
+        {
+            Vector3 hitAt = manager.RainbowPosition(now.RainbowAnchor);
+            PlaySlamSound(SoundId.RainbowSlamHit, hitAt);   // 사용자: 1·2번째에 소리가 안 났다(작은 금 소리만) — 술래 공격소리의 '쿵'
+            PlaySlamSound(SoundId.BreakCandy, hitAt);
         }
         // foreach (EscapeState.Flight f in now.Flights)
         //     if (before.FlightIndex(f.Actor) < 0) PlayOnActor(SoundId.CoasterStartup, f.Actor);   // Request1009Plan §99.9 떠오를 때 소리 삭제(로터 반복음 HeliHatRotor만)

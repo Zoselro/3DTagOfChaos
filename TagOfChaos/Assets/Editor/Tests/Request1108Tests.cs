@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
@@ -125,7 +126,7 @@ public class Request1108Tests
     }
 
     [Test]
-    public void Gingerbread_SpiralsAreStairsLinkedToTheClockTowers()
+    public void Gingerbread_SpiralsAreKept_GiantWalksUp()
     {
         const string path = "Assets/Scenes/Maps/GingerbreadVillage.unity";
         Scene open = SceneManager.GetSceneByPath(path);
@@ -135,16 +136,11 @@ public class Request1108Tests
         {
             Transform map = DestructibleCatalog.FindMap(scene);
             DestructibleCatalog cat = DestructibleCatalog.Build(map, DestructionRulesSO.Current);
-            int stairs = 0;
-            foreach (DestructibleUnit u in cat.Units)
-            {
-                if (!u.Root.name.StartsWith("Helix_")) continue;
-                stairs++;
-                Assert.AreEqual(DestructibleGrade.Stairs, u.Grade, u.Root.name);
-                Assert.IsTrue(u.HasLink, u.Root.name + " linked to a clock tower");
-                Assert.IsTrue(u.Zone.Contains(u.Link.center) && u.Zone.Contains(u.Bounds.center));
-            }
-            Assert.AreEqual(2, stairs, "two spirals (11 and 5 o'clock towers)");
+            // §110 T1: 나선은 쿠키가 지하로 가는 유일한 길 — 더 이상 계단 등급으로 부서지지 않는다(keepUnits "Helix_").
+            // 거대 괴물은 GiantRampLinks(HelixRampSource)로 나선 위로 걸어 올라온다.
+            Assert.IsFalse(cat.Units.Any(u => u.Root.name.StartsWith("Helix_")), "spirals are kept (not destructible)");
+            int helixes = map.GetComponentsInChildren<Transform>(true).Count(t => t.name.StartsWith("Helix_") && t.Find("Ramp") != null);
+            Assert.AreEqual(2, helixes, "two spirals (11 and 5 o'clock towers)");
         }
         finally
         {

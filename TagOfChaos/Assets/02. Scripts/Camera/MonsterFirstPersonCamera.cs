@@ -22,6 +22,11 @@ public class MonsterFirstPersonCamera : MonoBehaviour
     private float yaw;
     private float pitch;
     private MonsterController monster;
+    // §110 W 내려찍는 동안 카메라: 바로 뒤·높이 — 머리(뿔 4.4 m) 위로 상자가 보이게 내려다본다(사용자: 옆으로 빼지 말 것)
+    private const float SlamCamBack = -0.3f, SlamCamUp = 7.0f, SlamCamSide = 0f, SlamPivotUp = 4.7f, SlamCamRadius = 0.35f;
+    private readonly RaycastHit[] slamHits = new RaycastHit[16];
+    public bool SlamViewActive => slamBlend > 0f;   // 1인칭으로 다 돌아올 때까지 true(몸통·촉수 끄는 시점)
+    private float slamBlend;
     private float killBlend;          // 0 = 내 시점, 1 = 잡힌 쿠키를 보는 시점
     private Quaternion killLook;      // 마지막으로 본 쿠키 방향(돌아올 때 여기서부터 섞는다)
     private Camera cam;
@@ -61,6 +66,7 @@ public class MonsterFirstPersonCamera : MonoBehaviour
 
         // 처형 중에는 잡힌 쿠키(괴물 손의 GrabSocket)를 따라보고, 끝나면 원래 보던 방향으로 돌아온다. 그동안 마우스는 무시한다.
         bool killing = monster != null && monster.IsGrabKilling && monster.GrabSocket != null;
+        bool slamming = monster != null && monster.IsSlamming;   // §110 W 내려찍기: 상자 쪽을 내려다보고, 머리를 따라 숙인다(팔 4개·촉수가 화면에 들어오게)
 
         if (FreeCursor())
         {
@@ -69,7 +75,7 @@ public class MonsterFirstPersonCamera : MonoBehaviour
         else
         {
             if (Cursor.lockState != CursorLockMode.Locked) Cursor.lockState = CursorLockMode.Locked;
-            if (!killing && killBlend <= 0f)
+            if (!killing && !slamming && killBlend <= 0f)
             {
                 Vector2 delta = PlayerInput.LookDelta;
                 yaw += delta.x * sensitivityX;
@@ -90,7 +96,33 @@ public class MonsterFirstPersonCamera : MonoBehaviour
         }
 
         Quaternion rotation = killBlend > 0f ? Quaternion.Slerp(own, killLook, Mathf.SmoothStep(0f, 1f, killBlend)) : own;
-        transform.SetPositionAndRotation(eye.position + CameraShake.Offset, rotation);
+        Vector3 eyePos = eye.position;
+        // §110 W 사용자(2026-11-26): 내려찍는 동안만 시선을 바꿔도 된다 — 어깨 뒤 위에서 상자를 내려다봐 팔 4개·촉수 2개가 보이게.
+        // 몸통·머리는 1인칭 그대로(그림자만) — 보이는 것은 1인칭 팔·촉수 메시뿐이다.
+        if (slamming || slamBlend > 0f)
+        {
+            slamBlend = Mathf.MoveTowards(slamBlend, slamming ? 1f : 0f, Time.deltaTime / (slamming ? killLookSeconds : killReturnSeconds));
+            float k = Mathf.SmoothStep(0f, 1f, slamBlend);
+            Vector3 fwd = monster.transform.forward; fwd.y = 0f; fwd = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            Vector3 over = monster.transform.position - fwd * SlamCamBack + right * SlamCamSide + Vector3.up * SlamCamUp;
+            // 위에 나무·지붕이 있으면 머리 위(피벗)에서 그쪽으로 당긴다 — 카메라가 물체 안에 들어가 화면이 막히지 않게
+            Vector3 pivot = monster.transform.position + Vector3.up * SlamPivotUp;
+            Vector3 dir = over - pivot; float len = dir.magnitude;
+            if (len > 1e-3f)
+            {
+                dir /= len;
+                int n = Physics.SphereCastNonAlloc(pivot, SlamCamRadius, dir, slamHits, len, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                float best = len;
+                for (int i = 0; i < n; i++)
+                    if (slamHits[i].collider != null && !slamHits[i].collider.transform.IsChildOf(monster.transform) && slamHits[i].distance < best) best = Mathf.Max(0f, slamHits[i].distance - 0.1f);
+                over = pivot + dir * best;
+            }
+            eyePos = Vector3.Lerp(eye.position, over, k);
+            Vector3 look = monster.SlamLookPoint - eyePos;
+            if (look.sqrMagnitude > 1e-4f) rotation = Quaternion.Slerp(rotation, Quaternion.LookRotation(look), k);
+        }
+        transform.SetPositionAndRotation(eyePos + CameraShake.Offset, rotation);
     }
 
     // 3인칭에서 1인칭으로 돌아올 때 3인칭 카메라가 보던 수평 방향을 이어받는다.
@@ -100,3 +132,4 @@ public class MonsterFirstPersonCamera : MonoBehaviour
     // 채팅·확인창·커서 보이기 키도 같은 규칙(CursorPolicy, §59 CL).
     private static bool FreeCursor() => CursorPolicy.ShouldBeFree;
 }
+

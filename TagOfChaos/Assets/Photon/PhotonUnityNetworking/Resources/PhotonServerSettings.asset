@@ -54,6 +54,7 @@ MonoBehaviour:
   - DashIntent
   - DashStarted
   - StruggleMotion
+  - SlamStart
   DisableAutoOpenWizard: 1
   ShowSettings: 1
   DevRegionSetOnce: 0

@@ -35,7 +35,7 @@ public class Request104Tests
     public void ShockFx_ShiverKeepsMoving()
     {
         Vector3 a = ShockFx.ShiverAngles(1.00f, 3), b = ShockFx.ShiverAngles(1.05f, 3);
-        Assert.Greater((a - b).magnitude, 1f, "keeps shaking (28 Hz)");
+        Assert.Greater((a - b).magnitude, 1f, "keeps shaking (§110 Z1: 12 Hz, 2°)");
         Assert.LessOrEqual(Mathf.Abs(a.x), ShockFx.ShiverDegrees + 0.001f);
     }
 

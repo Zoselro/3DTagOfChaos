@@ -303,11 +303,8 @@ public class EscapeHud : MonoBehaviour
         }
     }
 
-    // 스파이는 건물 재료가 무엇인지 모른다(§25 요청) — 수리키트·도구·로켓에 필요한 재료는 안다(§26 H4).
-    private bool IsUnknownToLocal(ItemSO item) =>
-        RoomState.IsLocalSpy() && item.Category == ItemCategory.Material && (manager.Catalog.RepairKit == null || item != manager.Catalog.RepairKit)
-        && (manager.Recipe == null || item != manager.Recipe.SpyToolbox) // 스파이에게 주는 공구상자는 아는 물건(§74 P9)
-        && !RocketAccepts(manager.State, item.ItemId);
+    // §110 S 스파이도 물건 그림·이름은 안다(어느 건물에 필요한지만 모름 — SpyKnowledge). 예전: 스파이 화면 재료는 "?"·회색 칸.
+    private bool IsUnknownToLocal(ItemSO item) => !SpyKnowledge.KnowsItem(item);
 
     private static bool RocketAccepts(EscapeState s, string itemId)
     {

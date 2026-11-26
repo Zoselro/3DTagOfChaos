@@ -8,7 +8,7 @@ using UnityEngine;
 // 방장이 바뀌면 새 방장이 Room Prop의 상태를 이어받는다(Adopt). EscapeManager가 소유하는 순수 C# 클래스다.
 // 개편(§25): 사분면 건물 4곳(재료는 판마다 섞음, 활성 = 쿠키 수 + 1, 최대 4) → 모두 가동되면 동서남북 탈출구 중 2개가 열린다.
 // 첫 탈출(탈출구·로켓)부터 마녀 타이머, 타이머가 흐르기 시작하면 무지개 상자(헬리콥터 모자). 괴물 소음폭탄, 맵에 깔린 AI.
-public sealed class EscapeAuthority
+public sealed class EscapeAuthority : IChestRoom
 {
     public const int InventorySlots = 4;
     public const float ChestShowHeight = 1.1f; // 연 상자 위로 아이템이 떠 있는 높이(§69 B2)
@@ -442,6 +442,7 @@ public sealed class EscapeAuthority
         {
             State.RainbowAnchor = rng.Next(manager.RainbowAnchorCount);
             State.Rainbow = RainbowState.Closed;
+            State.RainbowHits = 0;   // §110 W 새 상자는 금 없음
             Notice(EscapeNoticeKind.RainbowAppeared, null);
             changed = true;
         }
@@ -488,6 +489,7 @@ public sealed class EscapeAuthority
         {
             nextMaterialCheck = Time.realtimeSinceStartup + MaterialCheckSeconds;
             changed |= TickChestReset(now);   // §90 C8
+            changed |= idleReturner.Tick(State, this, PhotonNetwork.Time); // §110 R 1분 동안 안 주운 것은 상자로(먼저 — 그 뒤 안전장치)
             changed |= RestoreMissingMaterials();
         }
 
@@ -518,15 +520,20 @@ public sealed class EscapeAuthority
                     if (it.A >= 0 && it.A < State.Chests.Count && (forSpy || !State.Chests[it.A].Spy)) n++;
                     break;
                 case ItemLocation.Ground:
-                    if (manager.IsReachableGround(it.Pos)) n++;
+                    // if (manager.IsReachableGround(it.Pos)) n++;
+                    n++;   // §110 R 닿지 않는 곳에 있어도 1분 뒤 상자로 돌아온다 — 새로 만들지 않는다
                     break;
                 case ItemLocation.Held:
-                    if (IsActiveEscaper(it.A) && RoomState.IsSpy(it.A) == forSpy) n++; // 상대 편이 든 것은 세지 않는다(§26.3.3)
+                    // if (IsActiveEscaper(it.A) && RoomState.IsSpy(it.A) == forSpy) n++; // 상대 편이 든 것은 세지 않는다(§26.3.3)
+                    if (holderRule.Counts(it.A, forSpy)) n++;   // §110 M 판에 남은 사람이 든 것은 편과 상관없이 "있음"(쥐고 버티기 = 의도)
                     break;
             }
         }
         return n;
     }
+
+    private IMaterialHolderRule holderRuleField;
+    private IMaterialHolderRule holderRule => holderRuleField ??= new AnyActivePlayer(IsActiveEscaper);
 
     private bool SpyStillPlaying()
     {
@@ -578,6 +585,71 @@ public sealed class EscapeAuthority
         return -1;
     }
 
+    // ---------------- §110 R IChestRoom(1분 규칙·탈출 즉시) ----------------
+    private IdleItemReturner idleReturnerField;
+    private IdleItemReturner idleReturner => idleReturnerField ??= new IdleItemReturner(IsSpySideItem,
+        id => catalog.HeliHat != null && id == catalog.HeliHat.ItemId);   // 헬리콥터 모자는 그 자리에(사용자 결정)
+
+    // 스파이 쪽 아이템: 로켓 재료·수리키트·해체 도구·스파이 도구
+    public bool IsSpySideItem(string id)
+    {
+        if (string.IsNullOrEmpty(id) || State == null) return false;
+        if (catalog.RepairKit != null && id == catalog.RepairKit.ItemId) return true;
+        if (catalog.DismantleTool != null && id == catalog.DismantleTool.ItemId) return true;
+        foreach (ItemSO t in catalog.SpyRandomTools) if (t != null && t.ItemId == id) return true;
+        foreach (EscapeState.Slot slot in State.RocketSlots) if (slot.Allows(id)) return true;
+        return false;
+    }
+
+    public int PickClosedEmptyChest(bool spy)
+    {
+        var pool = new List<int>();
+        for (int c = 0; c < State.Chests.Count; c++)
+            if (State.Chests[c].Spy == spy && !State.Chests[c].Opened && State.ItemInChest(c) < 0) pool.Add(c);
+        return pool.Count > 0 ? pool[rng.Next(pool.Count)] : -1;
+    }
+
+    public int PickAnyChest(bool spy)
+    {
+        var pool = new List<int>();
+        for (int c = 0; c < State.Chests.Count; c++) if (State.Chests[c].Spy == spy) pool.Add(c);
+        return pool.Count > 0 ? pool[rng.Next(pool.Count)] : -1;
+    }
+
+    public void PutInChest(int item, int chest)
+    {
+        EscapeState.Chest ch = State.Chests[chest];
+        ch.Opened = false;
+        ch.Filled = true;   // 이 아이템이 내용(열 때 새로 정하지 않음)
+        State.Chests[chest] = ch;
+        EscapeState.Item it = State.Items[item];
+        it.Loc = ItemLocation.Chest;
+        it.A = chest;
+        it.GroundAt = 0;
+        State.Items[item] = it;
+    }
+
+    // 탈출하는 사람이 든 것을 모두 바로 상자로(§110 R — 탈출 자리는 맵 밖이라 바닥에 두면 못 줍는다)
+    private void ReturnHeldToChests(int actor)
+    {
+        for (int i = 0; i < State.Items.Count; i++)
+        {
+            EscapeState.Item it = State.Items[i];
+            if (it.Loc != ItemLocation.Held || it.A != actor) continue;
+            if (catalog.HeliHat != null && it.Id == catalog.HeliHat.ItemId) { DropOne(i, manager.FallbackDropPoint(rng.Next())); continue; }
+            idleReturner.ReturnNow(this, i, it.Id);
+        }
+    }
+
+    private void DropOne(int item, Vector3 at)
+    {
+        EscapeState.Item it = State.Items[item];
+        it.Loc = ItemLocation.Ground;
+        it.Pos = manager.SafeGroundPoint(at, rng.Next());
+        it.GroundAt = PhotonNetwork.Time;
+        State.Items[item] = it;
+    }
+
     private int PickEmptyChest(bool spy)
     {
         var pool = new List<int>();
@@ -615,6 +687,7 @@ public sealed class EscapeAuthority
             case EscapeOp.Dismantle: changed = Dismantle(r.Sender, r.A); break;
             case EscapeOp.RainbowOpen: changed = RainbowOpen(r.Sender); break;
             case EscapeOp.RainbowBreak: changed = RainbowBreak(r.Sender); break;
+            case EscapeOp.RainbowHit: changed = RainbowHit(r.Sender); break;   // §110 W
             case EscapeOp.HatFly: changed = HatFly(r.Sender, r.A); break;
             case EscapeOp.HatEscape: changed = HatEscape(r.Sender); break;
             case EscapeOp.PlaceBomb: changed = PlaceBomb(r.Sender, r.Pos); break;
@@ -671,13 +744,21 @@ public sealed class EscapeAuthority
         State.Chests[chest] = c;
         int item = State.ItemInChest(chest);
         if (item < 0) return true;
-        if (c.Spy) { Give(actor, item, manager.ChestFront(c.Anchor)); return true; } // 스파이 상자 재료는 스파이 손에(쿠키가 주워 가지 못하게)
-        // 일반 상자: 열린 상자 위에 떠서 무엇인지 보이고, 원하면 E로 줍고 아니면 그대로 둔다 — 누구나 주울 수 있다(§69 B2, 사용자 확정)
+        // if (c.Spy) { Give(actor, item, manager.ChestFront(c.Anchor)); return true; } // 예전: 스파이 상자 재료는 스파이 손에 바로
+        // 일반·스파이 상자 모두(§110 C): 열린 상자 위에 떠서 무엇인지 보이고, 원하면 E로 줍고 아니면 그대로 둔다 — 누구나 주울 수 있다(§69 B2, 사용자 확정)
+        ShowOnChest(item, chest);
+        return true;
+    }
+
+    // 열린 상자 위에 띄워 놓는다(줍기 전까지 바닥 아이템). 1분 규칙(§110 R)의 시작 시각도 여기서.
+    public void ShowOnChest(int item, int chest)
+    {
+        EscapeState.Chest c = State.Chests[chest];
         EscapeState.Item shown = State.Items[item];
         shown.Loc = ItemLocation.Ground;
         shown.Pos = manager.ChestPosition(c.Anchor) + Vector3.up * ChestShowHeight;
+        shown.GroundAt = PhotonNetwork.Time;
         State.Items[item] = shown;
-        return true;
     }
 
     // ---------------- §90 G6 껌 수류탄 ----------------
@@ -1060,7 +1141,8 @@ public sealed class EscapeAuthority
         if (!State.ExitOpen(exit) || exit >= manager.ExitCount) return false;
         Vector3 at = manager.ExitPosition(exit);
         if (!IsNear(actor, at, ExitReach)) return false;
-        DropAll(actor, at);
+        // DropAll(actor, at);
+        ReturnHeldToChests(actor);   // §110 R 탈출하면 든 것은 바로 상자로
         State.Escaped.Add(actor);
         Debug.Log($"[EscapeAuthority] Actor {actor} escaped through exit {exit}.");
         StartWitchTimerIfOthersLeft(at);
@@ -1109,7 +1191,8 @@ public sealed class EscapeAuthority
     {
         if (!RoomState.IsSpy(actor) || !IsActiveEscaper(actor) || !State.RocketComplete) return false;
         if (!IsNear(actor, manager.RocketPosition, InteractReach) || HoldsTwoHanded(actor)) return false;
-        DropAll(actor, manager.RocketPosition);
+        // DropAll(actor, manager.RocketPosition);
+        ReturnHeldToChests(actor);   // §110 R 로켓에 타면(탈출) 든 것은 바로 상자로
         State.Boarded.Add(actor);
         TryLaunchRocket();
         return true;
@@ -1188,13 +1271,39 @@ public sealed class EscapeAuthority
         return true;
     }
 
+    // §110 W 술래 내려찍기: 간격을 지키면 맞은 횟수 +1, RainbowHitsToBreak번이면 부서진다(금은 남음 — 술래가 바뀌어도).
+    public const int RainbowHitsToBreak = 3;
+    public const float RainbowHitInterval = 1.5f;   // 동작 2초 — 같은 동작의 요청이 두 번 와도 한 번만
+    private double rainbowHitReadyAt;
+
+    public static bool RainbowHitAccepted(RainbowState state, bool isMonster, bool near, double now, double readyAt) =>
+        state == RainbowState.Closed && isMonster && near && now >= readyAt;
+
+    private bool RainbowHit(int actor)
+    {
+        double now = PhotonNetwork.Time;
+        if (!RainbowHitAccepted(State.Rainbow, RoomState.IsMonster(actor), IsNear(actor, manager.RainbowPosition(State.RainbowAnchor), InteractReach), now, rainbowHitReadyAt)) return false;
+        rainbowHitReadyAt = now + RainbowHitInterval;
+        State.RainbowHits++;
+        Debug.Log($"[EscapeAuthority] Rainbow chest hit {State.RainbowHits}/{RainbowHitsToBreak} by actor {actor}.");
+        if (State.RainbowHits >= RainbowHitsToBreak)
+        {
+            State.Rainbow = RainbowState.Broken;
+            Notice(EscapeNoticeKind.RainbowBroken, null);
+        }
+        return true;
+    }
+
     private bool RainbowBreak(int actor)
     {
+        return false;   // §110 W 술래 E 3초 부수기는 없앴다 — 내려찍기 3번(RainbowHit)으로만 부순다
+#pragma warning disable CS0162
         if (State.Rainbow != RainbowState.Closed || !RoomState.IsMonster(actor)) return false;
         if (!IsNear(actor, manager.RainbowPosition(State.RainbowAnchor), InteractReach)) return false;
         State.Rainbow = RainbowState.Broken;
         Notice(EscapeNoticeKind.RainbowBroken, null);
         return true;
+#pragma warning restore CS0162
     }
 
     private bool HatFly(int actor, int invSlot)
@@ -1203,6 +1312,7 @@ public sealed class EscapeAuthority
         int item = State.HeldItemAt(actor, invSlot);
         ItemSO def = item >= 0 ? catalog.Find(State.Items[item].Id) : null;
         if (def == null || !def.IsTool || def.Tool.Kind != ToolKind.HeliHat) return false;
+        if (!HatFlyRules.Allow(actor, out string why)) { Debug.Log($"[EscapeAuthority] HatFly rejected for actor {actor}: {why}."); return false; } // §110 H
         UseUpTool(item);
         if (lastPositions.TryGetValue(actor, out Vector3 takeoff)) takeoffPositions[actor] = takeoff;
         State.Flights.Add(new EscapeState.Flight { Actor = actor, StartAt = PhotonNetwork.Time });

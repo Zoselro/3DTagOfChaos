@@ -17,7 +17,10 @@ public class ShockFx : MonoBehaviour
     private LineRenderer[] bolts;
     // §104 쓰러져 누워 있는 동안에도 부르르(사용자 요청): 애니메이션이 정한 자세 위에 매 프레임 작은 흔들림을 얹는다(LateUpdate).
     // 사람형이면 엉덩이 뼈(애니메이션이 매 프레임 다시 쓰므로 쌓이지 않는다), 아니면 모델 뿌리(처음 자세를 기억해 되돌린다).
-    public const float ShiverDegrees = 5f, ShiverMeters = 0.025f, ShiverHz = 28f;
+    // public const float ShiverDegrees = 5f, ShiverMeters = 0.025f, ShiverHz = 28f; // §110 Z1 요란했다(매 프레임 무작위 위치 + 28 Hz)
+    public const float ShiverDegrees = CalmShiver.Degrees, ShiverMeters = CalmShiver.Meters, ShiverHz = CalmShiver.Hz;
+    private static readonly IShiverProfile profile = new CalmShiver();
+    private float fellAt;
     private Transform shiverBone; private bool boneAnimated; private Vector3 shiverBasePos; private Quaternion shiverBaseRot; private bool shivering;
     private ParticleSystem sparks;
     private Material boltMaterial;
@@ -45,6 +48,7 @@ public class ShockFx : MonoBehaviour
             animator.SetLayerWeight(layer, 1f);
             animator.Play(FallState, layer, 0f);
             FindShiverBone();
+            fellAt = Time.time;
         }
         foreach (LineRenderer b in bolts) b.enabled = true;
         sparks.Play();
@@ -63,8 +67,14 @@ public class ShockFx : MonoBehaviour
     }
 
     // 감전이 센 동안(쓰러짐 ~ 일어나기 전) 흔든다 — 순수 계산(시험): 시간 t에서 흔들림 각(도)·거리(m)
-    public static Vector3 ShiverAngles(float t, int seed) =>
-        new Vector3(Mathf.Sin(t * ShiverHz * 6.283f + seed), Mathf.Sin(t * ShiverHz * 1.37f * 6.283f + seed * 2.1f), Mathf.Sin(t * ShiverHz * 0.83f * 6.283f + seed * 3.7f)) * ShiverDegrees;
+    public static Vector3 ShiverAngles(float t, int seed) => profile.Angles(t, seed, 1f);
+
+    // §110 Z1 세기: 쓰러진 직후 1 → 일어나기 직전 0.4로 줄어든다(순수 — 시험)
+    public static float ShiverStrength(float sinceFall, float span)
+    {
+        if (span <= 0f) return 1f;
+        return Mathf.Lerp(1f, 0.4f, Mathf.Clamp01(sinceFall / span));
+    }
 
     private void LateUpdate()
     {
@@ -74,8 +84,10 @@ public class ShockFx : MonoBehaviour
             if (!boneAnimated && !shivering) { shiverBasePos = shiverBone.localPosition; shiverBaseRot = shiverBone.localRotation; }
             Quaternion rot = boneAnimated ? shiverBone.localRotation : shiverBaseRot;
             Vector3 pos = boneAnimated ? shiverBone.localPosition : shiverBasePos;
-            shiverBone.localRotation = rot * Quaternion.Euler(ShiverAngles(Time.time, GetInstanceID() & 7));
-            shiverBone.localPosition = pos + Random.insideUnitSphere * ShiverMeters;
+            int seed = GetInstanceID() & 7;
+            float k = ShiverStrength(Time.time - fellAt, getUpAt - fellAt);
+            shiverBone.localRotation = rot * Quaternion.Euler(profile.Angles(Time.time, seed, k));
+            shiverBone.localPosition = pos + profile.Offset(Time.time, seed, k);   // §110 Z1 무작위 대신 부드러운 사인(프레임마다 튀지 않음)
             shivering = true;
         }
         else if (shivering)
@@ -173,4 +185,21 @@ public class ShockFx : MonoBehaviour
     {
         if (boltMaterial != null) Destroy(boltMaterial);
     }
+}
+
+// §110 Z1 감전 떨림의 세기·빠르기(추상화) — ShockFx는 이 값만 쓴다.
+public interface IShiverProfile
+{
+    Vector3 Angles(float t, int seed, float strength);
+    Vector3 Offset(float t, int seed, float strength);
+}
+
+// 기본: 작고 부드러운 떨림(사용자: 스턴건에 맞은 사람이 요란하게 흔들렸다). 2°·12 Hz, 위치는 0.8 cm 사인.
+public sealed class CalmShiver : IShiverProfile
+{
+    public const float Degrees = 2f, Hz = 12f, Meters = 0.008f;
+    public Vector3 Angles(float t, int seed, float k) =>
+        new Vector3(Mathf.Sin(t * Hz * 6.283f + seed), Mathf.Sin(t * Hz * 1.37f * 6.283f + seed * 2.1f), Mathf.Sin(t * Hz * 0.83f * 6.283f + seed * 3.7f)) * Degrees * k;
+    public Vector3 Offset(float t, int seed, float k) =>
+        new Vector3(Mathf.Sin(t * Hz * 0.9f * 6.283f + seed * 1.3f), 0f, Mathf.Sin(t * Hz * 1.1f * 6.283f + seed * 0.7f)) * Meters * k;
 }

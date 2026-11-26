@@ -43,12 +43,10 @@ public static class GiantRampLinks
     {
         Clear();
         if (!GiantNavMesh.Ready || !GiantNavMesh.HasAgentType || !scene.IsValid()) return;
-        foreach (GameObject root in scene.GetRootGameObjects())
-            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
-            {
-                if (t.name != GroupName) continue;
-                for (int i = 0; i < t.childCount; i++) TryAdd(t.GetChild(i));
-            }
+        // §110 T 경사로를 찾는 곳(다형성): 하늘 빵집 "Ramps" 묶음(격자 가운데 선) · 진저브레드 시계탑 나선(나선 따라가기)
+        foreach (IRampSource src in Sources)
+            foreach (RampShape shape in src.Find(scene))
+                AddRamp(shape.Name, shape.Mid, shape.RequireBothEnds);
         if (ramps.Count > 0) Debug.Log($"[GiantRamp] {ramps.Count} ramp link(s) for the giant in {scene.name}.");
     }
 
@@ -58,25 +56,29 @@ public static class GiantRampLinks
         ramps.Clear();
     }
 
-    private static void TryAdd(Transform ramp)
+    public static readonly IRampSource[] Sources = { new GroupRampSource(), new HelixRampSource() };
+
+    // 가운데 선 mid(아래 → 위)를 거대 괴물 길에 잇는다. requireBothEnds = false면(나선 — 위 끝이 시계탑 안이라 거대 괴물 길이 없다)
+    // 닿는 끝만 잇고 NavMesh 연결은 만들지 않는다(대상이 그 위에 있을 때 끝에서 가운데 선을 따라 올라간다 — GiantBrain.RouteToRamp).
+    private static void AddRamp(string name, List<Vector3> mid, bool requireBothEnds)
     {
-        var colliders = new List<Collider>();
-        foreach (Collider c in ramp.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger && c.enabled) colliders.Add(c);
-        if (colliders.Count == 0) return;
-        List<Vector3> mid = CenterLine(colliders);
-        if (mid.Count < 2) { Debug.LogWarning($"[GiantRamp] {ramp.name}: no centre line."); return; }
+        if (mid == null || mid.Count < 2) { Debug.LogWarning($"[GiantRamp] {name}: no centre line."); return; }
         Vector3 outBottom = mid[0] + Flat(mid[0] - mid[1]) * EndOut;
         Vector3 outTop = mid[mid.Count - 1] + Flat(mid[mid.Count - 1] - mid[mid.Count - 2]) * EndOut;
-        if (!GiantNavMesh.Sample(outBottom, EndReach, out Vector3 bottom) || Mathf.Abs(bottom.y - mid[0].y) > 2f
-            || !GiantNavMesh.Sample(outTop, EndReach, out Vector3 top) || Mathf.Abs(top.y - mid[mid.Count - 1].y) > 2f)
+        bool hasBottom = GiantNavMesh.Sample(outBottom, EndReach, out Vector3 bottom) && Mathf.Abs(bottom.y - mid[0].y) <= 2f;
+        bool hasTop = GiantNavMesh.Sample(outTop, EndReach, out Vector3 top) && Mathf.Abs(top.y - mid[mid.Count - 1].y) <= 2f;
+        if (!hasBottom) bottom = mid[0];
+        if (!hasTop) top = mid[mid.Count - 1];
+        if ((requireBothEnds && !(hasBottom && hasTop)) || (!hasBottom && !hasTop))
         {
-            Debug.LogWarning($"[GiantRamp] {ramp.name}: an end has no giant path nearby (bottom {mid[0]}, top {mid[mid.Count - 1]}).");
+            Debug.LogWarning($"[GiantRamp] {name}: an end has no giant path nearby (bottom {mid[0]}, top {mid[mid.Count - 1]}).");
             return;
         }
         var line = new List<Vector3> { bottom };
         line.AddRange(mid);
         line.Add(top);
-        var r = new Ramp { Name = ramp.name, Line = line.ToArray(), Length = PathLength(line) };
+        var r = new Ramp { Name = name, Line = line.ToArray(), Length = PathLength(line) };
+        if (!(hasBottom && hasTop)) { ramps.Add(r); return; }   // 한쪽만 닿는 경사로: 연결 없이 가운데 선만
         float straight = Vector3.Distance(bottom, top);
         r.Link = NavMesh.AddLink(new NavMeshLinkData
         {
@@ -88,7 +90,7 @@ public static class GiantRampLinks
             area = 0,
             agentTypeID = GiantNavMesh.AgentTypeId,
         });
-        if (!NavMesh.IsLinkValid(r.Link)) { Debug.LogWarning($"[GiantRamp] {ramp.name}: link was not added."); return; }
+        if (!NavMesh.IsLinkValid(r.Link)) { Debug.LogWarning($"[GiantRamp] {name}: link was not added."); return; }
         ramps.Add(r);
     }
 

@@ -3,7 +3,7 @@
 // - 끝난 뒤 Grace(0.3초)는 다음 행동을 받지 않는다 — 같은 클릭이 다른 행동으로 새지 않게.
 // - 돌진 중 몸이 닿아 잡는 것(돌진 → 처형)은 원래대로 허용(돌진은 이 문을 거치지 않는다).
 // 본인 화면(술래 주인)만 의미가 있다. 시각은 부르는 쪽이 넣는다(순수 — 시험).
-public enum MonsterActionKind { Grab, BazookaFire }
+public enum MonsterActionKind { Grab, BazookaFire, Slam }   // §110 W Slam = 무지개 상자 내려찍기
 
 public sealed class MonsterActionGate
 {

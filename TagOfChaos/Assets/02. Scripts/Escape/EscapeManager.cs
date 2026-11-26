@@ -33,6 +33,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
     private EscapeAuthority authority;
     private MaterialChest[] chests = new MaterialChest[0];
     private readonly List<GroundItemView> groundPool = new List<GroundItemView>();
+    private readonly ItemReturnFx returnFx = new ItemReturnFx();
     private readonly HashSet<int> brokenReported = new HashSet<int>();
     private bool initRequested;
     private MapArea area;
@@ -407,6 +408,7 @@ public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
         for (int a = 0; a < chests.Length; a++)
             if (!used[a] && chests[a] != null) chests[a].Hide();
 
+        returnFx.Observe(State);   // §110 R 상자로 돌아간 아이템 자리에 작은 연기
         int g = 0;
         for (int i = 0; i < State.Items.Count; i++)
         {

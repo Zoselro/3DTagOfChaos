@@ -31,6 +31,7 @@ public enum EscapeOp : byte
     MonsterWarp = 30,    // §90 T2 A = 재료 건물 번호(0~3) — 술래가 그 건물 벽장으로 순간이동
     GlideOpen = 31,      // §90 P5 A = 인벤토리 칸 — 패러글라이더를 편다(공중에서)
     GlideClose = 32,     // §90 P5 땅에 닿았거나 Space로 접었다(1회용 — 아이템이 없어진다)
+    RainbowHit = 34,     // §110 W 술래 내려찍기가 무지개 상자에 닿았다(3번이면 부서짐)
     FellFromSky = 33,    // §90 P5 본인 화면이 "떨어져 부서짐"을 알림 — 방장이 위치 기록으로 확인한다
 }
 

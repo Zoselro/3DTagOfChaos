@@ -111,7 +111,12 @@ public class PlayerInventory : MonoBehaviour
         if (PlayerInput.UseToolPressed && EscapeManager.ActionsAllowed && !IsPointerOverUi() && HeldItem != null && HeldItem.IsTool)
         {
             // 헬리콥터 모자도 아이템 사용 키로 쓴다(Request1009Plan.md §82 H1 — 예전에는 E). 판정은 방장(EscapeAuthority HatFly)
-            if (HeldItem.Tool.Kind == ToolKind.HeliHat) manager.Request(EscapeOp.HatFly, Selected);
+            if (HeldItem.Tool.Kind == ToolKind.HeliHat)
+            {
+                // §110 H 다른 사람을 든 채로는 쓸 수 없다 — 본인 화면에서 먼저 막고 안내(방장도 같은 규칙으로 거절)
+                if (HatFlyRules.Allow(owner, out _)) manager.Request(EscapeOp.HatFly, Selected);
+                else { ScreenToast.Show(EscapeTextsSO.Current.hatWhileCarrying, 2f); UiSoundCues.Error(); }
+            }
             else if (HeldItem.Tool.Kind == ToolKind.Paraglider) OpenGlider();   // §90 P5
             else toolUser.Use(Selected, HeldItem);
         }

@@ -53,13 +53,13 @@ MonoBehaviour:
   - HOB_StrawberryRow
   - HOB_MelonVineRow
   - HOB_GrapeTrellis
+  - Helix_
   tentPrefixes:
   - MO_Tent
   - CF_Tent
   - CHO_Shed
   - HOB_House_
-  stairsPrefixes:
-  - Helix_
+  stairsPrefixes: []
   stairsLinkPrefix: GIN_ClockTower
   stairsLinkRadius: 30
   buildingContainers:

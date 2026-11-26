@@ -274,13 +274,36 @@ public sealed class SessionShownOnce : IShownOnce
     public static void ResetForTest() => shown = false;
 }
 
+// §110 N 안내를 띄우는 방법(추상화·다형성): 게임 "모든 AI가 사라졌다!"와 같은 알림판 강조 모양 / 예전 ScreenToast.
+public interface INoticeOutput { void Show(string text, float seconds); }
+
+public sealed class HudBoardAlertOutput : INoticeOutput
+{
+    private readonly HudNoticeBoard board;
+    public HudBoardAlertOutput(HudNoticeBoard board) { this.board = board; }
+    public void Show(string text, float seconds)
+    {
+        if (board == null) { ScreenToast.Show(text, seconds); return; }
+        board.Post(NoticeLaneKind.Toast, new HudNotice(text, true, seconds));
+        UiSoundCues.Toast(true);
+    }
+}
+
+public sealed class ScreenToastOutput : INoticeOutput
+{
+    public void Show(string text, float seconds) => ScreenToast.Show(text, seconds);
+}
+
 public class LobbyNoticeSequencer : MonoBehaviour
 {
     public const float StartDelay = 5f, EachSeconds = 5f;
     private readonly List<ILobbyNotice> notices = new List<ILobbyNotice>();
     private IShownOnce once = new SessionShownOnce();
+    private INoticeOutput output = new ScreenToastOutput();
 
     public void Add(ILobbyNotice n) => notices.Add(n);
+    public void SetOutput(INoticeOutput o) { if (o != null) output = o; }
+    public IReadOnlyList<ILobbyNotice> Notices => notices;
 
     private IEnumerator Start()
     {
@@ -290,7 +313,7 @@ public class LobbyNoticeSequencer : MonoBehaviour
         foreach (ILobbyNotice n in notices)
         {
             if (RoomState.TryGetDouble(NetKeys.PrepareEndTime, out _)) yield break; // 판 시작 — 그만
-            ScreenToast.Show(n.Text, n.Duration);
+            output.Show(n.Text, n.Duration);
             yield return new WaitForSecondsRealtime(n.Duration);
         }
     }
@@ -306,8 +329,14 @@ public class LobbyRecorderBootstrap : MonoBehaviour
         EscapeTextsSO t = EscapeTextsSO.Current;
         var seq = gameObject.AddComponent<LobbyNoticeSequencer>();
         seq.Add(new KeyHintNotice(KeyAction.ShowCursor, t.cursorKeyHint, LobbyNoticeSequencer.EachSeconds));   // 입장 5초 뒤 5초
-        seq.Add(new PlainNotice(t.lobbyRecorderHint1, LobbyNoticeSequencer.EachSeconds));                        // 이어서 5초
-        seq.Add(new PlainNotice(t.lobbyRecorderHint2, LobbyNoticeSequencer.EachSeconds));                        // 이어서 5초
+        // §110 N 녹음기 소개를 두 줄로 나눠 각 5초(사용자 요청) → 이어서 "지금 녹음해 주세요!"
+        seq.Add(new PlainNotice(t.lobbyRecorderHint1a, LobbyNoticeSequencer.EachSeconds));
+        seq.Add(new PlainNotice(t.lobbyRecorderHint1b, LobbyNoticeSequencer.EachSeconds));
+        seq.Add(new PlainNotice(t.lobbyRecorderHint2, LobbyNoticeSequencer.EachSeconds));
+        // 모양: 게임 씬 "모든 AI가 사라졌다!"와 같은 알림판 강조 줄(대기실에는 알림판이 없어 녹음 패널 캔버스에 만든다)
+        Canvas canvas = GetComponent<Canvas>();
+        HudNoticeBoard board = HudNoticeBoard.Current != null ? HudNoticeBoard.Current : canvas != null ? HudNoticeBoard.Create(canvas.transform) : null;
+        seq.SetOutput(new HudBoardAlertOutput(board));
     }
 
     private void Update()

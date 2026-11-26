@@ -29,6 +29,7 @@ public class MonsterViewSwitcher : MonoBehaviour
         if (Local != null) Local.actionShownUntil = Mathf.Max(Local.actionShownUntil, Time.time + seconds);
     }
 
+    public bool SlamViewActive => firstPerson != null && firstPerson.SlamViewActive;   // §110 W
     public bool IsFirstPerson => current == MonsterViewMode.FirstPerson && firstPerson != null && firstPerson.enabled;
     public Quaternion YawRotation => firstPerson != null ? firstPerson.YawRotation : transform.rotation;
 
@@ -98,17 +99,38 @@ public class MonsterViewSwitcher : MonoBehaviour
         UpdateTentacles();
     }
 
-    private void Update() => UpdateTentacles();
+    private void Update()
+    {
+        UpdateSlamBody();
+        UpdateTentacles();
+    }
+
+    // §110 W 사용자(2026-11-26): 내려찍는 동안은 몸통도 보인다(카메라가 어깨 뒤로 빠져 있음) — 원래 몸을 그리고, 겹치지 않게 1인칭 팔·촉수 메시는 끈다.
+    private bool slamBodyShown;
+    private void UpdateSlamBody()
+    {
+        if (monster == null) return;
+        // 사용자: 내려찍은 뒤 카메라가 1인칭으로 다 돌아왔을 때 몸통·촉수를 끈다
+        bool show = IsFirstPerson && (monster.IsSlamming || (firstPerson != null && firstPerson.SlamViewActive));
+        if (show == slamBodyShown) return;
+        slamBodyShown = show;
+        for (int i = 0; i < bodyRenderers.Length; i++)
+            if (bodyRenderers[i] != null) bodyRenderers[i].shadowCastingMode = show ? originalShadowModes[i] : ShadowCastingMode.ShadowsOnly;
+        foreach (SkinnedMeshRenderer limbs in limbRenderers)
+            if (limbs != null) limbs.gameObject.SetActive(!show);
+        tentaclesShown = !tentaclesShown; // 아래 UpdateTentacles가 다시 맞춘다
+    }
 
     private void UpdateTentacles()
     {
         if (monster == null) return;
         if (monster.IsTentacleDashing) actionShownUntil = Mathf.Max(actionShownUntil, Time.time + DashTentacleSeconds);
-        bool acting = monster.IsGrabKilling || monster.IsTentacleDashing || Time.time < actionShownUntil;
-        bool show = IsFirstPerson && acting;
+        bool acting = monster.IsGrabKilling || monster.IsTentacleDashing || monster.IsSlamming || Time.time < actionShownUntil;   // §110 W 내려찍기도 촉수로
+        bool show = IsFirstPerson && acting && !slamBodyShown;   // 몸통을 보일 때는 원래 몸의 촉수로
         if (show == tentaclesShown) return;
         tentaclesShown = show;
         foreach (SkinnedMeshRenderer t in tentacleRenderers)
             if (t != null) t.gameObject.SetActive(show);
     }
 }
+

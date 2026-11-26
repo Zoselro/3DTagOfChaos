@@ -55,11 +55,11 @@ public class BrokenFloorTests
         IPatchTiles tiles = BrokenFloorPatches.Maps[map];
         var scene = EditorSceneManager.OpenScene(tiles.ScenePath, OpenSceneMode.Single);
         var catalog = DestructibleCatalog.Build(DestructibleCatalog.FindMap(scene), DestructionRulesSO.Current);
-        var patched = catalog.Units.Where(u => u.GroundFills.Length > 0).ToList();
+        var patched = catalog.Units.Where(u => u.GroundFills.OfType<BrokenGroundFill>().Any()).ToList();   // §110.13 제단 내려앉기(AltarSettle)는 빼고
         Assert.GreaterOrEqual(patched.Count, minUnits, scene.name);
         foreach (DestructibleUnit u in patched)
         {
-            var fill = (BrokenGroundFill)u.GroundFills[0];
+            var fill = u.GroundFills.OfType<BrokenGroundFill>().First();
             Assert.IsTrue(fill.Parts.Length > 0 && fill.Parts.All(r => r != null && !r.enabled), u.Root.name + " patch off by default");
             Assert.IsEmpty(fill.GetComponentsInChildren<Collider>(true), u.Root.name + " visual only");
             Assert.IsFalse(u.Renderers.Intersect(fill.Parts).Any(), u.Root.name + " patch is not hidden on break");

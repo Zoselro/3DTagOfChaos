@@ -66,11 +66,14 @@ public class EscapeTextsSO : ScriptableObject
     // §109 대기실 녹음기·안내(N1·R5·R8)
     public string cursorKeyHint = "{0} 키를 누르고 있으면 마우스가 보입니다";
     public string lobbyRecorderHint1 = "게임에서 '접착 녹음기' 아이템을 사용하면 미리 녹음한 목소리를 분신에게 부착 시킬 수 있습니다.";
+    public string lobbyRecorderHint1a = "게임에서 '접착 녹음기' 아이템을 사용하면";          // §110 N 두 줄로 나눔
+    public string lobbyRecorderHint1b = "미리 녹음한 목소리를 분신에게 부착 시킬 수 있습니다.";
     public string lobbyRecorderHint2 = "실제 게임에서 사용할 목소리를 지금 녹음해 주세요!";
     public string lobbyRecordHold = "왼쪽 클릭을 누르고 있으면 녹음";
     public string lobbyRecordingLeft = "녹음 중… {0}초";
     public string lobbyRecordCancelled = "녹음 취소";
     public string lobbyRecordDone = "녹음 완료!";
+    public string hatWhileCarrying = "다른 사람을 든 채로는 헬리콥터 모자를 쓸 수 없어요"; // §110 H
     public string cookieCaughtWithFinal = "'{0}' was caught!"; // 괴물이 쿠키를 잡음 — 닉네임 끝 글자 받침 있음(이), 없음(가), 한글 아님(이(가))
     public string cookieCaughtNoFinal = "'{0}' was caught!";
     public string cookieCaughtOther = "'{0}' was caught!";

@@ -22,7 +22,7 @@ public class Request107Tests
         Physics.SyncTransforms();
         var all = sc.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Transform>(true)).ToList();
         var fills = all.Where(t => HobRimFenceFill.IsFill(t.name)).ToList();
-        Assert.GreaterOrEqual(fills.Count, 20, "filled fences beside exits and ramps");
+        Assert.GreaterOrEqual(fills.Count, 19, "filled fences beside exits and ramps (사용자가 직접 정리 — 2026-11-26 19개)");
         Assert.AreEqual(fills.Count, all.Count(t => t.name == HobRimFenceFill.WallName), "one wall per filled fence (beside it — survives the fence breaking)");
         foreach (Transform f in fills)
         {

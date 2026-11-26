@@ -128,7 +128,61 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
     public CharacterRole Role => CharacterRole.Monster;
     public PhotonView View => pv;
     public bool IsSpectatable => true;
-    public bool CanInteract => !IsGrabKilling && !IsTentacleDashing && !IsStunned; // 처형·돌진 연출·기절 중에는 상호작용 불가
+    public bool CanInteract => !IsGrabKilling && !IsTentacleDashing && !IsStunned && !IsSlamming; // 처형·돌진 연출·기절·내려찍기 중에는 상호작용 불가
+
+    // ---------------- §110 W 내려찍기(무지개 상자) ----------------
+    private MonsterSlamAction slamAction;
+    public MonsterSlamAction Slam => slamAction ??= new MonsterSlamAction(this);
+    private float slamRemaining, slamApproachLeft;
+    private Vector3 slamStand, slamFace;
+    private static readonly int SlamHeightHash = Animator.StringToHash("SlamHeight");
+    public bool IsSlamming => slamRemaining > 0f;
+    public Vector3 SlamLookPoint => slamFace;   // 1인칭 카메라가 내려다볼 곳(상자 윗면)
+    private Transform slamHead;
+    public Transform SlamHead => slamHead != null ? slamHead : (slamHead = EscapeCue.FindDeep(transform, "Head"));
+    // 허리를 얼마나 숙이는지(바닥용 1 ~ 허리 높이용 0.4) — 1인칭 눈이 머리를 따라 내려오는 정도
+    public float SlamBend => animator != null ? Mathf.Lerp(1f, 0.4f, animator.GetFloat(SlamHeightHash)) : 1f;
+
+    // 술래 본인(MonsterSlamAction)이 부른다 — 모두의 화면에서 같은 동작(높이 섞기 포함)
+    public void BeginSlam(Vector3 stand, Vector3 target, float blend, bool finalBlow) =>
+        pv.RPC(nameof(SlamStart), RpcTarget.All, stand, target, blend, finalBlow);
+
+    [PunRPC]
+    private void SlamStart(Vector3 stand, Vector3 target, float blend, bool finalBlow, PhotonMessageInfo info)
+    {
+        if (info.Sender != null && pv.Owner != null && info.Sender.ActorNumber != pv.Owner.ActorNumber) return; // 주인만
+        if (animator != null) animator.SetFloat(SlamHeightHash, Mathf.Clamp01(blend));
+        slamRemaining = SlamRules.Seconds;
+        slamApproachLeft = SlamRules.ApproachSeconds;
+        slamStand = stand;
+        slamFace = target;
+        // if (finalBlow) GameAudio.PlayAt(SoundId.RainbowSlamRoar, transform.position);   // 마지막 한 번 — 포효
+        // 사용자(2026-11-26): 내려찍을 때마다 포효하면서 찍는다. 본인은 2D(카메라가 높이 빠져도 또렷), 남은 술래 몸에서(처형 소리와 같은 방식)
+        GameAudio.PlayCharacter(SoundId.RainbowSlamRoar, this);
+        ChangeState(MonsterMoveState.Slam);
+    }
+
+    public void EndSlam()
+    {
+        slamRemaining = 0f;
+        if (pv.IsMine) ChangeState(MonsterMoveState.Idle);
+    }
+
+    // 들어 올리는 동안 알맞은 자리로 다가서며 대상 쪽으로 돈다(물리 스텝)
+    private void FixedUpdateSlam()
+    {
+        Vector3 face = slamFace - rb.position; face.y = 0f;
+        if (face.sqrMagnitude > 1e-4f) rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(face), 540f * Time.fixedDeltaTime));
+        Vector3 v = Vector3.zero;
+        if (slamApproachLeft > 0f)
+        {
+            Vector3 to = slamStand - rb.position; to.y = 0f;
+            v = to / Mathf.Max(slamApproachLeft, Time.fixedDeltaTime);
+            if (v.magnitude > 12f) v = v.normalized * 12f;
+            slamApproachLeft -= Time.fixedDeltaTime;
+        }
+        rb.linearVelocity = new Vector3(v.x, Mathf.Min(rb.linearVelocity.y, 0f), v.z);
+    }
     private StunReceiver stun; // 도구에 맞아 기절(EscapePlan.md §1.8, D24 — 괴물은 세 도구 모두에 기절)
     public bool IsStunned => stun != null && stun.IsStunned;
 
@@ -233,6 +287,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
         {
             if (!TickRemoteDash()) networkSync.Interpolate(transform, Time.deltaTime);
             ChangeState(networkSync.RemoteState);
+            if (slamRemaining > 0f) slamRemaining -= Time.deltaTime;   // §110 W 원격: 동작 길이만큼
             return;
         }
 
@@ -255,6 +310,15 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
             if (grabKillTrigger != null) grabKillTrigger.ResetTrigger();
             Actions.Leave(MonsterActionKind.Grab, Time.time); // §109 B
             ChangeState(MonsterMoveState.Idle);
+        }
+
+        if (IsSlamming)
+        {
+            // §110 W 내려찍기 중에는 이동 입력을 받지 않는다(자리·방향은 FixedUpdateSlam). 기절하면 끊는다.
+            moveInput = Vector3.zero;
+            if (IsStunned) Slam.Cancel(Time.time);
+            else Slam.Tick(Time.time);
+            if (IsSlamming) return;
         }
 
         if (IsDashWindingUp)
@@ -376,6 +440,7 @@ public class MonsterController : MonoBehaviour, IPunObservable, IRespawnable, IG
         if (!pv.IsMine) return;
         if (passThrough != null) passThrough.Tick(tentacleDash.IsDashing, Time.time);   // 돌진이 끝나면 빠져나온 소품부터 다시 막는다(§106 Q3)
         if (WarpHeld) return;   // §92-5 뚜껑 아래(물리 끔)
+        if (IsSlamming) { FixedUpdateSlam(); return; }   // §110 W
 
         if (tentacleDash.IsDashing && FixedUpdateDash()) return;
         if (IsDashWindingUp)
