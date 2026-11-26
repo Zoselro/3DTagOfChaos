@@ -74,7 +74,7 @@ public class WitchRevealCamera : MonoBehaviour
 
     // 거대 괴물 등장(§64.7 → §113): 세운 마법진 정면에서 그려지는 마법진 전체(가로 가시까지 약 22 m)를 보다가(GiantCircle),
     // 조금 뒤·아래로 물러나 마법진을 통과해 걸어 나오는 괴물을 본다(GiantReveal — 괴물이 카메라 쪽으로 온다).
-    public const float GiantCircleBack = 20f, GiantCircleUp = 0.8f;   // 마법진 가운데에서 앞으로, 가운데보다 위로
+    public const float GiantCircleBack = 20f, GiantCircleUp = 4f;     // 마법진 가운데에서 앞으로, 가운데보다 위로(앞의 낮은 담·울타리 너머로 — 살짝 내려다봄 11°)
     public const float GiantRevealBack = 22f, GiantRevealEye = 3f;    // 다 나온 자리(나오는 곳)에서 앞으로, 땅에서 눈높이
     public const float GiantMoveSeconds = 1f;
 

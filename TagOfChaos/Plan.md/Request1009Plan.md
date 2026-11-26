@@ -19800,7 +19800,7 @@ public sealed class MapReachabilityCheck
 - 검증: 컴파일 오류 0, 관련 시험 122/122. Play: 마녀 연출 WitchAppear 0 s → 스팅어 +2.96 s → WitchCloseUp +5.61 s(모두 2D), 헬리콥터 모자 비행 중 반복(본인 2D)·착지하면 멈춤, Console 오류·경고 0.
 - 추가(사용자 2026-11-26): 헬리콥터 모자가 인게임에서 너무 큼 → 파일 −6 dB(피크 −15 dB, 절반). 마녀 연출 시작의 **스팅어(StWitchAppear) 뺌** — 카메라 이동·클로즈업 두 소리만. 시험 128/128, Play: WitchAppear 0 s → WitchCloseUp +5.62 s, 스팅어 없음, Console 0. 들어보기 `listen/6_…`, `listen/7_…`.
 
-## §113 거대 괴물 마법진 → 세운 "혼합된 괴물 마법진"(2026-11-26) — 📝 계획
+## §113 거대 괴물 마법진 → 세운 "혼합된 괴물 마법진"(2026-11-26) — ✅ 구현
 
 ### 113.0 사용자 결정
 - 그림: `F:\3DTagOfChaos\혼합된 괴물 마법진.png`(1254×1254, 검은 배경). 검붉은 구체, 금, 가운데 가시, 가로로 뻗은 가시, 가운데 빛나는 눈, 아래로 흘러내리는 액체.
@@ -19899,15 +19899,95 @@ public static class PortalPassage
 - `GiantRevealPose`: 올려다보기 → 같은 정면에서 걸어 나오는 괴물을 따라 조금 뒤로 빠짐(괴물이 카메라 쪽으로 오므로).
 
 ### 113.6 단계
-- M1 그림 레이어 나누기(파이썬) + 확인 사진 → **사용자 확인**
-- M2 셰이더 `MixedPortal` + `MixedSummonPortal`·단계 5개 + 시럽 방울
-- M3 거대 괴물 자르는 면(셰이더) + `PortalPassage` + 등장·층 이동 걸어 나오기/들어가기
-- M4 카메라 두 장면
-- M5 시험: 단계 구간·순서, `PortalPassage` 위치, 층 이동 출발 마법진 자리·방향, 시각표(3초·2.5초 그대로), 셰이더·텍스처 에셋 있음
-- M6 Play Mode: 등장 연출 사진(진행 4장면)·영상, 층 이동 양쪽, Console 0
+- ✅ M1 그림 레이어 나누기(파이썬): 가로 가시 줄(y 523) 아래를 위쪽을 뒤집어 다시 그려 흘러내림을 지움(눈 둘레 작은 구체는 원래 그대로), 흘러내림 자리 19곳 → `MixedSummonPortal.DripPoints`. `MixedPortal_Color.png`(RGB 그림 + A 구체), `MixedPortal_Order.png`(R8 순서)
+- ✅ M2 셰이더 `TagOfChaos/MixedPortal`(미리 곱한 색 + 구체 가림, 순서 문턱·그려지는 끝 밝게) + `MixedSummonPortal`·단계 5개(`PortalEyeStage`…`PortalSyrupStage` — 무지개 상자 `CrackStage`와 이름이 겹쳐 Portal을 붙임) + `SyrupDripEmitter`(맺힘 30 % → 떨어짐, 땅에 닿으면 40 % 확률 웅덩이)
+- ✅ M3 `TagOfChaos/GiantPortalClip`(Standard 값 + 자르는 면, 그림자도) + `GiantSkin`(원래·Fade·Clip 재질 묶음, GiantPresenter에서 떼어 냄) + `PortalPassage` + 등장·층 이동 걸어 나오기/들어가기(`GiantState.Sink` = 들어간 정도로 뜻만 바꿈, 형식·방장 판단 그대로)
+- ✅ M4 카메라: 마법진 가운데 앞 20 m·위 4 m(앞의 낮은 담 너머, 11° 내려다봄), 나오기 = 다 나온 자리 앞 22 m 눈높이 3 m에서 마법진 → 괴물 머리로
+- ✅ M5 시험 `Request113Tests` 8/8: 단계 순서·구간, 3초 그리기·층 이동 2.5초, 나오기(처음 코끝까지 뒤 → 끝 꼬리까지 앞)·들어가기(몸 쪽을 보고 꼬리까지 삼킴), 원이 키·발을 덮음, 시럽 맺힘→떨어짐·자리, 카메라 정면, 에셋·셰이더 오류 없음
+- ✅ M6 Play Mode(사탕 숲, 거대 괴물 켠 오프라인 방): 등장 0.3 s 눈 → 0.75 가시 → 1.5 가로 가시 → 2.25 금 → 2.9 구체 → 3.6~4.8 괴물이 마법진을 지나 걸어 나옴(술래방은 §81 R대로 그 순간 무너짐) → 5.6 마법진 사라짐. 층 이동: 0~1 s 그려짐, 1.5 s 코가 들어감, 2.5~3.5 s 다 들어감, 4.0 s 다른 곳에서 코가 나옴, 5.0 s 다 나옴(원래 재질). Console 오류·경고 0.
+- 고친 것: 순서 텍스처를 1채널로 가져올 때 기본이 알파라 순서가 모두 0(처음부터 다 보임) → 빨강 채널로. 카메라가 낮아 앞 울타리에 가림 → 4 m 올림.
+- Q1~Q3 추천안(사용자 2026-11-26): 마법진 소리 없음, 시럽 웅덩이는 지금처럼 잠깐, 가로 가시 길이 그대로.
 
 ### 113.7 질문
 - Q1 소리: 지금 마법진은 따로 소리가 없다. 그려질 때 소리를 넣을까? (넣는다면 효과음 파일을 받거나 합성 시험본)
 - Q2 흘러내리는 시럽: 마법진이 사라진 뒤에도 바닥 웅덩이는 지금처럼 잠깐 남았다 사라지면 될까?
 - Q3 그림의 가로 가시 끝이 마법진 폭의 약 1.65배까지 뻗는다(약 22 m). 좁은 곳에서는 벽을 뚫고 보일 수 있다 — 그대로 둘까, 좁으면 줄일까?
 
+## §114 나중에 Steam(P2P)으로 옮길 때를 대비한 네트워크 코드 습관 7가지(2026-11-26) — 📝 규칙
+
+> 배경: 사용자 질문 "Steam으로 당장 넘어가진 않겠지만, 나중에 넘어가더라도 지금부터 준비할 방법". 조사 보고서: Blender 저장소 `reports/TagOfChaos_OOP_Steam_Review.md`(Photon을 쓰는 파일 115개, 이전 작업 S0~S7·약 4~8주).
+> §72.14(Dedicated Server 대비 설계 철회)와는 다른 이야기다. Steam P2P도 방장 PC가 판정하는 방식이라 지금의 방장 권위 구조를 그대로 쓴다.
+> 적용 범위: **앞으로 새로 짜거나 크게 고치는 네트워크 코드.** 지금 있는 코드는 이 규칙 때문에 바꾸지 않는다(기존 코드 정리는 사용자가 지시할 때 따로 한다). 감싸는 층(`Net`) 만들기도 사용자 지시 전에는 하지 않는다.
+
+| # | 습관 | 이유(Steam에서 달라지는 점) | 예 |
+|---|---|---|---|
+| 1 | **쓰는 사람은 하나** — 새 상태는 방장만 쓰고, 남의 플레이어 속성을 새로 쓰지 않는다 | Steam 로비 멤버 데이터는 본인만 쓸 수 있다. 방장이 남의 값을 쓰는 방식(`HitCount`·`DeathCause`)은 그대로 옮겨지지 않는다 | 새 판정 결과는 방장의 상태(방 쪽)에 "사람 번호 → 값"으로 둔다 |
+| 2 | **Photon 타입을 게임 로직에 흘리지 않는다** — `Hashtable`·`Player`·`PhotonStream` 대신 숫자 ID·구조체·`byte[]` | 전송 계층을 바꿀 때 게임 로직은 그대로 두기 위해 | 요청 내용은 `EscapeRequest` 같은 구조체로 만들고, Photon 변환은 보내는 곳 한 군데에서만 |
+| 3 | **플레이어는 우리 ID로** — 새 코드에서 `ActorNumber`를 직접 퍼뜨리지 않는다 | Steam에서는 SteamID(64비트)로 바뀐다 | 함수 인자·상태 칸은 "플레이어 번호" 한 종류로 받고, `ActorNumber`와의 변환은 한 곳에서 |
+| 4 | **새 `PhotonView`·`[PunRPC]`를 늘리지 않는다** | 컴포넌트에 묶인 동기화는 함수 하나로 감쌀 수 없어 이전 비용이 가장 크다 | 위치는 `NetworkTransformSync`, 요청은 `EscapeRequest` 이벤트, 알림은 `EscapeNotice`처럼 이미 있는 통로를 쓴다 |
+| 5 | **Photon만의 기능에 새로 기대지 않는다** — 이벤트 캐시, `OpRemoveCompleteCache`, 지역 이동, `SetMasterClient`의 서버 판단 등 | Steam에는 대응하는 기능이 없다 | 늦게 들어온 사람이 받아야 하는 것은 7번 방식으로 준다 |
+| 6 | **상태를 "통째로 자주" 보내지 않는다** — 새 기능의 상태는 "바뀐 것만 보내는 알림 + 필요할 때 전체 스냅숏"으로 나눈다 | Steam 로비 데이터는 크게·자주 바꾸는 용도가 아니다. 지금 `EscapeState`(약 4~5 KB)를 바뀔 때마다 통째로 쓰는 방식을 더 늘리지 않는다 | 짧은 변화는 알림 이벤트, 상태 전체는 들어올 때·방장이 바뀔 때만 |
+| 7 | **늦게 들어온 사람·방장 교체를 함께 정한다** — 새 기능마다 "중간에 들어온 사람은 지금 상태를 어떻게 받나", "방장이 바뀌면 누가 이어받나"를 계획에 적는다 | 지금은 Photon 방 속성이 둘을 자동으로 해결하지만 Steam에서는 직접 해야 한다 | 계획 문서의 설계 절에 "늦게 들어옴·방장 교체" 줄을 둔다 |
+
+- 공용 시계·방장 여부는 새 코드에서 `NetAuthority`(`Core/NetAuthority.cs`)를 거친다(습관 1~5를 지키는 가장 쉬운 방법). 기존 호출은 그대로 둔다.
+- 이 규칙을 지켜도 나중에 남는 일: 기존 Photon 호출 정리(S0~S1), 상태 저장소(S2), Steam 구현(로비·메시지·시계, S3), 캐릭터 생성·위치 동기화(S4), 방장 이전(S5), 음성(S6), 여러 PC·계정 시험(S7).
+
+### §114.1 네트워크 방식 스위치(Photon ↔ Steam) — 설계 메모(구현은 지시가 있을 때)
+
+게임이 **시작할 때 어떤 네트워크 방식으로 접속할지 고르는 장치**다. §114의 감싸는 층(`Net`)이 있어야 만들 수 있다. 한 판 안에서 두 방식을 섞는 기능이 아니다.
+
+**구조**
+```
+게임 코드(규칙·판정·화면) → Net.Time / Net.IsHost / Net.Send / Net.State …(게임은 여기만 부른다)
+        ↓
+   INetBackend(인터페이스)
+   ├─ PhotonBackend  : 지금 쓰는 PUN으로 동작
+   ├─ SteamBackend   : Steam 로비·P2P 메시지·Valve 중계로 동작
+   └─ (선택) LocalBackend : 네트워크 없이 혼자 시험·자동 시험용
+```
+
+```csharp
+// 네트워크 방식 하나가 지켜야 하는 약속(예시)
+public interface INetBackend
+{
+    double Time { get; }                 // 공용 시계(방장 기준)
+    bool IsHost { get; }                 // 이 PC가 방장인지
+    PlayerId Local { get; }              // 내 플레이어 번호(Photon: ActorNumber, Steam: SteamID를 감싼 것)
+    void Send(PlayerId to, byte code, byte[] data, bool reliable);
+    event System.Action<PlayerId, byte, byte[]> Received;
+    event System.Action<PlayerId> HostChanged;
+}
+
+// 접속 전에 한 번 고른다(게임 도중에는 바꾸지 않는다)
+public static class Net
+{
+    public static INetBackend Backend { get; private set; }
+    public static void Select(string arg) =>
+        Backend = arg == "photon" ? new PhotonBackend() : (INetBackend)new SteamBackend();
+}
+```
+
+**고르는 방법**
+- 실행 옵션: `3DTagOfChaos.exe -net photon` / `-net steam`
+- 에디터: 메뉴·설정에서 기본값(에디터는 Photon이 편하다)
+- 기본값: 출시 빌드 = Steam, 개발 빌드 = Photon
+
+**쓰임**
+| 쓰임 | 방식 |
+|---|---|
+| 한 PC에서 창 여러 개로 멀티 시험 | Photon(창마다 다른 플레이어) — Steam은 창마다 같은 계정이라 불가 |
+| 실제 Steam 연결·중계·방장 이전 시험 | Steam(PC·계정 여러 대, 개발 중에는 앱 ID 480) |
+| 이전 중간 단계 | 같은 빌드로 두 방식을 번갈아 돌려 결과 비교 |
+| 비상시 | Steam 쪽 문제가 생기면 Photon 빌드로 임시 운영 |
+| 나중에 다른 플랫폼 | `INetBackend` 구현을 하나 더 |
+
+**지킬 점**
+- 한 판은 한 방식이다. 방 정보에 방식 표식을 넣어 섞이지 않게 한다(Photon 방 찾기에는 Photon 사람만, Steam 로비에는 Steam 사람만 보인다). Photon 방장 + Steam 접속자처럼 섞는 것은 불가 — 섞어도 Photon 쪽 사람은 CCU로 센다.
+- 두 구현은 똑같이 동작해야 한다 — 같은 시험(메시지 순서·방장 교체·늦게 들어오기)을 두 구현에 모두 돌린다.
+- 출시 빌드에서 Photon을 뺀다 — 컴파일 기호(`NET_PHOTON`·`NET_STEAM`)로 나누면 출시 빌드에는 Steam만 들어간다.
+- Photon 요금 — 개발용으로만 쓰면 무료 20 CCU로 충분하다.
+- exe를 직접 켤 때: 출시 빌드는 `SteamAPI.RestartAppIfNecessary`로 Steam을 거쳐 다시 실행된다. 개발 빌드(`steam_appid.txt` 있음)는 Steam 클라이언트만 켜져 있으면 바로 실행되고, Steam이 꺼져 있으면 초기화 실패 안내를 띄운다. 혼자 시험 모드(`OfflineModeBootstrap`)는 방식과 상관없이 유지한다.
+
+**언제 만드나**
+- 1단계(감싸는 층)를 만들 때 `INetBackend` + `PhotonBackend`를 같이 만든다(이때 선택지는 Photon 하나).
+- 5단계(Steam 구현)에서 `SteamBackend`를 추가하면 스위치가 둘 중 하나를 고르게 된다.
