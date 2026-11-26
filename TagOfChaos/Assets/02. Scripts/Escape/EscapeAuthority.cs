@@ -601,23 +601,104 @@ public sealed class EscapeAuthority : IChestRoom
         return false;
     }
 
-    public int PickClosedEmptyChest(bool spy)
+    // ---------------- §110 R 상자 위 쌓기 + IChestRoom ----------------
+    public const float StackStep = 0.9f;        // 한 상자 위에 여러 개가 뜨면 이 간격으로 위로 쌓는다
+    private const float StackColumnRadius = 0.6f;
+    private const int MaxStack = 12;
+
+    // 이 자리가 어떤 상자 위 쌓는 기둥 안이면 그 상자(뚜껑 위 ChestShowHeight부터 위로)
+    public int ChestUnder(Vector3 pos)
     {
-        var pool = new List<int>();
         for (int c = 0; c < State.Chests.Count; c++)
-            if (State.Chests[c].Spy == spy && !State.Chests[c].Opened && State.ItemInChest(c) < 0) pool.Add(c);
-        return pool.Count > 0 ? pool[rng.Next(pool.Count)] : -1;
+        {
+            Vector3 d = pos - manager.ChestPosition(State.Chests[c].Anchor);
+            float dy = d.y; d.y = 0f;
+            if (d.magnitude <= StackColumnRadius && dy > ChestShowHeight - 0.4f && dy < ChestShowHeight + StackStep * MaxStack) return c;
+        }
+        return -1;
     }
 
-    public int PickAnyChest(bool spy)
+    public bool IsOpened(int chest) => chest >= 0 && chest < State.Chests.Count && State.Chests[chest].Opened;
+
+    // 상자 위에 떠 있는 물품들(아래부터)
+    public List<int> ItemsOnChest(int chest)
     {
-        var pool = new List<int>();
-        for (int c = 0; c < State.Chests.Count; c++) if (State.Chests[c].Spy == spy) pool.Add(c);
-        return pool.Count > 0 ? pool[rng.Next(pool.Count)] : -1;
+        var list = new List<int>();
+        for (int i = 0; i < State.Items.Count; i++)
+            if (State.Items[i].Loc == ItemLocation.Ground && ChestUnder(State.Items[i].Pos) == chest) list.Add(i);
+        list.Sort((a, b) => State.Items[a].Pos.y.CompareTo(State.Items[b].Pos.y));
+        return list;
+    }
+
+    public bool CanTakeIn(int chest, int exceptItem)
+    {
+        if (!IsOpened(chest) || State.ItemInChest(chest) >= 0) return false;
+        foreach (int i in ItemsOnChest(chest)) if (i != exceptItem) return false;   // 자기 물품이 위에 떠 있으면 차 있음
+        return true;
+    }
+
+    public int NearestOpenChest(bool spy, Vector3 from, int exceptItem)
+    {
+        int best = -1; float bestD = float.MaxValue;
+        for (int c = 0; c < State.Chests.Count; c++)
+        {
+            if (State.Chests[c].Spy != spy || !CanTakeIn(c, exceptItem)) continue;
+            float d = (manager.ChestPosition(State.Chests[c].Anchor) - from).sqrMagnitude;
+            if (d < bestD) { bestD = d; best = c; }
+        }
+        return best;
+    }
+
+    // 띄울 닫힌 상자: 위가 빈 것 중 무작위 → 없으면 가장 적게 쌓인 닫힌 상자 → 닫힌 상자가 없으면 가장 적게 쌓인 같은 종류 상자
+    public int PickClosedChest(bool spy)
+    {
+        var empty = new List<int>(); int least = -1, leastN = int.MaxValue, anyLeast = -1, anyN = int.MaxValue;
+        for (int c = 0; c < State.Chests.Count; c++)
+        {
+            if (State.Chests[c].Spy != spy) continue;
+            int n = ItemsOnChest(c).Count;
+            if (n < anyN) { anyN = n; anyLeast = c; }
+            if (State.Chests[c].Opened) continue;
+            if (n == 0) empty.Add(c);
+            if (n < leastN) { leastN = n; least = c; }
+        }
+        if (empty.Count > 0) return empty[rng.Next(empty.Count)];
+        return least >= 0 ? least : anyLeast;
+    }
+
+    // 위에 쌓는다(맨 위). 닫힌 상자 위면 주울 때까지 그대로(시간 0).
+    public void ParkOnChest(int item, int chest)
+    {
+        int from = State.Items[item].Loc == ItemLocation.Ground ? ChestUnder(State.Items[item].Pos) : -1;
+        int n = ItemsOnChest(chest).Count;
+        EscapeState.Item it = State.Items[item];
+        it.Loc = ItemLocation.Ground;
+        it.Pos = StackPoint(chest, n);
+        it.GroundAt = 0;
+        State.Items[item] = it;
+        if (from >= 0 && from != chest) LayoutChest(from);
+    }
+
+    private Vector3 StackPoint(int chest, int level) =>
+        manager.ChestPosition(State.Chests[chest].Anchor) + Vector3.up * (ChestShowHeight + level * StackStep);
+
+    // 상자 위를 아래부터 다시 줄 세운다(빈칸이 없게). bottomItem이 있으면 맨 아래로(방금 연 상자의 내용물).
+    public void LayoutChest(int chest, int bottomItem = -1)
+    {
+        if (chest < 0 || chest >= State.Chests.Count) return;
+        List<int> stack = ItemsOnChest(chest);
+        if (bottomItem >= 0 && stack.Remove(bottomItem)) stack.Insert(0, bottomItem);
+        for (int k = 0; k < stack.Count; k++)
+        {
+            EscapeState.Item it = State.Items[stack[k]];
+            it.Pos = StackPoint(chest, k);
+            State.Items[stack[k]] = it;
+        }
     }
 
     public void PutInChest(int item, int chest)
     {
+        int from = State.Items[item].Loc == ItemLocation.Ground ? ChestUnder(State.Items[item].Pos) : -1;
         EscapeState.Chest ch = State.Chests[chest];
         ch.Opened = false;
         ch.Filled = true;   // 이 아이템이 내용(열 때 새로 정하지 않음)
@@ -627,6 +708,7 @@ public sealed class EscapeAuthority : IChestRoom
         it.A = chest;
         it.GroundAt = 0;
         State.Items[item] = it;
+        if (from >= 0) LayoutChest(from);   // 다른 상자 위 쌓임에서 빠졌으면 위가 내려온다
     }
 
     // 탈출하는 사람이 든 것을 모두 바로 상자로(§110 R — 탈출 자리는 맵 밖이라 바닥에 두면 못 줍는다)
@@ -637,7 +719,8 @@ public sealed class EscapeAuthority : IChestRoom
             EscapeState.Item it = State.Items[i];
             if (it.Loc != ItemLocation.Held || it.A != actor) continue;
             if (catalog.HeliHat != null && it.Id == catalog.HeliHat.ItemId) { DropOne(i, manager.FallbackDropPoint(rng.Next())); continue; }
-            idleReturner.ReturnNow(this, i, it.Id);
+            if (lastPositions.TryGetValue(actor, out Vector3 at)) { it.Pos = at; State.Items[i] = it; }   // 가까운 열린 상자를 고르는 기준
+            idleReturner.ReturnNow(this, i, State.Items[i]);
         }
     }
 
@@ -756,9 +839,10 @@ public sealed class EscapeAuthority : IChestRoom
         EscapeState.Chest c = State.Chests[chest];
         EscapeState.Item shown = State.Items[item];
         shown.Loc = ItemLocation.Ground;
-        shown.Pos = manager.ChestPosition(c.Anchor) + Vector3.up * ChestShowHeight;
+        shown.Pos = manager.ChestPosition(c.Anchor) + Vector3.up * (ChestShowHeight - 0.1f);   // 맨 아래(LayoutChest가 줄 세움)
         shown.GroundAt = PhotonNetwork.Time;
         State.Items[item] = shown;
+        LayoutChest(chest, item);   // §110 R 사용자: 상자의 내용물은 맨 아래, 위에 맡겨져 있던 물품은 위로
     }
 
     // ---------------- §90 G6 껌 수류탄 ----------------
@@ -967,7 +1051,14 @@ public sealed class EscapeAuthority : IChestRoom
         if (!IsActiveEscaper(actor) || item < 0 || item >= State.Items.Count) return false;
         EscapeState.Item it = State.Items[item];
         if (it.Loc != ItemLocation.Ground || !IsNear(actor, it.Pos, PickUpReach) || State.FlightIndex(actor) >= 0) return false;
+        int stackChest = ChestUnder(it.Pos);
+        if (stackChest >= 0)
+        {
+            List<int> stack = ItemsOnChest(stackChest);
+            if (stack.Count > 0 && stack[0] != item) { item = stack[0]; it = State.Items[item]; }   // 쌓임은 맨 아래부터 줍는다
+        }
         Give(actor, item, it.Pos);
+        if (stackChest >= 0) LayoutChest(stackChest);   // §110 R 아래 것을 주우면 위가 한 칸씩 내려온다
         return true;
     }
 

@@ -12,7 +12,9 @@ public sealed class ItemReturnFx
 
     // 순수 판정(시험): 이전에 바닥이던 아이템이 지금 이 상태면 "돌아감"인가
     public static bool Returned(Vector3 before, in EscapeState.Item now) =>
-        now.Loc == ItemLocation.Chest || (now.Loc == ItemLocation.Ground && (now.Pos - before).sqrMagnitude > MovedFar * MovedFar);
+        now.Loc == ItemLocation.Chest || (now.Loc == ItemLocation.Ground && Flat(now.Pos - before).sqrMagnitude > MovedFar * MovedFar);   // 쌓임이 내려오는 것(위아래)은 연기 없음
+
+    private static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
 
     public void Observe(EscapeState s)
     {

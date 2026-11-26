@@ -183,7 +183,7 @@ public static class SoundDefaults
                     e.maxInstances = 2;
                     e.importance = SoundImportance.High;
                 }
-                else if (id == SoundId.WitchAppear || id == SoundId.WitchSlam || id == SoundId.WitchShatter || id == SoundId.HeartBeat || id == SoundId.EscapeSuccessSelf)
+                else if (id == SoundId.WitchAppear || id == SoundId.WitchCloseUp || id == SoundId.WitchSlam || id == SoundId.WitchShatter || id == SoundId.HeartBeat || id == SoundId.EscapeSuccessSelf)
                 {
                     Flat(e, SoundBus.Sfx);
                     e.maxInstances = 1;

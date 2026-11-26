@@ -12,7 +12,7 @@ using UnityEngine;
 //   카메라 위로 서서히 내려와 밟는다(테이크 2, 몸은 들린 발이 밟을 곳 위에 오도록 한 걸음 들어온다). 밟는 순간(도착 + FinaleImpactSeconds)
 //   흔들림·충격음과 함께 Impacted를 알린다 — 맵 박살(WitchShatter)·대역 부서짐(WitchFinaleStage)이 그 자리(ImpactPoint)에서 시작된다.
 //   다리·고개는 Blender 동작이 아니라 Idle 위에 본을 더 돌려(LateUpdate) 공통 시계로 계산한다. 죽음 확정은 방장(GameRuleController).
-// - 소리(SoundPlan.md S6): 나타나기 시작 = WitchAppear, 다 나타남 = 스팅어 StWitchAppear, 발걸음 = WitchStep, 내리침 = WitchSlam.
+// - 소리(SoundPlan.md S6 → §112): 나타나기 시작 = WitchAppear(카메라 이동), 얼굴 클로즈업 = WitchCloseUp, 발걸음 = WitchStep, 내리침 = WitchSlam. 스팅어는 뺐다.
 // 자식 "Model"이 있으면 그것을 쓰고(애니메이터가 있으면 동작으로, 없으면 SlamArm 회전으로 내리침), 없으면 도형으로 만든 임시 마녀를 쓴다.
 public class WitchPresenter : MonoBehaviour
 {
@@ -50,6 +50,7 @@ public class WitchPresenter : MonoBehaviour
     private const float LateSoundSeconds = EscapeCue.LateTolerance; // 맵 연출과 같은 기준
 
     private bool fadeDone;
+    private readonly WitchSoundCue closeUpCue = new WitchSoundCue(WitchSoundCue.CloseUpAt, SoundId.WitchCloseUp);
     private bool activeBefore; // 지난 프레임에도 보였는지(처음 보인 프레임에 이미 내리친 상태면 충격음을 내지 않는다)
     private Animator animator;
     private Transform head, hat, thighL, shinL, footL;
@@ -166,7 +167,8 @@ public class WitchPresenter : MonoBehaviour
             if (fadeMaterials != null)
                 for (int i = 0; i < renderers.Length && i < fadeMaterials.Length; i++) renderers[i].sharedMaterials = fadeMaterials[i];
             EscapeHud.Toast(EscapeTextsSO.Current.witchComing, alert: true);
-            if (elapsed < LateSoundSeconds) GameAudio.Play(SoundId.WitchAppear);
+            if (elapsed < LateSoundSeconds) GameAudio.Play(SoundId.WitchAppear);   // 내 시점 → 마녀로 카메라가 옮겨 가는 소리
+            closeUpCue.Reset();
             if (animator != null && elapsed < fadeInSeconds) animator.SetTrigger(RiseTrigger); // 숙인 자세에서 일어선다
         }
 
@@ -177,11 +179,12 @@ public class WitchPresenter : MonoBehaviour
             if (alpha >= 1f)
             {
                 fadeDone = true;
-                if (elapsed < fadeInSeconds + LateSoundSeconds) GameAudio.Stinger(MusicId.StWitchAppear);
+                // 스팅어(StWitchAppear)는 뺀다 — 사용자 결정(2026-11-26): 연출 시작은 카메라 이동(WitchAppear)·클로즈업(WitchCloseUp) 두 소리만
                 RestoreOpaqueMaterials(); // 다 나타나면 불투명으로 돌려 몸의 앞뒤가 올바르게 그려지게 한다
             }
         }
         ApplyFog(Mathf.Clamp01(elapsed / fadeInSeconds));
+        if (mode == WitchMode.TimeAttack) closeUpCue.Tick(elapsed, LateSoundSeconds);
 
         // 위치(걷기)·방향(돌아섬)·동작 — 모두 공통 시계로
         double walkStart = WitchTimeline.WalkStart(appearAt);
@@ -441,5 +444,31 @@ public class WitchPresenter : MonoBehaviour
         var m = new Material(source) { color = color };
         EscapeVisuals.ApplyFade(m);
         return m;
+    }
+}
+
+// 마녀 시각표의 한 순간에 한 번 나는 소리(캡슐화 — 시각·소리·"이미 냈음"을 함께 둔다). 늦게 들어와 이미 지난 화면은 소리 없이 넘긴다.
+public sealed class WitchSoundCue
+{
+    // 얼굴 클로즈업: 얼굴 앞으로 다가가 멈추는 순간(등장 + 등장 3초 + 돌아섬 2초 + 다가감 1초)에 '쾅'이 맞도록 — 소리 파일의 때림은 0.35초
+    public const float CloseUpHitInClip = 0.35f;
+    public const float CloseUpAt = WitchTimeline.RevealSeconds + WitchTimeline.TurnSeconds + WitchTimeline.FaceMoveSeconds - CloseUpHitInClip;
+
+    private readonly float at;
+    private readonly SoundId sound;
+    private bool done;
+
+    public WitchSoundCue(float at, SoundId sound) { this.at = at; this.sound = sound; }
+
+    public void Reset() => done = false;
+
+    // 지난 프레임에 아직이었고 지금 지났으면 한 번(lateTolerance보다 늦었으면 소리 없이 끝난 것으로)
+    public bool Tick(float elapsed, float lateTolerance)
+    {
+        if (done || elapsed < at) return false;
+        done = true;
+        if (elapsed > at + lateTolerance) return false;
+        GameAudio.Play(sound);
+        return true;
     }
 }

@@ -78,6 +78,7 @@ public enum SoundId
     HeliHatRotor = 522,  // 헬리콥터 모자 비행 중 프로펠러(반복 — 본인 2D, 다른 사람 3D, SfxReplacePlan.md)
     ColaCannonFire = 523,// 콜라 대포 발사(예전 FlashBang + BalloonSplash 대신)
     SkyCannonFire = 524, // Heaven Of Bakery 하늘 대포 발사(예전 FlashBang + BalloonSplash 대신)
+    WitchCloseUp = 525,  // 마녀 얼굴 클로즈업에 다가가 닿는 순간(사용자 효과음 2026-11-26). 등장(WitchAppear) = 내 시점 → 마녀로 카메라 이동 소리
 
     // 도구
     StunAimHum = 600,

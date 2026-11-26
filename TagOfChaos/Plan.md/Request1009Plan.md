@@ -19631,6 +19631,75 @@ public sealed class IdleItemReturner
 - 순서 표(110.8)에 R1~R6 추가. 형식 버전·게임 버전 v029에 포함.
 - 추가 답변(2026-11-26): **헬리콥터 모자는 1분 규칙에서 뺀다**(떨어진 자리에 그대로 — `IdleItemReturner`는 `ToolKind.HeliHat`을 건너뜀). 상자로 돌아갈 때는 **떨어져 있던 자리에 작은 연기와 함께 사라짐**(모든 화면, 알림 문구·소리 없음 — `ItemReturnFx.Puff(pos)`, 상태에서 바닥 → 상자로 바뀌는 순간 각 화면이 그린다).
 
+#### 110.12b 1분 규칙 다시 정함 (R7~R12) — 사용자 결정(2026-11-26, 두 번째)
+
+**문제(사용자 재현)**: 스파이가 스파이 상자 하나만 열어 수리키트가 나옴 → 1분 뒤 **그 상자가 아니라 안 연 스파이 상자(#18)**로 들어감. "닫힌 빈 상자"가 **아직 안 연 상자(내용을 정하지 않은 상자)**까지 비었다고 셌기 때문 — 실제로 판에 "닫힌 빈 상자"는 거의 없다. 위 R2의 `ChestHomeBase`(닫힌 빈 상자 → 무작위 상자 위)는 아래로 바뀐다.
+
+**사용자 결정(A안)**
+- 대상: 바닥·상자 위에서 1분 동안 아무도 줍지 않은 물품. 플레이어가 버린 물품도 같음. 헬리콥터 모자는 빼고 그 자리에.
+- 종류: 일반 물품 → 일반 상자, 스파이 물품(로켓 재료·수리키트·해체 도구·스파이 도구) → 스파이 상자.
+- **열린 상자가 있으면** 그 안에 넣고 상자를 닫는다 — 그 물품이 나온 상자가 열려 있으면 그 상자, 아니면 가장 가까운 열린 같은 종류 상자. 열린 상자 하나에 하나씩. **자기 물품이 위에 떠 있는 열린 상자는 "차 있음"**.
+- **열린 상자가 없거나 모자라면** 같은 종류 **닫힌 상자 위**에 띄운다(물품마다 되도록 다른 상자). **주울 때까지 그대로**(시간 안 잼).
+- **쌓기**: 한 상자 위에 여러 개면 위로 쌓는다(맨 아래 1.1 m, 그 위 0.9 m 간격). 첫 번째(맨 아래)를 주우면 위의 것이 한 칸씩 내려온다(3개 이상도 같음). 맡겨진 것이 있는 닫힌 상자를 열면 **그 상자의 내용물이 맨 아래**, 맡겨진 것은 위로.
+- 상자 리셋(8분·모두 열림): 위에 떠 있던 것은 **그 자리에 그대로**(리셋 뒤에는 닫힌 상자 위 = 주울 때까지 그대로).
+- 탈출하는 사람이 든 것: 새 규칙 그대로, **바로**(1분 기다리지 않음 — 나온 상자가 없으니 가까운 열린 상자 → 닫힌 상자 위).
+- 옛 자리: 작은 연기만(쌓임이 한 칸 내려오는 것은 연기 없음 — 수평으로 옮겨질 때만).
+
+**설계(객체지향 4특성)**
+- ✅ R7 추상화: `IChestRoom`(상자 조작 — `ChestUnder`·`IsOpened`·`CanTakeIn`·`NearestOpenChest`·`PickClosedChest`·`PutInChest`·`ParkOnChest`). `EscapeAuthority`가 구현, 시험은 가짜 방(`FakeRoom`).
+- ✅ R8 다형성: `IReturnRule` 셋을 앞에서부터 — `OriginChestRule`(나온 상자) → `NearestOpenChestRule`(가까운 열린 상자) → `ParkOnClosedChestRule`(닫힌 상자 위). `IdleItemReturner`는 종류를 모르고 차례로 묻기만.
+- ✅ R9 캡슐화: 쌓는 자리·줄 세우기는 `EscapeAuthority`만(`StackPoint`·`LayoutChest`·`ItemsOnChest`, `StackStep 0.9`). 주울 때(`PickUp`)는 쌓임의 맨 아래를 집고 `LayoutChest`, 열 때(`ShowOnChest`)는 내용물을 맨 아래로 `LayoutChest(chest, item)`, 넣을 때(`PutInChest`)·띄울 때(`ParkOnChest`) 빠진 상자를 다시 줄 세움.
+- ✅ R10 닫힌 상자 위 = 시간 안 잼: `IdleItemReturner.IsParked`(바닥 + 닫힌 상자 위 기둥 안) → `GroundAt = 0`. 그 상자가 열리면 그때부터 1분.
+- ✅ R11 탈출 즉시: `ReturnHeldToChests` → 마지막 위치를 기준으로 `IdleItemReturner.ReturnNow`(같은 규칙). 연기: `ItemReturnFx.Returned`는 수평 거리로만 판단.
+- ✅ R12 시험(`Request110Tests` R절, 가짜 방): 60초 경계, 스파이 상자 하나만 열었을 때 그 상자로(사용자 재현), 버린 것 → 가까운 같은 종류 열린 상자, 자기 물품이 뜬 열린 상자는 차 있음, 열린 상자 모자라면 다른 닫힌 상자 위·주울 때까지 그대로, 상자보다 많으면 쌓기, 헬리 모자 제외, 주우면 시간 초기화, 탈출 즉시.
+
+```csharp
+public interface IReturnRule { bool TryReturn(IChestRoom room, int item, in EscapeState.Item it, bool spy); }
+
+public sealed class OriginChestRule : IReturnRule
+{
+    public bool TryReturn(IChestRoom room, int item, in EscapeState.Item it, bool spy)
+    {
+        if (it.Loc != ItemLocation.Ground) return false;
+        int origin = room.ChestUnder(it.Pos);
+        if (origin < 0 || !room.IsOpened(origin) || !room.CanTakeIn(origin, item)) return false;
+        room.PutInChest(item, origin);     // 안에 넣고 닫음
+        return true;
+    }
+}
+
+public sealed class IdleItemReturner
+{
+    private readonly IReturnRule[] rules = { new OriginChestRule(), new NearestOpenChestRule(), new ParkOnClosedChestRule() };
+    private bool Return(IChestRoom room, int item, in EscapeState.Item it)
+    {
+        bool spy = isSpyItem(it.Id);
+        foreach (IReturnRule r in rules) if (r.TryReturn(room, item, it, spy)) return true;
+        return false;
+    }
+}
+
+// EscapeAuthority — 쌓임은 맨 아래부터 줍고, 위가 한 칸씩 내려온다
+int stackChest = ChestUnder(it.Pos);
+if (stackChest >= 0) { List<int> stack = ItemsOnChest(stackChest); if (stack.Count > 0 && stack[0] != item) item = stack[0]; }
+Give(actor, item, it.Pos);
+if (stackChest >= 0) LayoutChest(stackChest);
+```
+
+**검증(2026-11-26)**
+- 시험: `Request110Tests`+`EscapeTests` 73/73 통과. 전체 EditMode 667개 중 실패 2개는 이번 변경과 무관(`Request1107Tests.Settings_HaveModelClipsAndSlimeCharacter` 설정값 30 %↔1.0, `Request1122Tests.BakeryPaint_…` 음악 길이 55 s↔56.2 s — 에셋 값이 바뀐 것, 따로 확인 필요).
+- 컴파일 오류 0, Play 뒤 Console 오류·경고 0(시험용 순간이동 NetGuard 경고만).
+
+| Play Mode(사탕 숲, 방장 오프라인) | 결과 |
+|---|---|
+| 일반 상자를 열어 나온 것을 **실제로 60초** 둠 | t=80 열림 → t≈142~148 그 상자 안으로, 상자 닫힘 ✅ |
+| 스파이 상자 하나만 열어 나온 것(사용자 재현) | 1분 뒤 **그 스파이 상자**(#8)로, 닫힘 ✅ |
+| 버린 물품 → 열린 같은 종류 상자 | 상자 근처에 버린 것이 멀리 있는 열린 일반 상자(#2)로 ✅ / 스파이 물품(망치)은 열린 스파이 상자(#9)로 ✅ |
+| 열린 상자 없음 | 일반 3개 → 서로 다른 닫힌 일반 상자(1·4·7) 위, 다시 Tick해도 GroundAt 0 그대로 ✅ / 스파이 물품 → 닫힌 **스파이** 상자(#14) 위 ✅ |
+| 쌓기 | 한 상자 위 1.1/2.0/2.9 m, 맨 위를 주우려 해도 맨 아래가 집히고 남은 것 1.1/2.0 ✅ (사진 `stack110.png`: 세 막대사탕이 겹치지 않고 위로) |
+| 맡겨진 것이 있는 닫힌 상자 열기 | 내용물(#16)이 1.1, 맡겨진 둘이 2.0/2.9로 올라감 ✅ |
+| 탈출 | 든 것이 바로 규칙대로 — 열린 상자는 위에 뜬 것이 있어 차 있음 → 다른 닫힌 상자 위 ✅ |
+
 ### 110.13 길이 끊기지 않는 맵 설계 원칙 + 자동 확인 (P1~P3) — 사용자 결정(2026-11-26)
 
 - 사용자 확인: 같은 편 쿠키가 재료를 쥐고 안 움직이는 경우도 **의도대로**(판에 있는 사람이 든 것).
@@ -19670,7 +19739,8 @@ public sealed class MapReachabilityCheck
 | S1 | `SpyKnowledge` — 스파이도 재료 그림·이름, 어느 건물에 필요한지는 모름 | ✅ (S2 Play ✅) |
 | M1~M3 | `AnyActivePlayer` — 판에 남은 누구 손이든 "있음" | ✅ |
 | C1~C3 | 스파이 상자도 `ShowOnChest`로 상자 위에 띄움, 누구나 줍기 | ✅ |
-| R1~R6 | `IdleItemReturner`(60초 → 닫힌 빈 상자 / 모자라면 같은 종류 상자 위, 헬리 모자 제외), 탈출 → 바로 상자, `ItemReturnFx` 연기, 형식 15 | ✅ |
+| R1~R6 | `IdleItemReturner`(60초 → 닫힌 빈 상자 / 모자라면 같은 종류 상자 위, 헬리 모자 제외), 탈출 → 바로 상자, `ItemReturnFx` 연기, 형식 15 | ✅ (R7~R12로 바뀜) |
+| R7~R12 | 1분 규칙 다시 정함(110.12b): 나온 상자 → 가까운 열린 상자 → 닫힌 상자 위(주울 때까지), 쌓기·맨 아래부터 줍기, 열면 내용물 맨 아래, 탈출 즉시 | ✅ |
 | N | 로비 안내 4줄(각 5초, 입장 5초 뒤) — `HudBoardAlertOutput` | ✅ |
 | T1~T4 | 나선(Helix_) `keepUnits`, `HelixRampSource`로 거대 괴물이 나선 위로(한쪽 끝만 이어져도 중심선 경사로) | ✅ |
 | P1~P3 | `MapReachabilityCheck`(쿠키 길 + 거대 괴물이 닿는 것만 부순 길, 판정 = 게임 E 범위·출구 3.5 m) — 5개 맵 통과 | ✅ |
@@ -19716,3 +19786,128 @@ public sealed class MapReachabilityCheck
   - Play 확인: 닿는 순간 쿵 1.0·금 1.0·포효 0.8(모두 2D).
 - 고친 것: 처음 내보낸 동작이 술래 몸 위치(빈 경로)·뼈대 크기 100(몸 314배)을 덮어씀 → 메시 포함 + FBX_SCALE_ALL로 다시 내보냄(Idle과 같은 값).
 - ✅ W7 시험: `Request110Tests`(블렌드·설 자리·간격·문·에셋) 통과. Play: 1/3→2/3→3/3, 금 1→2, 조각 재생 확인.
+
+## §111 클라이언트 조작 보안 재점검(2026-11-26) — 📝 계획
+- 사용자 질문: "다른 컴퓨터 클라이언트에서도 방장 및 다른 조작이 가능한 것 아니야?"
+- 계획서: `Plan.md/NetSecurityPlan.md` (앞선 `AuditFixPlan.md` S-01~S-15 위에 새 기능까지 재점검, 남은 경로 N-01~N-10, 해결안 A/B/C 비교, A단계 설계 스니펫, 질문 Q1~Q4).
+
+## §112 사용자 효과음 교체(2026-11-26) — ✅
+- 사용자가 `F:\3DTagOfChaos\효과음`에 넣은 3개(각 4.03 s, 48 kHz):
+  - "내 캐릭터에서 마녀로 카메라 이동" → `WitchAppear.wav` 교체(0.1~3.6 s, 피크 −3 dB, 끝 0.5 s 페이드). 마녀가 나타나는 순간(= 카메라가 마녀 쪽으로 옮겨 가기 시작) 그대로 재생. 예전 소리는 `_CleanupBackup/2026-11-26`.
+  - "마녀 클로즈 업" → 새 `SoundId.WitchCloseUp`(525, 2D·Critical), `WitchCloseUp.wav`(0.1~3.5 s, 때림이 0.35 s). `WitchSoundCue`(캡슐화 — 시각·소리·한 번만)로 등장 + 5.65 s(= 얼굴 앞에 닿는 6.0 s에 때림)에 재생, 늦게 들어온 화면은 건너뜀.
+  - "헬리콥터 모자 효과음" → `HeliHatRotor.wav` 교체(원본이 매우 작아 피크 −19.7 → −9 dB, 끝 0.35 s를 처음과 교차 페이드한 3.57 s 반복음).
+- 들어보기 파일: `listen/` (연출 전체 미리듣기 2종·단독 2개·헬리콥터 반복 3회).
+- 검증: 컴파일 오류 0, 관련 시험 122/122. Play: 마녀 연출 WitchAppear 0 s → 스팅어 +2.96 s → WitchCloseUp +5.61 s(모두 2D), 헬리콥터 모자 비행 중 반복(본인 2D)·착지하면 멈춤, Console 오류·경고 0.
+- 추가(사용자 2026-11-26): 헬리콥터 모자가 인게임에서 너무 큼 → 파일 −6 dB(피크 −15 dB, 절반). 마녀 연출 시작의 **스팅어(StWitchAppear) 뺌** — 카메라 이동·클로즈업 두 소리만. 시험 128/128, Play: WitchAppear 0 s → WitchCloseUp +5.62 s, 스팅어 없음, Console 0. 들어보기 `listen/6_…`, `listen/7_…`.
+
+## §113 거대 괴물 마법진 → 세운 "혼합된 괴물 마법진"(2026-11-26) — 📝 계획
+
+### 113.0 사용자 결정
+- 그림: `F:\3DTagOfChaos\혼합된 괴물 마법진.png`(1254×1254, 검은 배경). 검붉은 구체, 금, 가운데 가시, 가로로 뻗은 가시, 가운데 빛나는 눈, 아래로 흘러내리는 액체.
+- **세운다**(앞에서 보는 모습 그대로). 문 같은 틀은 없다 — 마법진만.
+- 3초 동안 그려진다. 순서: **눈 → 가시 → 금 → 구체 → 흘러내리는 액체**.
+- 흘러내리는 것은 핏방울이 아니라 **거대 괴물이 걸을 때 떨어뜨리는 시럽**(초콜릿 `#733814`·딸기 `#F273A6`·말차 `#73BF4C`·크림 `#F2E0BF` 무작위, `GiantSettingsSO.SyrupColors`). 바닥에 닿으면 지금과 같은 작은 시럽 웅덩이(`GiantDeathFx.SyrupDrip`).
+- 등장: 바닥에서 솟아오르는 대신 **마법진을 통과해 앞으로 걸어 나온다**.
+- 층 이동: 가라앉기/솟아오르기 대신 **세운 마법진으로 걸어 들어가고, 다른 곳 마법진에서 걸어 나온다**.
+
+### 113.1 현재 코드
+- `Escape/Giant/GiantSummonCircle.cs`: 바닥에 눕힌 원(LineRenderer 96점) + 오각별(한 붓) + 빛 원판(Quad). `Set(ring, star, alpha)`.
+- `GiantPresenter`:
+  - `introCircle`·`warpFromCircle`·`warpToCircle` 3개, 반지름 `GiantRules.Height × 0.65 = 6.6 m`.
+  - 등장: `rise = (1 − SmoothStep(reveal)) × Height × 0.9`만큼 땅 아래에서 올라오며 `SetAlpha(reveal)`.
+  - 층 이동: `Pose.Sink`(0~1)만큼 땅 아래로.
+- `GiantRules`: `CircleSeconds 3`(원 1.5 + 별 1.5), `RevealSeconds 2`, `CircleFadeSeconds 1`, `WarpSinkSeconds 2.5`(마법진 1 + 가라앉기 1.5), `WarpRiseSeconds 2.5`.
+- `GiantState.Sample`: 층 이동 중 `Position = WarpFrom/WarpTo`, `Sink = Sink01(...)`. 방장(`GiantBrain.StartWarp`)이 `WarpAt·WarpFrom·WarpTo·WarpYaw`를 정한다.
+- 카메라(`WitchRevealCamera`): `GiantCirclePose` = 나오는 곳 앞 20 m·위 13 m에서 **바닥 원을 내려다봄**, `GiantRevealPose` = 앞 22 m·눈높이 3 m에서 **솟아오르는 몸을 올려다봄**.
+- 렌더 파이프라인: Built-in(셰이더를 직접 쓸 수 있다).
+
+### 113.2 그림 준비(텍스처) — 사용자 그림 그대로, 1254 px
+- 받은 그림을 그대로 쓴다(새로 그리지 않음). 화면에 차지하는 크기(1080p 약 860 px, 1440p 약 1150 px)에 맞다.
+- 파이썬으로 한 장(RGBA)에 나눠 담는다 — `MixedCircle_Tex.png`(1254², 압축 약 2 MB):
+  - **R = 빛**(금·가시·눈·테두리의 밝기 — 검은 배경과 어두운 구체는 0).
+  - **G = 구체 모양**(어두운 몸통이 가리는 곳, 테두리 부드럽게).
+  - **B = 그려지는 순서**(0~1): 눈 0~0.15 → 가시 0.15~0.4 → 금 0.4~0.65 → 구체 0.65~0.85. 눈에서의 거리와 밝은 선을 따라 계산.
+  - **A = 흘러내린 액체 자리**(그림에 붉게 그려진 흘러내림). 이 부분은 텍스처에서 **지우고**, 시럽 파티클이 나오는 자리(아래 가장자리 점 목록)로만 쓴다.
+- 확인 사진: 레이어별 이미지와 진행 0.25/0.5/0.75/1 합성 사진을 사용자에게 보여 주고 확정한 뒤 Unity로.
+
+### 113.3 설계(객체지향 4특성)
+- **추상화** `ISummonPortal` — 거대 괴물 쪽은 마법진이 어떻게 그려지는지 모른다.
+- **캡슐화** `MixedSummonPortal`(MonoBehaviour) — 세운 판(Quad) + 셰이더 진행값 + 눈 빛 파티클 + 가로 가시 끝 번쩍임 + 시럽 방울(`SyrupDripEmitter`). 진행값 하나(0~1)와 밝기만 받는다.
+- **다형성** 그리기 단계 `IPortalStage` 5개(`EyeStage`·`SpikeStage`·`CrackStage`·`OrbStage`·`SyrupStage`) — 각자 맡은 구간에서만 움직인다. 순서는 배열로 정한다.
+- **상속** `PortalStageBase` — 구간(시작·끝)과 지역 진행값 계산을 공통으로, 보이는 일은 하위가.
+- 셰이더 `TagOfChaos/MixedPortal`(Built-in, 앞뒤 모두 그림):
+  - 구체: G로 어두운 검붉은색, 진행값이 B를 넘은 곳만 보임.
+  - 빛: R × 빨강 × 밝기(가산), 같은 B 문턱 + 문턱 근처 0.03 폭은 더 밝게(그려지는 끝이 빛남).
+- 괴물이 지나가는 모습 — `PortalPassage`(순수 계산, 시험):
+  - 마법진은 나오는 자리 앞쪽에 세운다. 가운데 높이 `PortalCenterHeight = 4.5 m`: 위로 11.1 m까지 덮어 키 10.2 m가 들어가고, 바닥에서 폭이 9.7 m라 발도 원 안.
+  - 몸은 마법진 뒤 `PassDepth`(몸 길이 약 8 m)에서 출발해 앞으로 걸어 나온다(Walk 동작, 2초).
+  - **마법진 면 뒤에 있는 부분은 안 보이게 자른다**: 거대 괴물 셰이더에 자르는 면(clip plane) 하나 — `_PortalPlane`(법선·거리)을 렌더러마다 넣고 면 뒤 픽셀은 `clip`. 지금 쓰는 서서히 나타나기(`SetAlpha`)는 자르기와 함께 처음 0.3초만.
+  - 앞에서 보면 어두운 구체에서 몸이 빠져나오고, 옆이나 뒤에서 봐도 면 뒤 몸은 보이지 않는다(층 이동은 아무 쪽에서나 보이므로 필요).
+
+```csharp
+public interface ISummonPortal
+{
+    void Place(Vector3 groundCenter, float yaw);   // 바닥 가운데 + 앞(괴물이 걸어 나오는 쪽)
+    void Set(float draw, float alpha);             // draw 0~1(그려진 정도), alpha 0~1(사라질 때)
+    Plane Surface { get; }                         // 지나가는 면(괴물 자르기)
+}
+
+public abstract class PortalStageBase : IPortalStage
+{
+    private readonly float from, to;
+    protected PortalStageBase(float from, float to) { this.from = from; this.to = to; }
+    public void Apply(MixedSummonPortal p, float draw) => Show(p, Mathf.Clamp01(Mathf.InverseLerp(from, to, draw)));
+    protected abstract void Show(MixedSummonPortal p, float local);
+}
+
+public sealed class EyeStage : PortalStageBase
+{
+    public EyeStage() : base(0f, 0.15f) { }
+    protected override void Show(MixedSummonPortal p, float k) => p.EyeGlow(k);   // 눈 빛 파티클 + 맥박
+}
+public sealed class SyrupStage : PortalStageBase
+{
+    public SyrupStage() : base(0.85f, 1f) { }
+    protected override void Show(MixedSummonPortal p, float k) => p.Syrup.Rate = k;   // 아래 가장자리에서 시럽이 늘어져 떨어짐
+}
+
+// 순수 계산(시험): 걸어 나온 정도 → 몸 위치
+public static class PortalPassage
+{
+    public const float PortalCenterHeight = 4.5f, PassDepth = 8f;
+    public static Vector3 BodyAt(Vector3 spawn, float yaw, float through) =>
+        spawn - GiantRules.Forward(yaw) * (PassDepth * (1f - Mathf.SmoothStep(0f, 1f, through)));
+}
+```
+
+- 시럽: `SyrupDripEmitter` — 그림의 흘러내림 자리(A)에서 뽑은 아래 가장자리 점 8~12곳에서 방울이 늘어졌다가(길게 늘인 파티클) 떨어진다(중력, 반들거리는 재질). 색은 `SyrupColors` 무작위. 땅에 닿으면(충돌 이벤트) `GiantDeathFx.SyrupDrip`. 마법진이 사라질 때까지 계속, 동시에 최대 약 40개.
+
+### 113.4 시각표
+| 장면 | 지금 | 바꿈 |
+|---|---|---|
+| 등장 마법진(3초) | 원 1.5 + 별 1.5 | 그리기 0~1: 눈 0~0.45 s, 가시 ~1.2 s, 금 ~1.95 s, 구체 ~2.55 s, 시럽 2.55 s~ |
+| 등장(2초) | 땅에서 솟아오름 | 마법진을 통과해 앞으로 걸어 나옴(Walk) |
+| 마법진 사라짐(1초) | 다 나타난 뒤 | 그대로(시럽은 남은 방울만 떨어짐) |
+| 층 이동 출발(2.5초) | 마법진 1 + 가라앉기 1.5 | 마법진 1(같은 순서, 빠르게) + 몸 쪽으로 돌아선 마법진에 걸어 들어감 1.5 |
+| 층 이동 도착(2.5초) | 마법진 1 + 솟아오르기 1.5 | 마법진 1 + 걸어 나옴 1.5 |
+- 층 이동 출발 마법진은 괴물 **앞**(`WarpFrom + Forward(Yaw) × PassDepth`)에 괴물 쪽을 보고 선다. 길이 막혀 있어도 그림만 서는 것이라 문제없다.
+- `GiantState.Pose.Sink` → `Pose.Through`(0 = 마법진 밖, 1 = 다 지나감)로 뜻을 바꾼다. 상태 형식(`Encode`)은 그대로(시각·자리만 쓰므로).
+- 방장 판단(`GiantBrain`)은 바뀌지 않는다(층 이동 동안은 지금도 밟지 않음).
+
+### 113.5 카메라
+- `GiantCirclePose`: 위에서 내려다보기 → **정면**(앞 20 m, 높이 = 마법진 가운데 4.5 m, 살짝 위 6 m)에서 세운 마법진 전체(가로 가시까지 약 22 m)가 화면에 들어오게.
+- `GiantRevealPose`: 올려다보기 → 같은 정면에서 걸어 나오는 괴물을 따라 조금 뒤로 빠짐(괴물이 카메라 쪽으로 오므로).
+
+### 113.6 단계
+- M1 그림 레이어 나누기(파이썬) + 확인 사진 → **사용자 확인**
+- M2 셰이더 `MixedPortal` + `MixedSummonPortal`·단계 5개 + 시럽 방울
+- M3 거대 괴물 자르는 면(셰이더) + `PortalPassage` + 등장·층 이동 걸어 나오기/들어가기
+- M4 카메라 두 장면
+- M5 시험: 단계 구간·순서, `PortalPassage` 위치, 층 이동 출발 마법진 자리·방향, 시각표(3초·2.5초 그대로), 셰이더·텍스처 에셋 있음
+- M6 Play Mode: 등장 연출 사진(진행 4장면)·영상, 층 이동 양쪽, Console 0
+
+### 113.7 질문
+- Q1 소리: 지금 마법진은 따로 소리가 없다. 그려질 때 소리를 넣을까? (넣는다면 효과음 파일을 받거나 합성 시험본)
+- Q2 흘러내리는 시럽: 마법진이 사라진 뒤에도 바닥 웅덩이는 지금처럼 잠깐 남았다 사라지면 될까?
+- Q3 그림의 가로 가시 끝이 마법진 폭의 약 1.65배까지 뻗는다(약 22 m). 좁은 곳에서는 벽을 뚫고 보일 수 있다 — 그대로 둘까, 좁으면 줄일까?
+

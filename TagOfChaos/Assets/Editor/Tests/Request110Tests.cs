@@ -73,25 +73,42 @@ public class Request110Tests
         Assert.IsFalse(rule.Counts(9, false), "판을 떠난 사람(탈출·부서짐)은 세지 않는다");
     }
 
-    // ---------------- R 1분 뒤 상자로 ----------------
+    // ---------------- R 1분 규칙(사용자 결정 2026-11-26: 열린 상자 → 없으면 닫힌 상자 위, 쌓기) ----------------
 
+    // 상자 i는 x = i*10 자리, 위에 뜨는 자리 y = 1.1 + 층*0.9(EscapeAuthority와 같은 규칙의 가짜)
     private sealed class FakeRoom : IChestRoom
     {
-        public readonly List<int> closedEmptyNormal = new List<int>(), closedEmptySpy = new List<int>();
-        public readonly List<int> anyNormal = new List<int>(), anySpy = new List<int>();
-        public readonly List<(int item, int chest)> put = new List<(int, int)>(), shown = new List<(int, int)>();
         public EscapeState State;
-        public int PickClosedEmptyChest(bool spy) { var l = spy ? closedEmptySpy : closedEmptyNormal; if (l.Count == 0) return -1; int c = l[0]; l.RemoveAt(0); return c; }
-        public int PickAnyChest(bool spy) { var l = spy ? anySpy : anyNormal; return l.Count == 0 ? -1 : l[0]; }
+        public readonly List<bool> spy = new List<bool>(), opened = new List<bool>();
+        public readonly List<(int item, int chest)> put = new List<(int, int)>(), parked = new List<(int, int)>();
+        public int AddChest(bool isSpy, bool isOpen) { spy.Add(isSpy); opened.Add(isOpen); return spy.Count - 1; }
+        public Vector3 Top(int c, int level = 0) => new Vector3(c * 10, 1.1f + level * 0.9f, 0);
+        public int ChestUnder(Vector3 p) { int c = Mathf.RoundToInt(p.x / 10f); return c >= 0 && c < spy.Count && Mathf.Abs(p.x - c * 10) < 0.6f && p.y > 0.7f ? c : -1; }
+        public bool IsOpened(int c) => opened[c];
+        private int OnTop(int c, int except) { int n = 0; for (int i = 0; i < State.Items.Count; i++) if (i != except && State.Items[i].Loc == ItemLocation.Ground && ChestUnder(State.Items[i].Pos) == c) n++; return n; }
+        private bool Inside(int c) { foreach (var it in State.Items) if (it.Loc == ItemLocation.Chest && it.A == c) return true; return false; }
+        public bool CanTakeIn(int c, int except) => opened[c] && !Inside(c) && OnTop(c, except) == 0;
+        public int NearestOpenChest(bool isSpy, Vector3 from, int except)
+        {
+            int best = -1; float bd = float.MaxValue;
+            for (int c = 0; c < spy.Count; c++) if (spy[c] == isSpy && CanTakeIn(c, except)) { float d = Mathf.Abs(from.x - c * 10); if (d < bd) { bd = d; best = c; } }
+            return best;
+        }
+        public int PickClosedChest(bool isSpy)
+        {
+            int least = -1, n = int.MaxValue;
+            for (int c = 0; c < spy.Count; c++) if (spy[c] == isSpy && !opened[c]) { int k = OnTop(c, -1); if (k < n) { n = k; least = c; } }
+            return least;
+        }
         public void PutInChest(int item, int chest)
         {
-            put.Add((item, chest));
+            put.Add((item, chest)); opened[chest] = false;
             var it = State.Items[item]; it.Loc = ItemLocation.Chest; it.A = chest; it.GroundAt = 0; State.Items[item] = it;
         }
-        public void ShowOnChest(int item, int chest)
+        public void ParkOnChest(int item, int chest)
         {
-            shown.Add((item, chest));
-            var it = State.Items[item]; it.Pos = new Vector3(chest, 1, 0); State.Items[item] = it;
+            parked.Add((item, chest)); int level = OnTop(chest, item);
+            var it = State.Items[item]; it.Loc = ItemLocation.Ground; it.Pos = Top(chest, level); it.GroundAt = 0; State.Items[item] = it;
         }
     }
 
@@ -100,11 +117,10 @@ public class Request110Tests
     private static IdleItemReturner Returner() =>
         new IdleItemReturner(id => id.StartsWith("Spy"), id => id == HatId);
 
-    private static EscapeState StateWith(params (string id, ItemLocation loc)[] items)
+    private static int AddItem(EscapeState s, string id, ItemLocation loc, Vector3 pos, double groundAt = 0)
     {
-        var s = new EscapeState();
-        foreach (var (id, loc) in items) s.Items.Add(new EscapeState.Item { Id = id, Loc = loc, A = -1, B = -1 });
-        return s;
+        s.Items.Add(new EscapeState.Item { Id = id, Loc = loc, A = -1, B = -1, Pos = pos, GroundAt = groundAt });
+        return s.Items.Count - 1;
     }
 
     [Test]
@@ -118,77 +134,115 @@ public class Request110Tests
     }
 
     [Test]
-    public void IdleReturn_StampsThenReturnsToMatchingChestPool()
+    public void IdleReturn_SpyChestOpened_KitGoesBackIntoThatChest()
     {
-        var s = StateWith(("Sugar", ItemLocation.Ground), ("SpyFuel", ItemLocation.Ground));
-        var room = new FakeRoom { State = s };
-        room.closedEmptyNormal.Add(4); room.closedEmptySpy.Add(9);
+        // 사용자 재현: 스파이 상자 하나만 열어 수리키트가 나옴 → 안 주움 → 1분 뒤 "그 상자"로(다른 안 연 스파이 상자 아님)
+        var s = new EscapeState(); var room = new FakeRoom { State = s };
+        for (int k = 0; k < 6; k++) room.AddChest(true, false);
+        int opened = room.AddChest(true, true);
+        int kit = AddItem(s, "SpyKit", ItemLocation.Ground, room.Top(opened));
         var r = Returner();
-
-        Assert.IsTrue(r.Tick(s, room, 10.0), "처음 본 순간 시각을 찍는다");
-        Assert.AreEqual(10.0, s.Items[0].GroundAt);
+        r.Tick(s, room, 10.0);
         Assert.IsFalse(r.Tick(s, room, 69.0), "59초 — 아직");
-        Assert.IsEmpty(room.put);
-
-        var returnedAt = new List<Vector3>();
-        Assert.IsTrue(r.Tick(s, room, 70.0, returnedAt));
-        CollectionAssert.AreEquivalent(new[] { (0, 4), (1, 9) }, room.put, "쿠키 재료 → 일반 상자, 스파이 재료 → 스파이 상자");
-        Assert.AreEqual(2, returnedAt.Count, "연기 자리");
-        Assert.AreEqual(ItemLocation.Chest, s.Items[0].Loc);
-        Assert.AreEqual(0.0, s.Items[0].GroundAt);
+        Assert.IsTrue(r.Tick(s, room, 70.0));
+        CollectionAssert.AreEqual(new[] { (kit, opened) }, room.put);
+        Assert.IsFalse(room.opened[opened], "들어가면 상자가 닫힌다");
+        Assert.AreEqual(0.0, s.Items[kit].GroundAt);
     }
 
     [Test]
-    public void IdleReturn_NoEmptyChest_GoesOnTopOfRandomChestOfSameKind()
+    public void IdleReturn_DroppedItem_GoesToNearestOpenChestOfSameKind()
     {
-        var s = StateWith(("SpyFuel", ItemLocation.Ground));
-        var room = new FakeRoom { State = s };
-        room.anySpy.Add(7); room.anyNormal.Add(2);
-        var r = Returner();
-        r.Tick(s, room, 1.0);
-        r.Tick(s, room, 61.0);
-        Assert.IsEmpty(room.put);
-        CollectionAssert.AreEqual(new[] { (0, 7) }, room.shown, "스파이 상자도 모자라면 스파이 상자 위");
+        var s = new EscapeState(); var room = new FakeRoom { State = s };
+        int far = room.AddChest(false, true), spyOpen = room.AddChest(true, true), near = room.AddChest(false, true);
+        int sugar = AddItem(s, "Sugar", ItemLocation.Ground, new Vector3(19, 0, 3));   // 바닥에 버림(상자 2 근처)
+        var r = Returner(); r.Tick(s, room, 1.0); r.Tick(s, room, 61.0);
+        CollectionAssert.AreEqual(new[] { (sugar, near) }, room.put, "같은 종류(일반) 중 가장 가까운 열린 상자 — 스파이 상자는 안 됨");
+        Assert.IsTrue(room.opened[far] && room.opened[spyOpen]);
+    }
+
+    [Test]
+    public void IdleReturn_OpenChestWithItsOwnItemFloating_IsFull()
+    {
+        var s = new EscapeState(); var room = new FakeRoom { State = s };
+        int a = room.AddChest(false, true), closed = room.AddChest(false, false);
+        int own = AddItem(s, "Gear", ItemLocation.Ground, room.Top(a), groundAt: 30);   // 상자 a의 물품이 위에 떠 있음(아직 30초)
+        int junk = AddItem(s, "Bomb", ItemLocation.Ground, new Vector3(2, 0, 0), groundAt: 1);
+        Returner().Tick(s, room, 61.0);
+        CollectionAssert.IsEmpty(room.put, "자기 물품이 떠 있는 열린 상자는 차 있음");
+        CollectionAssert.AreEqual(new[] { (junk, closed) }, room.parked, "열린 상자가 없으니 닫힌 상자 위");
+        Assert.AreEqual(ItemLocation.Ground, s.Items[own].Loc);
+    }
+
+    [Test]
+    public void IdleReturn_TooFewOpenChests_RestParkOnDifferentClosedChests_AndStayForever()
+    {
+        var s = new EscapeState(); var room = new FakeRoom { State = s };
+        int open = room.AddChest(false, true), c1 = room.AddChest(false, false), c2 = room.AddChest(false, false);
+        int x = AddItem(s, "Sugar", ItemLocation.Ground, new Vector3(1, 0, 5), 1);
+        int y = AddItem(s, "Flour", ItemLocation.Ground, new Vector3(30, 0, 5), 1);
+        int z = AddItem(s, "Milk", ItemLocation.Ground, new Vector3(40, 0, 5), 1);
+        var r = Returner(); r.Tick(s, room, 61.0);
+        Assert.AreEqual(1, room.put.Count, "열린 상자 하나에 하나");
+        Assert.AreEqual(2, room.parked.Count);
+        Assert.AreNotEqual(room.parked[0].chest, room.parked[1].chest, "물품마다 다른 닫힌 상자 위");
+        Assert.IsFalse(r.Tick(s, room, 9999.0), "닫힌 상자 위 물품은 주울 때까지 그대로(시간 안 잼)");
+        foreach (var (item, _) in room.parked) Assert.AreEqual(0.0, s.Items[item].GroundAt);
+    }
+
+    [Test]
+    public void IdleReturn_StacksWhenMoreItemsThanClosedChests()
+    {
+        var s = new EscapeState(); var room = new FakeRoom { State = s };
+        int only = room.AddChest(true, false);
+        int a = AddItem(s, "SpyA", ItemLocation.Ground, new Vector3(50, 0, 0), 1), b = AddItem(s, "SpyB", ItemLocation.Ground, new Vector3(60, 0, 0), 1);
+        Returner().Tick(s, room, 61.0);
+        Assert.AreEqual(room.Top(only, 0).y, s.Items[a].Pos.y, 1e-4f);
+        Assert.AreEqual(room.Top(only, 1).y, s.Items[b].Pos.y, 1e-4f, "두 번째는 한 칸 위");
     }
 
     [Test]
     public void IdleReturn_HeliHatStaysWhereItIs()
     {
-        var s = StateWith((HatId, ItemLocation.Ground));
-        var room = new FakeRoom { State = s };
-        room.closedEmptyNormal.Add(1);
-        var r = Returner();
-        r.Tick(s, room, 1.0);
+        var s = new EscapeState(); var room = new FakeRoom { State = s };
+        room.AddChest(false, true);
+        AddItem(s, HatId, ItemLocation.Ground, new Vector3(3, 0, 0));
+        var r = Returner(); r.Tick(s, room, 1.0);
         Assert.IsFalse(r.Tick(s, room, 500.0));
-        Assert.IsEmpty(room.put);
-        Assert.AreEqual(ItemLocation.Ground, s.Items[0].Loc);
+        CollectionAssert.IsEmpty(room.put); CollectionAssert.IsEmpty(room.parked);
     }
 
     [Test]
     public void IdleReturn_PickedUpResetsTimer()
     {
-        var s = StateWith(("Sugar", ItemLocation.Ground));
-        var room = new FakeRoom { State = s };
-        room.closedEmptyNormal.Add(1);
+        var s = new EscapeState(); var room = new FakeRoom { State = s };
+        room.AddChest(false, true);
+        int i = AddItem(s, "Sugar", ItemLocation.Ground, new Vector3(3, 0, 0));
         var r = Returner();
         r.Tick(s, room, 0.5);
-        var it = s.Items[0]; it.Loc = ItemLocation.Held; s.Items[0] = it;   // 50초에 주움
+        var it = s.Items[i]; it.Loc = ItemLocation.Held; s.Items[i] = it;
         r.Tick(s, room, 50.0);
-        Assert.AreEqual(0.0, s.Items[0].GroundAt);
-        it = s.Items[0]; it.Loc = ItemLocation.Ground; s.Items[0] = it;     // 55초에 다시 버림
+        Assert.AreEqual(0.0, s.Items[i].GroundAt);
+        it = s.Items[i]; it.Loc = ItemLocation.Ground; s.Items[i] = it;
         r.Tick(s, room, 55.0);
         Assert.IsFalse(r.Tick(s, room, 100.0), "버린 때부터 다시 1분");
         Assert.IsTrue(r.Tick(s, room, 115.0));
     }
 
     [Test]
-    public void IdleReturn_EscapeeItemsGoStraightToChest()
+    public void IdleReturn_EscapeeItems_SameRuleImmediately()
     {
-        var s = StateWith(("Sugar", ItemLocation.Held));
-        var room = new FakeRoom { State = s };
-        room.closedEmptyNormal.Add(3);
-        Returner().ReturnNow(room, 0, "Sugar");
-        CollectionAssert.AreEqual(new[] { (0, 3) }, room.put);
+        var s = new EscapeState(); var room = new FakeRoom { State = s };
+        int open = room.AddChest(false, true), closed = room.AddChest(false, false);
+        int a = AddItem(s, "Sugar", ItemLocation.Held, new Vector3(2, 0, 0)), b = AddItem(s, "Flour", ItemLocation.Held, new Vector3(2, 0, 0));
+        var r = Returner();
+        Assert.IsTrue(r.ReturnNow(room, a, s.Items[a]));
+        Assert.IsTrue(r.ReturnNow(room, b, s.Items[b]));
+        CollectionAssert.AreEqual(new[] { (a, open) }, room.put);
+        Assert.AreEqual(1, room.parked.Count, "남는 것은 닫힌 상자 위(방금 닫힌 상자도 닫힌 상자)");
+        Assert.AreEqual(b, room.parked[0].item);
+        Assert.IsFalse(room.opened[room.parked[0].chest]);
+        _ = closed;
     }
 
     [Test]
@@ -207,7 +261,7 @@ public class Request110Tests
     public void State_v15_RoundTripsGroundAtAndRainbowHits()
     {
         Assert.AreEqual(15, EscapeState.FormatVersion);
-        var s = StateWith(("Sugar", ItemLocation.Ground));
+        var s = new EscapeState(); AddItem(s, "Sugar", ItemLocation.Ground, Vector3.zero);
         var it = s.Items[0]; it.GroundAt = 1234.5; s.Items[0] = it;
         s.RainbowHits = 2;
         EscapeState d = EscapeState.Decode(s.Encode());
