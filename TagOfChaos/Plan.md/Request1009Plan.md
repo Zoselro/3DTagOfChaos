@@ -20660,7 +20660,7 @@ public sealed class SteamBackend : NetBackendBase, INetBackend
 | **S4 개체·위치·RPC** ✅ (S4a · S4b · S4c) | `NetEntity`·`NetSpawner`·`NetSyncLoop`·`EntityMessage`. `OnPhotonSerializeView` 3곳 → `INetSerializable`, RPC 12개 → 개체 메시지, `ViewID`(49/15) → `NetObjectId`, `Instantiate` 3곳 → `Net.Spawner`. 끝나면 프리팹에서 `PhotonView` 제거 | `Unit/HideOrSeekPlayer.cs`·`PlayerNetworkSync.cs`·`Core/NetworkTransformSync.cs`·`PositionHistory.cs`·`Monster/MonsterController.cs`·`GameManager/GameManager.cs`·`PlayerSpawner.cs`·`MonsterJoinController.cs`, 캐릭터 프리팹 | 두 방식 모두: 잡기·놓기·버둥·돌진·내려찍기·중간 입장한 사람 화면 | 4~5일 |
 | **S5 방장 이전·씬** ✅(코드) ⏳(여러 PC 방장 강제 종료 시험 — S7) | `HostMigration`(판 번호 모으기)·`IHostPolicy`(`MasterClientPolicy` 이식)·`ISceneSync`(방장이 맵 기록 → 각자 로드 → `LoadedScene` 보고, 로드 중 메시지 보류)·`RegionMove`는 `Capabilities.RegionSelect`일 때만 | `Monster/MasterClientPolicy.cs`·`Core/MasterRequestResend.cs`·`PunSceneLoad.cs`·`RoomSceneFollower.cs`·`RoomSceneTransition.cs`·`Lobby/RegionMove.cs`·`GameStartAuthority.cs` | 판 도중 방장 강제 종료 ×10회(두 방식), 괴물이 방장 안 되는지, 상태 끊김 없음 | 3~5일 |
 | **S6 음성·로비 UI** ✅(코드·Photon 음성) ⏳(Steam 음성 실연결 — S7) | `IVoiceService`: `PhotonVoiceService`(지금 `VoiceChat`, 개발 빌드) / `SteamVoiceService`(SteamUser 음성 녹음·압축 → `NetChannel.Voice`, 출시 빌드 — §115.9 결정 2). 지역 고르기 UI는 Photon일 때만, Steam은 친구 초대·오버레이 | `Core/VoiceChat.cs`·`Escape/VoiceStore.cs`·로비 UI | 대기실 음성·푸시투토크·녹음기 아이템 중 음소거 | 3~5일 |
-| **S7 실전 시험·정리** | PC·계정 여러 대(최대 인원), 느린 방장 PC(§73·§105), 패킷 손실, 출시 빌드(`NET_STEAM`만) 크기·Photon 제외 확인, "`using Photon` 0개" 시험 켜기 | — | §115.6 전 항목 | 1~2주 |
+| **S7 실전 시험·정리** ✅(코드: Photon 정리·출시 빌드 컴파일) ⏳(여러 PC·Steam 실연결 시험 — 사용자 환경) | PC·계정 여러 대(최대 인원), 느린 방장 PC(§73·§105), 패킷 손실, 출시 빌드(`NET_STEAM`만) 크기·Photon 제외 확인, "`using Photon` 0개" 시험 켜기 | — | §115.6 전 항목 | 1~2주 |
 
 - 각 단계 끝에 Photon으로 **지금과 같은 플레이**가 되는지 먼저 본다(S3 전까지는 Photon만으로 전부 확인 가능).
 - 지금 단계별 계획 표의 숫자(사용 수/파일 수)는 2026-11-26 사본 기준이다. 착수 때 다시 센다(다른 세션 작업으로 바뀔 수 있음).
@@ -20949,3 +20949,22 @@ S4는 범위가 커서 셋으로 나눈다: **S4a** RPC → 개체 메시지(이
 - 컴파일 오류·경고 0(Steam 어셈블리 포함). 시험 `NetVoiceRegistryTests` 3개(Photon·Steam 둘 다 등록됨, 등록된 공장 사용·실패하는 공장은 null, Photon Voice 직접 사용은 PhotonVoiceService만).
 - Play Mode(오프라인 방): 맵에서는 음성 없음(설정대로), 방장이 대기실로 옮기자 `VoiceChat` → `PhotonVoiceService` 생성·마이크 사용 중·누르면서 말하기라 보내기 꺼짐·말하는 사람 0·마이크 끄기/켜기 동작, Console 오류·경고 0.
 - 남은 확인(S7): Steam 음성은 Steam 클라이언트 + PC 2대에서 실제로 들리는지.
+
+#### S7 Photon 정리·출시 빌드 — ✅ 코드 완료 · ⏳ 여러 PC 시험은 사용자 환경(2026-11-26)
+
+**정리한 것**
+- 시작 시점: 게임 코드(`02. Scripts`, Net 폴더 제외) 114개 파일 413줄 Photon 참조 → **11개 파일 88줄**(모두 Photon 전용 개발 기능).
+- `Core/NetPlayer.cs` — Photon `Player` 자리. 같은 이름(`ActorNumber`·`NickName`·`IsLocal`·`IsMasterClient`·`UserId`)과 목록(`Local`·`Find(번호)`·`All`·`Others`·`Slots`·`Count`·`Host`). 같은 사람은 늘 같은 객체(== 비교 그대로), 목록은 한 프레임에 한 번만 다시 만든다, 나간 뒤에도 마지막 번호를 기억(Steam 번호 표에서 빠진 뒤 퇴장 처리용).
+- `Core/NetBehaviour.cs` — `MonoBehaviourPunCallbacks` 자리. 게임이 재정의하던 `OnJoinedRoom`·`OnLeftRoom`·`OnPlayerEnteredRoom`·`OnPlayerLeftRoom`·`OnMasterClientSwitched`를 감싸는 층 알림으로 부른다(21개 클래스 기반 교체).
+- 감싸는 층 보강: `INetSession.NicknameOf`·`UserIdOf`(방이 바뀌어도 같은 값 — Photon UserId/닉네임, Steam ID)·`IsOffline`·`ForceDisconnect`(Photon만, Steam은 강퇴 알림으로 스스로 나감), `ILobbyService.RoomName`·`RoomMaxPlayers`·`RoomOpen`·`RoomVisible`(Photon 방 / Steam 로비 정원·들어오기·공개 / Local 허브).
+- 기계적 교체 67개 파일: `PhotonNetwork.LocalPlayer`·`CurrentRoom.GetPlayer`·`PlayerList`·`CurrentRoom.Players`·`PlayerCount`·`MasterClient`·`OfflineMode`·`Time`·`ServerTimestamp`·`IsMessageQueueRunning`·`CurrentRoom.IsOpen/IsVisible/MaxPlayers/Name`·`InRoom`·`IsMasterClient`·`LeaveRoom`·`IsConnected` → `NetPlayer`·`Net.*`. `RoomState.Players`·`PlayerOf`·`IdOf`·`IsRoomFull`도 감싸는 층으로. PUN 퇴장 감시(`VoiceStore`·`GameStartAuthority`)는 감싸는 층 `Left` 알림으로. 쓰지 않게 된 `using Photon…` 줄은 컴파일로 확인하며 주석 처리(3회).
+- 남은 Photon(허용 목록, 지킴 시험으로 늘지 않게): `LobbyController`(Photon 로비)·`OfflineModeBootstrap`(Photon 오프라인 시험 방)·`RegionSelector`·`RegionMove`·`RoomSettingsAuthority`·`RoomSettingsMenu`(Photon 지역)·`RoomPropertyGuard`(Photon 방 속성 되돌리기)·`PhotonVoiceService`(개발 빌드 음성)·`StallWatch`·`NetJumpProbe`(Photon 진단)·`RoomExitController`(Photon 연결 유지 시간).
+
+**검증**
+- 컴파일 오류·경고 0. **전체 EditMode 733개 중 731개 통과**(실패 2개는 무관한 기존 에셋 시험). 새 지킴 시험 `GameScripts_PhotonOnlyInAllowedFiles`(허용 목록 밖 Photon 0, 목록 안 줄 수 늘지 않음).
+- **출시 빌드 조건 컴파일**: `NET_PHOTON`을 뺀 정의로 Windows 64비트 플레이어 스크립트 컴파일 성공 — `TagOfChaos.Scripts`·`TagOfChaos.Net`·`TagOfChaos.Net.Steam` 포함, `TagOfChaos.Net.Photon` 빠짐. 정의 기호는 같은 호출 안에서 원래대로 되돌림(확인함).
+- Play Mode(오프라인 방): 맵 Hunt 단계까지·플레이어 목록 HUD·`NetPlayer.Local`(번호 1, 방장)·방장/자격자 1·정원/열림/방 이름이 감싸는 층에서 나옴 → 대기실 이동 → 로비 컨트롤러·`PhotonVoiceService` 정상, Console 오류·경고 0.
+
+**남은 일(사용자 환경 필요)**
+- PC 2대 이상 + Steam 계정 2개: 출시(또는 `-net steam`) 빌드로 로비 만들기·들어가기·빠른 입장, 위치 동기화·RPC·개체 생성/늦게 들어오기, 판 도중 방장 강제 종료 ×10(괴물이 방장이 되지 않는지·상태 끊김 없음), Steam 음성.
+- 실제 출시 전: `steam_appid.txt`(480)를 실제 앱 ID로 바꾸고 빌드에 넣지 않기, 출시 빌드 정의에서 `NET_PHOTON` 빼기.
