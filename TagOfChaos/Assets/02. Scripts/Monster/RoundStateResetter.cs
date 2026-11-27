@@ -18,7 +18,8 @@ public class RoundStateResetter : NetBehaviour /* §115 S7: 예전 MonoBehaviour
     {
         // 씬 로드 직후 InRoom이 아직 false일 수 있으므로(Bug-fix-plan.md §12) 방에 들어온 첫 프레임에 수행한다.
         if (!RoomState.IsInRoom()) return;
-        if (!localResetDone)
+        // if (!localResetDone)
+        if (!localResetDone && LobbyGate.RoomArrivedNow()) // Request1127 6부 G9: 혼자 먼저 왔으면 방 전체가 올 때까지 내 판 값을 지우지 않는다(다른 사람의 결과 화면)
         {
             localResetDone = true;
             ResetLocalPlayerRoundState();

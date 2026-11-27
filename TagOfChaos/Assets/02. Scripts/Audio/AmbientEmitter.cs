@@ -4,7 +4,7 @@ using UnityEngine;
 // 듣는 위치가 가까울 때만 3D 반복음을 낸다(DistanceFadePlan.md §2.4): 최대 거리 + StartMargin 안에 들어오면 0.5초에 걸쳐 키우며 시작하고,
 // 최대 거리 + StopMargin 밖으로 나가면 멈춰 재생 칸을 돌려준다(경계에서 깜빡이지 않게 여유를 둔다). 거리·음량은 카탈로그 항목에서 정한다.
 // 재생 칸이 모자라 시작하지 못했으면 잠시 뒤 다시 시도한다.
-public class AmbientEmitter : MonoBehaviour
+public class AmbientEmitter : MonoBehaviour, IBreakReactor // Request1127 6부 G4: 부서지면 소리도 멈춘다
 {
     private const float RetrySeconds = 2f;
     private const float CheckSeconds = 0.25f;
@@ -28,6 +28,14 @@ public class AmbientEmitter : MonoBehaviour
 
     private void OnDisable() => Stop();
 
+    private bool silenced; // Request1127 6부 G4: 이 소리를 내던 물체가 부서졌다
+
+    public void SetBroken(bool broken)
+    {
+        silenced = broken;
+        if (broken) Stop();
+    }
+
     private void Stop()
     {
         handle.Stop();
@@ -37,6 +45,7 @@ public class AmbientEmitter : MonoBehaviour
 
     private void Update()
     {
+        if (silenced) return; // Request1127 6부 G4
         if (handle.IsPlaying && fade < 1f)
         {
             fade = Mathf.MoveTowards(fade, 1f, Time.unscaledDeltaTime / FadeInSeconds);

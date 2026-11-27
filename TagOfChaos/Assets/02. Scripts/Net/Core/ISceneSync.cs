@@ -18,6 +18,10 @@ namespace TagOfChaos.Networking
         void LoadForRoom(string sceneName); // 방장: 방의 씬을 기록하고 불러온다
         void LoadLocal(string sceneName);   // 나만 불러온다(방의 씬을 따라가기)
 
+        // Request1127 6부 G9: 나만 다른 씬으로 먼저 간다(방의 씬은 그대로). 방의 씬이 바뀔 때까지 따라가지 않는다(판이 끝난 뒤 혼자 먼저 대기실로).
+        void LoadAway(string sceneName);
+        bool IsAway { get; }                // 먼저 가 있는 중 — 방의 씬이 떠날 때 그대로인 동안
+
         // Request1127 R2: 방에 막 들어왔다 — 방장은 방의 씬을 정해 기록하고 불러오며, 손님은 방의 씬을 따라간다(그때까지 메시지 보류).
         // 예전 게임 코드는 "인원이 1명이면 로드, 나머지는 자동 동기화"였는데 자동 동기화는 Photon에만 있었다.
         void EnterRoom(string defaultScene);
@@ -70,6 +74,7 @@ namespace TagOfChaos.Networking
         private readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         private string loadingScene;
         private double awaitingSince = -1.0;
+        private string awayFrom;            // Request1127 6부 G9: 먼저 떠날 때의 방의 씬
 
         public ReplicatedSceneSync(INetBackend net, ISceneLoader loader = null)
         {
@@ -109,6 +114,17 @@ namespace TagOfChaos.Networking
                 net.State.SetRoom(new NetProps { [RoomSceneKey] = sceneName });
                 net.SetLobbyValue(RoomSceneKey, sceneName); // Request1127: 새로 들어오는 사람이 바로 읽는다
             }
+            // Request1127 6부 G9: 이미 그 씬이면(먼저 대기실에 와 있던 방장) 다시 불러오지 않고 방의 씬만 기록한다
+            if (sceneName == loader.ActiveScene && !IsLoading) { awayFrom = null; return; }
+            LoadLocal(sceneName);
+        }
+
+        public bool IsAway => awayFrom != null && RoomScene == awayFrom;
+
+        public void LoadAway(string sceneName)
+        {
+            if (string.IsNullOrEmpty(sceneName) || sceneName == loader.ActiveScene) return;
+            awayFrom = RoomScene;
             LoadLocal(sceneName);
         }
 
@@ -151,11 +167,13 @@ namespace TagOfChaos.Networking
         public void Tick()
         {
             if (AwaitingRoomScene) TickAwaiting();
+            if (awayFrom != null && RoomScene != awayFrom) awayFrom = null; // 방의 씬이 바뀌었다 — 먼저 감 끝(다시 따라간다)
             if (loadingScene == null || !loader.IsDone) return;
             loadingScene = null;
             net.Holding = false; // 새 씬이 열렸다 — 보류한 메시지를 순서대로 푼다
             string room = RoomScene; // 로드하는 사이 방의 씬이 또 바뀌었으면 이어서 따라간다
-            if (!string.IsNullOrEmpty(room) && room != loader.ActiveScene) LoadLocal(room);
+            // if (!string.IsNullOrEmpty(room) && room != loader.ActiveScene) LoadLocal(room);
+            if (!string.IsNullOrEmpty(room) && room != loader.ActiveScene && !IsAway) LoadLocal(room); // Request1127 6부 G9: 먼저 간 사람은 끌려가지 않는다
         }
 
         // 손님: 방의 씬이 정해지면 따라가고, 제한 시간이 지나면 보류를 푼다
@@ -187,7 +205,8 @@ namespace TagOfChaos.Networking
             net.Holding = false;
         }
 
-        private void OnLeft() => awaitingSince = -1.0;
+        // private void OnLeft() => awaitingSince = -1.0;
+        private void OnLeft() { awaitingSince = -1.0; awayFrom = null; }
 
         private void OnRoomChanged(IReadOnlyDictionary<string, object> changed)
         {

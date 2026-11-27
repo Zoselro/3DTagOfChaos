@@ -29,6 +29,7 @@ public sealed class DestructibleUnit
     public Collider[] Colliders;         // 무너질 때 끔(남기는 부분 제외)
     public Light[] Lights;
     public IBrokenGroundFill[] GroundFills = new IBrokenGroundFill[0];   // §102 부서지면 켜지는 바닥(FloorPatch)
+    public IBreakReactor[] Reactors = new IBreakReactor[0];               // Request1127 6부 G4 부서지면 함께 멈추는 것(파티클·환경음·물 흐름)
     public int Level;                    // 이 화면에 적용된 맞은 횟수
     public IDestructionSound Sound = LocalDestructionSound.Instance;   // §99.7 부서질 때 소리 내는 방법(술래방만 맵 전체)
 
@@ -109,7 +110,9 @@ public sealed class DestructibleCatalog
         var renderers = new List<Renderer>();
         var colliders = new List<Collider>();
         var lights = new List<Light>();
-        Collect(root, rules, renderers, colliders, lights);
+        var reactors = new List<IBreakReactor>();
+        // Collect(root, rules, renderers, colliders, lights);
+        Collect(root, rules, renderers, colliders, lights, reactors); // Request1127 6부 G4
         if (renderers.Count == 0) return;
 
         Bounds b = WorldBounds(renderers);
@@ -136,6 +139,7 @@ public sealed class DestructibleCatalog
             Colliders = colliders.ToArray(),
             Lights = lights.ToArray(),
             GroundFills = GroundFillsOf(root),
+            Reactors = reactors.ToArray(),
         };
         if (grade == DestructibleGrade.Stairs) unit.HasLink = NearestLink(b.center, rules.StairsLinkRadius, out unit.Link);
         unit.Zone = ZoneOf(unit);
@@ -212,13 +216,17 @@ public sealed class DestructibleCatalog
     }
 
     // 남기는 부분(재료 꽂는 곳 등) 아래는 건너뛴다.
-    private static void Collect(Transform t, DestructionRulesSO rules, List<Renderer> renderers, List<Collider> colliders, List<Light> lights)
+    // private static void Collect(Transform t, DestructionRulesSO rules, List<Renderer> renderers, List<Collider> colliders, List<Light> lights)
+    private static void Collect(Transform t, DestructionRulesSO rules, List<Renderer> renderers, List<Collider> colliders, List<Light> lights, List<IBreakReactor> reactors)
     {
         if (StartsWithAny(t.name, rules.KeepParts)) return;
         foreach (Renderer r in t.GetComponents<Renderer>()) if (r is MeshRenderer || r is SkinnedMeshRenderer) renderers.Add(r);
         foreach (Collider c in t.GetComponents<Collider>()) colliders.Add(c);
         foreach (Light l in t.GetComponents<Light>()) lights.Add(l);
-        foreach (Transform c in t) Collect(c, rules, renderers, colliders, lights);
+        foreach (ParticleSystem p in t.GetComponents<ParticleSystem>()) reactors.Add(new ParticleBreakReactor(p)); // Request1127 6부 G4
+        foreach (MonoBehaviour m in t.GetComponents<MonoBehaviour>()) if (m is IBreakReactor reactor) reactors.Add(reactor);
+        // foreach (Transform c in t) Collect(c, rules, renderers, colliders, lights);
+        foreach (Transform c in t) Collect(c, rules, renderers, colliders, lights, reactors);
     }
 
     // 조각 모델 짝: 물체 뿌리부터 3단계 아래까지 이름(복사 꼬리 " (n)" 뺌)이 같은 첫 노드.

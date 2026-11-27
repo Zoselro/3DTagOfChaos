@@ -72,6 +72,7 @@ public class Cauldron : MonoBehaviour
     private void Update()
     {
         if (!localInside || !RoomState.IsInRoom()) return;
+        if (!LobbyGate.RoomArrivedNow()) return; // Request1127 6부 G9: 혼자 먼저 온 동안은 신청하지 않는다(횟수도 세지 않음)
         if (!RoomState.IsRoomFull())
         {
             tries = 0;       // 정원이 다시 차면 처음부터 자동 신청

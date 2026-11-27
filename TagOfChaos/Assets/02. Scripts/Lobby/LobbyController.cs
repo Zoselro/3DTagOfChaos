@@ -12,7 +12,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
     // 새 빌드를 만들 때마다 Player Settings의 Version을 올린다. 예전 수동 번호의 마지막 값은 "6"이었다.
     private static string GameVersion => Application.version; // 빌드가 바뀌면 올려서 이전 버전 클라이언트와 매치메이킹이 섞이지 않게 함(2: 채팅·들기 RPC 서명 변경, AuditFixPlan.md P4 / 3: 대기실 문 이벤트·다시 생김 알림, Request1009Plan.md §22 / 4: 마녀 연출 시각표, §23 / 5: 마녀 도착 3테이크·3배, §24 / 6: 게임 구성 개편, §25)
 
-    [SerializeField] private TMP_InputField userIdInput;
+    // [SerializeField] private TMP_InputField userIdInput; // Request1127 6부 G2: 닉네임 칸 없앰(Steam 프로필 이름 / Photon 자동 이름)
     [SerializeField] private TMP_InputField roomNameInput;
     [SerializeField] private TMP_Text feedbackText;
     [SerializeField] private Transform roomListContent;
@@ -22,7 +22,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
     [Header("Room Settings (Request1009Plan.md §25.5 A)")]
     [SerializeField] private RoomSettingField playersField;
     [UnityEngine.Serialization.FormerlySerializedAs("timeLimitField")]
-    [SerializeField] private RoomSettingField spyCountField;
+    // [SerializeField] private RoomSettingField spyCountField; // Request1127 6부 G2: 스파이 칸 없앰(늘 1명, §99.4)
 
     // 서버 지역(EscapeVisualPlan.md §1.1, 2026-10-03 다시 살림 — Request1003Plan.md §1). 방은 한 지역 서버 안에만 있으므로
     // 지역을 고르지 않고 접속하면 PC마다 핑이 좋은 지역에 따로 붙어 서로의 방이 보이지 않는다 — 늘 고른 지역으로 접속한다.
@@ -34,7 +34,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
 
     [Header("Feedback Messages (set in inspector)")] // 코드에 한글을 넣지 않는 프로젝트 규칙 — 표시 문구는 프리팹에서 입력
     [SerializeField] private string enterRoomNameMessage = "Enter a room name.";
-    [SerializeField] private string enterUserIdMessage = "Enter a user ID.";
+    // [SerializeField] private string enterUserIdMessage = "Enter a user ID."; // Request1127 6부 G2: 닉네임 칸이 없어 쓰지 않는다
     [SerializeField] private string roomNameExistsMessage = "A room with this name already exists.";
     [SerializeField] private string noRoomAvailableMessage = "No room is available to join.";
     [SerializeField] private string cannotJoinRoomMessage = "Cannot join this room.";
@@ -89,7 +89,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
         PhotonNetwork.AutomaticallySyncScene = true;
         PhotonNetwork.GameVersion = GameVersion;
         // 마녀 타이머 줄은 없앴다(§79 — 10분 고정, RoomState.WitchTimerMinutes)
-        if (spyCountField != null) spyCountField.gameObject.SetActive(false); // §99.4 스파이는 늘 1명 — 고르는 칸을 숨긴다
+        // if (spyCountField != null) spyCountField.gameObject.SetActive(false); // §99.4 스파이는 늘 1명 — 고르는 칸을 숨긴다
         // §109 S1 방 목록 휠 스크롤이 느렸다(유니티 기본 1) — 설정 창과 같은 빠르기로
         ScrollRect roomScroll = roomListContent != null ? roomListContent.GetComponentInParent<ScrollRect>(true) : null;
         if (roomScroll != null) ScrollSensitivityApplier.Apply(roomScroll, new FixedScrollSpeed(UiScrollTuning.RoomList));
@@ -101,8 +101,9 @@ public class LobbyController : MonoBehaviourPunCallbacks
     private void Start()
     {
         // userIdInput.text = !string.IsNullOrEmpty(PhotonNetwork.NickName) ? PhotonNetwork.NickName : "Player" + Random.Range(1000, 10000);
-        string nick = Net.Lobby.Nickname;
-        userIdInput.text = !string.IsNullOrEmpty(nick) ? nick : "Player" + Random.Range(1000, 10000); // 기본값, 직접 수정 가능
+        // string nick = Net.Lobby.Nickname;
+        // userIdInput.text = !string.IsNullOrEmpty(nick) ? nick : "Player" + Random.Range(1000, 10000); // 기본값, 직접 수정 가능
+        LobbyNickname.Apply(); // Request1127 6부 G2
         if (LobbyKick.ConsumeKickedNotice()) ShowError(kickedMessage); // 대기실에서 강퇴되어 돌아왔다
 
         if (!HasRegions)
@@ -350,16 +351,24 @@ public class LobbyController : MonoBehaviourPunCallbacks
         Net.Lobby.JoinRoom(roomName); // §115 S3: Photon은 방 이름, Steam은 로비 번호
     }
 
+    // 예전(입력칸)
+    // private bool TryApplyNickname()
+    // {
+    //     string nickname = userIdInput.text.Trim();
+    //     if (string.IsNullOrEmpty(nickname))
+    //     {
+    //         ShowError(enterUserIdMessage);
+    //         return false;
+    //     }
+    //     // PhotonNetwork.NickName = nickname;
+    //     Net.Lobby.Nickname = nickname; // §115 S3
+    //     return true;
+    // }
+
+    // Request1127 6부 G2: 입력칸 없이 방식별 이름(Steam 프로필 / Photon·Local 자동 이름)
     private bool TryApplyNickname()
     {
-        string nickname = userIdInput.text.Trim();
-        if (string.IsNullOrEmpty(nickname))
-        {
-            ShowError(enterUserIdMessage);
-            return false;
-        }
-        // PhotonNetwork.NickName = nickname;
-        Net.Lobby.Nickname = nickname; // §115 S3
+        LobbyNickname.Apply();
         return true;
     }
 

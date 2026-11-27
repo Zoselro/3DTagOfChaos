@@ -19,6 +19,7 @@ public static class NetEventCodes
     public const byte EntitySync = 18; // Request1009Plan.md §115 S4b — 캐릭터 위치·상태 묶음(NetSyncLoop, 바이너리·Unreliable — NetEventListener로 받지 않는다)
     public const byte EntitySpawn = 19;   // Request1009Plan.md §115 S4c — 개체 생성(번호·주인·프리팹·위치·회전·씬, NetSpawner — 예전 PhotonNetwork.Instantiate)
     public const byte EntityDespawn = 20; // Request1009Plan.md §115 S4c — 개체 삭제(번호, 주인·방장만 — 예전 PhotonNetwork.Destroy)
+    public const byte ReturnToLobbyRequest = 22; // Request1127 6부 G9 — 결과 화면에서 방 주인(또는 카운트다운이 끝난 사람)이 진행 방장에게 대기실 이동을 요청(내용: 카운트다운 끝 bool)
     public const byte ArrivalHint = 21; // Request1127 5부 — 참가자끼리 직접 보내는 "나 이 씬에 들어왔다"(씬 이름만, 화면 표시 전용 — 권한 판단에 쓰지 않는다)
     // 13(LobbyDoorState, 괴물 대기실 대기 중 문 공유)은 대기를 없애며 지웠다(§38). 비워 둔다.
     // 199는 감싸는 층(Request1009Plan.md §115)의 Photon 봉투 번호(PhotonBackend.EnvelopeCode)다. 쓰지 않는다. 200 이상은 PUN 내부용.

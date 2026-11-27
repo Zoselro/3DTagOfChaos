@@ -1,6 +1,7 @@
 using System.Reflection;
 using Photon.Pun;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace TagOfChaos.Networking
 {
@@ -21,6 +22,8 @@ namespace TagOfChaos.Networking
         private AsyncOperation rescued;  // 되살린 옛 로드
         private bool holdingQueue;
         private float holdingSince;
+        private string awayFrom;        // Request1127 6부 G9: 먼저 떠날 때의 curScn
+        private AsyncOperation awayOp;  // 나만 여는 로드(PUN LoadLevel을 쓰지 않는다 — 방장이면 curScn을 바꿔 모두를 옮긴다)
 
         public int Recoveries { get; private set; }
         public int Holds { get; private set; }
@@ -42,6 +45,7 @@ namespace TagOfChaos.Networking
             get
             {
                 if (newest != null && !newest.isDone) return true; // PUN이 참조를 버린 새 로드도 진행 중이면 바쁘다(V-05)
+                if (awayOp != null && !awayOp.isDone) return true; // Request1127 6부 G9
                 if (OperationField == null)
                 {
                     float p = PhotonNetwork.LevelLoadingProgress;
@@ -56,7 +60,7 @@ namespace TagOfChaos.Networking
         {
             get
             {
-                AsyncOperation op = newest != null && !newest.isDone ? newest : Current;
+                AsyncOperation op = awayOp != null && !awayOp.isDone ? awayOp : newest != null && !newest.isDone ? newest : Current;
                 return op != null ? Mathf.Clamp01(op.progress / 0.9f) : 0f;
             }
         }
@@ -73,7 +77,33 @@ namespace TagOfChaos.Networking
         public void LoadForRoom(string sceneName)
         {
             PhotonNetwork.OpRemoveCompleteCache();
+            // Request1127 6부 G9: 이미 그 씬이면(먼저 대기실에 와 있던 방장) 다시 불러오지 않고 curScn만 쓴다 — 다른 사람은 PUN 자동 동기화로 따라온다
+            if (sceneName == SceneManager.GetActiveScene().name && !IsLoading && PhotonNetwork.CurrentRoom != null)
+            {
+                awayFrom = null;
+                PhotonNetwork.CurrentRoom.SetCustomProperties(new ExitGames.Client.Photon.Hashtable { { RoomSceneKey, sceneName } });
+                return;
+            }
             LoadLocal(sceneName);
+        }
+
+        public bool IsAway
+        {
+            get
+            {
+                if (awayFrom == null) return false;
+                if (RoomScene == awayFrom) return true;
+                awayFrom = null; // 방의 씬이 바뀌었다 — 먼저 감 끝
+                return false;
+            }
+        }
+
+        public void LoadAway(string sceneName)
+        {
+            if (string.IsNullOrEmpty(sceneName) || sceneName == SceneManager.GetActiveScene().name || IsLoading) return;
+            awayFrom = RoomScene;
+            Application.backgroundLoadingPriority = ThreadPriority.High;
+            awayOp = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
         }
 
         // Request1127: 예전 게임 코드(LobbyController — 인원이 1명이면 LoadLevel, 나머지는 PUN 자동 동기화)와 같은 결과.

@@ -101,9 +101,10 @@ public static class HobButterIsland
         int cleared = witch != null ? ClearWitchPath(scene, map, witch.position) : 0;
         // 재료 제단(§100.18)
         string altar = MaterialAltarSetup.Place(scene, "HeavenOfBakery");
+        string mouth = HobRampMouth.Open(scene); // Request1127 6부 G6: 이 섬 경사로가 본섬에 닿는 입구의 울타리 충돌을 연다
         string nav = "decoy " + DecoyNavMeshBaker.BakeScene(scene) + " | giant " + GiantNavMeshBaker.BakeScene(scene, null);
         EditorSceneManager.MarkSceneDirty(scene);
-        return $"[ButterIsland] slot {slot.position}, witch path cleared {cleared}, cannons +{guns}, tiles {tiles}, props {props}, {markers}, {layout}, {skin}, {altar} | {building} | {nav}";
+        return $"[ButterIsland] slot {slot.position}, witch path cleared {cleared}, cannons +{guns}, tiles {tiles}, props {props}, {markers}, {layout}, {skin}, {altar} | {building} | {mouth} | {nav}";
     }
 
     // 마녀가 걸어오는 길(새 방향) 위의 먼 배경 소품(구름 등)을 길 밖으로 비켜 놓는다(맵 가운데 둘레로 15°씩 돌림)

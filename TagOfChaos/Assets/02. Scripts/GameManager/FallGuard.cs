@@ -33,7 +33,7 @@ public class FallGuard : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (respawnable == null || !respawnable.IsLocallyControlled) return;
+        if (respawnable == null || !respawnable.IsLocallyControlled || !respawnable.CanRespawn) return; // Request1127 6부 G8
         if (transform.position.y < GameSettings.Current.FallRespawnHeight) TryRespawn(respawnable);
         else if (fellAt >= 0f && Time.time - fellAt >= FellConfirmSeconds && !(respawnable is HideOrSeekPlayer c && c.IsBroken)) TryRespawn(respawnable); // 붙잡힌 채 확정이 오지 않으면 되돌림(VoidKillZone이 더 높이 있을 때)
     }
@@ -41,7 +41,8 @@ public class FallGuard : MonoBehaviour
     // VoidKillZone도 이 경로를 쓴다 — 쿨다운을 캐릭터 단위로 공유한다.
     public static void TryRespawn(IRespawnable target)
     {
-        if (target == null || !target.IsLocallyControlled) return;
+        // if (target == null || !target.IsLocallyControlled) return;
+        if (target == null || !target.IsLocallyControlled || !target.CanRespawn) return; // Request1127 6부 G8: 죽은 술래는 되돌리지 않는다
 
         var component = target as Component;
         var guard = component != null ? component.GetComponent<FallGuard>() : null;

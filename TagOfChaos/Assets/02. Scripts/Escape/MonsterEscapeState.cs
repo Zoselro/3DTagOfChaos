@@ -69,6 +69,13 @@ public class MonsterEscapeState : NetBehaviour /* §115 S7: 예전 MonoBehaviour
         foreach (Renderer r in body) r.enabled = false; // 모든 화면에서 사라진다
         foreach (Collider c in GetComponentsInChildren<Collider>(true)) c.enabled = false; // 보이지 않는 몸에 막히지 않게
         monster.enabled = false;
+        // Request1127 6부 G8: 충돌체가 꺼진 몸이 중력으로 땅을 뚫고 떨어지면 FallGuard가 스폰으로 되돌리며 소리를 반복했다 — 몸을 멈춘다(모든 화면)
+        Rigidbody physicsBody = GetComponent<Rigidbody>();
+        if (physicsBody != null)
+        {
+            if (!physicsBody.isKinematic) physicsBody.linearVelocity = Vector3.zero;
+            physicsBody.isKinematic = true;
+        }
         if (cause == (int)DeathCause.Giant && monster.View.IsMine) EnterSpectator();
     }
 }

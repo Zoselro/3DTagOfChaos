@@ -167,6 +167,7 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
     // 외부에서 "이 인스턴스가 내 캐릭터인지" 판별할 수단 (GameManager의 채팅 이동잠금이 참조)
     public bool IsMine => pv != null && pv.IsMine;
     public bool IsLocallyControlled => IsMine;
+    public bool CanRespawn => true; // Request1127 6부 G8: 쿠키는 예전 규칙 그대로(부서짐·허공 낙하는 FallGuard 안의 분기)
 
     // IGameCharacter — 관전·카메라가 캐릭터 종류를 몰라도 되도록 하는 공통 계약(research.md §12 E1).
     public CharacterRole Role => CharacterRole.Cookie;

@@ -169,6 +169,7 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
         }
         else if (netEvent.Code == NetEventCodes.RoomSettingsRequest)
         {
+            if (!LobbyGate.RoomArrivedNow()) return; // Request1127 6부 G9: 방 전체가 대기실에 온 뒤에만
             RoomSettingsAuthority.HandleRequest(netEvent.Sender, netEvent.Data);
         }
     }

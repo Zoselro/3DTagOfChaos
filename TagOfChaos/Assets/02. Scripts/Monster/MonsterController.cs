@@ -124,6 +124,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     public float CameraTargetHeight => eyeSocket != null ? eyeSocket.position.y - transform.position.y : cameraTargetHeight;
     public float CameraDistance => cameraDistance;
     public bool IsLocallyControlled => pv != null && pv.IsMine;
+    public bool CanRespawn => enabled; // Request1127 6부 G8: 죽으면 MonsterEscapeState가 enabled=false
 
     // IGameCharacter — 관전·카메라가 캐릭터 종류를 몰라도 되도록 하는 공통 계약(research.md §12 E1).
     public CharacterRole Role => CharacterRole.Monster;

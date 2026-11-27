@@ -13,4 +13,7 @@ public interface IRespawnable
     // Request1009Plan §99.2 HeavenOfBakery 허공: 되돌리지 않고 이 자리(순간이동되던 높이)에 붙잡아 둔다 — 방장이 부서짐을 확정하면 거기서 부서진다.
     // 쿠키만 붙잡고, 괴물은 아무것도 하지 않는다(괴물은 떨어져도 부서지지 않는다).
     void HoldForFallBreak(Vector3 at);
+
+    // Request1127 6부 G8: 지금 되돌릴 수 있는 캐릭터인가 — 죽어서 관전 중인 술래는 false(되돌리지도, 소리 내지도 않는다)
+    bool CanRespawn { get; }
 }

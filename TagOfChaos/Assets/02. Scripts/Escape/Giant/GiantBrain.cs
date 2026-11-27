@@ -164,6 +164,9 @@ public class GiantBrain : MonoBehaviour
         if (!TryGoal(aim, out Vector3 goal, out float faceYaw)) return;
         if (!ReachableOnFoot(pose.Position, goal))
         {
+            // Request1127 6부 G7: 부서지는 물체 구역(부순 비닐하우스 등) 안의 대상은 구역 가장자리까지 걸어간다 — 바로 순간이동하지 않는다
+            if (TryWalkToZoneEdge(now, pose, t)) return;
+            Debug.Log($"[Giant] Unreachable goal {goal} for target {t} (path {(path != null ? path.status.ToString() : "-")}, outdoors {outdoors}, zone {(GiantWarpGuard.ZoneOf(t, Units)?.Root.name ?? "-")}).");
             if (state.WarpAt <= 0 || now >= state.WarpAt + GiantRules.WarpSeconds + WarpCooldown) StartWarp(now, pose, goal, t);
             return;
         }
@@ -527,6 +530,26 @@ public class GiantBrain : MonoBehaviour
         state.MoveAt = now;
         state.Yaw = yaw;
         if (commit) Commit();
+    }
+
+    // Request1127 6부 G7: 대상이 부서지는 물체 구역 안이면(같은 층) 구역 둘레의 걸어갈 수 있는 점으로 걷는다. 걸었으면 true.
+    private bool TryWalkToZoneEdge(double now, GiantState.Pose pose, Vector3 target)
+    {
+        DestructibleUnit zone = GiantWarpGuard.ZoneOf(target, Units);
+        bool sameFloor = !GiantRules.OtherFloor(pose.Position.y, target.y);
+        if (zone == null || !sameFloor) return false;
+        foreach (Vector3 c in GiantWarpGuard.EdgeCandidates(zone.Zone, target))
+        {
+            if (!GiantNavMesh.Sample(c, 3f, out Vector3 edge) || GiantRules.OtherFloor(edge.y, target.y)) continue;
+            if (!ReachableOnFoot(pose.Position, edge)) continue;
+            if (GiantWarpGuard.ShouldWarp(false, sameFloor, true, true)) return false;
+            bool still = !state.Moves || pose.Speed <= 0f;
+            if (still && GiantRules.FlatDistance(pose.Position, edge) < 1f) { waitingNow = true; return true; } // 이미 가장자리 — 몸통 밟기를 기다린다
+            if (still || GiantRules.FlatDistance(state.End, edge) > RetargetDistance) Walk(now, pose, edge, GiantRules.YawTo(edge, target, state.Yaw));
+            Debug.Log($"[Giant] Target {target} is inside {zone.Root.name} — walking to its edge {edge} instead of warping.");
+            return true;
+        }
+        return false;
     }
 
     // 걸어서 못 가는 목표점으로: 지금 자리에서 가라앉고, 목표점 둘레 빈 거대 괴물 길에서 솟아오른다.

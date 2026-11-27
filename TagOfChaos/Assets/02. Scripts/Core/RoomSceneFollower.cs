@@ -106,7 +106,7 @@ public class RoomSceneFollower : MonoBehaviour // §115 S5: 예전 MonoBehaviour
     {
         string room = RoomScene();
         string active = SceneManager.GetActiveScene().name;
-        if (string.IsNullOrEmpty(room) || room == active || loading || !Net.Scenes.AutoFollow
+        if (string.IsNullOrEmpty(room) || room == active || loading || !Net.Scenes.AutoFollow || Net.Scenes.IsAway // Request1127 6부 G9: 먼저 간 사람
             || SceneSyncRules.TrustOwnLoad(ownLoadScene, active, now - ownLoadAt, OwnLoadTrustSeconds))
         {
             mismatchSince = -1f;

@@ -4,7 +4,7 @@ using UnityEngine;
 // 만든다)이 스스로 돈다 — 여기서는 위·아래 물 표면의 텍스처 위치만 천천히 흘리며 흔든다.
 // 물 재질은 공유 재질이라 값을 직접 바꾸지 않고(에디터에서 에셋 파일이 바뀐다, §23.9) 렌더러의 물 칸에만 MaterialPropertyBlock을 쓴다.
 // 화면에 보일 때만 갱신한다. 네트워크와 무관한 겉모습이라 화면마다 따로 흐른다.
-public sealed class FountainWater : MonoBehaviour
+public sealed class FountainWater : MonoBehaviour, IBreakReactor // Request1127 6부 G4: 부서지면 물 표면 흐름도 멈춘다
 {
     private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
     private static readonly int MainTexSt = Shader.PropertyToID("_MainTex_ST");
@@ -50,6 +50,9 @@ public sealed class FountainWater : MonoBehaviour
         block.SetVector(MainTexSt, new Vector4(scale.x, scale.y, o.x, o.y));
         body.SetPropertyBlock(block, waterMaterialIndex);
     }
+
+    // Request1127 6부 G4: 렌더러는 부서짐이 이미 숨긴다 — 여기서는 흐름 갱신만 멈춘다
+    public void SetBroken(bool broken) => enabled = !broken && block != null;
 
 #if UNITY_EDITOR
     public void EditorSetup(Renderer value, int index) { body = value; waterMaterialIndex = index; }

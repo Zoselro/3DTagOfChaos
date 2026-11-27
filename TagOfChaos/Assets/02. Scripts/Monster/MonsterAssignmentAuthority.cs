@@ -50,6 +50,7 @@ public class MonsterAssignmentAuthority : NetBehaviour /* §115 S7: 예전 MonoB
         int claimantActorNumber = netEvent.Sender > 0 ? netEvent.Sender
             : Net.Session.IsOffline && NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
         if (claimantActorNumber <= 0) return;
+        if (!LobbyGate.RoomArrivedNow()) return; // Request1127 6부 G9: 방 전체가 대기실에 오기 전(혼자 먼저 온 사람)의 신청은 받지 않는다
         // 정원 미달이면 거절한다 — 가마솥(클라이언트)도 거르지만, 정원이 찬 순간 누가 나가는 경합까지 마스터가 최종 거부한다(Bug-fix-plan.md §30.2 C).
         if (!RoomState.IsRoomFull())
         {

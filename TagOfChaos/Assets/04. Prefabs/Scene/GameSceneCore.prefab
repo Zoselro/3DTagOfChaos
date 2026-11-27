@@ -2643,8 +2643,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   bannerRoot: {fileID: 6908202525351844748}
   bannerText: {fileID: 2089220252958921154}
-  departureMessage: "\uAD34\uBB3C\uC774 \uB098\uAC14\uC2B5\uB2C8\uB2E4. {0}\uCD08
-    \uB4A4 \uB300\uAE30\uC2E4\uB85C \uB3CC\uC544\uAC11\uB2C8\uB2E4."
+  departureMessage: "\uC220\uB798\uAC00 \uB098\uAC14\uC2B5\uB2C8\uB2E4. {0}\uCD08\uB4A4\uC5D0
+    \uB300\uAE30\uC2E4\uB85C \uB3CC\uC544\uAC11\uB2C8\uB2E4."
 --- !u!225 &6347866481307113179
 CanvasGroup:
   m_ObjectHideFlags: 0

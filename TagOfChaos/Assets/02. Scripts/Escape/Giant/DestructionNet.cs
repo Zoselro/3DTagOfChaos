@@ -140,5 +140,6 @@ public class DestructionNet : MonoBehaviour
         foreach (Collider c in u.Colliders) if (c != null) c.enabled = !broken;
         foreach (Light l in u.Lights) if (l != null) l.enabled = !broken;
         if (u.GroundFills != null) foreach (IBrokenGroundFill f in u.GroundFills) if (Alive(f)) f.Show(broken);   // §102 비웠던 바닥을 채운다
+        if (u.Reactors != null) foreach (IBreakReactor r in u.Reactors) if (!(r is Object uo) || uo != null) r.SetBroken(broken); // Request1127 6부 G4 파티클·환경음·물 흐름
     }
 }

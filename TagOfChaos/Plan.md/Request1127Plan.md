@@ -2080,3 +2080,687 @@ public void FourPlayers_HostLoading_ThreeArrived()   // 사용자 질문: 방장
 2. 3~4명(가능하면): 진행 방장 PC가 가장 늦게 들어올 때 먼저 들어온 사람들이 **실제 도착 수**(예: 3/4)를 보는지.
 3. 준비 시간이 모두 도착한 뒤 시작되는지(진행 시점 변화 없음).
 4. 같은 맵으로 두 판 연속 해도 두 번째 판 시작 때 숫자가 미리 올라가 있지 않은지.
+
+---
+
+# 6부 — 플레이 피드백 10건 (2026-11-27)
+
+> 상태: **계획 — 승인 대기**. 승인 전에는 코드·씬을 바꾸지 않는다. 확인 질문은 §59.
+> 사용자 목록에 7번이 두 개라 이 문서에서는 1~10으로 다시 번호를 매겼다.
+> 사용자 7번 = **G7**(비닐하우스와 거대 괴물), 두 번째 7번 = **G8**(관전 중 순간이동 소리), 8번 = **G9**(로비로 이동 버튼), 9번 = **G10**(술래 이탈 문구).
+
+| # | 요청 | 원인(실제 코드) | 고칠 곳 |
+|---|---|---|---|
+| G1 | 술래방 문이 술래에게만 열려 보임 | `MonsterRoomDoor`가 "지나갈 수 있는 사람(본인 술래)" 화면에서만 문 렌더러를 끈다 | 모습(열림)과 막힘(통과)을 나눈다 |
+| G2 | 로비 닉네임·스파이 칸 없애고 목록 넓히기 | 칸은 씬에 그대로 있고, 스파이 칸은 실행 중에만 숨겨 빈자리가 남는다 | 씬에서 지우고, 보이는 줄만 쌓는 배치 + 목록 늘리기 |
+| G3 | 껌 수류탄 맞은 술래가 희미함 | 발 덩어리는 회색 표준 재질(색 없음). 껌 줄 굵기는 술래 키(6.5 m)와 상관없이 2~12 cm | 키에 맞춘 크기·굵기 + 진한 껌 재질 + 몸 보라 빛 |
+| G4 | 놀이공원 분수를 부숴도 물 파티클이 계속 나옴 | 부서짐이 메시 렌더러·충돌체·조명만 끈다(파티클·환경음·물 흐름은 모름) | 부서짐에 반응하는 부품을 모아 함께 끈다 |
+| G5 | HOB 밀농장 재료 건물 계단에서 발이 묻힘 | 입구 계단 충돌이 얇은 상자(`P93_SolidFill`) 층층 쌓기 + 줄인 충돌 메시 — 보이는 디딤판보다 낮은 곳이 있다 | 계단 모양에 맞춘 경사 충돌체로 교체 |
+| G6 | HOB 2층→1층 나선 계단에서 아무것도 없는데 막힘 | (후보) 버터 섬 본관 `B5_HeavenOfBakery`의 계단 충돌이 상자 두 개 — 안쪽 벽 상자 `COL_BOX_HeavenOfBakery_StairsRail`이 계단 높이 전체(50.7~58.1 m)·전 길이를 막는다 | 실제 난간 있는 곳만 막고 계단은 맞춘 경사로 |
+| G7 | 부순 비닐하우스 안으로 가면 거대 괴물이 길을 잘못 보고 순간이동 | 거대 괴물이 "걸어서 못 감"으로 판단하면 바로 마법진 이동(`StartWarp`) — 원인 후보 §56.3 | 재현 시험으로 원인 확정 → 이동 판단 보강 |
+| G8 | 괴물에게 죽은 술래의 관전 중 순간이동 소리 반복 | 죽은 술래는 충돌체를 끄지만 **몸(Rigidbody)은 중력으로 계속 떨어진다** → `FallGuard`가 스폰으로 되돌리며 `SoundId.Respawn`을 낸다 → 다시 떨어짐 반복 | 죽으면 몸을 멈추고 되돌리기 대상에서 뺀다 |
+| G9 | 결과 화면에서 방장이 "로비로 이동"을 누르면 바로 이동 | 버튼이 진행 방장(`Net.Session.IsHost`)에게만 듣는다. 방을 만든 사람이 술래라 진행 방장이 아니면 12초를 기다린다 | 방 주인 → 진행 방장에게 요청(기존 시작 요청과 같은 방식) |
+| G10 | "술래가 나갔습니다. 5초뒤에 대기실로 돌아갑니다." + 5·4·3·2·1 | 배너가 받는 순간 한 번만 글을 쓴다(고정 숫자), 문구는 "괴물이 나갔습니다" | 남은 시간으로 매초 숫자 갱신 + 문구 교체 |
+
+## 50. 공통 설계 원칙
+
+- **객체지향 4특성**:
+  - 캡슐화: 판단은 순수 규칙 클래스(시험 가능)에 두고, MonoBehaviour는 화면·물리만 맡는다.
+  - 추상화: 새 기능은 인터페이스 뒤에 둔다(`IBreakReactor`, `INicknameSource`, `ICountdownSource` 등).
+  - 상속: 기존 `NetBehaviour`·`MessageHandler<T>`를 상속해 쓴다.
+  - 다형성: 같은 자리에 구현을 바꿔 끼운다(Photon/Steam, 파티클/소리/물 흐름).
+- **스위치(Photon ↔ Steam)**:
+  - 네트워크가 닿는 곳(G9 요청, G10 시각, G1 단계, G8 사망 값)은 감싸는 층(`Net.Session`·`Net.State`·`Net.Clock`·`NetEvents`)만 쓴다. 그래서 두 방식에서 같은 코드다.
+  - 나머지(G3~G7)는 각 화면의 겉모습·물리라 방식과 무관하다.
+- **최적화**:
+  - 매 프레임 할당 없음. 화면 글은 값이 바뀔 때만 쓴다.
+  - 부서짐 반응은 부서지는 순간 한 번만 한다.
+- **규칙**: 지우지 않고 주석. 씬 수정 전 백업(`Temp/r1127_backup/part6/`). Play Mode 중에는 수정하지 않는다.
+
+## 51. G1 — 술래방 문: 열리면 모두에게 열린 모습
+
+**지금** (`Escape/MonsterRoomDoor.cs`):
+
+```csharp
+bool open = GamePhaseState.Current != GamePhase.Prepare && GamePhaseState.Current != GamePhase.Lobby;
+bool passable = open && LocalMonster() != null;
+if (door.enabled == passable) door.enabled = !passable;
+if (look != null) look.enabled = !passable;   // ← 모습도 "지나갈 수 있는 사람"만 열린다
+```
+
+**설계**: 모습(누구에게나 같은 단계 정보)과 막힘(내 캐릭터가 지나갈 수 있나)을 나눈다. 판단은 순수 규칙으로 뺀다.
+
+```csharp
+// Escape/MonsterRoomDoorRules.cs (새 파일 — 순수, 시험 가능)
+public static class MonsterRoomDoorRules
+{
+    // 준비 시간이 끝나면 문이 열린다(모두에게 같은 모습)
+    public static bool IsOpen(GamePhase phase) => phase != GamePhase.Prepare && phase != GamePhase.Lobby;
+
+    // 내 화면에서 문 충돌체를 끌지: 열렸고 내 캐릭터가 술래일 때만(쿠키는 열린 문에도 막힌다 — §59 Q1)
+    public static bool PassableForMe(bool open, bool localIsMonster) => open && localIsMonster;
+}
+
+// Escape/MonsterRoomDoor.cs — Update 안
+bool open = MonsterRoomDoorRules.IsOpen(GamePhaseState.Current);
+bool passable = MonsterRoomDoorRules.PassableForMe(open, LocalMonster() != null);
+if (door.enabled == passable) door.enabled = !passable;
+// if (look != null) look.enabled = !passable;
+if (look != null && look.enabled == open) look.enabled = !open; // Request1127 6부: 열린 모습은 모두에게
+```
+
+- 쿠키가 들어가면 기존 `MonsterRoomGuard`가 0.5초 뒤 밖으로 내보내는 동작은 그대로다.
+- **스위치**: `GamePhaseState`는 공유 상태에서 읽는다. 두 방식 같음.
+- **시험**: `MonsterRoomDoorRules` 단계별 표 시험. Play Mode에서 쿠키 화면 문 렌더러가 사냥 단계에 꺼지는지 확인.
+
+## 52. G2 — 로비: 닉네임·스파이 칸 제거 + 목록 넓히기 (Steam 기준)
+
+**실제 배치** (`LobbyScene` / `LobbyUICanvas/LobbyPanel`, 780×880):
+
+| 칸 | 위치(위 기준) | 크기 |
+|---|---|---|
+| `UserIdInput` (닉네임) | y −78 | 410×62 — 오른쪽에 `RandomJoinButton` |
+| `RoomNameInput` | y −150 | 640×60 |
+| `FeedbackText` / `Divider` | −214 / −236 | |
+| `RoomSettings`: `Row_Players`·`Row_SpyCount`·`Row_Region` | −276, 줄 간격 52 | 3줄(154) |
+| `RoomListScrollView` | 위 끝 −440, 아래 끝 +118 | |
+
+- `Row_SpyCount`: `LobbyController.Awake`가 실행 중에 숨긴다(§99.4). 그래서 빈 줄이 남는다.
+- `Row_Region`: Steam에서 `Start`가 숨긴다. 이것도 빈 줄이 남는다.
+
+**바뀐 배치(Steam 화면)**:
+- `RoomNameInput`이 닉네임 자리(1줄, 410 폭, `RandomJoinButton` 왼쪽)로 올라간다.
+- 아래 칸들이 72(한 줄) + 52(스파이 줄) = 124 올라간다.
+- Steam은 지역 줄도 없으므로 52 더 올라간다.
+- 방 목록 위 끝: −440 → **−264** (176 넓어짐). Photon 개발 화면은 지역 줄이 남아 −316이다.
+
+**설계**:
+1. **씬**: `UserIdInput`과 `Row_SpyCount` 오브젝트를 지운다. 사용자 요청이고, 씬은 백업한다.
+2. **닉네임 출처를 추상화**: 입력칸 없이 방식마다 이름을 정한다.
+
+```csharp
+// Lobby/LobbyNickname.cs (새 파일)
+public interface INicknameSource { string Resolve(); }
+
+// Steam: 프로필 이름(백엔드가 이미 안다 — SteamBackend.Nickname = SteamFriends.GetPersonaName())
+public sealed class BackendNickname : INicknameSource
+{
+    public string Resolve() => Net.Lobby.Nickname;
+}
+
+// Photon·Local(개발): 저장된 이름, 없으면 Player####(지금 기본값과 같은 규칙)를 만들어 저장
+public sealed class GeneratedNickname : INicknameSource
+{
+    private const string Key = "TagOfChaos.Nickname";
+    public string Resolve()
+    {
+        string saved = PlayerPrefs.GetString(Key, string.Empty);
+        if (string.IsNullOrEmpty(saved)) { saved = "Player" + UnityEngine.Random.Range(1000, 10000); PlayerPrefs.SetString(Key, saved); }
+        return saved;
+    }
+}
+
+public static class LobbyNickname
+{
+    // 백엔드가 이름을 주면(Steam) 그것, 아니면 만든 이름 — 구체 타입 검사 없이 값으로 고른다
+    public static INicknameSource For(string backendName) =>
+        string.IsNullOrEmpty(backendName) ? (INicknameSource)new GeneratedNickname() : new BackendNickname();
+
+    public static void Apply()
+    {
+        string name = For(Net.Lobby.Nickname).Resolve();
+        Net.Lobby.Nickname = name; // Steam은 setter가 무시(프로필 이름 유지), Photon은 PhotonNetwork.NickName
+    }
+}
+
+// Lobby/LobbyController.cs
+// [SerializeField] private TMP_InputField userIdInput;   // Request1127 6부: 닉네임 칸 없앰(Steam 프로필 이름)
+// [SerializeField] private RoomSettingField spyCountField; // Request1127 6부: 스파이 칸 없앰(늘 1명)
+private bool TryApplyNickname()
+{
+    // string nickname = userIdInput.text.Trim(); ... (예전 몸통 주석)
+    LobbyNickname.Apply();
+    return true;
+}
+```
+
+3. **보이는 줄만 쌓는 배치**: `LobbyPanelStack`이 위에서부터 켜진 줄만 차례로 놓고, 남은 높이를 방 목록에 준다. 방식마다 숨는 줄이 달라도(Photon 지역 줄) 저절로 맞는다.
+
+```csharp
+// Lobby/LobbyPanelStack.cs (새 파일, LobbyPanel에 붙임)
+public sealed class LobbyPanelStack : MonoBehaviour
+{
+    [SerializeField] private RectTransform[] rows = new RectTransform[0]; // 위→아래 순서(RoomNameInput, FeedbackText, Divider, Row_Players, Row_Region …)
+    [SerializeField] private float top = 48f, gap = 10f, listGap = 16f;
+    [SerializeField] private RectTransform roomList;                       // RoomListScrollView(위·아래 늘어남)
+
+    private void Start() => Apply();                 // Steam이 지역 줄을 숨긴 뒤(LobbyController.Start) 한 번
+    public void Apply()
+    {
+        float y = -top;
+        foreach (RectTransform row in rows)
+        {
+            if (row == null || !row.gameObject.activeInHierarchy) continue;
+            row.anchoredPosition = new Vector2(row.anchoredPosition.x, y);
+            y -= row.rect.height + gap;
+        }
+        if (roomList != null) roomList.offsetMax = new Vector2(roomList.offsetMax.x, y - listGap);
+    }
+}
+```
+
+- `RoomSettings` 안의 줄도 같은 부품으로 쌓는다(중첩 한 번).
+- 에디터 화면도 맞추기 위해 같은 `Apply`를 에디터 메뉴에서 한 번 돌려 씬에 저장한다.
+- `LobbyController.Start`가 지역 줄을 숨긴 다음 `Apply`가 돌도록 `[DefaultExecutionOrder(100)]`을 붙인다.
+
+## 53. G3 — 껌 수류탄 맞은 술래를 진하게
+
+**실제 값**:
+- 술래 `MonsterPlayer.prefab`: 루트 크기 3.14, 키 **6.47 m**.
+- 발 덩어리 `SK_GumStuck`: 표준 셰이더, 색 **흰색(1,1,1)**. 코드의 `GumColor`(보라)는 모델에 칠해지지 않는다. 지름은 0.35 × 3.14 ≈ 1.1 m.
+- 껌 줄: `Mathf.Lerp(0.02f, 0.12f, k)` — 키와 무관하게 2~12 cm라, 6.5 m 술래에게는 실처럼 보인다.
+
+**설계** — 크기 규칙을 값 객체로 빼고(시험 가능), 재질은 한 번만 만든다.
+
+```csharp
+// Escape/GumStuckStyle.cs (새 파일 — 순수)
+public readonly struct GumStuckStyle
+{
+    public readonly float GooDiameter, GooHeight, StrandMin, StrandMax;
+    private GumStuckStyle(float d, float h, float min, float max) { GooDiameter = d; GooHeight = h; StrandMin = min; StrandMax = max; }
+
+    // 캐릭터 키(m)에 비례: 술래 6.5 m → 덩어리 지름 1.6 m·높이 1.1 m(정강이까지), 줄 0.12~0.5 m
+    public static GumStuckStyle ForHeight(float height)
+    {
+        float h = Mathf.Max(1.5f, height);
+        return new GumStuckStyle(h * 0.25f, h * 0.17f, h * 0.018f, h * 0.075f);
+    }
+}
+
+// Escape/GumTrapPresenter.cs
+private static Material gumMaterial; // 진한 껌(보라 + 약한 발광) — 한 번만 만든다
+private static Material GumMaterial()
+{
+    if (gumMaterial != null) return gumMaterial;
+    gumMaterial = new Material(Shader.Find("Standard")) { color = GumColor };
+    gumMaterial.EnableKeyword("_EMISSION");
+    gumMaterial.SetColor("_EmissionColor", GumColor * 0.45f);
+    gumMaterial.SetFloat("_Glossiness", 0.85f); // 젖은 껌처럼 반짝임
+    return gumMaterial;
+}
+// CreateGoo: 모델 렌더러에 GumMaterial()을 씌우고, 크기는 GumStuckStyle.ForHeight(CharacterHeight(c))로
+// Strand: 굵기 Lerp(style.StrandMin, style.StrandMax, k)
+```
+
+**몸 보라 빛**: 맞은 동안 술래 몸 렌더러에 보라 테두리 빛을 3.5초 동안 줄여 가며 준다. `MaterialPropertyBlock`을 써서 공유 재질은 건드리지 않는다.
+
+```csharp
+// Escape/GumBodyTint.cs (새 파일) — 캐릭터마다 1개, 끝나면 블록을 비운다
+public sealed class GumBodyTint
+{
+    private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
+    private readonly Renderer[] renderers;
+    private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+    public GumBodyTint(IGameCharacter c) => renderers = c.gameObject.GetComponentsInChildren<Renderer>();
+    public void Set(float k)   // k = GumTrapRules.StickAmount (1 → 0)
+    {
+        Color glow = GumTrapPresenter.GumColor * (0.6f * k);
+        foreach (Renderer r in renderers) { r.GetPropertyBlock(block); block.SetColor(EmissionId, glow); r.SetPropertyBlock(block); }
+    }
+    public void Clear() { foreach (Renderer r in renderers) r.SetPropertyBlock(null); }
+}
+```
+
+- 모든 화면에서 보인다. 맞은 상태(`State.Slows`)는 방장이 복제하므로 두 방식 같다.
+- 술래 셰이더가 `_EmissionColor`를 모르면 `_Color` 곱하기로 대신한다. 구현 때 실제 셰이더를 확인한다.
+- **시험**: `GumStuckStyle` 비례 시험. Play Mode에서 술래를 맞혀 크기·색을 화면으로 확인하고 사진을 보낸다.
+
+## 54. G4 — 부서지면 파티클·환경음·물 흐름도 멈춤
+
+**실제 코드**:
+- `DestructibleCatalog.Collect`는 `MeshRenderer`·`SkinnedMeshRenderer`·충돌체·조명만 모은다.
+- `DestructionNet.SetBroken`도 그것만 끈다.
+- 분수 `MO_Fountain.prefab`에는 파티클 5개, `AmbientEmitter`(물소리), `FountainWater`(물 표면 흐름)가 있다. 부숴도 그대로 돈다.
+
+**설계** — "부서짐에 반응하는 것"을 인터페이스로 묶는다. 파티클처럼 남의 컴포넌트는 어댑터로 감싼다.
+
+```csharp
+// Escape/Giant/BreakReactors.cs (새 파일)
+public interface IBreakReactor { void SetBroken(bool broken); }
+
+// 파티클(유니티 컴포넌트라 직접 구현할 수 없다 — 어댑터)
+public sealed class ParticleBreakReactor : IBreakReactor
+{
+    private readonly ParticleSystem ps;
+    public ParticleBreakReactor(ParticleSystem ps) => this.ps = ps;
+    public void SetBroken(bool broken)
+    {
+        if (ps == null) return;
+        if (broken) ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); // 남은 물방울도 바로 지운다
+        else ps.Play(true);
+    }
+}
+
+// Audio/AmbientEmitter.cs : IBreakReactor — 부서지면 멈추고 다시 켜지지 않게
+public void SetBroken(bool broken) { silenced = broken; if (broken) Stop(); }
+// Update 첫 줄: if (silenced) return;
+
+// Environment/FountainWater.cs : IBreakReactor — 물 표면 흐름만 멈춤(렌더러는 이미 숨겨짐)
+public void SetBroken(bool broken) => enabled = !broken;
+
+// Escape/Giant/DestructibleCatalog.cs — Collect에서 함께 모은다(남기는 부분 아래는 지금처럼 건너뜀)
+foreach (ParticleSystem p in t.GetComponents<ParticleSystem>()) reactors.Add(new ParticleBreakReactor(p));
+foreach (MonoBehaviour m in t.GetComponents<MonoBehaviour>()) if (m is IBreakReactor r) reactors.Add(r);
+// DestructibleUnit: public IBreakReactor[] Reactors = new IBreakReactor[0];
+
+// Escape/Giant/DestructionNet.cs — SetBroken 끝에
+foreach (IBreakReactor r in u.Reactors) r?.SetBroken(broken);
+```
+
+- 분수만이 아니라 앞으로 파티클·환경음이 붙은 모든 부서지는 물체에 같이 적용된다.
+- 판이 바뀌어 되살릴 때(`ResetAll`)는 반대로 켠다.
+- **스위치**: 부서짐 상태(`DestructionState`)는 방장이 복제하고, 각 화면이 적용한다. 두 방식 같음.
+- **시험**: 가짜 반응기로 `SetBroken` 전달 시험. Play Mode 놀이공원에서 분수를 부순 뒤 파티클 수 0, 물소리 정지를 확인한다.
+
+## 55. G5·G6 — HOB 계단 충돌 맞추기
+
+**측정 (HOB 씬)**:
+
+- **G5 밀농장(`SubMap_Flour/Buildings/Building_Q3/HOB_BLD_WheatMill`)**:
+  - 입구 계단 충돌은 얇은 상자 `P93_SolidFill` 18개를 0.3~0.4 m씩 층층이 쌓은 것이다(§93-3에서 술래가 계단을 뚫고 지나가던 것을 막으려고 넣음).
+  - 그 위에 줄인 충돌 메시 `COL_…_Room`(7,873 정점)·`COL_…_Shell`이 겹친다.
+  - 보이는 메시와 충돌의 높이를 0.5 m 격자로 비교했더니 0.2 m 넘게 차이 나는 곳이 717곳이었다. 벽·지붕 포함이라 계단만 따로 다시 잰다.
+  - 그래서 디딤판 사이 또는 상자 모서리에서 발이 보이는 계단 속으로 묻힌다.
+- **G6 버터 섬 본관(`SubMap_Butter/Buildings/Building_Q5/B5_HeavenOfBakery`)**:
+  - 1층 50.7 m, 2층 57.1 m.
+  - 계단 충돌은 상자 `COL_BOX_HeavenOfBakery_Stairs` 1개(경계 x −6.1~−1.4, y 50.5~57.2)다.
+  - 안쪽 벽 상자 `COL_BOX_HeavenOfBakery_StairsRail`은 x −1.4~−1.1, **y 50.7~58.1, z 전 길이**다.
+  - 2층 바닥 끝 난간 `COL_BOX_HeavenOfBakery_11`(y 57.1~58.2)도 있다.
+  - 보이는 계단 메시(`B5_HeavenOfBakery_Stairs`)가 돌아 내려오는 구간에서 이 "전 높이·전 길이 벽"이 보이지 않는 벽이 된다.
+  - 어느 건물인지는 §59 Q3로 확인한다.
+
+**설계** — 계단 충돌을 **보이는 디딤판 모서리를 잇는 경사면**으로 만든다. 계단에서 흔히 쓰는 방식으로, 묻히지 않고 덜컥거리지도 않는다. 에디터 도구로 만들고, 맵 빌더에 넣어 다시 만들어도 유지되게 한다.
+
+```csharp
+// Editor/Maps/StairCollisionFitter.cs (새 파일 — 에디터 전용)
+public static class StairCollisionFitter
+{
+    // 보이는 계단 메시를 위에서 격자로 쏘아 디딤판 높이를 모은 뒤, 계단 진행 방향으로 디딤판 앞 모서리를 잇는 띠(곧은 계단 = 상자 1개,
+    // 휘는 계단 = 짧은 상자 여러 개)를 만든다. 결과 충돌체는 "COL_FIT_<계단 이름>" 아래에 둔다.
+    public static GameObject Fit(MeshFilter stairs, Vector3 bottom, Vector3 top, int segments, float width) { … }
+
+    // 예전 근사 충돌체는 지우지 않고 끈다(이름 뒤 "_Old", enabled=false) — 되돌릴 수 있게
+    public static void Retire(params Collider[] old) { … }
+}
+
+// 난간: 보이는 난간 메시가 있는 구간만 얇은 상자로(전 높이·전 길이 상자 대신)
+public static GameObject FitRail(MeshFilter railPart, float thickness) { … }
+```
+
+**검사 도구** — 고친 뒤 실제로 걸어 보는 대신, 쿠키·술래 몸 크기의 캡슐을 계단 길 위로 쓸어서 확인한다.
+
+```csharp
+// Editor/Tests/StairWalkTests.cs
+// 위→아래·아래→위로 0.25 m 간격 CapsuleCast. ① 막힌 곳이 없어야 하고 ② 발 높이와 보이는 디딤판 높이 차가 0.15 m 이하
+[TestCase("WheatMill_Entry")] [TestCase("B5_Stairs")]
+public void Stairs_AreWalkableBothWays(string stair) { … }
+```
+
+- 술래가 계단을 뚫고 지나가지 않게 하려던 목적(§93-3)은 경사면이 단단한 충돌체라 그대로 지켜진다.
+- 거대 괴물 길(`GiantSources`)은 계단 구역을 따로 다룬다(`DestructibleGrade.Stairs`). 그래서 이름 규칙을 지킨다.
+- **스위치**: 맵 충돌만 바뀐다. 무관.
+
+## 56. G7 — 부순 비닐하우스 안 대상에게 거대 괴물이 순간이동
+
+**실제 코드**:
+- `GiantBrain.Think`가 목표점을 구한 뒤 `ReachableOnFoot`이 false면 바로 `StartWarp`(마법진 이동)한다.
+- 비닐하우스 `HOB_Greenhouse (1)~(3)`(Map/FieldDeco)은 부서지는 소품(`DestructibleGrade.Prop`)이다.
+- 판 시작 때 다시 굽는 거대 괴물 길(`RuntimeNavMeshBaker` → `MapNavMeshRules.GiantSources`)은 부서지는 물체의 충돌체를 빼고 굽는다. 그래서 하우스 자리는 원래 걸을 수 있는 길이다.
+
+**원인 후보**:
+1. 하우스 안 대상의 높이: 하우스 필름 충돌체가 y 0.3부터라, 부서지기 전 안에 서 있던 높이와 부서진 뒤 높이가 달라진다. 그러면 `OtherFloor`/`IndoorGap` 판정이 "건물 안·다른 층"으로 기울고, 목표점이 대상에서 4 m 넘게 떨어져 "걸어서 못 감"이 된다.
+2. 부서진 뒤 켜지는 바닥 채움(`IBrokenGroundFill`)·잔해 충돌이 대상을 띄워 1과 같은 판정이 된다.
+3. 길 찾기 결과가 부분 경로(`PathPartial`)인데 `ReachableOnFoot`이 이를 실패로 보고 바로 이동한다.
+
+**설계**:
+1. **재현 시험 먼저**(EditMode·Play Mode, HOB 오프라인 방장):
+   - 하우스를 부순 상태에서 대상을 하우스 가운데·가장자리·필름 자리에 두고 `Think`를 한 번 돌린다.
+   - 각 단계 값(`outdoors`, `TryGoal` 결과, `ReachableOnFoot`, `path.status`)을 기록해 후보 중 원인을 확정한다.
+2. **이동 판단 보강** — 원인과 상관없이 "걸어서 닿을 수 있는데 이동하는" 경우를 막는 안전망을 하나 둔다.
+
+```csharp
+// Escape/Giant/GiantWarpGuard.cs (새 파일 — 순수 판단, 시험 가능)
+public static class GiantWarpGuard
+{
+    // 이동해도 되는가: 같은 층이고, 대상이 부서진(또는 부서지는) 물체 구역 안이면 그 구역 가장자리까지는 걸어서 간다
+    public static bool ShouldWarp(bool reachable, bool sameFloor, bool targetInBrokenOrBreakableZone, bool zoneEdgeReachable) =>
+        !reachable && !(sameFloor && targetInBrokenOrBreakableZone && zoneEdgeReachable);
+}
+
+// GiantBrain.Think — StartWarp 직전
+DestructibleUnit zone = GiantDestruction.ShelterOf(t, Units); // 부서졌든 아니든 그 물체 구역
+bool edgeOk = zone != null && TryZoneEdge(pose.Position, zone, out Vector3 edge) && ReachableOnFoot(pose.Position, edge);
+if (!GiantWarpGuard.ShouldWarp(false, !GiantRules.OtherFloor(pose.Position.y, t.y), zone != null, edgeOk))
+{
+    Walk(now, pose, edge, GiantRules.YawTo(edge, t, state.Yaw)); // 구역 가장자리까지 걸어간 뒤 몸통 밟기(TryBodyStomp)가 맡는다
+    return;
+}
+```
+
+- 재현에서 원인이 1·2로 확정되면 그 판정 자체도 고친다(부서진 물체 구역 안이면 `OtherFloor`를 바닥 기준으로 다시 계산).
+- **스위치**: 거대 괴물 생각은 방장 화면에서만 돌고 결과를 공유 상태로 복제한다. 두 방식 같음.
+
+## 57. G8 — 죽은 술래 관전 중 순간이동 소리 반복
+
+**실제 코드**:
+- `MonsterEscapeState.ApplyIfDead`가 렌더러·충돌체·`MonsterController`를 끈다. 하지만 `Rigidbody`는 그대로(중력·비키네마틱)고 `FallGuard`도 켜져 있다.
+- 충돌체가 꺼졌으니 몸이 땅을 뚫고 떨어진다.
+- `FallGuard`가 `FallRespawnHeight` 아래에서 `RespawnToSpawnPoint` + `GameAudio.PlayCharacter(SoundId.Respawn)`을 한다(0.2초 쿨다운). 이것이 계속 반복된다.
+
+**설계** — 되돌릴 수 있는지를 캐릭터가 스스로 말하게 한다. 인터페이스로 묻고, 타입 검사는 하지 않는다.
+
+```csharp
+// Core/IRespawnable.cs — 하나 추가
+bool CanRespawn { get; }   // 죽어서 관전 중이면 false(되돌리지도, 소리 내지도 않는다)
+
+// Monster/MonsterController.cs
+public bool CanRespawn => enabled;   // 죽으면 MonsterEscapeState가 enabled=false
+// Unit/HideOrSeekPlayer.cs
+public bool CanRespawn => true;      // 쿠키는 지금 규칙 그대로(부서짐·낙하 처리는 FallGuard 안의 기존 분기)
+
+// GameManager/FallGuard.cs — TryRespawn 첫 줄
+if (target == null || !target.IsLocallyControlled || !target.CanRespawn) return;
+
+// Escape/MonsterEscapeState.cs — ApplyIfDead에서 몸도 멈춘다(모든 화면)
+Rigidbody body = GetComponent<Rigidbody>();
+if (body != null) { if (!body.isKinematic) body.linearVelocity = Vector3.zero; body.isKinematic = true; }
+```
+
+- **스위치**: 사망 값(`DeathCause`)은 공유 상태로 온다. 두 방식 같음.
+- **시험**: `CanRespawn=false`면 `TryRespawn`이 아무것도 하지 않는 시험. Play Mode(HOB, 술래가 거대 괴물에게 밟힘)에서 20초 동안 `Respawn` 소리 0회를 확인한다.
+
+## 58. G9 — 결과 화면: 방장이 누르면 바로 대기실로 / G10 — 술래 이탈 카운트다운
+
+### 58.1 G9 — ※ §61.1로 바뀜(사용자 답변 Q2)
+
+**실제 코드** (`Monster/ResultScreenController.cs`):
+
+```csharp
+private void TryReturnToLobby()
+{
+    if (!returnDue || returnRequested || !Net.Session.IsHost) return;   // ← 진행 방장만
+    ...
+}
+```
+
+- 방을 만든 사람(Tab의 방장, `RoomState.HostActor()`)이 술래였으면 진행 방장은 다른 사람이다(괴물이 아닌 첫 입장자). 그래서 방장이 눌러도 그 화면에서는 아무 일이 없고, 진행 방장의 12초 카운트다운을 기다린다.
+
+**설계** — 대기실의 시작 요청과 같은 방식이다: 방 주인 → 진행 방장에게 요청, 진행 방장이 확인 후 옮긴다.
+
+```csharp
+// Core/NetEventCodes.cs
+public const byte ReturnToLobbyRequest = 22; // Request1127 6부 — 결과 화면에서 방 주인이 진행 방장에게 대기실 이동을 요청
+
+// Monster/ReturnToLobbyRules.cs (새 파일 — 순수)
+public static class ReturnToLobbyRules
+{
+    // 진행 방장이 받아들일 조건: 보낸 사람이 지금 방 주인이고, 결과가 나온 판이다(조작된 클라이언트의 요청은 무시)
+    public static bool Accept(int sender, int roomOwner, bool resultShown) => resultShown && sender > 0 && sender == roomOwner;
+}
+
+// Monster/ResultScreenController.cs
+public void OnLobbyButtonClicked()
+{
+    StopAllCoroutines();
+    returnDue = true;
+    // Request1127 6부: 방 주인이면 진행 방장이 아니어도 바로 요청(진행 방장이면 아래 TryReturnToLobby가 바로 옮김)
+    if (RoomState.IsLocalHost() && !Net.Session.IsHost)
+        MasterRequestResend.Send(NetEventCodes.ReturnToLobbyRequest, null); // 방장이 바뀌면 새 방장에게 다시(§72 E3)
+    TryReturnToLobby();
+}
+
+private NetEventListener lobbyRequests; // OnEnable/OnDisable에서 Enable/Disable
+private void OnNetEvent(NetEvent e)
+{
+    if (e.Code != NetEventCodes.ReturnToLobbyRequest || !Net.Session.IsHost) return;
+    if (!ReturnToLobbyRules.Accept(e.Sender, RoomState.HostActor(), isShown)) return;
+    returnDue = true;
+    TryReturnToLobby();
+}
+```
+
+- 방 주인이 아닌 사람의 버튼은 §59 Q2에 따른다(추천: 카운트다운만 보이고 누를 수 없음).
+- **스위치**: `NetEvents`·`MasterRequestResend`는 감싸는 층이다. 보낸 사람 번호는 전송 계층이 확인한 값이다(Photon 서버 / Steam 인증 ID). 두 방식 같음.
+- **시험**: `ReturnToLobbyRules` 표 시험. Play Mode(Local, 방 주인 ≠ 진행 방장 상황을 가짜 참가자로)에서 요청이 대기실 이동으로 이어지는지 확인한다.
+
+### 58.2 G10
+
+**실제**:
+- `GameSceneCore.prefab`의 `departureMessage` = "괴물이 나갔습니다. {0}초 …"
+- `MonsterDepartureBanner`가 받는 순간 `Mathf.CeilToInt(MonsterDepartureReturnDelay)`로 **한 번만** 쓴다.
+
+**설계** — 남은 시간 계산을 추상화한다. 방장이 쓴 시각(`MonsterDepartedAt`)과 감싸는 층 시계(`Net.Clock`)로 모든 화면이 같은 숫자를 본다.
+
+```csharp
+// Monster/DepartureCountdown.cs (새 파일 — 순수)
+public readonly struct DepartureCountdown
+{
+    private readonly double endsAt;
+    public DepartureCountdown(double departedAt, float delay) => endsAt = departedAt + delay;
+    // 화면 숫자: 5 → 4 → 3 → 2 → 1 (0 이하로 내려가지 않음 — 그 전에 씬이 바뀐다)
+    public int SecondsLeft(double now) => Mathf.Clamp(Mathf.CeilToInt((float)(endsAt - now)), 1, 99);
+}
+
+// Monster/MonsterDepartureBanner.cs
+private DepartureCountdown? countdown;
+private int shown = -1;
+
+private void OnRoomStateChanged(IReadOnlyDictionary<string, object> changed)
+{
+    if (!changed.ContainsKey(NetKeys.MonsterDepartedAt) || changed[NetKeys.MonsterDepartedAt] == null) return;
+    if (!RoomState.TryGetDouble(NetKeys.MonsterDepartedAt, out double at)) return;
+    countdown = new DepartureCountdown(at, GameSettings.Current.MonsterDepartureReturnDelay);
+    shown = -1;
+    CanvasGroupVisibility.Set(bannerGroup, true);
+}
+
+private void Update()
+{
+    if (!countdown.HasValue || bannerText == null) return;
+    int s = countdown.Value.SecondsLeft(Net.Clock.Time);
+    if (s == shown) return;                // 숫자가 바뀔 때만 글을 쓴다(초당 1번)
+    shown = s;
+    bannerText.text = string.Format(departureMessage, s);
+}
+```
+
+- **문구**: 프리팹 `departureMessage`를 "술래가 나갔습니다. {0}초뒤에 대기실로 돌아갑니다."로 바꾼다. 인스펙터 문자열이라 코드에 한글은 없다.
+- **스위치**: `Net.Clock`은 Photon 서버 시각 / Steam 방장 시계다. 시작 시각은 방장이 쓴다. 두 방식 같음.
+- **시험**: `DepartureCountdown` 5→1 시험. Play Mode에서 술래 이탈을 흉내 내 숫자가 바뀌는지 확인한다.
+
+## 59. 확인 질문
+
+| # | 질문 | 추천 |
+|---|---|---|
+| Q1 | G1: 문이 모두에게 열려 보이면 쿠키는 **보이지 않는 막**에 막힌다. 쿠키도 술래방에 들어갈 수 있게 할까? | **A. 열린 모습만 모두에게, 쿠키는 지금처럼 못 들어감** (들어가도 0.5초 뒤 밖으로 내보내는 규칙이 이미 있음) |
+| Q2 | G9: "방장" = 방을 만든 사람(Tab에 표시되는 방장)이 맞는지? 방장이 아닌 사람의 버튼은? | **방을 만든 사람 / 다른 사람은 카운트다운만 보이고 누를 수 없음** |
+| Q3 | G6: 나선 계단이 버터 섬 본관(가운데 큰 베이커리 `B5_HeavenOfBakery`) 안 계단이 맞는지? 다른 건물이면 이름이나 위치를 알려 주면 그 계단도 같은 도구로 맞춘다 | 본관으로 보고 진행 + 밀농장 2층 계단도 함께 검사 |
+| Q4 | G2: 개발용 Photon 모드에서는 닉네임 칸이 없으니 "Player1234"처럼 자동 이름(PC마다 저장)으로 해도 되는지? | **자동 이름** |
+
+## 60. 단계
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| V0 | 백업(바꿀 스크립트·`LobbyScene`·`HeavenOfBakery` 씬·`GameSceneCore.prefab`) | ☐ |
+| V1 | G8 되돌리기 대상(`IRespawnable.CanRespawn`)·죽은 몸 멈춤 + 시험 | ☐ |
+| V2 | G10 카운트다운 + 문구 / G9 요청·규칙 + 시험 | ☐ |
+| V3 | G1 문 규칙 + 시험 | ☐ |
+| V4 | G4 부서짐 반응기(파티클·환경음·물 흐름) + 시험 | ☐ |
+| V5 | G3 껌 크기·재질·몸 빛 + 시험 + 사진 | ☐ |
+| V6 | G2 로비: 닉네임 출처·쌓는 배치·씬 칸 제거 | ☐ |
+| V7 | G5·G6 계단 맞춤 도구 + HOB 적용 + 계단 걷기 시험 | ☐ |
+| V8 | G7 재현 시험 → 원인 확정 → 이동 판단 보강 | ☐ |
+| V9 | 전체 EditMode + Play Mode(Photon 오프라인·Local·Steam) + 출시 정의 컴파일 + 진행 기록 | ☐ |
+
+## 61. 사용자 답변 반영 (2026-11-27)
+
+| 질문 | 답 | 반영 |
+|---|---|---|
+| Q1 | 추천안대로 | G1: 열린 모습은 모두에게, 쿠키는 지금처럼 못 들어감(§51 그대로) |
+| Q2 | 방장이 아닌 사람도 누를 수 있다. **누른 사람만 이동**하거나 카운트다운이 끝나면 이동한다. 이동해도 방장은 방장이 나가기 전까지 바뀌면 안 된다 | G9를 §61.1로 바꾼다(§58.1 대신) |
+| Q3 | 자세히 기억나지 않음 | G6: 본관 계단을 고치고, **HOB의 모든 계단·경사(재료 건물 2층 계단 포함)**를 걷기 검사로 훑어 막히는 곳을 모두 찾아 같은 도구로 고친다 |
+| Q4 | 응 | G2: Photon·Local은 PC마다 저장되는 자동 이름 `Player####` |
+
+### 61.1 G9 (바뀐 설계) — 방장 = 모두 이동, 다른 사람 = 혼자 먼저 이동, 카운트다운 끝 = 모두 이동
+
+**규칙**:
+1. **방장(방을 만든 사람, `RoomState.HostActor()`)이 누름** → 모두 대기실로(진행 방장에게 요청 → 진행 방장이 방 전체를 옮김).
+2. **방장이 아닌 사람이 누름** → **그 사람만** 먼저 대기실 씬을 연다. 나머지는 결과 화면에 남는다.
+3. **카운트다운(12초) 끝** → 모두 대기실로. 진행 방장이 먼저 혼자 이동했어도 끝난 화면이 진행 방장에게 요청하므로 방 전체가 옮겨진다.
+4. **방장은 바뀌지 않는다**:
+   - 방 주인 = 방에 남은 사람 중 가장 먼저 들어온 사람(`HostActor`)이라 씬과 무관하다.
+   - 진행 방장 = 괴물이 아닌 첫 입장자(`EarliestNonMonsterHostPolicy`)도 씬과 무관하다.
+   - 혼자 먼저 이동해도 바뀌지 않는다. 시험으로 확인한다.
+
+**지금 막히는 곳(실제 코드)**:
+- 혼자 대기실을 열면 `RoomSceneFollower.FollowRoomScene`이 2초 뒤 방의 씬(맵)으로 다시 끌고 간다("Stranded in …").
+- 그래서 "먼저 돌아감" 상태를 따로 알려 줘야 한다.
+
+```csharp
+// Core/EarlyReturn.cs (새 파일) — 판이 끝난 뒤 혼자 먼저 대기실로 간 상태(이 화면만, 네트워크 값 아님)
+public static class EarlyReturn
+{
+    public static bool Active { get; private set; }
+    private static string fromScene;                      // 떠난 맵 — 방의 씬이 이 맵인 동안만 따라가지 않는다
+
+    public static void Begin(string mapScene) { Active = true; fromScene = mapScene; }
+    public static void End() { Active = false; fromScene = null; }
+
+    // 따라가기를 쉬는가: 먼저 돌아왔고, 방의 씬이 아직 떠난 맵이다(방 전체가 대기실로 오면 저절로 끝)
+    public static bool HoldsFollow(string roomScene) => Active && roomScene == fromScene;
+}
+
+// Core/RoomSceneFollower.cs — FollowRoomScene 조건에 한 줄
+if (EarlyReturn.HoldsFollow(room)) { mismatchSince = -1f; return; } // Request1127 6부 G9
+// 방의 씬이 바뀌면(대기실·다음 판) End() — OnRoomStateChanged에서 curScn 바뀜을 볼 때
+
+// Monster/ReturnToLobbyRules.cs (§58.1을 바꿈 — 순수)
+public enum LobbyButtonAction { MoveEveryone, MoveSelf }
+public static class ReturnToLobbyRules
+{
+    public static LobbyButtonAction OnPress(bool isRoomOwner) => isRoomOwner ? LobbyButtonAction.MoveEveryone : LobbyButtonAction.MoveSelf;
+    // 진행 방장이 받아들이는 "모두 이동" 요청: 결과가 나온 판에서 방 주인이 보냈거나, 카운트다운이 끝난 사람이 보냈다
+    public static bool Accept(int sender, int roomOwner, bool resultShown, bool countdownDone) =>
+        resultShown && sender > 0 && (sender == roomOwner || countdownDone);
+}
+
+// Monster/ResultScreenController.cs
+public void OnLobbyButtonClicked()
+{
+    if (ReturnToLobbyRules.OnPress(RoomState.IsLocalHost()) == LobbyButtonAction.MoveEveryone) { RequestEveryone(); return; }
+    // 방장이 아니면 나만 먼저(카운트다운은 이미 이 화면에서 멈춘다 — 씬이 바뀐다)
+    EarlyReturn.Begin(SceneManager.GetActiveScene().name);
+    PunSceneLoad.Load(SceneNames.GameLobby); // 로컬만 — 방의 씬(curScn)은 쓰지 않는다
+}
+
+private void RequestEveryone()   // 카운트다운이 끝났을 때도 이것을 부른다(예전 OnLobbyButtonClicked 몸통 자리)
+{
+    StopAllCoroutines();
+    returnDue = true;
+    if (!Net.Session.IsHost) MasterRequestResend.Send(NetEventCodes.ReturnToLobbyRequest, null);
+    TryReturnToLobby();
+}
+```
+
+- **진행 방장이 이미 혼자 먼저 대기실에 있을 때**:
+  - 결과 화면 컴포넌트(맵 씬)는 그 화면에 없다. 그래서 요청을 받는 쪽을 씬과 무관하게 남는 작은 부품 `ReturnToLobbyAuthority`(`NetBehaviour`, DontDestroyOnLoad)로 뺀다.
+  - 진행 방장은 어느 씬에 있든 `RoomSceneTransition.LoadLevelForRoom(SceneNames.GameLobby)`로 방의 씬을 대기실로 바꾼다. 이미 대기실이면 다시 불러오지 않고 방의 씬 값만 쓴다.
+  - 결과가 나왔는지는 공유 상태의 `NetKeys.GameResult`(방장이 씀)로 확인한다.
+- **먼저 온 사람의 대기실**:
+  - 걸어 다니기는 된다.
+  - 가마솥·시작은 방의 씬이 대기실이 된 뒤에만 된다. 지금 `RoundStateResetter`가 방의 씬이 대기실일 때만 판 흔적을 지우는 것과 같은 조건이다.
+  - 본인 판 값 지우기(`ResetLocalPlayerRoundState`)도 같은 조건까지 미룬다. 다른 사람의 결과 화면이 바뀌지 않게 하기 위해서다.
+- **스위치**:
+  - 요청은 `NetEvents`/`MasterRequestResend`, 씬 값은 `Net.Scenes`(Photon `curScn` / Steam 공유 상태)를 쓴다.
+  - Photon에서는 "씬에 없는 사람은 방장을 되찾지 않는다"(`RoomSceneFollower.InRoomScene`) 규칙이 있다. 먼저 간 사람이 방장이 되려 하지 않는지도 시험한다.
+- **시험**:
+  - `ReturnToLobbyRules` 표.
+  - `EarlyReturn.HoldsFollow`(같은 맵 = 쉼, 대기실·다른 맵 = 따라감).
+  - Play Mode(Local + 가짜 참가자): ① 방장 아님 → 혼자 이동, 방장 그대로 ② 카운트다운 끝 → 모두 이동 ③ 방장 누름 → 모두 이동.
+
+### 61.2 단계 변경
+
+- V2의 G9 부분 → §61.1 설계로 구현한다.
+- V7에 "HOB 전체 계단·경사 걷기 검사 목록"을 더한다.
+
+## 62. 추가 답변 반영 (2026-11-27)
+
+| 항목 | 답 | 반영 |
+|---|---|---|
+| G1 문 모습 | **문이 열리는 연출** | §62.1 |
+| G2 방 이름 칸 | **좁게 첫 줄**(410 폭, 빠른 참가 버튼 왼쪽) | §52 그대로 — 목록 위 끝 Steam −264 / Photon −316 |
+| G3 몸 빛 | **넣기** | §53 `GumBodyTint` 그대로 |
+| G9 먼저 온 사람 | **걷기·대화만** — 가마솥·시작·설정은 방의 씬이 대기실이 된 뒤 | §61.1 그대로 + 아래 문지기 |
+
+### 62.1 G1 — 문 열림 연출
+
+**실제 구조**: 문 오브젝트(`MonsterDoor_0~3`) 하나에 충돌체와 렌더러가 함께 붙어 있다(`MonsterRoomDoor.Awake`). 그래서 문 오브젝트를 움직이면 충돌체도 움직인다. 쿠키를 막는 충돌체는 제자리에 있어야 한다.
+
+**설계** — 모습만 따로 떼어 움직인다.
+- 시작할 때 같은 메시·재질로 "모습 전용" 자식(`DoorLook`)을 만든다. 원래 렌더러는 끈다.
+- 열림 단계가 되면 그 자식만 0.8초에 걸쳐 열린다. 맵마다 문 모양이 달라서 방향을 데이터로 둔다.
+
+```csharp
+// Escape/DoorOpenMotion.cs (새 파일) — 문 모습이 열리는 방법(다형성: 맵마다 고름)
+public abstract class DoorOpenMotion : ScriptableObject
+{
+    public float Seconds = 0.8f;
+    public abstract void Apply(Transform look, Vector3 size, float t); // t: 0 닫힘 → 1 열림
+}
+
+[CreateAssetMenu(menuName = "TagOfChaos/Door Motion/Lift")]  // 위로 올라감(창살문처럼) — 기본
+public sealed class LiftDoorMotion : DoorOpenMotion
+{
+    public override void Apply(Transform look, Vector3 size, float t) =>
+        look.localPosition = Vector3.up * (size.y * 1.05f * Mathf.SmoothStep(0f, 1f, t));
+}
+
+[CreateAssetMenu(menuName = "TagOfChaos/Door Motion/Swing")] // 경첩으로 옆으로 열림
+public sealed class SwingDoorMotion : DoorOpenMotion
+{
+    public float Angle = 100f;
+    public override void Apply(Transform look, Vector3 size, float t) =>
+        look.localRotation = Quaternion.Euler(0f, Angle * Mathf.SmoothStep(0f, 1f, t), 0f); // 경첩 = DoorLook 피벗(만들 때 문 한쪽 끝으로 옮김)
+}
+
+// Escape/MonsterRoomDoor.cs
+[SerializeField] private DoorOpenMotion motion;   // 비어 있으면 Lift 기본
+private Transform doorLook; private Vector3 lookSize; private float openT;
+
+// Update: open이면 openT를 0→1로, 아니면 1→0으로(판이 바뀌어 다시 닫힘). 값이 바뀔 때만 Apply
+openT = Mathf.MoveTowards(openT, open ? 1f : 0f, Time.deltaTime / motion.Seconds);
+motion.Apply(doorLook, lookSize, openT);
+doorLook.gameObject.SetActive(openT < 0.999f || !(motion is LiftDoorMotion)); // 다 올라가면 숨김(그리기 비용 0)
+```
+
+- 술래방이 무너지면(`MonsterRoomBreak.Broken`) 지금처럼 모습·충돌을 모두 끈다.
+- 각 화면이 같은 단계 값으로 같은 연출을 한다. 네트워크 메시지는 추가하지 않는다.
+- 맵 4개의 문 모양을 확인해 맵마다 Lift/Swing을 고른다. 고른 결과를 사진으로 보여 주고 확인받는다.
+- 문 열리는 소리가 있으면 단계가 바뀌는 순간 한 번 낸다(기존 사운드 목록에서 고름. 없으면 넣지 않음).
+- **시험**: `LiftDoorMotion`·`SwingDoorMotion` 0/0.5/1 값 시험. Play Mode에서 쿠키·술래 두 화면 모두 문이 열리는지, 쿠키는 여전히 막히는지 확인한다.
+
+### 62.2 G9 — 먼저 온 사람의 대기실 문지기
+
+```csharp
+// Lobby/LobbyGate.cs (새 파일 — 순수)
+public static class LobbyGate
+{
+    // 방 전체가 대기실에 왔는가(먼저 온 사람만 있는 동안은 false) — 가마솥·시작·방 설정 버튼이 같이 쓴다
+    public static bool RoomArrived(string roomScene) => string.IsNullOrEmpty(roomScene) || roomScene == SceneNames.GameLobby;
+}
+// 쓰는 곳: 가마솥 신청(ClaimMonster 보내기 전), 시작 버튼 활성, 방 설정 요청 — 모두 LobbyGate.RoomArrived(RoomSceneFollower.RoomScene())
+```
+
+### 62.3 단계 변경
+- V3(G1)에 문 연출(§62.1)과 맵별 방향 확인 사진을 넣는다.
+- V2(G9)에 `LobbyGate`를 넣는다.

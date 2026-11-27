@@ -29,6 +29,22 @@ public class GumTrapPresenter : MonoBehaviour
         public Vector3 AnchorL, AnchorR;
         public bool BrokeL, BrokeR;
         public bool Toasted;
+        public GumStuckStyle Style;   // Request1127 6부 G3 키에 맞춘 크기·굵기
+        public GumBodyTint Tint;      // Request1127 6부 G3 몸 보라 빛
+    }
+
+    private static Material gumMaterial; // Request1127 6부 G3: 진한 껌(보라 + 약한 발광, 젖은 듯 반짝임) — 한 번만 만든다
+
+    private static Material GumMaterial()
+    {
+        if (gumMaterial != null) return gumMaterial;
+        Shader shader = Shader.Find("Standard");
+        if (shader == null) return null;
+        gumMaterial = new Material(shader) { name = "GumStuck_Vivid", color = GumColor };
+        gumMaterial.EnableKeyword("_EMISSION");
+        gumMaterial.SetColor("_EmissionColor", GumColor * 0.45f);
+        gumMaterial.SetFloat("_Glossiness", 0.85f);
+        return gumMaterial;
     }
 
     public void Init(EscapeManager owner) { manager = owner; }
@@ -114,8 +130,11 @@ public class GumTrapPresenter : MonoBehaviour
             float k = GumTrapRules.StickAmount(st.At, now);
             Place(st.GooL, st.FootL, k);
             Place(st.GooR, st.FootR, k);
-            Strand(st.LineL, st.FootL, st.AnchorL, k, ref st.BrokeL);
-            Strand(st.LineR, st.FootR, st.AnchorR, k, ref st.BrokeR);
+            // Strand(st.LineL, st.FootL, st.AnchorL, k, ref st.BrokeL);
+            // Strand(st.LineR, st.FootR, st.AnchorR, k, ref st.BrokeR);
+            Strand(st.LineL, st.FootL, st.AnchorL, k, st.Style, ref st.BrokeL); // Request1127 6부 G3
+            Strand(st.LineR, st.FootR, st.AnchorR, k, st.Style, ref st.BrokeR);
+            st.Tint?.Set(k);
             if (!st.Toasted && NetPlayer.Local != null && x.Actor == Net.Session.LocalSlot())
             {
                 st.Toasted = true;
@@ -128,14 +147,35 @@ public class GumTrapPresenter : MonoBehaviour
     {
         Transform root = c.gameObject.transform;
         var st = new Stuck { At = at, FootL = FindDeep(root, "Foot_L") ?? root, FootR = FindDeep(root, "Foot_R") ?? root };
-        float scale = root.lossyScale.y;
-        st.GooL = CreateGoo(scale);
-        st.GooR = CreateGoo(scale);
+        // float scale = root.lossyScale.y;
+        // st.GooL = CreateGoo(scale);
+        // st.GooR = CreateGoo(scale);
+        st.Style = GumStuckStyle.ForHeight(GumBodyTint.HeightOf(c.gameObject)); // Request1127 6부 G3
+        st.GooL = CreateGoo(st.Style);
+        st.GooR = CreateGoo(st.Style);
+        st.Tint = new GumBodyTint(c.gameObject, GumColor);
         st.AnchorL = Ground(st.FootL.position);
         st.AnchorR = Ground(st.FootR.position);
         st.LineL = CreateStrand();
         st.LineR = CreateStrand();
         return st;
+    }
+
+    // Request1127 6부 G3: 키에 맞춘 크기 + 진한 껌 재질
+    private Transform CreateGoo(GumStuckStyle style)
+    {
+        GameObject model = EscapeCatalogSO.Current != null ? EscapeCatalogSO.Current.GumStuckModel : null;
+        GameObject go = new GameObject("GumStuck");
+        go.transform.SetParent(transform, false);
+        if (model != null) Instantiate(model, go.transform, false);
+        else { GameObject s = GameObject.CreatePrimitive(PrimitiveType.Sphere); s.transform.SetParent(go.transform, false); }
+        foreach (Collider c in go.GetComponentsInChildren<Collider>()) Destroy(c);
+        Material vivid = GumMaterial();
+        if (vivid != null) foreach (Renderer r in go.GetComponentsInChildren<Renderer>()) r.sharedMaterial = vivid;
+        go.name = "GumStuck";
+        go.transform.localScale = style.ModelScale;
+        go.AddComponent<GooBase>().Base = go.transform.localScale;
+        return go.transform;
     }
 
     private Transform CreateGoo(float characterScale)
@@ -181,6 +221,27 @@ public class GumTrapPresenter : MonoBehaviour
     }
 
     // 발에서 처음 붙은 바닥까지 늘어난 껌 줄(가운데가 처지고, 멀어질수록·시간이 갈수록 가늘다).
+    // Request1127 6부 G3: 굵기를 키에 맞춘다(예전 고정 2~12 cm)
+    private static void Strand(LineRenderer lr, Transform foot, Vector3 anchor, float k, GumStuckStyle style, ref bool broke)
+    {
+        if (lr == null || foot == null) return;
+        Vector3 a = foot.position, b = anchor;
+        float len = Vector3.Distance(a, b);
+        float breakAt = Mathf.Max(StrandBreak, style.GooDiameter * 3f);
+        if (len > breakAt) broke = true;
+        lr.enabled = !broke && k > 0.05f && len > 0.15f;
+        if (!lr.enabled) return;
+        float w = Mathf.Lerp(style.StrandMin, style.StrandMax, k) * Mathf.Clamp01(1.2f - len / breakAt);
+        lr.startWidth = w; lr.endWidth = w * 1.6f;
+        for (int i = 0; i < lr.positionCount; i++)
+        {
+            float t = i / (float)(lr.positionCount - 1);
+            Vector3 p = Vector3.Lerp(a, b, t);
+            p.y -= Mathf.Sin(t * Mathf.PI) * len * 0.12f;
+            lr.SetPosition(i, p);
+        }
+    }
+
     private static void Strand(LineRenderer lr, Transform foot, Vector3 anchor, float k, ref bool broke)
     {
         if (lr == null || foot == null) return;
@@ -207,6 +268,7 @@ public class GumTrapPresenter : MonoBehaviour
     {
         if (s == null) return;
         foreach (Component c in new Component[] { s.GooL, s.GooR, s.LineL, s.LineR }) if (c != null) Destroy(c.gameObject);
+        s.Tint?.Clear(); // Request1127 6부 G3: 몸 색 되돌림
     }
 
     private static Transform FindDeep(Transform root, string name)

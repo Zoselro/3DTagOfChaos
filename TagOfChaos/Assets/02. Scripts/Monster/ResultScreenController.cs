@@ -203,13 +203,39 @@ public class ResultScreenController : NetBehaviour /* §115 S7: 예전 MonoBehav
             remaining -= Time.deltaTime;
             yield return null;
         }
-        OnLobbyButtonClicked();
+        // OnLobbyButtonClicked();
+        RequestEveryone(countdownDone: true); // Request1127 6부 G9: 카운트다운이 끝나면 모두
     }
 
+    // public void OnLobbyButtonClicked()
+    // {
+    //     StopAllCoroutines();
+    //     returnDue = true;
+    //     TryReturnToLobby();
+    // }
+
+    // Request1127 6부 G9(사용자 결정): 방 주인(방을 만든 사람)이 누르면 모두, 다른 사람은 혼자 먼저 대기실로.
     public void OnLobbyButtonClicked()
+    {
+        if (ReturnToLobbyRules.OnPress(RoomState.IsLocalHost()) == LobbyButtonAction.MoveEveryone) RequestEveryone(countdownDone: false);
+        else GoAheadAlone();
+    }
+
+    // 나만 먼저: 방의 씬은 그대로 두고 대기실을 연다(방장은 그대로 — 방 주인·진행 방장 모두 씬과 무관하게 정해진다)
+    private void GoAheadAlone()
+    {
+        if (Net.Scenes.IsAway || PunSceneLoad.IsBusy) return;
+        StopAllCoroutines();
+        Debug.Log("[ResultScreen] Going back to the lobby ahead of the room.");
+        Net.Scenes.LoadAway(SceneNames.GameLobby);
+    }
+
+    // 모두: 진행 방장이면 바로 옮기고, 아니면 진행 방장에게 요청한다(방장이 바뀌면 새 방장에게 다시, §72 E3)
+    private void RequestEveryone(bool countdownDone)
     {
         StopAllCoroutines();
         returnDue = true;
+        if (!Net.Session.IsHost) MasterRequestResend.Send(NetEventCodes.ReturnToLobbyRequest, countdownDone);
         TryReturnToLobby();
     }
 

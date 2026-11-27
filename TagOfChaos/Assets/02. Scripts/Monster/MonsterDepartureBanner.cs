@@ -13,9 +13,11 @@ public class MonsterDepartureBanner : NetBehaviour /* §115 S7: 예전 MonoBehav
 {
     [SerializeField] private GameObject bannerRoot;
     [SerializeField] private TMP_Text bannerText;
-    [SerializeField] private string departureMessage = "The monster left. Returning to the lobby in {0} seconds."; // {0}=GameSettings 복귀 지연(초). 인스펙터에서 입력(코드에 한글 금지)
+    [SerializeField] private string departureMessage = "The seeker left. Returning to the lobby in {0} seconds."; // {0}=GameSettings 복귀 지연(초). 인스펙터에서 입력(코드에 한글 금지)
 
     private CanvasGroup bannerGroup;
+    private DepartureCountdown? countdown; // Request1127 6부 G10: 남은 초를 매초 바꾼다
+    private int shown = -1;
 
     private void Awake()
     {
@@ -43,7 +45,26 @@ public class MonsterDepartureBanner : NetBehaviour /* §115 S7: 예전 MonoBehav
         if (!changedProps.ContainsKey(NetKeys.MonsterDepartedAt)) return;
         if (changedProps[NetKeys.MonsterDepartedAt] == null) return; // 복귀 직전 키 삭제(null) 통지는 무시
 
-        if (bannerText != null) bannerText.text = string.Format(departureMessage, Mathf.CeilToInt(GameSettings.Current.MonsterDepartureReturnDelay));
+        // if (bannerText != null) bannerText.text = string.Format(departureMessage, Mathf.CeilToInt(GameSettings.Current.MonsterDepartureReturnDelay));
+        double at = RoomState.TryGetDouble(NetKeys.MonsterDepartedAt, out double written) ? written : Net.Clock.Time;
+        countdown = new DepartureCountdown(at, GameSettings.Current.MonsterDepartureReturnDelay);
+        shown = -1;
+        Refresh();
         CanvasGroupVisibility.Set(bannerGroup, true);
+    }
+
+    private void Update()
+    {
+        if (countdown.HasValue) Refresh();
+    }
+
+    // 숫자가 바뀔 때만 글을 쓴다(초당 한 번)
+    private void Refresh()
+    {
+        if (bannerText == null || !countdown.HasValue) return;
+        int s = countdown.Value.SecondsLeft(Net.Clock.Time);
+        if (s == shown) return;
+        shown = s;
+        bannerText.text = string.Format(departureMessage, s);
     }
 }
