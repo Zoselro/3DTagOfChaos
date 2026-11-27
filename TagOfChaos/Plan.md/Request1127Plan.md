@@ -1492,3 +1492,591 @@ public override void OnMasterClientSwitched(Player newMasterClient)
 2. 로그에 `[RoomSync] … sent [..]`가 보이지 않아야 한다. Steam에서는 더 이상 기댓값을 쓰지 않는다.
 3. 방을 나갔다가 새 방을 만들어도 가마솥과 시작이 정상인지.
 
+
+---
+
+# 5부 — 맵 도착 인원이 실제보다 적게 보임: 술래가 된 방 주인 화면 "다른 참가자를 기다리는 중 (0/2)" (2026-11-27)
+
+> 상태: **✅ 구현 완료 (2026-11-27, D안 포함)** — 진행 기록 §48. 두 PC 확인만 남음.
+
+## 40. 현상
+
+- **2명, Steam**:
+  - 판이 끝나고 대기실로 돌아왔다. 방 주인(에디터)이 술래가 되어 맵(GingerbreadVillage)으로 옮겨 갔다.
+  - 에디터에는 `다른 참가자를 기다리는 중 (0/2)`가 떴다. 자기는 이미 맵에 있으니 `1/2`가 맞다.
+  - 다른 PC(느린 PC)는 `1/2`로 정상이었다.
+- 올려 준 Player.log에는 시작·종료 줄만 있어 단서가 없었다. 그래서 코드만으로 추적했다.
+- **사용자 질문 — 4명이면?**:
+  - 진행 방장이 아직 로딩 중이고 나머지 3명(술래 포함)이 맵에 들어온 상황이다.
+  - 지금 코드로는 3명 모두 **0/4**를 본다(§42).
+  - 사용자 결정: 실제 값 **3/4**까지 보이게 한다(**D안**).
+
+## 41. 코드 추적 (실제 코드)
+
+**① 문구를 띄우는 곳** — `UI/LoadingOverlay.cs`의 `TryCountArrivals`. 방 안 모든 사람의 `LoadedScene`을 **공유 상태(Net.State)에서만** 읽는다. 나 자신도 마찬가지다.
+
+```csharp
+// UI/LoadingOverlay.cs (지금)
+foreach (NetPlayer p in NetPlayer.All)
+{
+    total++;
+    if (RoomState.LoadedScene(p) == map) arrived++;   // = Net.State.TryGetPlayer(id, NetKeys.LoadedScene)
+}
+```
+
+**② `LoadedScene`을 쓰는 곳** — `Core/RoomSceneFollower.cs`의 `PublishLoadedScene`. 0.25초마다 `Net.State.SetPlayer(me, LoadedScene=지금 씬)`을 부른다.
+
+**③ 공유 상태가 쓰기를 처리하는 방식** — `Net/Core/ReplicatedState.cs` (Steam·Local):
+
+```csharp
+public void SetPlayer(PlayerId player, NetProps values)
+{
+    if (net.IsHost) { Broadcast(...); Apply(false, player, values); }   // 방장: 내 사본에 바로 들어간다
+    else SendWriteRequest(KindPlayer, player, values);                    // 클라이언트: 방장에게 요청만 보낸다
+}
+```
+
+클라이언트의 값은 방장이 처리해 모두에게 돌려보낸 뒤에야 누구의 사본에든 들어간다. 자기 사본도 마찬가지다.
+
+**④ 방장은 씬을 불러오는 동안 받은 메시지를 모두 보류한다** — `Net/Core/ISceneSync.cs` (ReplicatedSceneSync):
+
+```csharp
+net.Holding = true;    // 145줄: 새 씬의 개체가 생기기 전에 온 메시지를 보류
+...
+net.Holding = false;   // 156줄: 새 씬이 열렸다 — 보류한 메시지를 순서대로 푼다
+```
+
+`NetBackendBase.Receive`는 `holding`인 동안 받은 패킷을 `held`에 쌓았다가 로드가 끝나면 순서대로 처리한다. 버리지는 않는다.
+
+**⑤ 술래가 된 방 주인은 방장(진행 담당)이 아니다** — `Monster/MasterClientPolicy.cs`의 `EarliestNonMonsterHostPolicy`는 방장을 "괴물이 아닌 사람 중 가장 먼저 들어온 사람"으로 맞춘다. 2명이면 술래가 된 에디터 대신 다른 PC가 방장이 된다. Tab 목록의 방장 표시(방을 만든 사람, 2부 §10)와는 다른 개념이다.
+
+**⑥ Steam은 참가자끼리 직접 보낼 수 있다** — `SteamBackend.SendRaw`의 `Others`는 로비 멤버 한 명 한 명에게 `SendTo`로 보낸다. 받는 쪽은 `membership.AcceptsFrom(sender)`로 로비 밖 사람을 거른다. 음성(`SteamVoiceService`)이 이미 클라이언트 → 모두로 이렇게 보낸다. 방장을 거치지 않는 길이 있다는 뜻이다.
+
+## 42. 근본 원인
+
+1. 에디터는 술래라 **클라이언트**가 되었다. 진행 방장은 느린 PC다.
+2. 에디터가 먼저 맵에 들어와 `LoadedScene=맵` **쓰기 요청**을 방장에게 보낸다.
+3. 방장은 아직 맵을 불러오는 중이라 메시지를 **보류**한다(④). 그래서 에디터의 값이 아무 사본에도 들어가지 않는다.
+4. 에디터 화면은 공유 상태만 세므로 나 0, 상대 0 → **0/2**.
+5. 방장은 자기 쓰기가 바로 들어가서(③) **1/2**를 본다. 보류가 풀리면 에디터 요청도 처리되어 2/2가 되고 문구가 사라진다.
+
+**4명일 때**: 먼저 들어온 3명의 요청이 모두 방장에게 보류된다. 방장도 아직 로드 중이라 자기 도착을 쓰지 않는다. 그래서 3명 모두 **0/4**다. 방장 로드가 끝나면 4/4가 되며 문구가 바로 사라지므로, 중간 숫자는 거의 보이지 않는다.
+
+**결론**:
+- 원인은 PC 성능이 아니라 **"진행 방장인가, 클라이언트인가"**와 **"도착 소식이 방장을 거쳐야만 퍼진다"**는 구조다.
+- 지금까지는 방 주인 = 방장이었고 느린 PC가 늘 마지막에 도착해서 드러나지 않았다.
+- **화면 표시만 틀린다.** 준비 시간 시작(`RoomLifecycleWatcher.StartPrepareWhenEveryoneArrives`)은 방장이 방장 사본으로 판단하므로 진행 시점은 영향을 받지 않는다.
+
+**Photon과 비교**:
+- Photon은 방 속성 서버가 따로 있어 방장의 로드와 상관없이 왕복 지연 안에 모두에게 돌아온다. 그래서 같은 상황에서 3/4가 나온다.
+- 출시 빌드는 Steam이라 플레이어는 늘 틀린 숫자를 보게 된다.
+
+| 상황 | 지금 | 원안(나만 고침) | **D안 포함** |
+|---|---|---|---|
+| 2명, 방장 로딩 중, 나(클라이언트) 도착 — Steam·Local | 0/2 | 1/2 | **1/2** |
+| 4명, 방장 로딩 중, 3명 도착 — Steam·Local | 0/4 | 1/4 | **3/4** |
+| 같은 상황 — Photon | 3/4 | 3/4 | **3/4** (바뀌지 않음) |
+
+## 43. 설계 — 객체지향 4특성 · 스위치 고려
+
+**원칙**:
+1. **나**는 내 화면의 사실로 센다.
+2. **다른 사람**은 그 사람이 나에게 직접 보낸 **도착 알림(D안)**이 있으면 그것으로, 없으면 공유 상태로 센다.
+3. 방장이 내리는 판단(준비 시간 시작·괴물 도착 확인·시작 조건)은 지금처럼 **확인된 값(방장 사본)**만 쓴다.
+4. 도착 알림은 **화면 표시 전용**이다. 권한 판단에는 절대 쓰지 않는다.
+
+**구성**:
+
+| 부품 | 역할 |
+|---|---|
+| `ArrivalCensus` (순수 C#) | 세는 규칙 하나: `내 사실 → 직접 알림 → 공유 상태` 순서 |
+| `IArrivalView` / `NetArrivalView` | 세는 데 필요한 값의 창구(자리·내 자리·내 사실·알림·공유 상태) |
+| `RoomSceneFollower.LocalSettledScene()` | "내가 이 씬에 다 들어왔다"의 유일한 규칙. 알리기·세기가 같이 쓴다 |
+| `IArrivalHints` | 직접 알림 창구: `Announce` / `TryGet` / `Forget` / `Reset` |
+| `PeerArrivalHints : MessageHandler<ArrivalHintMessage>, IArrivalHints` | Steam·Local: 참가자끼리 직접 보내고 받는다 |
+| `NoArrivalHints : IArrivalHints` | Photon: 아무것도 안 한다(널 객체). 서버 상태가 이미 정확하다 |
+| `ArrivalHintTable` (순수 C#) | 받은 알림 표(자리 → 씬). 보낸 사람 자기 자리만 적는다 |
+| `ArrivalHintService : NetBehaviour` | 방식에 맞는 구현을 고르고, 메시지 처리기를 붙이고, 입장·퇴장 때 표를 비운다 |
+| `NetCapabilities.ServerHeldState` | "공유 상태를 서버가 들고 있다(Photon)". 구체 타입 검사 대신 이 능력으로 고른다 |
+
+| 특성 | 적용 |
+|---|---|
+| **캡슐화** | "내가 들어왔나"는 `LocalSettledScene()` 한 곳에 둔다. "누구를 어떻게 세나"는 `ArrivalCensus` 한 곳에 둔다. "알림을 믿을 조건(자기 자리·길이·로컬 아님)"은 `PeerArrivalHints.Accept` 한 곳에 둔다. 표(`ArrivalHintTable`)는 밖에서 직접 고칠 수 없다. |
+| **추상화** | 세는 쪽은 `IArrivalView`만 안다. 알리는 쪽은 `IArrivalHints.Announce`만 안다. Photon 서버인지 Steam P2P인지 모른다. |
+| **상속** | `PeerArrivalHints`는 기존 `MessageHandler<T>`를 상속한다(템플릿 메서드: 읽기는 부모, `Accept`·`OnMessage`는 하위). `ArrivalHintService`는 `NetBehaviour`를 상속한다(입장·퇴장 알림). |
+| **다형성** | `PeerArrivalHints` / `NoArrivalHints`가 같은 `IArrivalHints` 자리에 들어간다. 시험에서는 `FakeArrivalView`·가짜 메신저가 실제와 같은 호출로 동작한다. |
+
+**스위치 (Photon ↔ Steam ↔ Local)**:
+- `ArrivalHintService`가 `Net.Session.Capabilities`를 보고 고른다.
+  - `ServerHeldState`가 있으면(Photon) → `NoArrivalHints`.
+  - 없으면(Steam·Local) → `PeerArrivalHints`.
+- 방식이 바뀌면(`Net.Backend` 교체) 다시 고르고 처리기를 새 메신저에 붙인다(`NetSync.Attach`와 같은 방식).
+- 세는 쪽·알리는 쪽 코드는 방식과 무관하게 같다.
+
+**보안 (조작된 클라이언트)**:
+- 알림에는 **씬 이름만** 담는다. 누구의 도착인지는 전송 계층이 확인한 보낸 사람(`MessageContext.From`: Steam 인증 ID)으로 정한다. 그래서 남의 도착을 대신 알릴 수 없다.
+- 길이 제한(64자)을 둔다. 자기 메시지(`IsLocal`)와 자리를 모르는 사람은 버린다.
+- 거짓 알림이 할 수 있는 일은 **기다림 문구의 숫자**를 바꾸는 것뿐이다. 준비 시간·시작·괴물 판정은 방장 사본만 본다.
+
+**최적화**:
+- 알림은 **사람마다 씬이 바뀔 때 한 번**만 보낸다(몇 바이트, 신뢰 채널). 같은 씬은 다시 보내지 않는다.
+- 새 사람이 들어오면 한 번 더 보낸다.
+- 표는 `Dictionary<int, string>`(인원 수만큼)이다.
+- 세기는 지금 주기 그대로(0.25초, 준비 단계·맵에서만)이고, 할당 없는 `readonly struct ArrivalCount`를 쓴다.
+- 매 프레임 추가 일은 메신저 참조 비교 하나뿐이다.
+
+**고르지 않은 안**:
+- **B. `ReplicatedState` 낙관적 쓰기** — 모든 본인 키 읽기의 의미가 바뀌고, "사본에 들어올 때까지 다시 보냄"이 멈춘다.
+- **C. 방장이 로드 중에도 쓰기 요청만 먼저 처리** — 보류의 목적(메시지 순서 보장)을 깬다.
+- **E. "방장을 기다리는 중" 문구** — 싸지만 숫자를 보여 주지 못한다. 사용자가 D를 골랐다.
+
+## 44. 코드 스니펫
+
+### Q1. `Core/ArrivalCensus.cs` (새 파일 — 순수 C#)
+
+```csharp
+using System.Collections.Generic;
+
+// 맵 도착 인원 세기(Request1127 5부). 나 = 내 화면의 사실, 다른 사람 = 그 사람이 직접 보낸 도착 알림 → 없으면 공유 상태(LoadedScene).
+// Steam·Local에서 LoadedScene은 방장이 처리해야 퍼지는데, 방장이 로드 중이면 보류된다(0/2·0/4로 보였다).
+public interface IArrivalView
+{
+    IEnumerable<int> Slots { get; }    // 방 안 자리 번호
+    int LocalSlot { get; }             // 내 자리 번호
+    string LocalSettledScene { get; }  // 내가 다 들어와 알릴 수 있는 씬(아직 로드·보류 중이면 null)
+    string HintOf(int slot);           // 그 사람이 직접 알린 씬(없으면 null) — 화면 표시 전용
+    string LoadedSceneOf(int slot);    // 공유 상태에 적힌 씬(없으면 null)
+}
+
+public readonly struct ArrivalCount
+{
+    public readonly int Arrived;
+    public readonly int Total;
+
+    public ArrivalCount(int arrived, int total)
+    {
+        Arrived = arrived;
+        Total = total;
+    }
+
+    public bool Everyone => Arrived >= Total;
+}
+
+public static class ArrivalCensus
+{
+    public static ArrivalCount Count(IArrivalView view, string map)
+    {
+        int arrived = 0, total = 0;
+        int local = view.LocalSlot;
+        string mine = view.LocalSettledScene; // 한 번만 읽는다
+        foreach (int slot in view.Slots)
+        {
+            total++;
+            if (SceneOf(view, slot, local, mine) == map) arrived++;
+        }
+        return new ArrivalCount(arrived, total);
+    }
+
+    // 가장 최신일 가능성이 높은 것부터: 내 사실 → 직접 알림 → 공유 상태
+    private static string SceneOf(IArrivalView view, int slot, int local, string mine)
+    {
+        if (slot == local && mine != null) return mine;
+        return view.HintOf(slot) ?? view.LoadedSceneOf(slot);
+    }
+}
+```
+
+### Q2. `Core/NetArrivalView.cs` (새 파일 — 실제 구현, 세 방식 공통)
+
+```csharp
+using System.Collections.Generic;
+using TagOfChaos.Networking;
+
+public sealed class NetArrivalView : IArrivalView
+{
+    public static readonly NetArrivalView Instance = new NetArrivalView();
+
+    private NetArrivalView() { }
+
+    public IEnumerable<int> Slots => NetPlayer.Slots;
+    public int LocalSlot => Net.Session.LocalSlot();
+    public string LocalSettledScene => RoomSceneFollower.LocalSettledScene();
+    public string HintOf(int slot) => ArrivalHintService.Hints.TryGet(slot, out string scene) ? scene : null;
+
+    public string LoadedSceneOf(int slot) =>
+        Net.State.TryGetPlayer(Net.Session.FromSlot(slot), NetKeys.LoadedScene, out object v) ? v as string : null;
+}
+```
+
+### Q3. `Core/RoomSceneFollower.cs` — 규칙을 한 곳으로 + 도착 알림 보내기
+
+```csharp
+// 내가 "이 씬에 다 들어왔다"고 알릴 수 있으면 그 씬 이름, 아니면 null.
+// 알리기(PublishLoadedScene·도착 알림)와 세기(ArrivalCensus)가 같은 규칙을 쓴다(Request1127 5부).
+public static string LocalSettledScene()
+{
+    if (!RoomState.IsInRoom() || IsPunLoading || Net.Scenes.MessagesPaused) return null;
+    if (RoundStartGate.Waiting()) return null; // §108 L2 판 시작 값이 아직이면 들어왔다고 보지 않는다
+    return SceneManager.GetActiveScene().name;
+}
+
+private void PublishLoadedScene(float now, bool loading)
+{
+    // if (loading) return;
+    // if (RoundStartGate.Waiting()) return;   // §108 L2 — LocalSettledScene으로 옮겼다(Request1127 5부)
+    string active = LocalSettledScene();
+    if (active == null) return;
+    ArrivalHintService.Hints.Announce(active); // D안: 다른 참가자에게 직접(씬이 바뀔 때 한 번 — 안에서 거른다)
+    PlayerId me = Net.Session.Local; // §115 S5: 예전 PhotonNetwork.LocalPlayer
+    // string active = SceneManager.GetActiveScene().name;
+    if (Net.State.TryGetPlayer(me, NetKeys.LoadedScene, out object v) && v as string == active) return;
+    if (publishedScene == active && now - publishedAt < RepublishSeconds) return;
+
+    publishedScene = active;
+    publishedAt = now;
+    Net.State.SetPlayer(me, new NetProps { { NetKeys.LoadedScene, active } });
+}
+```
+
+`Update`는 이미 `MessagesPaused`이면 여기까지 오지 않고, `loading` = `IsPunLoading`이다. 그래서 **공유 상태 쓰기 동작은 바뀌지 않는다.**
+
+### Q4. `UI/LoadingOverlay.cs` — 세기만 교체
+
+```csharp
+    if (Time.timeSinceLevelLoad >= RoomLifecycleWatcher.MaxArrivalWait) return false;
+    // foreach (NetPlayer p in NetPlayer.All)
+    // {
+    //     total++;
+    //     if (RoomState.LoadedScene(p) == map) arrived++;
+    // }
+    ArrivalCount count = ArrivalCensus.Count(NetArrivalView.Instance, map); // Request1127 5부
+    arrived = count.Arrived;
+    total = count.Total;
+    return true;
+```
+
+### Q5. `Net/Core/NetTypes.cs` · `Net/Photon/PhotonBackend.cs` — 능력 하나 추가
+
+```csharp
+// NetTypes.cs — NetCapabilities
+ServerHeldState = 1 << 5,        // 공유 상태를 서버가 들고 있다(Photon) — 방장이 로드 중이어도 다른 사람의 값이 바로 퍼진다(Request1127 5부)
+
+// PhotonBackend.cs
+public override NetCapabilities Capabilities =>
+    NetCapabilities.RegionSelect | NetCapabilities.MultiWindowSameAccount | NetCapabilities.ServerTimestamp | NetCapabilities.HostReclaim
+    | NetCapabilities.ServerHeldState; // Request1127 5부
+```
+
+Steam(`FriendInvite`)·Local(`MultiWindowSameAccount`)에는 넣지 않는다.
+
+### Q6. `Core/NetEventCodes.cs` — 코드 추가
+
+```csharp
+public const byte ArrivalHint = 21; // Request1127 5부 — 참가자끼리 직접 보내는 "나 이 씬에 들어왔다"(씬 이름, 화면 표시 전용 — 권한 판단에 쓰지 않는다)
+```
+
+비어 있는 다음 번호는 21이다(1·3·4·13은 옛 빌드와 섞이지 않게 비워 둔 번호, 199·200 이상은 감싸는 층 몫). 옛 빌드는 버전 필터로 같은 방에 들어오지 못한다.
+
+### Q7. `Core/ArrivalHints.cs` (새 파일 — 메시지·표·두 구현)
+
+> 구현 메모(§48): 실제 코드는 표를 **자리 번호가 아니라 보낸 사람 ID(`PlayerId`)**로 적는다. 그래서 `toSlot` 인자가 없고, `TryGet`·`Forget`도 `PlayerId`를 받는다. 나간 사람의 자리 번호는 나간 뒤 다시 찾을 수 없을 수 있기 때문이다. `NetArrivalView.HintOf(slot)`가 `Net.Session.FromSlot(slot)`으로 바꿔 묻는다.
+
+```csharp
+using System;
+using System.Collections.Generic;
+using TagOfChaos.Networking;
+
+// 도착 알림 메시지 — 씬 이름만. 누구의 도착인지는 받는 쪽이 전송 계층의 보낸 사람(From)으로 정한다.
+public struct ArrivalHintMessage : INetMessage
+{
+    public const int MaxSceneLength = 64;
+    public string Scene;
+
+    public byte Code => NetEventCodes.ArrivalHint;
+    public void Write(NetWriter writer) => writer.WriteString(Scene ?? string.Empty);
+    public void Read(NetReader reader) => Scene = reader.ReadString();
+}
+
+// 받은 알림 표(자리 → 씬)
+public sealed class ArrivalHintTable
+{
+    private readonly Dictionary<int, string> scenes = new Dictionary<int, string>();
+
+    public int Count => scenes.Count;
+    public void Record(int slot, string scene) => scenes[slot] = scene;
+    public bool TryGet(int slot, out string scene) => scenes.TryGetValue(slot, out scene);
+    public void Forget(int slot) => scenes.Remove(slot);
+    public void Clear() => scenes.Clear();
+}
+
+public interface IArrivalHints
+{
+    void Announce(string scene);                // 내 도착을 다른 참가자에게(같은 씬은 한 번만)
+    bool TryGet(int slot, out string scene);    // 그 사람이 직접 알린 씬
+    void Forget(int slot);                      // 그 사람이 방을 나갔다
+    void Reset();                               // 방에 들어오거나 나갔다 / 새 사람이 들어와 다시 알려야 한다
+}
+
+// Photon: 서버 상태가 이미 정확하다 — 아무것도 하지 않는다(널 객체)
+public sealed class NoArrivalHints : IArrivalHints
+{
+    public static readonly NoArrivalHints Instance = new NoArrivalHints();
+
+    private NoArrivalHints() { }
+
+    public void Announce(string scene) { }
+    public bool TryGet(int slot, out string scene) { scene = null; return false; }
+    public void Forget(int slot) { }
+    public void Reset() { }
+}
+
+// Steam·Local: 방장을 거치지 않고 참가자끼리 직접(방장이 로드 중이라 보류해도 이미 들어온 사람끼리는 보인다)
+public sealed class PeerArrivalHints : MessageHandler<ArrivalHintMessage>, IArrivalHints
+{
+    private readonly INetMessenger messenger;
+    private readonly Func<PlayerId, int> toSlot;
+    private readonly ArrivalHintTable table = new ArrivalHintTable();
+    private string announced;
+
+    public PeerArrivalHints(INetMessenger messenger, Func<PlayerId, int> toSlot)
+    {
+        this.messenger = messenger ?? throw new ArgumentNullException(nameof(messenger));
+        this.toSlot = toSlot ?? throw new ArgumentNullException(nameof(toSlot));
+    }
+
+    public INetMessenger Messenger => messenger;
+    public int Known => table.Count; // 시험·로그용
+
+    public void Announce(string scene)
+    {
+        if (string.IsNullOrEmpty(scene) || scene == announced) return;
+        announced = scene;
+        messenger.Send(NetTarget.Others, new ArrivalHintMessage { Scene = scene });
+    }
+
+    public bool TryGet(int slot, out string scene) => table.TryGet(slot, out scene);
+    public void Forget(int slot) => table.Forget(slot);
+
+    public void Reset()
+    {
+        table.Clear();
+        announced = null; // 다음 알리기 때 다시 보낸다(새로 들어온 사람도 받는다)
+    }
+
+    // 믿을 조건 한 곳: 남이 보냈고, 자리를 알고, 씬 이름이 정상 길이
+    protected override bool Accept(in MessageContext context, in ArrivalHintMessage message) =>
+        !context.IsLocal && context.From.IsValid && toSlot(context.From) > 0
+        && !string.IsNullOrEmpty(message.Scene) && message.Scene.Length <= ArrivalHintMessage.MaxSceneLength;
+
+    protected override void OnMessage(in MessageContext context, in ArrivalHintMessage message) =>
+        table.Record(toSlot(context.From), message.Scene); // 보낸 사람 자기 자리만 — 남의 도착은 적을 수 없다
+}
+```
+
+새 사람이 들어왔을 때 `Reset`은 표까지 비운다. 그러면 남은 사람들의 알림도 다시 와야 하는데, 각자의 `announced`도 같은 이벤트에서 비워지므로 다음 0.25초 주기에 모두 다시 보낸다. 표가 비는 그 짧은 동안은 공유 상태로 센다(그때는 방장이 로드 중이 아니라 정확하다).
+
+### Q8. `Core/ArrivalHintService.cs` (새 파일 — 방식 고르기·처리기 붙이기·수명)
+
+```csharp
+using TagOfChaos.Networking;
+using UnityEngine;
+
+// 도착 알림의 수명(Request1127 5부). 방식에 맞는 구현을 고르고(능력 ServerHeldState), 메시지 처리기를 지금 메신저에 붙이고,
+// 방에 들어오거나 나가거나 누가 들어오면 다시 알리게 한다. 씬과 무관하게 남는다(AuthorityLifecycle과 같은 방식).
+public sealed class ArrivalHintService : NetBehaviour
+{
+    private static ArrivalHintService instance;
+    private static IArrivalHints hints = NoArrivalHints.Instance;
+    private INetBackend boundBackend;
+
+    public static IArrivalHints Hints => hints;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Bootstrap()
+    {
+        if (instance != null) return;
+        var go = new GameObject(nameof(ArrivalHintService));
+        DontDestroyOnLoad(go);
+        instance = go.AddComponent<ArrivalHintService>();
+    }
+
+    public static IArrivalHints Create(NetCapabilities capabilities, INetMessenger messenger, System.Func<PlayerId, int> toSlot) =>
+        (capabilities & NetCapabilities.ServerHeldState) != 0 ? (IArrivalHints)NoArrivalHints.Instance : new PeerArrivalHints(messenger, toSlot);
+
+    public override void OnEnable()
+    {
+        base.OnEnable();
+        Bind();
+    }
+
+    public override void OnDisable()
+    {
+        Unbind();
+        base.OnDisable();
+    }
+
+    // 방식이 바뀌면(Net.Replace) 다시 붙는다 — 매 프레임 참조 비교 하나
+    private void Update()
+    {
+        if (boundBackend == Net.Backend) return;
+        OnDisable();
+        OnEnable();
+    }
+
+    private void Bind()
+    {
+        boundBackend = Net.Backend;
+        hints = Create(Net.Session.Capabilities, Net.Messages, id => Net.Session.ToSlot(id));
+        if (hints is PeerArrivalHints peer) peer.Messenger.Register(NetEventCodes.ArrivalHint, peer);
+    }
+
+    private void Unbind()
+    {
+        if (hints is PeerArrivalHints peer) peer.Messenger.Unregister(NetEventCodes.ArrivalHint, peer);
+        hints = NoArrivalHints.Instance;
+        boundBackend = null;
+    }
+
+    public override void OnJoinedRoom() => hints.Reset();
+    public override void OnLeftRoom() => hints.Reset();
+    public override void OnPlayerEnteredRoom(NetPlayer newPlayer) => hints.Reset(); // 새 사람에게도 모두 다시 알린다
+    public override void OnPlayerLeftRoom(NetPlayer otherPlayer)
+    {
+        if (otherPlayer != null) hints.Forget(otherPlayer.ActorNumber);
+    }
+}
+```
+
+### 바꾸지 않는 것 (의도)
+
+- `RoomLifecycleWatcher`(준비 시간 시작·괴물 도착 확인)와 `GameLobbyController`(시작 조건)는 **방장 사본만** 본다. 도착 알림을 쓰지 않는다.
+- `ReplicatedState`, `ISceneSync`의 보류, `HostMigration`은 그대로 둔다.
+
+## 45. 단계
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| U0 | 바꿀 파일 백업(`Temp/r1127_backup/part5/`) | ✅ |
+| U1 | `ArrivalCensus.cs`·`NetArrivalView.cs` 추가(Q1·Q2) | ✅ |
+| U2 | `RoomSceneFollower.LocalSettledScene()` + `PublishLoadedScene` 정리(Q3) | ✅ |
+| U3 | `LoadingOverlay.TryCountArrivals` → `ArrivalCensus`(Q4) | ✅ |
+| U4 | D안: `NetCapabilities.ServerHeldState` + Photon 선언(Q5), `NetEventCodes.ArrivalHint = 21`(Q6) | ✅ |
+| U5 | D안: `ArrivalHints.cs`(Q7)·`ArrivalHintService.cs`(Q8) + `PublishLoadedScene`에서 `Announce` | ✅ |
+| U6 | EditMode 시험 `ArrivalCensusTests`·`ArrivalHintTests` + 관련 기존 시험(Request1113Net·RoomSync·SceneEnterRoom·Net 백엔드) | ✅ |
+| U7 | Play Mode 검증(§46 아래). 에디터 NetMode 설정은 끝나면 원래 값(steam)으로 되돌림 | ✅ |
+| U8 | 릴리스 정의(NET_STEAM만) 컴파일 확인 + 이 문서 진행 기록 | ✅ |
+
+## 46. 시험
+
+### EditMode — `ArrivalCensusTests`
+
+| 시험 | 상황 | 기대 |
+|---|---|---|
+| `ClientArrivedBeforeHost_CountsSelf` | 2명, 나=2 맵에 들어옴, 공유 상태 둘 다 대기실, 알림 없음 | **1/2** |
+| `FourPlayers_HostLoading_ThreeArrived` | 나=2 맵, 3·4번 알림 = 맵, 공유 상태 전부 대기실, 1번(방장) 아무것도 없음 | **3/4** |
+| `LocalStillLoading_UsesSharedValue` | 나는 아직 로드 중 | 공유 상태대로 |
+| `HintWinsOverStaleShared` | 알림 = 대기실(돌아옴), 공유 상태 = 옛 맵 | 세지 않음 |
+| `NoHint_FallsBackToShared` | 알림 없음, 공유 상태 = 맵 | 셈 (Photon·늦게 들어온 사람) |
+| `ConfirmedSelf_NotCountedTwice` | 내 사실 = 맵, 공유 상태도 맵 | 한 번만 셈 |
+
+### EditMode — `ArrivalHintTests` (가짜 메신저 — 보낸 수·받는 처리기를 기록)
+
+| 시험 | 기대 |
+|---|---|
+| `Announce_SameSceneOnce` | 같은 씬 두 번 → 1번만 보냄. 다른 씬 → 다시 보냄. `Reset` 뒤 같은 씬 → 다시 보냄 |
+| `Accept_OnlySenderOwnSlot` | `From`=3이 보낸 알림은 3번 자리에만 적힌다 |
+| `Reject_LocalEmptyTooLongUnknown` | 자기 메시지·빈 이름·65자·자리 0 → 표에 안 들어감 |
+| `Forget_And_Reset` | 나간 사람 지움, 방 이동 때 표 비움 |
+| `Factory_ByCapability` | `ServerHeldState` → `NoArrivalHints`, 없으면 → `PeerArrivalHints` |
+| `Capabilities_PhotonOnly` | `LocalBackend`에는 `ServerHeldState`가 없다 |
+
+```csharp
+[Test]
+public void FourPlayers_HostLoading_ThreeArrived()   // 사용자 질문: 방장 로딩 중, 술래 포함 3명 도착
+{
+    var view = new FakeArrivalView { Local = 2, Settled = "Map" };
+    view.SlotList.AddRange(new[] { 1, 2, 3, 4 });
+    foreach (int s in view.SlotList) view.Shared[s] = "GameLobbyScene"; // 방장 보류로 아무도 확정되지 않음
+    view.Hints[3] = "Map";
+    view.Hints[4] = "Map";                                                // 직접 알림은 도착
+    ArrivalCount c = ArrivalCensus.Count(view, "Map");
+    Assert.AreEqual(3, c.Arrived);
+    Assert.AreEqual(4, c.Total);
+}
+```
+
+### Play Mode
+
+1. **Local** (가짜 두 번째 참가자 = 같은 허브의 `LocalBackend`):
+   - 맵 준비 단계에서 가짜 참가자가 `ArrivalHint("맵")`을 보낸다.
+   - 내 표에 그 자리가 적히고 `ArrivalCensus`가 2/2로 세는지 본다.
+   - 가짜 참가자가 나가면 표에서 지워지는지 본다.
+   - 공유 상태 쓰기와 `LoadedScene` 알림은 그대로인지 본다.
+   - (4부 §37에서 가짜 참가자는 공유 상태를 제대로 못 받았지만, 메시지 보내기는 된다.)
+2. **Photon 오프라인**: `NoArrivalHints`가 골라지고, 기다림 문구·준비 시간·판 진행이 지금과 같은지 본다.
+3. **Steam**: 혼자서는 판 시작 조건이 안 되므로 컴파일·구현 선택(`PeerArrivalHints`)만 확인한다. 실제 동작은 두 PC로 확인한다.
+4. 모든 경우 Console 오류·경고 0.
+
+## 47. 위험과 대처
+
+- **판 시작 값 대기(`RoundStartGate.Waiting`) 중에는 들어왔다고 알리면 안 된다** → `LocalSettledScene` 규칙에 포함했다(Q3). 그때는 알림도 나가지 않는다.
+- **옛 판의 알림이 남아 다음 판에 미리 셀 위험** → 대기실로 돌아오면 각자 `GameLobbyScene`을 알려 덮어쓴다. 방 입장·퇴장 때 표를 비운다. 알림이 없으면 공유 상태로 돌아간다.
+- **알림이 공유 상태보다 늦게 오는 경우** → 같은 사람이 같은 때 보내므로 거의 없다. 생기더라도 다음 씬 변경이나 입장 때 바로잡히고, 화면 숫자만 잠깐 틀린다.
+- **조작된 클라이언트** → 자기 자리만, 화면 표시만(§43 보안). 진행·권한에는 영향이 없다.
+- **두 PC 체크리스트 (사용자)**:
+  1. 2명: 방 주인이 술래가 되어 시작한다. 방 주인 화면이 **1/2**로 시작하고, 상대가 들어오면 문구가 사라지는지 본다.
+  2. 3~4명(가능하면): 진행 방장 PC가 가장 늦게 들어올 때, 먼저 들어온 사람들이 **실제 도착 수**(예: 3/4)를 보는지 본다.
+  3. 준비 시간이 모두 도착한 뒤에 시작되는지 본다(진행 시점 변화 없음).
+  4. 판을 두 번 연속 같은 맵으로 해도 두 번째 판 시작 때 숫자가 미리 올라가 있지 않은지 본다.
+
+## 48. 진행 기록 (2026-11-27)
+
+### 구현 — ✅ U0~U8 완료
+
+| 파일 | 내용 |
+|---|---|
+| `Core/ArrivalCensus.cs` (새) | `IArrivalView`·`ArrivalCount`(readonly struct)·`ArrivalCensus.Count` — 내 사실 → 직접 알림 → 공유 상태 |
+| `Core/NetArrivalView.cs` (새) | 실제 창구(감싸는 층 + `ArrivalHintService.Hints`) |
+| `Core/ArrivalHints.cs` (새) | `ArrivalHintMessage`(씬 이름, 64자 제한)·`ArrivalHintTable`·`IArrivalHints`·`NoArrivalHints`(Photon, 널 객체)·`PeerArrivalHints : MessageHandler<ArrivalHintMessage>`(Steam·Local) |
+| `Core/ArrivalHintService.cs` (새) | `NetBehaviour` 상속, AfterSceneLoad·DontDestroyOnLoad. 능력으로 구현 선택(`Create`), 처리기 등록/해제, 방식 교체 시 다시 붙음, 입장·퇴장·새 사람 → `Reset`, 나간 사람 → `Forget` |
+| `Core/RoomSceneFollower.cs` | `LocalSettledScene()` 추가, `PublishLoadedScene`이 그것을 쓰고 `Announce` 호출(옛 두 줄은 주석) |
+| `UI/LoadingOverlay.cs` | `TryCountArrivals`가 `ArrivalCensus`로 셈(옛 반복문은 주석) |
+| `Net/Core/NetTypes.cs` · `Net/Photon/PhotonBackend.cs` | `NetCapabilities.ServerHeldState = 1 << 5`, Photon만 선언 |
+| `Core/NetEventCodes.cs` | `ArrivalHint = 21` |
+| `Assets/Editor/Tests/ArrivalCensusTests.cs` (새) | `ArrivalCensusTests` 8개 + `ArrivalHintTests` 7개 |
+
+- **계획과 다른 점**: 받은 알림 표를 자리 번호 대신 **보낸 사람 ID**로 적는다(Q7 메모). 나간 사람의 자리 번호는 나간 뒤 못 찾을 수 있어서다. 받는 쪽 거름(`Accept`)은 자기 메시지·빈 이름·64자 초과·ID 없음.
+- 백업: `Temp/r1127_backup/part5/` (바꾼 기존 파일 5개).
+
+### 검증
+
+- **컴파일**:
+  - 개발 정의: 오류·경고 0.
+  - 출시 정의(NET_PHOTON 뺀 NET_STEAM): 오류 0.
+  - 정의는 원래 값으로 되돌렸고, 되돌린 뒤 다시 컴파일해 Console 0을 확인했다.
+- **EditMode**:
+  - 새 시험 15개 + 관련 시험(Request1113Net·RoomSync·SceneEnterRoom·NetLayer·LobbyRules·AuthorityLedger) 85/85 통과.
+  - 전체 779개 중 776개 통과. 실패 3개는 이번 변경과 무관하다:
+    - Request1107(거대 괴물 확률 1.0)과 Request1122(음악 길이)는 원래부터 실패하던 것이다.
+    - EscapeTests의 최소 인원 4는 2인 시험용으로 2로 바꿔 둔 값 때문이다(출시 전 되돌릴 일 목록에 있음).
+- **Play Mode, Local (같은 허브의 가짜 두 번째 참가자 + 그쪽의 `PeerArrivalHints`)**:
+  - 구현 선택: `PeerArrivalHints`.
+  - 혼자: `census(lobby)=1/1`, 내 `LoadedScene`도 그대로 알림.
+  - 가짜 참가자 입장: 알림 전 `1/2`. 내 쪽이 `Reset` 뒤 다시 알려(`sent=2`) 가짜 참가자가 내 도착(`GameLobbyScene`)을 받았다.
+  - 가짜 참가자가 대기실 알림 → **`2/2`**. 맵 알림 → 대기실 `1/2`, 맵 `1/2`. 알림이 공유 상태보다 앞선다.
+  - 80자 이름 → 거절(`rejected=1`), 표는 그대로.
+  - 가짜 참가자 퇴장 → 표에서 지워짐(`known=0`), `1/1`.
+  - Console: 에디터 저속 안내(`MasterFrame`) 1개뿐. 원래부터 있던 것이다.
+- **Play Mode, Photon 오프라인(CandyForest, 쿠키)**:
+  - 능력에 `ServerHeldState`가 있어 `NoArrivalHints`가 골라졌다.
+  - 준비 단계에서 `LoadingOverlay.TryCountArrivals` = **1/1**, 문구 꺼짐. 사냥 단계로 넘어가자 세기를 멈췄다.
+  - Console 0. (오프라인 방은 `curScn`이 없어 원래 세기를 건너뛰므로, 시험에서만 `curScn`을 넣었다.)
+- **Play Mode, Steam**:
+  - 능력 `FriendInvite` → `PeerArrivalHints`, 처리기 1개 등록(중복 없음).
+  - Console 0. 에디터 NetMode 설정은 `steam`으로 그대로다.
+
+### 두 PC 체크리스트 (사용자) — §47과 같음
+1. 2명: 방 주인이 술래 → 방 주인 화면이 **1/2**로 시작하고, 상대가 들어오면 문구가 사라지는지.
+2. 3~4명(가능하면): 진행 방장 PC가 가장 늦게 들어올 때 먼저 들어온 사람들이 **실제 도착 수**(예: 3/4)를 보는지.
+3. 준비 시간이 모두 도착한 뒤 시작되는지(진행 시점 변화 없음).
+4. 같은 맵으로 두 판 연속 해도 두 번째 판 시작 때 숫자가 미리 올라가 있지 않은지.

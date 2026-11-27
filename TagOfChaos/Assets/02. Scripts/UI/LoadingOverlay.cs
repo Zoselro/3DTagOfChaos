@@ -125,11 +125,14 @@ public class LoadingOverlay : MonoBehaviour
         string map = SceneManager.GetActiveScene().name;
         if (map == SceneNames.GameLobby || map == SceneNames.Lobby || map != RoomSceneFollower.RoomScene()) return false;
         if (Time.timeSinceLevelLoad >= RoomLifecycleWatcher.MaxArrivalWait) return false;
-        foreach (NetPlayer p in NetPlayer.All)
-        {
-            total++;
-            if (RoomState.LoadedScene(p) == map) arrived++;
-        }
+        // foreach (NetPlayer p in NetPlayer.All)
+        // {
+        //     total++;
+        //     if (RoomState.LoadedScene(p) == map) arrived++;
+        // }
+        ArrivalCount count = ArrivalCensus.Count(NetArrivalView.Instance, map); // Request1127 5부: 나 = 내 화면의 사실, 남 = 직접 알림 → 공유 상태
+        arrived = count.Arrived;
+        total = count.Total;
         return true;
     }
 

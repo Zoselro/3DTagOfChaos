@@ -80,7 +80,8 @@ namespace TagOfChaos.Networking
         }
 
         public override NetCapabilities Capabilities =>
-            NetCapabilities.RegionSelect | NetCapabilities.MultiWindowSameAccount | NetCapabilities.ServerTimestamp | NetCapabilities.HostReclaim;
+            NetCapabilities.RegionSelect | NetCapabilities.MultiWindowSameAccount | NetCapabilities.ServerTimestamp | NetCapabilities.HostReclaim
+            | NetCapabilities.ServerHeldState; // Request1127 5부: 방 속성 서버가 있어 도착 알림(ArrivalHint)이 필요 없다
 
         public override bool RequestHostTransfer(PlayerId to)
         {

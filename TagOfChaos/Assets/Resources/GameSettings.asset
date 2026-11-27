@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: GameSettings
   m_EditorClassIdentifier: 
   maxPlayers: 5
-  minPlayers: 4
+  minPlayers: 2
   defaultPlayers: 5
   monsterCount: 1
   maxSpies: 1

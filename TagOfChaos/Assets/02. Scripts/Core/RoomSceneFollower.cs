@@ -66,6 +66,15 @@ public class RoomSceneFollower : MonoBehaviour // §115 S5: 예전 MonoBehaviour
             || SceneSyncRules.TrustOwnLoad(ownLoadScene, active, Time.realtimeSinceStartup - ownLoadAt, OwnLoadTrustSeconds);
     }
 
+    // 내가 "이 씬에 다 들어왔다"고 알릴 수 있으면 그 씬 이름, 아니면 null.
+    // 알리기(PublishLoadedScene·도착 알림)와 세기(ArrivalCensus)가 같은 규칙을 쓴다(Request1127 5부).
+    public static string LocalSettledScene()
+    {
+        if (!RoomState.IsInRoom() || IsPunLoading || Net.Scenes.MessagesPaused) return null;
+        if (RoundStartGate.Waiting()) return null; // §108 L2 판 시작 값이 아직이면 들어왔다고 보지 않는다
+        return SceneManager.GetActiveScene().name;
+    }
+
     // RoomSceneTransition이 방 전체를 옮길 때 알린다.
     public static void NoteOwnLoad(string sceneName)
     {
@@ -135,10 +144,13 @@ public class RoomSceneFollower : MonoBehaviour // §115 S5: 예전 MonoBehaviour
     // 지금 들어와 있는 씬을 알린다. 응답(캐시 반영) 전에는 같은 값을 다시 보내지 않는다.
     private void PublishLoadedScene(float now, bool loading)
     {
-        if (loading) return;
-        if (RoundStartGate.Waiting()) return;   // §108 L2 판 시작 값이 아직이면 "맵에 들어왔다"고 알리지 않는다(준비 시간이 시작되지 않게)
+        // if (loading) return;
+        // if (RoundStartGate.Waiting()) return;   // §108 L2 판 시작 값이 아직이면 "맵에 들어왔다"고 알리지 않는다(준비 시간이 시작되지 않게)
+        string active = LocalSettledScene(); // Request1127 5부: 위 두 조건은 LocalSettledScene 안으로 옮겼다
+        if (active == null) return;
+        ArrivalHintService.Hints.Announce(active); // Request1127 5부 D안: 다른 참가자에게 직접(씬이 바뀔 때 한 번 — 안에서 거른다)
         PlayerId me = Net.Session.Local; // §115 S5: 예전 PhotonNetwork.LocalPlayer
-        string active = SceneManager.GetActiveScene().name;
+        // string active = SceneManager.GetActiveScene().name;
         if (Net.State.TryGetPlayer(me, NetKeys.LoadedScene, out object v) && v as string == active) return;
         if (publishedScene == active && now - publishedAt < RepublishSeconds) return;
 

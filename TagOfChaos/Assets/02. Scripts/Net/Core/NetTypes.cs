@@ -28,6 +28,7 @@ namespace TagOfChaos.Networking
         MultiWindowSameAccount = 1 << 2, // Photon·Local: 한 PC 창 여러 개 시험
         ServerTimestamp = 1 << 3,        // 서버가 찍은 공용 시계가 있다(Photon) — 없으면 방장 기준 시계
         HostReclaim = 1 << 4,            // 방장이 아닌 사람도 스스로 방장이 될 수 있다(Photon SetMasterClient) — 정책상 자격자의 되찾기(§115 S5)
+        ServerHeldState = 1 << 5,        // 공유 상태를 서버가 들고 있다(Photon) — 방장이 씬을 불러오는 중이어도 다른 사람의 값이 바로 퍼진다(Request1127 5부)
     }
 
     // 받는 쪽 — 지금의 ReceiverGroup/TargetActors를 하나로
