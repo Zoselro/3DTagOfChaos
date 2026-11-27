@@ -20660,7 +20660,7 @@ public sealed class SteamBackend : NetBackendBase, INetBackend
 | **S4 개체·위치·RPC** ✅ (S4a · S4b · S4c) | `NetEntity`·`NetSpawner`·`NetSyncLoop`·`EntityMessage`. `OnPhotonSerializeView` 3곳 → `INetSerializable`, RPC 12개 → 개체 메시지, `ViewID`(49/15) → `NetObjectId`, `Instantiate` 3곳 → `Net.Spawner`. 끝나면 프리팹에서 `PhotonView` 제거 | `Unit/HideOrSeekPlayer.cs`·`PlayerNetworkSync.cs`·`Core/NetworkTransformSync.cs`·`PositionHistory.cs`·`Monster/MonsterController.cs`·`GameManager/GameManager.cs`·`PlayerSpawner.cs`·`MonsterJoinController.cs`, 캐릭터 프리팹 | 두 방식 모두: 잡기·놓기·버둥·돌진·내려찍기·중간 입장한 사람 화면 | 4~5일 |
 | **S5 방장 이전·씬** ✅(코드) ⏳(여러 PC 방장 강제 종료 시험 — S7) | `HostMigration`(판 번호 모으기)·`IHostPolicy`(`MasterClientPolicy` 이식)·`ISceneSync`(방장이 맵 기록 → 각자 로드 → `LoadedScene` 보고, 로드 중 메시지 보류)·`RegionMove`는 `Capabilities.RegionSelect`일 때만 | `Monster/MasterClientPolicy.cs`·`Core/MasterRequestResend.cs`·`PunSceneLoad.cs`·`RoomSceneFollower.cs`·`RoomSceneTransition.cs`·`Lobby/RegionMove.cs`·`GameStartAuthority.cs` | 판 도중 방장 강제 종료 ×10회(두 방식), 괴물이 방장 안 되는지, 상태 끊김 없음 | 3~5일 |
 | **S6 음성·로비 UI** ✅(코드·Photon 음성) ⏳(Steam 음성 실연결 — S7) | `IVoiceService`: `PhotonVoiceService`(지금 `VoiceChat`, 개발 빌드) / `SteamVoiceService`(SteamUser 음성 녹음·압축 → `NetChannel.Voice`, 출시 빌드 — §115.9 결정 2). 지역 고르기 UI는 Photon일 때만, Steam은 친구 초대·오버레이 | `Core/VoiceChat.cs`·`Escape/VoiceStore.cs`·로비 UI | 대기실 음성·푸시투토크·녹음기 아이템 중 음소거 | 3~5일 |
-| **S7 실전 시험·정리** ✅(코드: Photon 정리·출시 빌드 컴파일) ⏳(여러 PC·Steam 실연결 시험 — 사용자 환경) | PC·계정 여러 대(최대 인원), 느린 방장 PC(§73·§105), 패킷 손실, 출시 빌드(`NET_STEAM`만) 크기·Photon 제외 확인, "`using Photon` 0개" 시험 켜기 | — | §115.6 전 항목 | 1~2주 |
+| **S7 실전 시험·정리** ✅(코드: Photon 정리·출시 빌드 컴파일) ✅(Steam 참가 실패·유령 방 수정 — `Request1127Plan.md`) ⏳(여러 PC·Steam 실연결 재시험 — 사용자 환경) | PC·계정 여러 대(최대 인원), 느린 방장 PC(§73·§105), 패킷 손실, 출시 빌드(`NET_STEAM`만) 크기·Photon 제외 확인, "`using Photon` 0개" 시험 켜기 | — | §115.6 전 항목 | 1~2주 |
 
 - 각 단계 끝에 Photon으로 **지금과 같은 플레이**가 되는지 먼저 본다(S3 전까지는 Photon만으로 전부 확인 가능).
 - 지금 단계별 계획 표의 숫자(사용 수/파일 수)는 2026-11-26 사본 기준이다. 착수 때 다시 센다(다른 세션 작업으로 바뀔 수 있음).
@@ -20968,3 +20968,9 @@ S4는 범위가 커서 셋으로 나눈다: **S4a** RPC → 개체 메시지(이
 **남은 일(사용자 환경 필요)**
 - PC 2대 이상 + Steam 계정 2개: 출시(또는 `-net steam`) 빌드로 로비 만들기·들어가기·빠른 입장, 위치 동기화·RPC·개체 생성/늦게 들어오기, 판 도중 방장 강제 종료 ×10(괴물이 방장이 되지 않는지·상태 끊김 없음), Steam 음성.
 - 실제 출시 전: `steam_appid.txt`(480)를 실제 앱 ID로 바꾸고 빌드에 넣지 않기, 출시 빌드 정의에서 `NET_PHOTON` 빼기.
+
+#### S7 후속 — Steam 두 PC 참가 실패·유령 방(1/4) 수정 — ✅ 코드·검증 완료 · ⏳ 두 PC 재시험(2026-11-27) → `Plan.md/Request1127Plan.md`
+- 증상(사용자 두 PC 시험): 참가자는 "혼자·방장"으로 보고 혼자 대기실 씬을 열었고, 방 목록에는 아무도 없는 방이 `1 / 4`로 남았다.
+- 원인: 덜 온 로비 사본으로 입장 확정(R1)·Steam에는 씬 자동 따라가기가 없음(R2)·들어오는 동안 메시지 버림(R3)·Play 끝/종료 때 로비를 안 나감(R4)·요청하지 않은 입장을 받아들임(R5)·목록 거르기 없음(R6)·자리표가 늘기만 함(R7).
+- 구현(감싸는 층 공통 `Net/Core/Lobby` — Steam 모름): `LobbyMembership`(상태 기계)·`JoinGate`(입장 확정 조건)·`HostTracker`·`SlotTable`·`LobbyHeartbeat`·`LobbyDirectory`+필터 4종·`ILobbyApi`(Steam 구현 `SteamworksLobbyApi`)·`LobbyTrace`. `ISceneSync.EnterRoom`(Photon은 예전과 같은 결과), `Net.Shutdown`·종료 시 로비 나가기, `LobbyController`(인원 수 대신 `EnterRoom`, Steam·Local은 Photon 지역 접속 안 함).
+- 검증: 컴파일 0(개발·출시 정의 둘 다) · 새 시험 22개 + 네트워크·감사 시험 통과 · Play Mode Photon/Local/Steam(방 만들기→대기실, Steam 로비 데이터, 내 계정 방 숨김, Play 끝 → 로비 나감) Console 오류·경고 0.

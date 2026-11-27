@@ -1,7 +1,7 @@
 # Request1127Plan — Steam 두 PC 참가 실패 · 유령 방(1/4) 수정 계획
 
 - 작성: 2026-11-27 (§115 S7 여러 PC 시험에서 나온 문제)
-- 상태: **계획만 — 승인 전에는 코드를 바꾸지 않는다** (Claude.md "계획부터 말하고 승인 받은 후에 작업 진행")
+- 상태: **승인됨(2026-11-27) — K0~K6·K8 진행, K7 제외(다시 들어오는 것은 막지 않는다 — §19.7 Q6 유지)**. 기준값 10초 / 30초 / 90초 그대로.
 - 범위: 감싸는 층 Steam 쪽(`Net/Steam`), 감싸는 층 공통(`Net/Core`), 로비 화면(`LobbyController`) 한 줄. Photon 동작은 바꾸지 않는다.
 - 출시 설정(App ID 480, 기본 방식, 빌드 정의)은 건드리지 않는다 — 출시 준비 과정일 뿐이다.
 
@@ -975,15 +975,15 @@ Request1009 §19.7 Q6("다시 들어오는 것은 막지 않는다")와 부딪�
 
 | 단계 | 내용 | 상태 |
 |---|---|---|
-| K0 | 진단 로그 `LobbyTrace` | ⬜ |
-| K1 | 순수 규칙 클래스(LobbyView·SlotTable·HostTracker·JoinGate·LobbyHeartbeat) | ⬜ |
-| K2 | `ILobbyApi`·`LobbyMembership`·`SteamworksLobbyApi`, `SteamBackend` 껍데기화, 세션 수락·보류 | ⬜ |
-| K3 | 종료 시 로비 나가기(`Net.Shutdown`·quitting·에디터 Play 끝) | ⬜ |
-| K4 | 방 목록 필터(game·proto·hb·open·내 계정) | ⬜ |
-| K5 | `ISceneSync.EnterRoom` + `LobbyController` | ⬜ |
-| K6 | EditMode 시험 · 두 가지 컴파일 · Play Mode · 두 PC 체크리스트 전달 | ⬜ |
-| K7 | (선택) Steam 강퇴 강제 | ⬜ 승인 시 |
-| K8 | 문서(§115 링크·기록) | ⬜ |
+| K0 | 진단 로그 `LobbyTrace` | ✅ |
+| K1 | 순수 규칙 클래스(LobbyView·SlotTable·HostTracker·JoinGate·LobbyHeartbeat) | ✅ |
+| K2 | `ILobbyApi`·`LobbyMembership`·`SteamworksLobbyApi`, `SteamBackend` 껍데기화, 세션 수락·보류 | ✅ |
+| K3 | 종료 시 로비 나가기(`Net.Shutdown`·quitting·에디터 Play 끝) | ✅ |
+| K4 | 방 목록 필터(game·proto·hb·open·내 계정) | ✅ |
+| K5 | `ISceneSync.EnterRoom` + `LobbyController` | ✅ |
+| K6 | EditMode 시험 · 두 가지 컴파일 · Play Mode · 두 PC 체크리스트 전달 | ✅ (두 PC 재시험은 사용자 환경 ⏳) |
+| K7 | (선택) Steam 강퇴 강제 | ➖ 하지 않음(사용자 결정) |
+| K8 | 문서(§115 링크·기록) | ✅ |
 
 ---
 
@@ -992,3 +992,53 @@ Request1009 §19.7 Q6("다시 들어오는 것은 막지 않는다")와 부딪�
 1. 위 계획(K0~K6, K8)대로 진행해도 되는가?
 2. K7(Steam 강퇴 강제 — 다시 들어오기 막힘)을 넣을지, 뺄지.
 3. 기준값: 참가 확정 제한 10초, 살아 있음 30초 갱신 / 90초 지나면 숨김 — 이대로 괜찮은가.
+
+---
+
+## 9. 진행 기록 (2026-11-27)
+
+### 구현 — ✅ K0~K6·K8 완료 (K7 하지 않음 — 사용자 결정)
+- **새 파일(Net/Core/Lobby, Steam 모름)**: `LobbyView`(+`LobbyKeys`)·`SlotTable`·`HostTracker`·`JoinGate`·`LobbyHeartbeat`·`ILobbyApi`·`LobbyMembership`·`LobbyDirectory`(+`LobbyCandidate`·`LobbyListFilter` 추상 + 4종)·`LobbyTrace`. `Net/Core/NetEditorLifecycle.cs`(에디터 Play 끝 → `Net.Shutdown`).
+- **바꾼 파일**: `SteamBackend`(판단을 `LobbyMembership`에 맡기는 껍데기, `SteamworksLobbyApi` 같은 파일, 예전 코드는 파일 끝에 주석으로 남김)·`NetBackendBase`(`ClearHeld`, `RaiseLeft`에서 보류 비우기, `NotifyQuitting/OnQuitting`)·`Net`(`Shutdown`, `Application.quitting`)·`ISceneSync`(`EnterRoom`·`AwaitingRoomScene`, `ReplicatedSceneSync`가 로비 데이터에도 방의 씬 기록·대체값)·`PhotonSceneSync`(`EnterRoom` = 예전 조건 그대로)·`LobbyController`(`EnterRoom` 한 줄, 버전 로그, **Steam·Local에서 Photon 지역 접속 안 함·새로고침 버튼은 감싸는 층 접속으로** — 구현 중 찾은 스위치 문제).
+- **설계 결정(구현하며 정함)**
+  - 들어옴·나감 알림은 Steam 채팅 콜백이 아니라 **멤버 목록 비교**로 낸다. 들어옴은 자리 번호가 생긴 뒤에 알리고(손님은 5초가 넘으면 번호 없이도 알림), 나감은 번호를 지우기 전에 알린다.
+  - 확정 중(Confirming)에 받은 메시지는 백엔드가 따로 모아 둔다. 확정되면 그때 멤버가 보낸 것만 보류 큐에 넣는다. 확정이 늦어져도 RoomSceneFollower의 "3초 보류 해제"가 끼어들지 않게 하기 위해서다.
+  - 연결 요청(세션)은 로비 안이면 일단 받는다. 멤버인지는 받은 메시지 단계에서 다시 거른다(R3).
+  - 프로그램 종료(`Application.quitting`)에는 로비만 조용히 나가고 SteamAPI는 그대로 둔다. 게임 개체가 아직 정리 중이기 때문이다. 에디터는 Play가 완전히 끝난 뒤(`EnteredEditMode`) 백엔드를 닫는다.
+  - 목록의 "내 계정 방" 판별은 로비 데이터 `owner`로 한다. 목록에서는 Steam 주인을 직접 읽을 수 없다.
+  - 서버 쪽 거르기: `net`·`game`·`proto`·`hb ≥ 지금-90초` + 거리 전 세계. 받은 뒤 한 번 더: 빈 방·내 계정·버전·살아 있음.
+
+### 검증
+- **컴파일**: 개발 정의 오류 0. **출시 정의(`NET_PHOTON` 뺌)**도 오류 0이었다(`TagOfChaos.Net.Photon` 제외, `SteamworksLobbyApi` 포함 확인). 정의는 원래대로 되돌렸고 다시 컴파일해 확인했다.
+- **EditMode**: 새 `LobbyRulesTests` 18개 + `SceneEnterRoomTests` 4개 모두 통과. 감싸는 층 시험 10묶음과 `Request1031Tests`·`Audit11Tests`를 합친 110개 + 마지막 확인 80개도 통과.
+  - `Audit11Tests.GameStart_RoomLeaveClearsStartRecord`는 S7 때부터 낡아 있었다(PUN 콜백 클래스 `RoomLeaveWatcher` → 감싸는 층 `Left`). 새 `OnLeftRoom`을 부르도록 고쳤고, 예전 줄은 주석으로 남겼다.
+- **Play Mode (에디터, LobbyScene에서 방 만들기)**
+  - Photon: 방 만들기 → GameLobbyScene, 쿠키 생성, `curScn` 기록. 예전과 같다.
+  - Local: 방장이 방의 씬을 공유 상태와 로비 데이터 양쪽에 기록했다. Play를 끝내면 `[Net] Shutting down backend`.
+  - Steam(실제 Steam 클라이언트):
+    - `[SteamLobby] Entered own lobby` → GameLobbyScene.
+    - 로비 데이터 `game=TagOfChaos`, `proto=v029`, `owner`(17자리), `hb`, `net.slots`, `curScn` 모두 쓰였다.
+    - **목록 요청 → 서버 필터를 통과한 내 방이 `Hid lobby 'r1127_list' (owned by this account …)`로 숨겨졌다.**
+    - Steam 모드에서 Photon에는 접속하지 않았고(`photonConnected=False`), 새로고침 버튼이 켜졌다.
+    - **Play를 끝내자 `Quitting — leaving the lobby` → `Left` → `Shutting down`.** 앞선 시험에서 만든 방도 목록에 남지 않았다(유령 없음).
+  - 모든 경우 Console 오류·경고 0. 단, 처음 Photon 시험에서 에디터가 뒤에 있을 때 나는 저속 안내(`MasterFrame`·`Stall`)는 예전부터 있던 성능 안내다.
+- **두 계정 참가(손님 쪽)**는 PC 한 대에서 재현할 수 없다. 그래서 `LobbyMembership`(가짜 로비: PC1 로그와 같은 '주인 = 나, 멤버 = 나' 사본 → 자리표가 와야 확정)과 `SceneEnterRoomTests`(로비 데이터로 방의 씬을 따라감·씬이 열릴 때까지 메시지 보류)로 검증했다.
+
+### 남은 일 (사용자 환경)
+- 위 §4 K6의 "두 PC 시험 체크리스트" 1~9. 실행하는 프로세스마다 Steam 계정이 달라야 한다. 문제가 생기면 두 PC의 `[SteamLobby]` 줄을 보내 주면 된다.
+
+---
+---
+
+# 2부 — 방장 규칙 변경 → **폐기** (2026-11-27, 사용자 결정)
+
+- 처음 요청: 방을 만든 사람이 게임 씬에서도 진행 방장(판정하는 PC)이 되게.
+- 검토 결과: 진행 방장 PC는 공유 상태와 모든 판정(잡기 확정·탈출·결과)을 쥔다. 그래서 방장이 술래가 되면 조작된 술래 클라이언트를 막을 수 없다(AuditFixPlan §8.1의 '중립 심판' 전제가 깨짐).
+- 사용자 결정: "조작된 클라이언트를 쓰는 술래는 어떻게 해서든 막아야 한다" → **진행 방장 규칙은 그대로 둔다**(괴물이 아닌 사람 중 가장 먼저 들어온 사람, `EarliestNonMonsterHostPolicy`). 정책·시작 검사·`RoomState` 변경 계획(H1~H7)은 모두 폐기.
+
+## 10. 대신 한 일 — Tab 목록의 방장 표시 = 방을 만든 사람 ✅
+
+- `Escape/PlayerListHud.cs` `Refresh()`: 방장 표시를 `p.IsMasterClient`(진행 방장 — 술래가 되면 넘어감)에서 `p.ActorNumber == RoomState.HostActor()`(방 주인 = 남은 사람 중 가장 먼저 들어온 사람 = 시작 버튼 주인)로 바꿨다. 방 주인은 한 번만 계산한다. 예전 줄은 주석으로 남겼다.
+- 판정·권한 이동은 그대로다: 방 주인이 술래인 판에는 뒤에서 다른 사람 PC가 판정한다. 화면의 방장 표시는 방 주인에게 남는다.
+- 방 주인이 나가면 다음으로 먼저 들어온 사람에게 표시가 옮겨 간다(술래여도 — 사용자: "이제 그런 건 상관 안 해").
+- 검증: 컴파일 오류 0, `Request1105Tests`(Tab 목록 시험) 6개 통과. Play Mode(CandyForest 오프라인 방, 방을 만든 나 = 술래): Tab 첫 줄 `방장  괴물`, `roomOwner=1`, Console 오류·경고 0. 오프라인은 한 명이라 진행 방장도 1번이므로 '진행 방장 ≠ 방 주인'인 경우는 두 PC에서 확인한다(방 주인이 술래인 판에 Tab을 눌러 방 주인에게 방장 표시가 있는지). 에디터 네트워크 방식 설정(Steam)은 확인 뒤 그대로 되돌렸다.

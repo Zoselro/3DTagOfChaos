@@ -146,6 +146,7 @@ public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
         int local = NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
         RoomState.TryGetIntArray(NetKeys.RevealedSpies, out int[] revealed);
         bool localSpy = RoomState.IsLocalSpy();
+        int roomOwner = RoomState.HostActor(); // Request1127: 방장 표시 = 방을 만든 사람(남은 사람 중 가장 먼저 들어온 사람, 시작 버튼 주인) — 한 번만 계산
         foreach (NetPlayer p in RoomState.Players)
             rows.Add(new Row
             {
@@ -154,7 +155,8 @@ public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
                 Monster = RoomState.IsMonster(p.ActorNumber),
                 Spy = RoomState.IsSpy(p.ActorNumber) && ShowSpy(p.ActorNumber, local, localSpy, revealed),
                 Local = p.ActorNumber == local,
-                Host = p.IsMasterClient,
+                // Host = p.IsMasterClient,
+                Host = p.ActorNumber == roomOwner, // 진행 방장(판정하는 PC — 술래가 되면 넘어감)이 아니라 방 주인을 보여 준다
             });
         Sort(rows);
         title.text = $"{t.playerListTitle}  {rows.Count}";
