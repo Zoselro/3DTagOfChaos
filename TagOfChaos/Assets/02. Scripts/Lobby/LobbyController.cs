@@ -93,7 +93,8 @@ public class LobbyController : MonoBehaviourPunCallbacks
         // §109 S1 방 목록 휠 스크롤이 느렸다(유니티 기본 1) — 설정 창과 같은 빠르기로
         ScrollRect roomScroll = roomListContent != null ? roomListContent.GetComponentInParent<ScrollRect>(true) : null;
         if (roomScroll != null) ScrollSensitivityApplier.Apply(roomScroll, new FixedScrollSpeed(UiScrollTuning.RoomList));
-        Debug.Log($"[Lobby] Game version {GameVersion} — only players with the same build version can see and join each other's rooms.");
+        // Request1127 R6: Steam도 빌드 버전(로비 데이터 proto)으로 방 목록을 나눈다
+        Debug.Log($"[Lobby] Game version {GameVersion} ({Net.Mode}) — only players with the same build version can see and join each other's rooms.");
     }
 
 
@@ -204,7 +205,9 @@ public class LobbyController : MonoBehaviourPunCallbacks
 
     private void Update()
     {
-        bool connected = PhotonNetwork.IsConnectedAndReady && !reconnectAfterDisconnect;
+        // bool connected = PhotonNetwork.IsConnectedAndReady && !reconnectAfterDisconnect;
+        // Request1127: Steam·Local은 Photon에 접속하지 않는다 — 감싸는 층 로비 접속으로 새로고침 버튼을 켠다
+        bool connected = HasRegions ? PhotonNetwork.IsConnectedAndReady && !reconnectAfterDisconnect : Net.Lobby.IsConnected;
         if (viewRegion != null) viewRegion.SetInteractable(connected && pendingRoomName == null && !RegionMove.HasPending);
         if (refreshButton == null) return;
         bool ready = Time.unscaledTime >= refreshReadyTime && connected && !rejoinLobbyAfterLeave;
@@ -314,7 +317,9 @@ public class LobbyController : MonoBehaviourPunCallbacks
         // §115 S3: 방식과 무관한 방 만들기 설정 — 스파이 수는 처음 게임 값(공유 상태)으로 넣는다(마녀 타이머는 10분 고정, §74 P8)
         var spec = new RoomSpec { Name = roomName, MaxPlayers = players };
         spec.InitialState[NetKeys.RoomSpyCount] = spies;
-        string region = createRegion != null ? createRegion.Code : CurrentRegion;
+        // string region = createRegion != null ? createRegion.Code : CurrentRegion;
+        // Request1127: 지역은 Photon만 가진 기능 — Steam·Local에서는 Photon 지역으로 다시 접속하지 않고 바로 만든다
+        string region = !HasRegions ? null : createRegion != null ? createRegion.Code : CurrentRegion;
         if (region != null && region != CurrentRegion)
         {
             // 다른 지역에 만든다: 그 지역으로 다시 접속한 뒤(OnConnectedToMaster) 만든다. 로비의 볼 지역도 그 지역으로 맞춘다.
@@ -411,7 +416,10 @@ public class LobbyController : MonoBehaviourPunCallbacks
             }
         }
         // if (PhotonNetwork.CurrentRoom.PlayerCount == 1)
-        if (Net.Session.Players.Count == 1)
-            PunSceneLoad.Load(SceneNames.GameLobby); // 방을 새로 만든 최초 1인만 로드, 나머지는 자동 동기화
+        // if (Net.Session.Players.Count == 1)
+        //     PunSceneLoad.Load(SceneNames.GameLobby); // 방을 새로 만든 최초 1인만 로드, 나머지는 자동 동기화
+        // Request1127 R2: 인원 수가 아니라 방장/손님으로 — 자동 동기화는 Photon에만 있었다. 방식마다 알맞게 한다
+        // (Photon: 방을 만든 1인만 LoadLevel — 예전과 같음, Steam·Local: 방장은 방의 씬을 기록하고 손님은 그 씬을 따라감)
+        Net.Scenes.EnterRoom(SceneNames.GameLobby);
     }
 }

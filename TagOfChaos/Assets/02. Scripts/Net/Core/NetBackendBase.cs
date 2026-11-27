@@ -111,7 +111,20 @@ namespace TagOfChaos.Networking
             Joined?.Invoke();
         }
         protected void RaiseJoinFailed(LobbyFailure kind, string reason) => JoinFailed?.Invoke(kind, reason);
-        protected void RaiseLeft() => Left?.Invoke();
+        // protected void RaiseLeft() => Left?.Invoke();
+        // Request1127 R3: 방을 나가면 보류해 둔 메시지가 다음 방으로 새지 않게 버린다(보류도 끈다 — 풀어서 처리하지 않는다)
+        protected void RaiseLeft()
+        {
+            ClearHeld();
+            Left?.Invoke();
+        }
+
+        // 들어가다 실패했거나 방을 나갔다: 보류 큐를 처리하지 않고 비운다
+        protected void ClearHeld()
+        {
+            holding = false;
+            held.Clear();
+        }
 
         // ---------------- 메시지(공통 구현) ----------------
         public void Register(byte code, IMessageHandler handler) => router.Add(code, handler);
@@ -225,5 +238,14 @@ namespace TagOfChaos.Networking
         }
 
         protected virtual void OnDispose() { }
+
+        // Request1127 R4: 프로그램이 끝난다(에디터 Play 끝 포함 — Application.quitting). 아직 게임 개체들이 정리되기 전이므로
+        // 백엔드를 닫지는 않고, 방식마다 남에게 보이는 흔적만 정리한다(Steam: 로비 나가기). Net이 한 번 부른다.
+        internal void NotifyQuitting()
+        {
+            if (!disposed) OnQuitting();
+        }
+
+        protected virtual void OnQuitting() { }
     }
 }

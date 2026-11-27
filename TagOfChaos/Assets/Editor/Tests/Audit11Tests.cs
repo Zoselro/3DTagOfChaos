@@ -65,9 +65,11 @@ public class Audit11Tests
         t.GetField("lastMap", Hidden).SetValue(null, "CandyForest");
         try
         {
-            System.Type watcher = t.GetNestedType("RoomLeaveWatcher", Hidden);
-            var w = (Photon.Realtime.IMatchmakingCallbacks)System.Activator.CreateInstance(watcher, true);
-            w.OnLeftRoom();
+            // System.Type watcher = t.GetNestedType("RoomLeaveWatcher", Hidden);
+            // var w = (Photon.Realtime.IMatchmakingCallbacks)System.Activator.CreateInstance(watcher, true);
+            // w.OnLeftRoom();
+            // §115 S7: PUN 콜백 클래스(RoomLeaveWatcher) 대신 감싸는 층 Left 알림을 받는 OnLeftRoom(Request1127 시험 정리)
+            t.GetMethod("OnLeftRoom", Hidden).Invoke(null, null);
             Assert.AreEqual(float.NegativeInfinity, (float)t.GetField("lastStartTime", Hidden).GetValue(null));
             Assert.AreEqual(-1, (int)t.GetField("pendingRequester", Hidden).GetValue(null));
             Assert.AreEqual("CandyForest", (string)t.GetField("lastMap", Hidden).GetValue(null), "map avoidance is kept (Q3)");

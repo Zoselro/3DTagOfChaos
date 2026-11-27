@@ -64,6 +64,24 @@ namespace TagOfChaos.Networking
         private static void SelectOnPlay()
         {
             if (backend == null) Init(NetBackendFactory.Create());
+            Application.quitting -= OnQuitting; // 도메인 재로드를 끈 에디터에서 두 번 붙지 않게
+            Application.quitting += OnQuitting;
+        }
+
+        // Request1127 R4: 프로그램 종료(에디터 Play 끝 포함). 게임 개체들이 아직 Net을 쓰므로 닫지 않고 흔적만 정리한다(Steam: 로비 나가기).
+        private static void OnQuitting()
+        {
+            Application.quitting -= OnQuitting;
+            if (backend is NetBackendBase b) b.NotifyQuitting();
+        }
+
+        // 지금 백엔드를 닫는다(Steam: 로비 나가기 + SteamAPI 종료). 에디터 Play가 완전히 끝난 뒤(NetEditorLifecycle) 부른다 —
+        // 그 전에 닫으면 정리 중인 게임 개체가 Net을 다시 불러 새 백엔드가 생긴다.
+        public static void Shutdown()
+        {
+            if (backend == null) return;
+            Debug.Log("[Net] Shutting down backend '" + backend.Name + "'.");
+            Replace(null);
         }
     }
 }

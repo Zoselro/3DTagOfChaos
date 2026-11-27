@@ -76,6 +76,16 @@ namespace TagOfChaos.Networking
             LoadLocal(sceneName);
         }
 
+        // Request1127: 예전 게임 코드(LobbyController — 인원이 1명이면 LoadLevel, 나머지는 PUN 자동 동기화)와 같은 결과.
+        // 방을 만든 1인 = 마스터만 불러오고(AutomaticallySyncScene이 curScn을 쓴다), 손님은 PUN이 따라가게 둔다.
+        public void EnterRoom(string defaultScene)
+        {
+            if (PhotonNetwork.IsMasterClient && PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.PlayerCount == 1)
+                LoadLocal(defaultScene);
+        }
+
+        public bool AwaitingRoomScene => false;
+
         // PhotonNetwork.LoadLevel 대신: 부른 순간 PUN이 끝나지 않은 로드를 취소했으면 바로 다시 허용한다.
         public void LoadLocal(string sceneName)
         {

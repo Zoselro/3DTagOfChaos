@@ -18,6 +18,11 @@ namespace TagOfChaos.Networking
         void LoadForRoom(string sceneName); // 방장: 방의 씬을 기록하고 불러온다
         void LoadLocal(string sceneName);   // 나만 불러온다(방의 씬을 따라가기)
 
+        // Request1127 R2: 방에 막 들어왔다 — 방장은 방의 씬을 정해 기록하고 불러오며, 손님은 방의 씬을 따라간다(그때까지 메시지 보류).
+        // 예전 게임 코드는 "인원이 1명이면 로드, 나머지는 자동 동기화"였는데 자동 동기화는 Photon에만 있었다.
+        void EnterRoom(string defaultScene);
+        bool AwaitingRoomScene { get; }     // 손님: 방의 씬을 아직 몰라 기다리는 중
+
         // 매 프레임(RoomSceneFollower): 방식별 로드 보정. 멈춘 로드를 되살렸으면 true(Photon만 해당).
         bool RecoverStalledLoad(bool inRoom);
         void HoldForNewestLoad();
@@ -53,22 +58,40 @@ namespace TagOfChaos.Networking
     }
 
     // 서버가 없는 방식(Steam·Local): 방장이 공유 상태에 씬 이름을 쓰고, 모두 SceneManager로 불러온다. 로드 동안 Holding = true.
+    // Request1127: 방장은 로비 데이터에도 씬을 적는다 — 새로 들어온 손님은 입장 확정 순간 로비 데이터로 방의 씬을 안다
+    // (보류 중에는 공유 상태 스냅숏도 묶이므로 스냅숏을 기다리면 서로 막힌다).
     public sealed class ReplicatedSceneSync : ISceneSync, INetTickable
     {
         public const string RoomSceneKey = "curScn"; // Photon이 쓰던 이름 그대로(게임 코드·시험 호환)
+        public const double AwaitRoomSceneSeconds = 10.0;
 
         private readonly INetBackend net;
         private readonly ISceneLoader loader;
+        private readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         private string loadingScene;
+        private double awaitingSince = -1.0;
 
         public ReplicatedSceneSync(INetBackend net, ISceneLoader loader = null)
         {
             this.net = net ?? throw new ArgumentNullException(nameof(net));
             this.loader = loader ?? new UnitySceneLoader();
             net.State.RoomChanged += OnRoomChanged;
+            net.Left += OnLeft;
         }
 
-        public string RoomScene => net.InRoom && net.State.TryGetRoom(RoomSceneKey, out object v) ? v as string : null;
+        // public string RoomScene => net.InRoom && net.State.TryGetRoom(RoomSceneKey, out object v) ? v as string : null;
+        public string RoomScene
+        {
+            get
+            {
+                if (!net.InRoom) return null;
+                if (net.State.TryGetRoom(RoomSceneKey, out object v) && v is string s && s.Length > 0) return s;
+                string lobbyValue = net.GetLobbyValue(RoomSceneKey); // 입장 직후(스냅숏 전)에도 아는 값
+                return string.IsNullOrEmpty(lobbyValue) ? null : lobbyValue;
+            }
+        }
+
+        public bool AwaitingRoomScene => awaitingSince >= 0.0;
         public bool IsLoading => loadingScene != null && !loader.IsDone;
         public float Progress => loadingScene != null ? loader.Progress : 0f;
         public bool MessagesPaused { get => net.Holding; set => net.Holding = value; }
@@ -80,8 +103,39 @@ namespace TagOfChaos.Networking
         public void LoadForRoom(string sceneName)
         {
             if (string.IsNullOrEmpty(sceneName)) return;
-            if (net.IsHost) net.State.SetRoom(new NetProps { [RoomSceneKey] = sceneName });
+            // if (net.IsHost) net.State.SetRoom(new NetProps { [RoomSceneKey] = sceneName });
+            if (net.IsHost)
+            {
+                net.State.SetRoom(new NetProps { [RoomSceneKey] = sceneName });
+                net.SetLobbyValue(RoomSceneKey, sceneName); // Request1127: 새로 들어오는 사람이 바로 읽는다
+            }
             LoadLocal(sceneName);
+        }
+
+        public void EnterRoom(string defaultScene)
+        {
+            awaitingSince = -1.0;
+            if (net.IsHost)
+            {
+                LoadForRoom(RoomScene ?? defaultScene);
+                return;
+            }
+            string scene = RoomScene;
+            if (!string.IsNullOrEmpty(scene))
+            {
+                Follow(scene);
+                return;
+            }
+            net.Holding = true; // 방의 씬을 아직 모른다 — 알 때까지 보류
+            awaitingSince = watch.Elapsed.TotalSeconds;
+            SceneSyncLog.Note("Joined without a room scene yet — holding messages until the host publishes it.");
+        }
+
+        // 방의 씬으로: 다르면 불러오고(LoadLocal이 보류를 걸고 열리면 푼다), 이미 그 씬이면 보류를 푼다
+        private void Follow(string scene)
+        {
+            if (scene != loader.ActiveScene) LoadLocal(scene);
+            else if (!IsLoading) net.Holding = false;
         }
 
         public void LoadLocal(string sceneName)
@@ -96,6 +150,7 @@ namespace TagOfChaos.Networking
 
         public void Tick()
         {
+            if (AwaitingRoomScene) TickAwaiting();
             if (loadingScene == null || !loader.IsDone) return;
             loadingScene = null;
             net.Holding = false; // 새 씬이 열렸다 — 보류한 메시지를 순서대로 푼다
@@ -103,15 +158,36 @@ namespace TagOfChaos.Networking
             if (!string.IsNullOrEmpty(room) && room != loader.ActiveScene) LoadLocal(room);
         }
 
+        // 손님: 방의 씬이 정해지면 따라가고, 제한 시간이 지나면 보류를 푼다
+        private void TickAwaiting()
+        {
+            string room = RoomScene;
+            if (!string.IsNullOrEmpty(room))
+            {
+                awaitingSince = -1.0;
+                Follow(room);
+                return;
+            }
+            if (!net.InRoom || watch.Elapsed.TotalSeconds - awaitingSince > AwaitRoomSceneSeconds)
+            {
+                awaitingSince = -1.0;
+                if (!IsLoading) net.Holding = false;
+                SceneSyncLog.Note("No room scene from the host in time — messages released.");
+            }
+        }
+
         public bool RecoverStalledLoad(bool inRoom) => false;
         public void HoldForNewestLoad() { }
 
         public void ResetTracking()
         {
+            awaitingSince = -1.0;
             if (loadingScene == null) return;
             loadingScene = null;
             net.Holding = false;
         }
+
+        private void OnLeft() => awaitingSince = -1.0;
 
         private void OnRoomChanged(IReadOnlyDictionary<string, object> changed)
         {
