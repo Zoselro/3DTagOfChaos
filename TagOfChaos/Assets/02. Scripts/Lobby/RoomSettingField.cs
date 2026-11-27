@@ -14,7 +14,9 @@ public class RoomSettingField : MonoBehaviour
     [SerializeField] private Button increaseButton;
     [SerializeField] private TMP_InputField input;
     [SerializeField] private TMP_Text warningText;
-    [SerializeField] private string outOfRangeMessage = "Out of range";
+    // [SerializeField] private string outOfRangeMessage = "Out of range";
+    // {0} = 최소, {1} = 최대(인원 칸은 GameSettings.MinPlayers·MaxPlayers). 자리 표시가 없는 문구는 그대로 나온다.
+    [SerializeField] private string outOfRangeMessage = "Min {0}, max {1}";
     [SerializeField, Min(0f)] private float warningSeconds = 2.5f;
 
     private RoomSettingStepper stepper;
@@ -86,13 +88,22 @@ public class RoomSettingField : MonoBehaviour
         if (increaseButton != null) increaseButton.interactable = true;
     }
 
+    // 경고 문구에 허용 범위를 끼운다. 인스펙터 문구의 중괄호가 잘못돼도 예외 대신 원래 문구를 보여준다.
+    public static string FormatRange(string message, int min, int max)
+    {
+        if (string.IsNullOrEmpty(message)) return string.Empty;
+        try { return string.Format(message, min, max); }
+        catch (System.FormatException) { return message; }
+    }
+
     private void SetWarning(bool show)
     {
         if (warningText == null) return;
         warningText.enabled = show;
         if (show)
         {
-            warningText.text = outOfRangeMessage;
+            // warningText.text = outOfRangeMessage;
+            warningText.text = FormatRange(outOfRangeMessage, Stepper.Min, Stepper.Max);
             hideWarningAt = Time.unscaledTime + warningSeconds;
         }
     }

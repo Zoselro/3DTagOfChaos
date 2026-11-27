@@ -13941,8 +13941,8 @@ MonoBehaviour:
   increaseButton: {fileID: 1486144947}
   input: {fileID: 1524443391}
   warningText: {fileID: 1945084929}
-  outOfRangeMessage: "4\uBA85 \uBBF8\uB9CC, 6\uBA85 \uC774\uC0C1\uC740 \uD560 \uC218
-    \uC5C6\uC2B5\uB2C8\uB2E4"
+  outOfRangeMessage: "\uCD5C\uC18C {0}\uBA85, \uCD5C\uB300 {1}\uBA85 \uAE4C\uC9C0
+    \uAC00\uB2A5\uD569\uB2C8\uB2E4."
   warningSeconds: 2.5
 --- !u!1 &1639610263
 GameObject:

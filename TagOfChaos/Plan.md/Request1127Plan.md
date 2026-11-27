@@ -2085,7 +2085,7 @@ public void FourPlayers_HostLoading_ThreeArrived()   // 사용자 질문: 방장
 
 # 6부 — 플레이 피드백 10건 (2026-11-27)
 
-> 상태: **계획 — 승인 대기**. 승인 전에는 코드·씬을 바꾸지 않는다. 확인 질문은 §59.
+> 상태: **✅ 구현·검증 완료**(2026-11-27, 진행 기록 §63). 확인 질문은 §59, 답은 §61·§62.
 > 사용자 목록에 7번이 두 개라 이 문서에서는 1~10으로 다시 번호를 매겼다.
 > 사용자 7번 = **G7**(비닐하우스와 거대 괴물), 두 번째 7번 = **G8**(관전 중 순간이동 소리), 8번 = **G9**(로비로 이동 버튼), 9번 = **G10**(술래 이탈 문구).
 
@@ -2591,16 +2591,16 @@ private void Update()
 
 | 단계 | 내용 | 상태 |
 |---|---|---|
-| V0 | 백업(바꿀 스크립트·`LobbyScene`·`HeavenOfBakery` 씬·`GameSceneCore.prefab`) | ☐ |
-| V1 | G8 되돌리기 대상(`IRespawnable.CanRespawn`)·죽은 몸 멈춤 + 시험 | ☐ |
-| V2 | G10 카운트다운 + 문구 / G9 요청·규칙 + 시험 | ☐ |
-| V3 | G1 문 규칙 + 시험 | ☐ |
-| V4 | G4 부서짐 반응기(파티클·환경음·물 흐름) + 시험 | ☐ |
-| V5 | G3 껌 크기·재질·몸 빛 + 시험 + 사진 | ☐ |
-| V6 | G2 로비: 닉네임 출처·쌓는 배치·씬 칸 제거 | ☐ |
-| V7 | G5·G6 계단 맞춤 도구 + HOB 적용 + 계단 걷기 시험 | ☐ |
-| V8 | G7 재현 시험 → 원인 확정 → 이동 판단 보강 | ☐ |
-| V9 | 전체 EditMode + Play Mode(Photon 오프라인·Local·Steam) + 출시 정의 컴파일 + 진행 기록 | ☐ |
+| V0 | 백업(바꿀 스크립트·`LobbyScene`·`HeavenOfBakery` 씬·`GameSceneCore.prefab`) | ✅ |
+| V1 | G8 되돌리기 대상(`IRespawnable.CanRespawn`)·죽은 몸 멈춤 + 시험 | ✅ |
+| V2 | G10 카운트다운 + 문구 / G9 요청·규칙 + 시험 | ✅ |
+| V3 | G1 문 규칙 + 시험 | ✅ |
+| V4 | G4 부서짐 반응기(파티클·환경음·물 흐름) + 시험 | ✅ |
+| V5 | G3 껌 크기·재질·몸 빛 + 시험 + 사진 | ✅ |
+| V6 | G2 로비: 닉네임 출처·쌓는 배치·씬 칸 제거 | ✅ |
+| V7 | G5·G6 계단 맞춤 도구 + HOB 적용 + 계단 걷기 시험 | ✅ |
+| V8 | G7 재현 시험 → 원인 확정 → 이동 판단 보강 | ✅ |
+| V9 | 전체 EditMode + Play Mode(Photon 오프라인·Local·Steam) + 출시 정의 컴파일 + 진행 기록 | ✅ |
 
 ## 61. 사용자 답변 반영 (2026-11-27)
 
@@ -2764,3 +2764,84 @@ public static class LobbyGate
 ### 62.3 단계 변경
 - V3(G1)에 문 연출(§62.1)과 맵별 방향 확인 사진을 넣는다.
 - V2(G9)에 `LobbyGate`를 넣는다.
+
+## 63. 진행 기록 (2026-11-27)
+
+### 구현 — ✅ V0~V9 완료
+
+| 항목 | 파일 | 내용 |
+|---|---|---|
+| V0 | `Temp/r1127_backup/part6/` | 바꾼 기존 스크립트·`LobbyScene`·`HeavenOfBakery`·`GameSceneCore.prefab` 백업 |
+| G8 | `Core/IRespawnable.cs` · `MonsterController` · `HideOrSeekPlayer` · `GameManager/FallGuard.cs` · `Escape/MonsterEscapeState.cs` | `IRespawnable.CanRespawn` 추가(술래 = `enabled`, 쿠키 = 항상). `FallGuard`는 `CanRespawn`이 거짓이면 되돌리지 않는다. 죽은 술래의 몸(Rigidbody)을 `isKinematic`으로 멈춘다 |
+| G10 | `Monster/DepartureCountdown.cs`(새) · `Monster/MonsterDepartureBanner.cs` · `GameSceneCore.prefab` | 남은 초 = `Ceil(끝 시각 − 지금)`(1~99). 숫자가 바뀔 때만 글을 다시 쓴다. 문구 "술래가 나갔습니다. {0}초뒤에 대기실로 돌아갑니다." |
+| G9 | `Net/Core/ISceneSync.cs` · `Net/Photon/PhotonSceneSync.cs` · `ReplicatedSceneSync` · `Core/NetEventCodes.cs` · `Monster/ReturnToLobbyRules.cs`(새) · `Monster/ReturnToLobbyAuthority.cs`(새) · `Lobby/LobbyGate.cs`(새) · `Monster/ResultScreenController.cs` · `Core/RoomSceneFollower.cs` · 문지기 4곳 | 방 주인이 누르면 모두 이동, 다른 사람은 **혼자 먼저**(`Net.Scenes.LoadAway`). 카운트다운이 끝나면 모두 이동. 진행 방장이 아니면 `ReturnToLobbyRequest = 22`로 요청(재전송 포함). 이미 그 씬이면 다시 읽지 않는다. 먼저 온 사람은 방이 올 때까지 걷기·대화만(가마솥·술래 신청·방 설정·판 초기화가 `LobbyGate`로 막힘) |
+| G1 | `Escape/MonsterRoomDoorRules.cs`(새) · `Escape/DoorOpenMotion.cs`(새) · `Escape/MonsterRoomDoor.cs` | 모습 전용 `DoorLook`(경첩 `DoorHinge`)만 0.8초에 열리고, 쿠키를 막는 충돌체는 제자리. 모든 화면이 같은 단계 값으로 같은 연출(네트워크 메시지 없음) |
+| G4 | `Escape/Giant/BreakReactors.cs`(새) · `DestructibleCatalog` · `DestructionNet.SetBroken` · `Audio/AmbientEmitter.cs` · `Environment/FountainWater.cs` | `IBreakReactor` 부품을 모아 부서질 때 함께 끈다(파티클 = 멈추고 지움, 환경음 = 침묵, 물 흐름 = 끔). 되살아나면 다시 켠다 |
+| G3 | `Escape/GumStuckStyle.cs`(새) · `Escape/GumBodyTint.cs`(새) · `Escape/GumTrapPresenter.cs` | 키에 비례한 덩어리(지름 0.25h·높이 0.17h)·껌 줄(0.018h~0.075h). 진한 보라 재질(발광·광택). 몸 전체를 `MaterialPropertyBlock`으로 보라(최대 75%)에 물들이고 3.5초 동안 옅어진다 |
+| G2 | `Lobby/LobbyNickname.cs`(새) · `Lobby/LobbyPanelStack.cs`(새) · `Lobby/LobbyController.cs` · `LobbyScene` | 닉네임·스파이 칸을 씬에서 지움. Steam = 프로필 이름, Photon·Local = PC마다 저장되는 `Player####`. 방 이름 칸(410)을 빠른 참가 옆 첫 줄로. 보이는 줄만 쌓고 남은 높이를 방 목록에 준다 |
+| G5·G6 | `Escape/StairPlane.cs`(새) · `Editor/Maps/StairCollisionFitter.cs`(새) · `Editor/Maps/HobRampMouth.cs`(새) · `HobButterIsland` · `HeavenOfBakery` 씬 | 밀농장 입구 계단: 땅(48.05 m)에서 위 바닥(50.74 m)까지 곧은 경사판(`COL_FIT_WheatMill_Entry`, 약 33°, 계단 발 선 실측 값) + 위 바닥 줄 단위 조각(`_Floor`, 윗면 50.74 m). 보이는 디딤판과 어긋남 최대 0.6 m(예전 충돌은 1.2 m 묻힘). 경사로 입구를 막던 섬 가장자리 울타리 충돌체(Ramp_S 2개·Ramp_SW 1개)를 열었다 |
+| G7 | `Escape/Giant/GiantWarpGuard.cs`(새) · `Escape/Giant/GiantBrain.cs` | 순간이동 전에 대상이 있는 구역 가장자리 8곳 중 걸어서 갈 수 있는 곳으로 먼저 걷는다. 그래도 못 가면 진단 로그 `[Giant] Unreachable goal ...`를 남기고 순간이동 |
+| 시험 | `Assets/Editor/Tests/Request1127Part6Tests.cs`(새) | `Request1127Part6Tests` + `SceneAwayTests` |
+
+**계획과 다른 점**
+- G9: "먼저 대기실로" 기능을 별도 클래스(EarlyReturn) 대신 **장면 동기화 인터페이스**(`ISceneSync.LoadAway` / `IsAway`)에 넣었다. Photon(`PhotonSceneSync`)과 Steam·Local(`ReplicatedSceneSync`)이 각자 구현하므로 스위치를 바꿔도 같은 동작이다. 방 주인·진행 방장은 씬과 무관하게 정해지므로 먼저 이동해도 바뀌지 않는다.
+- G1: `DoorOpenMotion`을 ScriptableObject 대신 **보통 클래스**(`VerticalDoorMotion` Sink/Lift, `SwingDoorMotion`)로 만들고 문마다 `openStyle` 값으로 고른다(에셋 파일 없음). 5개 맵 모두 기본 **Sink**(땅으로 내려감). 맵마다 닫힘/반쯤 열림 사진으로 확인했다(사탕 숲·진저브레드·초콜릿 공장·놀이공원 = 창살·철문이 땅으로 내려감, 하늘 빵집 = 문 모델이 내려감). 모두 자연스러워 Lift/Swing은 쓰지 않았다(코드는 있음).
+- G6: 원인은 본관 계단 상자가 아니라 **Ramp_S 경사로 입구의 섬 가장자리 울타리 충돌체**(`COL_Fence_173/174`)였다. 본관 계단 걷기 검사에서는 막힘·묻힘이 없었다.
+- G5: 처음에는 "묻히는 칸"에 평면을 맞추고 아래 땅·위 바닥에 줄 단위 조각을 깔았다. 그런데 전체 EditMode의 통행 시험(`TestMap_BuildingsAndExitsReachable("HeavenOfBakery")`)이 Building_Q3(밀농장) 수리 자리에 길이 없다고 잡았다. 원인은 두 가지였다. ① 49.1 m를 땅으로 보았지만 실제로는 첫 디딤판이다(첫 턱이 1 m, 실제 땅은 48.05 m). 그래서 그 높이에 깐 조각이 땅에서 1 m 턱이 됐다. ② 묻히는 칸만으로 맞춘 평면이 11°로 너무 완만해 계단 아래 끝이 땅보다 2 m 떴다.
+  → 아래 조각을 없앴다. 경사판은 실측한 계단 발 선(166.3,−83.4)~(163.0,−89.6)보다 1 m 앞의 땅에서 시작해 3.15 m 뒤 위 바닥까지 곧게 오른다. 위 조각 윗면은 정한 바닥 높이로 맞췄다(가장 높은 칸에 맞추면 0.12 m 떠서 턱이 생겼다). 예전 코드(`BuildPlate`·예전 `WheatMill` 값)는 주석으로 남겼다.
+- G7: 재현되지 않았다. 비닐하우스는 소품 단위라 충돌체가 이미 거대 괴물 길 찾기에서 빠져 있다. 그래서 안전장치(가장자리로 걷기)와 진단 로그만 넣었다.
+- G3: 실행 중 스킨 경계가 작게 잡히는 경우가 있어, 키 = max(스킨 경계 높이, 2.06 × 루트 크기)로 정했다(술래 6.5 m, 쿠키 2.1 m).
+
+### 검증
+
+- **컴파일**:
+  - 개발 정의: 오류·경고 0.
+  - 출시 정의(NET_PHOTON 뺀 NET_STEAM): 오류 0.
+  - 정의는 원래 값으로 되돌렸고, 되돌린 뒤 다시 컴파일해 Console 0을 확인했다. 에디터 NetMode는 `steam` 그대로다.
+- **EditMode**:
+  - 전체 797개 중 793개 통과. 실패 4개 중 3개는 이번 변경과 무관하다:
+    - Request1107(거대 괴물 확률 1.0)과 Request1122(음악 길이)는 원래부터 실패하던 것이다.
+    - EscapeTests의 최소 인원 4는 2인 시험용으로 2로 바꿔 둔 값 때문이다(출시 전 되돌릴 일 목록).
+  - 나머지 1개(`TestMap_BuildingsAndExitsReachable("HeavenOfBakery")`, 밀농장)는 G5 때문에 생긴 것이다. 위 "계획과 다른 점"처럼 고쳤다. 다시 돌린 관련 시험(통행 2·맵 구성 5·`Request1127Part6Tests`·`SceneAwayTests`) **25/25** 통과.
+  - 고친 뒤 밀농장 둘레 40 m 구역을 같은 규칙(쿠키 몸·0.45 m 오르기·턱/경사 판정)으로 따로 훑었다. 땅(48.0)에서 수리 자리(51.97)까지 이어지고, 경사판을 끄면 예전 묻힌 충돌로도 이어진다(퇴행 없음).
+- **Play Mode (Photon 오프라인)**:
+  - G1(사탕 숲, 쿠키): 준비 단계 = 닫힘·보임·충돌 켜짐. 사냥 단계 = 열림 1.0·모습 숨김. 쿠키를 막는 충돌체는 그대로 켜져 있다. 5개 맵 문 사진(닫힘/반쯤 열림) 확인.
+  - G3(사탕 숲, 술래): 키 6.55 m → 덩어리 기본 크기 1.72배(지름 1.64 m), 껌 줄 굵기 키에 비례, 진한 재질 `GumStuck_Vivid`. 쿠키 키는 2.11 m.
+    - 처음 잰 덩어리 크기가 작았던(1.03) 것은 껌이 시간에 따라 줄어드는(0.5 + 0.5k) 중에 늦게 읽었기 때문이다. 기본 크기(`GooBase`)는 계산대로였다.
+  - G4(놀이공원): 분수 4개 모두 부수기 전 = 물 흐름 켜짐, 파티클 5종 재생. 부순 뒤 = 물 흐름 꺼짐, 파티클 5종 정지·0개, 환경음 침묵.
+  - G8(사탕 숲, 술래): 죽은 뒤 `enabled=False`, `CanRespawn=False`, 몸 `isKinematic=True`. 맵 아래로 떨어뜨려도 되돌리기(순간이동 소리) **0회**.
+  - G9(사탕 숲, 결과 화면):
+    - 방 주인이 누름 → 방 전체가 대기실로 이동, 방 주인 번호 그대로, Console 0.
+    - 혼자 먼저 이동(방의 씬 = 맵) → 대기실을 열고 `IsAway=True`. 문지기 닫힘(`RoomArrivedNow=False`), 판 초기화 안 함(단계 Result 유지). 방의 씬이 나를 맵으로 끌고 가지 않는다.
+    - 그 뒤 방이 대기실로 오면 다시 읽지 않고 `IsAway=False`, 문지기 열림, 단계 Lobby.
+  - G10(사탕 숲, 쿠키): 실제 이탈 감지 경로(오프라인 시험 스위치 `DebugCheckOffline` + 방에 없는 술래 번호)로 "술래가 나갔습니다. 4초뒤에… → 1초뒤에…" 뒤 GameLobbyScene으로 이동.
+- **Play Mode (로비)**:
+  - Photon: 닉네임·스파이 칸 없음. 방 이름 칸 410 폭 첫 줄. 이름 = 자동 `Player####`. 방 목록 높이 440.
+  - Steam: 이름 = Steam 프로필 이름(자동 이름 아님). 지역 줄이 없어 설정 상자가 48로 줄고 방 목록 높이 492. Console 0.
+- **Console**: 시험 동안 나온 것은 에디터 첫 로드의 멈춤 감시(`[Stall]`, 원래부터 있음)와 하늘 빵집을 열 때 Unity 내부 메모리 경고(`JobTempAlloc`, 엔진 내부) 뿐이다. 이번 코드에서 나온 오류·경고는 없다.
+
+### 두 PC 체크리스트 (사용자)
+1. G1: 쿠키 화면에서도 사냥 시작 때 술래방 문이 내려가며 열리는지, 쿠키는 여전히 못 들어가는지.
+2. G9: 술래가 된 방 주인이 결과 화면에서 "로비로 이동"을 누르면 모두 바로 이동하는지. 방 주인이 아닌 사람이 누르면 그 사람만 먼저 가고, 가마솥·시작이 막혀 있다가 방이 오면 열리는지. 그동안 방 주인 표시가 바뀌지 않는지.
+3. G10: 술래가 나가면 5·4·3·2·1 뒤 대기실로 가는지.
+4. G2: Steam 로비에서 방 목록이 넓어졌는지, 이름이 Steam 프로필 이름인지.
+5. G3: 껌 수류탄에 맞은 술래 발에 큰 보라 껌이 붙고 몸이 보랏빛이 되는지.
+6. G4: 놀이공원 분수를 부수면 물·소리가 멈추는지.
+7. G5·G6: 밀농장 계단, Ramp_S 경사로에서 묻힘·막힘이 없는지.
+8. G8: 거대 괴물에게 죽은 술래가 관전할 때 순간이동 소리가 더 나지 않는지.
+
+---
+
+# 7부 — 방 인원 경고 문구를 설정값으로 (2026-11-27) — ✅
+
+- **요청**: 방을 만들 때 인원이 범위를 벗어나면 "최소 `MinPlayers`명, 최대 `MaxPlayers`명 까지 가능합니다."로 보여 준다.
+- **원인**: 경고 문구가 인스펙터에 고정 글자("4명 미만, 6명 이상은 할 수 없습니다")로 들어 있어 설정값(시험용 2~5)과 달랐다.
+- **변경**:
+  - `Lobby/RoomSettingField.cs`: `FormatRange(message, Stepper.Min, Stepper.Max)`로 `{0}`=최소, `{1}`=최대를 끼운다. 인원 칸 Stepper는 `GameSettings.Current.MinPlayers/MaxPlayers`로 만든다. 중괄호가 잘못되면 원래 문구를 보여 준다. 예전 줄은 주석으로 남겼다.
+  - 인원 칸 문구를 `"최소 {0}명, 최대 {1}명 까지 가능합니다."`로 바꿨다. 바꾼 곳은 `LobbyPanel.prefab`(로비 방 만들기)과 `GameLobbyScene`(대기실 방 설정)이다. 스파이 칸 문구는 그대로다.
+  - 백업: `Temp/r1127_backup/part7/`.
+- **검증**:
+  - 컴파일 오류 0.
+  - Play Mode(LobbyScene, Photon): 99를 넣으면 5로, 1을 넣으면 2로 되돌아가고 경고 "최소 2명, 최대 5명 까지 가능합니다."가 뜬다.
+  - Console에는 원래 있던 에디터 첫 로드 멈춤 감시(`[Stall]`)만 나왔다. 출시 전 MinPlayers를 4로 되돌리면 "최소 4명"이 된다.
+

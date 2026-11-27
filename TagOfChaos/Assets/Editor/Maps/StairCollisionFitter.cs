@@ -21,12 +21,23 @@ public static class StairCollisionFitter
         public Rect XZ;          // 계단을 감싸는 수평 구역(세계)
         public float Low, High;  // 계단 아래 땅·위 바닥 높이(이 사이의 디딤판만)
         public float GroundLevel, FloorLevel; // 계단 발 앞 땅·계단 위 바닥(이 높이 근처에서 묻히는 칸은 평평한 판으로 채운다, 0 = 안 함)
+        // 경사로(첫 디딤판 턱이 높은 계단): 땅 높이 FootGround에서 계단 발보다 LeadIn m 앞부터 위 바닥(FloorLevel)까지 곧게 오른다. 0 = 예전 맞춤 평면
+        public float FootGround;
+        public float LeadIn = 0.6f;
+        public Vector2 FootA, FootB; // 계단 발 선(첫 디딤판이 시작하는 곳) 양 끝(세계 x,z) — 경사로 폭과 방향
+        public float Run;            // 계단 발 선에서 위 바닥이 시작하는 선까지 수평 거리
     }
 
-    // 하늘 빵집 밀농장 재료 건물 입구 계단(2026-11-27 실측: 보이는 49.1 → 50.7 m, 충돌이 최대 1.2 m 낮음)
+    // 하늘 빵집 밀농장 재료 건물 입구 계단(2026-11-27 실측: 땅 48.05 m, 첫 디딤판 49.08 m(턱 1 m), 위 바닥 50.74 m, 충돌이 최대 1.2 m 낮음)
+    // 예전 값은 49.1 m를 땅으로 보아 첫 디딤판 높이에 평평한 판을 깔아 땅에서 1 m 턱이 생겼다(전체 EditMode 통행 시험이 잡음).
+    // public static readonly Region[] WheatMill =
+    // {
+    //     new Region { Name = "WheatMill_Entry", XZ = Rect.MinMaxRect(162.5f, -92.5f, 172.5f, -84.5f), Low = 49.2f, High = 50.62f, GroundLevel = 49.1f, FloorLevel = 50.7f },
+    // };
     public static readonly Region[] WheatMill =
     {
-        new Region { Name = "WheatMill_Entry", XZ = Rect.MinMaxRect(162.5f, -92.5f, 172.5f, -84.5f), Low = 49.2f, High = 50.62f, GroundLevel = 49.1f, FloorLevel = 50.7f },
+        new Region { Name = "WheatMill_Entry", XZ = Rect.MinMaxRect(162.5f, -92.5f, 172.5f, -84.5f), Low = 48.6f, High = 50.62f, GroundLevel = 0f, FloorLevel = 50.74f,
+                     FootGround = 48.05f, LeadIn = 1.0f, FootA = new Vector2(166.3f, -83.4f), FootB = new Vector2(163.0f, -89.6f), Run = 3.15f },
     };
 
     [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Request1127 Fit Stair Collision (Wheat Mill)")]
@@ -65,11 +76,13 @@ public static class StairCollisionFitter
                 var ground = new List<Vector3>();
                 var floor = new List<Vector3>();
                 var pts = new List<Vector3>();
+                var treads = new List<Vector3>(); // 묻히는지와 상관없이 보이는 디딤판 전체(경사로 범위)
                 for (float x = r.XZ.xMin; x <= r.XZ.xMax; x += Cell)
                     for (float z = r.XZ.yMin; z <= r.XZ.yMax; z += Cell)
                     {
                         var o = new Vector3(x, r.High + 2.5f, z);
                         if (!ph.Raycast(o, Vector3.down, out RaycastHit hv, 6f, 1 << VisLayer)) continue;
+                        if (hv.point.y > r.Low && hv.point.y < r.High) treads.Add(hv.point);
                         bool hasPhys = ph.Raycast(o, Vector3.down, out RaycastHit hp, 6f, ~(1 << VisLayer), QueryTriggerInteraction.Ignore);
                         if (hasPhys && hv.point.y - hp.point.y <= SinkTolerance) continue;
                         if (r.GroundLevel > 0f && Mathf.Abs(hv.point.y - r.GroundLevel) <= BandTolerance) { ground.Add(hv.point); continue; }
@@ -78,10 +91,16 @@ public static class StairCollisionFitter
                         pts.Add(hv.point);
                     }
                 if (!StairPlane.TryFit(pts, out StairPlane plane)) { report.Add($"{r.Name}: no sinking stair cells ({pts.Count})"); continue; }
-                GameObject plate = BuildPlate(parent, r.Name, plane, pts);
-                report.Add($"{r.Name}: {pts.Count} cells, slope {plane.SlopeDegrees:F0}°, plate {plate.transform.position}");
-                if (ground.Count > 0) { BuildPatch(parent, r.Name + "_Ground", ground); report.Add($"ground patch {ground.Count}"); }
-                if (floor.Count > 0) { BuildPatch(parent, r.Name + "_Floor", floor); report.Add($"floor patch {floor.Count}"); }
+                // GameObject plate = BuildPlate(parent, r.Name, plane, pts);
+                // report.Add($"{r.Name}: {pts.Count} cells, slope {plane.SlopeDegrees:F0}°, plate {plate.transform.position}");
+                // 디딤판에서 자동으로 고른 범위는 벽·방 바닥까지 섞여 방향이 틀어졌다 → 계단 발 선을 실측 값으로 받는다
+                GameObject plate = r.FootGround > 0f ? BuildRamp(parent, r) : BuildPlate(parent, r.Name, plane, pts);
+                report.Add($"{r.Name}: {pts.Count} sinking / {treads.Count} tread cells, plate {plate.transform.position} rot {plate.transform.eulerAngles}");
+                // if (ground.Count > 0) { BuildPatch(parent, r.Name + "_Ground", ground); report.Add($"ground patch {ground.Count}"); }
+                // if (floor.Count > 0) { BuildPatch(parent, r.Name + "_Floor", floor); report.Add($"floor patch {floor.Count}"); }
+                // 판 윗면 = 정한 높이(가장 높은 칸에 맞추면 문턱 칸 때문에 바닥보다 0.12 m 떠서 경사판 끝에 턱이 생겼다)
+                if (ground.Count > 0) { BuildPatch(parent, r.Name + "_Ground", ground, r.GroundLevel); report.Add($"ground patch {ground.Count}"); }
+                if (floor.Count > 0) { BuildPatch(parent, r.Name + "_Floor", floor, r.FloorLevel); report.Add($"floor patch {floor.Count}"); }
             }
         }
         finally
@@ -96,13 +115,14 @@ public static class StairCollisionFitter
     private const float BandTolerance = 0.12f;
 
     // 평평한 땅·바닥에서 묻히는 칸들만 덮는다 — 같은 z 줄에서 이어진 칸을 한 상자로(큰 사각형 하나로 덮으면 계단까지 덮어 떠 보였다)
-    private static GameObject BuildPatch(Transform parent, string name, List<Vector3> cells)
+    private static GameObject BuildPatch(Transform parent, string name, List<Vector3> cells, float level)
     {
         var group = new GameObject(Prefix + name);
         group.transform.SetParent(parent, true);
         group.transform.SetPositionAndRotation(cells[0], Quaternion.identity);
         float top = float.MinValue;
-        foreach (Vector3 c in cells) top = Mathf.Max(top, c.y);
+        // foreach (Vector3 c in cells) top = Mathf.Max(top, c.y);
+        top = level;
         var rows = new SortedDictionary<int, List<int>>();
         foreach (Vector3 c in cells)
         {
@@ -157,6 +177,29 @@ public static class StairCollisionFitter
         Vector3 ls = go.transform.lossyScale;
         box.size = new Vector3((maxS - minS + 0.5f) / ls.x, Thickness / ls.y, run / ls.z);
         // GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.NavigationStatic); // 유니티 6에서 사용 중지 — 길 굽기는 물리 충돌체에서 모은다
+        return go;
+    }
+
+    // 땅(FootGround)에서 위 바닥(FloorLevel)까지 곧은 경사판. 첫 디딤판 턱이 높아(1 m) 디딤판 끝을 잇는 평면은 계단 앞에서 떠 버리므로,
+    // 계단 발 선보다 LeadIn m 앞에서 시작해 어긋남(앞쪽은 뜨고 디딤판에서는 묻힘)을 고르게 나눈다.
+    private static GameObject BuildRamp(Transform parent, Region r)
+    {
+        Vector3 a = new Vector3(r.FootA.x, 0f, r.FootA.y), b = new Vector3(r.FootB.x, 0f, r.FootB.y);
+        Vector3 side = (b - a).normalized;
+        Vector3 uphill = Vector3.Cross(side, Vector3.up).normalized;
+        Vector3 mid = (a + b) / 2f;
+        if (Vector3.Dot(uphill, r.XZ.center.x * Vector3.right + r.XZ.center.y * Vector3.forward - mid) < 0f) uphill = -uphill; // 건물(구역 가운데) 쪽이 오르막
+        Vector3 bottom = mid - uphill * r.LeadIn + Vector3.up * r.FootGround;
+        Vector3 top = mid + uphill * r.Run + Vector3.up * r.FloorLevel;
+        Vector3 forward = (top - bottom).normalized;
+        Vector3 up = Vector3.Cross(forward, Vector3.Cross(Vector3.up, forward)).normalized;
+        var go = new GameObject(Prefix + r.Name);
+        go.transform.SetParent(parent, true);
+        go.transform.SetPositionAndRotation((bottom + top) / 2f - up * (Thickness / 2f), Quaternion.LookRotation(forward, up));
+        go.transform.localScale = Vector3.one;
+        var box = go.AddComponent<BoxCollider>();
+        Vector3 ls = go.transform.lossyScale;
+        box.size = new Vector3(Vector3.Distance(a, b) / ls.x, Thickness / ls.y, Vector3.Distance(bottom, top) / ls.z);
         return go;
     }
 

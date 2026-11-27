@@ -1725,8 +1725,8 @@ MonoBehaviour:
   increaseButton: {fileID: 8057675483480308853}
   input: {fileID: 6938194484932432694}
   warningText: {fileID: 3212434412989104860}
-  outOfRangeMessage: "4\uBA85 \uBBF8\uB9CC, 6\uBA85 \uC774\uC0C1\uC740 \uD560 \uC218
-    \uC5C6\uC2B5\uB2C8\uB2E4"
+  outOfRangeMessage: "\uCD5C\uC18C {0}\uBA85, \uCD5C\uB300 {1}\uBA85 \uAE4C\uC9C0
+    \uAC00\uB2A5\uD569\uB2C8\uB2E4."
   warningSeconds: 2.5
 --- !u!1 &2229967948176115381
 GameObject:
@@ -2900,18 +2900,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 28037e982244ece47a4976c33f40e65e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  userIdInput: {fileID: 7619858575023646508}
   roomNameInput: {fileID: 5156430533173206621}
   feedbackText: {fileID: 7346665442755998817}
   roomListContent: {fileID: 6270323610576887117}
   roomListItemPrefab: {fileID: 7019443420002541371, guid: 13691bd7a00aefc4686a85b40e0b8be9, type: 3}
   refreshButton: {fileID: 8418138768963528001}
   playersField: {fileID: 2584880078720268412}
-  spyCountField: {fileID: 5311501775583736655}
   viewRegion: {fileID: 8665815073263302842}
   createRegion: {fileID: 4261225027224297368}
   enterRoomNameMessage: "\uBC29 \uC774\uB984\uC744 \uC785\uB825\uD558\uC138\uC694."
-  enterUserIdMessage: "UserID\uB97C \uC785\uB825\uD558\uC138\uC694."
   roomNameExistsMessage: "\uC774\uBBF8 \uC874\uC7AC\uD558\uB294 \uBC29 \uC774\uB984\uC785\uB2C8\uB2E4."
   noRoomAvailableMessage: "\uCC38\uAC00 \uAC00\uB2A5\uD55C \uBC29\uC774 \uC5C6\uC2B5\uB2C8\uB2E4."
   cannotJoinRoomMessage: "\uC785\uC7A5\uD560 \uC218 \uC5C6\uB294 \uBC29\uC785\uB2C8\uB2E4."
