@@ -174115,59 +174115,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 5731290520706467753, guid: f67c11bc2e346384e83d20c1a52933c9, type: 3}
   m_PrefabInstance: {fileID: 1334779740}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &1334799974
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1334799975}
-  - component: {fileID: 1334799976}
-  m_Layer: 0
-  m_Name: COL_Fence_176
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 22
-  m_IsActive: 1
---- !u!4 &1334799975
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1334799974}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.9989507, z: -0, w: -0.045798965}
-  m_LocalPosition: {x: -7.448247, y: 3, z: -81.05852}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1882254944}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &1334799976
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1334799974}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 2.3205147, y: 6, z: 0.8}
-  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1001 &1334813676
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -238567,7 +238514,6 @@ Transform:
   - {fileID: 1330962868}
   - {fileID: 254934900}
   - {fileID: 1696590364}
-  - {fileID: 1334799975}
   - {fileID: 1861605917}
   - {fileID: 221052167}
   - {fileID: 289898412}
