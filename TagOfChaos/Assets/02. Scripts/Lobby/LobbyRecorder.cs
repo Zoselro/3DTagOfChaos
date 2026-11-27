@@ -122,11 +122,17 @@ public class LobbyToolPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviour
     private NetEntity view;
     private Animator animator;
     private int layer = -2;
-    private Transform hand, forearm;
-    private GameObject model;
-    private float modelHalfHeight;
-    private Quaternion modelBaseRotation = Quaternion.identity; // 프리팹 뿌리 회전(FBX 축 보정) — 몸 방향 회전 뒤에 곱한다
-    private Vector3 modelLocalCenter;                           // 모델 뿌리 기준 메시 가운데(피벗이 가운데가 아니다)
+    // private Transform hand, forearm;
+    // private GameObject model;
+    // private float modelHalfHeight;
+    // private Quaternion modelBaseRotation = Quaternion.identity; // 프리팹 뿌리 회전(FBX 축 보정) — 몸 방향 회전 뒤에 곱한다
+    // private Vector3 modelLocalCenter;                           // 모델 뿌리 기준 메시 가운데(피벗이 가운데가 아니다)
+    // Request1127 9부: 녹음기를 손 뼈의 자식으로 두면 크기가 뼈대 배율(쿠키 1, 다른 캐릭터 100)을 따르고, 캐릭터 모델이 바뀌면
+    // 꺼진 뼈대에 남거나(안 보임) 모델과 함께 지워졌다(사라짐). 캐릭터 뿌리 아래 소켓에 두고 손 뼈는 아바타가 바뀔 때마다 다시 찾는다.
+    private CharacterBones bones;
+    private Transform socket;      // 캐릭터 뿌리 아래 — 손 뼈 배율을 따르지 않는다
+    private LobbyHeldModel held;   // 지금 손에 든 모습(없으면 null)
+    private byte failedTool;       // 만들 수 없던 도구(아이템 정의 없음) — 매 프레임 다시 만들지 않게. 도구가 바뀌면 다시 시도
     private byte shownTool;
     private bool recording;
     private string playing;
@@ -176,63 +182,101 @@ public class LobbyToolPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviour
         ApplyLayer();
     }
 
-    private bool FindParts()
+    // private bool FindParts()
+    // {
+    //     if (animator == null) animator = GetComponentInChildren<Animator>();
+    //     if (animator == null || animator.runtimeAnimatorController == null) return false;
+    //     if (layer < -1) layer = animator.GetLayerIndex(LayerName);
+    //     if (hand == null && animator.isHuman) { hand = animator.GetBoneTransform(HumanBodyBones.RightHand); forearm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm); }
+    //     return true;
+    // }
+
+    // Animator·손 뼈·소켓을 준비한다. 아바타가 바뀌었으면(캐릭터 모델 교체) 손 뼈를 다시 찾고 rebound = true.
+    private bool EnsureRig(out bool rebound)
     {
+        rebound = false;
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (animator == null || animator.runtimeAnimatorController == null) return false;
-        if (layer < -1) layer = animator.GetLayerIndex(LayerName);
-        if (hand == null && animator.isHuman) { hand = animator.GetBoneTransform(HumanBodyBones.RightHand); forearm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm); }
+        if (bones == null) bones = new CharacterBones(animator);
+        if (bones.Refresh())
+        {
+            rebound = true;
+            layer = animator.GetLayerIndex(LayerName);
+            playing = null; // Rebind 뒤에는 층 상태를 다시 고른다
+        }
+        if (socket == null)
+        {
+            socket = new GameObject("LobbyToolSocket").transform;
+            socket.SetParent(transform, false);
+        }
         return true;
     }
+
+    private bool EnsureRig() => EnsureRig(out _);
 
     // 주먹 끝: 쿠키 손(벙어리장갑)에는 손가락 뼈가 없다 — 손목에서 아래팔 방향으로 아래팔 길이만큼(Blender 뼈대 비율: 손 ≈ 아래팔).
     public static Vector3 FistTip(Vector3 elbow, Vector3 wrist) => wrist + (wrist - elbow);
 
-    // 렌더러 bounds는 만든 직후에는 갱신 전일 수 있어 메시 크기 × 크기로 잰다.
-    private static float HalfHeight(GameObject go, out Vector3 center)
-    {
-        Vector3 lo = Vector3.one * float.MaxValue, hi = Vector3.one * float.MinValue;
-        // 메시 경계의 8 꼭짓점을 세계로 옮겨 높이(모델 안쪽 회전·크기 포함)
-        float min = float.MaxValue, max = float.MinValue;
-        foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>(true))
-        {
-            if (mf.sharedMesh == null) continue;
-            Bounds b = mf.sharedMesh.bounds;
-            for (int i = 0; i < 8; i++)
-            {
-                Vector3 c = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                Vector3 w = mf.transform.TransformPoint(c);
-                lo = Vector3.Min(lo, w); hi = Vector3.Max(hi, w);
-                float y = w.y;
-                min = Mathf.Min(min, y); max = Mathf.Max(max, y);
-            }
-        }
-        center = max > min ? (lo + hi) * 0.5f : go.transform.position;
-        return max > min ? (max - min) * 0.5f : 0.1f;
-    }
+    // Request1127 9부: LobbyHeldModel.MeasureHalfHeight로 옮김
+    // // 렌더러 bounds는 만든 직후에는 갱신 전일 수 있어 메시 크기 × 크기로 잰다.
+    // private static float HalfHeight(GameObject go, out Vector3 center)
+    // {
+    //     Vector3 lo = Vector3.one * float.MaxValue, hi = Vector3.one * float.MinValue;
+    //     // 메시 경계의 8 꼭짓점을 세계로 옮겨 높이(모델 안쪽 회전·크기 포함)
+    //     float min = float.MaxValue, max = float.MinValue;
+    //     foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>(true))
+    //     {
+    //         if (mf.sharedMesh == null) continue;
+    //         Bounds b = mf.sharedMesh.bounds;
+    //         for (int i = 0; i < 8; i++)
+    //         {
+    //             Vector3 c = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+    //             Vector3 w = mf.transform.TransformPoint(c);
+    //             lo = Vector3.Min(lo, w); hi = Vector3.Max(hi, w);
+    //             float y = w.y;
+    //             min = Mathf.Min(min, y); max = Mathf.Max(max, y);
+    //         }
+    //     }
+    //     center = max > min ? (lo + hi) * 0.5f : go.transform.position;
+    //     return max > min ? (max - min) * 0.5f : 0.1f;
+    // }
+
+    // private void Show(byte tool)
+    // {
+    //     if (tool == shownTool && (tool == 0 || model != null)) return;
+    //     shownTool = tool;
+    //     if (model != null) Destroy(model);
+    //     model = null;
+    //     ItemSO item = tool == LobbyRecorderTool.RecorderId && EscapeCatalogSO.Current != null ? EscapeCatalogSO.Current.Find("Recorder") : null;
+    //     if (item == null || item.ModelPrefab == null || !FindParts()) return;
+    //     if (hand == null) return;
+    //     // 게임에서 손에 든 아이템(HeldItemPresenter)과 같은 방법: 손 뼈 아래에 만들고 HeldScale만큼 키운다(크기가 손 뼈 크기를 따른다)
+    //     model = EscapeVisuals.CreateItemModel(item, hand);
+    //     model.name = "LobbyRecorder";
+    //     if (item.HeldScale != 1f) model.transform.localScale *= item.HeldScale;
+    //     modelBaseRotation = item.ModelPrefab.transform.localRotation;
+    //     model.transform.rotation = modelBaseRotation;              // 세운 모습 기준으로 잰다
+    //     modelHalfHeight = HalfHeight(model, out Vector3 worldCenter);
+    //     modelLocalCenter = model.transform.InverseTransformPoint(worldCenter);
+    // }
 
     private void Show(byte tool)
     {
-        if (tool == shownTool && (tool == 0 || model != null)) return;
+        if (tool == shownTool && (tool == 0 || held != null && held.Alive || failedTool == tool)) return;
+        if (tool != shownTool) failedTool = 0;
         shownTool = tool;
-        if (model != null) Destroy(model);
-        model = null;
-        ItemSO item = tool == LobbyRecorderTool.RecorderId && EscapeCatalogSO.Current != null ? EscapeCatalogSO.Current.Find("Recorder") : null;
-        if (item == null || item.ModelPrefab == null || !FindParts()) return;
-        if (hand == null) return;
-        // 게임에서 손에 든 아이템(HeldItemPresenter)과 같은 방법: 손 뼈 아래에 만들고 HeldScale만큼 키운다(크기가 손 뼈 크기를 따른다)
-        model = EscapeVisuals.CreateItemModel(item, hand);
-        model.name = "LobbyRecorder";
-        if (item.HeldScale != 1f) model.transform.localScale *= item.HeldScale;
-        modelBaseRotation = item.ModelPrefab.transform.localRotation;
-        model.transform.rotation = modelBaseRotation;              // 세운 모습 기준으로 잰다
-        modelHalfHeight = HalfHeight(model, out Vector3 worldCenter);
-        modelLocalCenter = model.transform.InverseTransformPoint(worldCenter);
+        held?.Dispose();
+        held = null;
+        ILobbyToolLook look = LobbyToolLook.For(tool);
+        if (look == null || !EnsureRig()) return;
+        held = look.Build(socket);
+        if (held == null) failedTool = tool;
     }
 
     private void ApplyLayer()
     {
-        if (!FindParts() || layer < 0) return;
+        // if (!FindParts() || layer < 0) return;
+        if (!EnsureRig() || layer < 0) return;
         string want = shownTool == 0 ? "Empty" : recording ? MouthState : HoldState;
         animator.SetLayerWeight(layer, shownTool == 0 ? 0f : 1f);
         if (want == playing) return;
@@ -240,21 +284,39 @@ public class LobbyToolPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviour
         animator.CrossFadeInFixedTime(want, Crossfade, layer);
     }
 
-    // 애니메이션이 끝난 뒤 손을 따라간다. 녹음기는 몸 방향으로 똑바로 세운다(손목 회전에 뒤집히지 않게).
+    // // 애니메이션이 끝난 뒤 손을 따라간다. 녹음기는 몸 방향으로 똑바로 세운다(손목 회전에 뒤집히지 않게).
+    // private void LateUpdate()
+    // {
+    //     if (model == null || hand == null || forearm == null) return;
+    //     Vector3 tipPos = FistTip(forearm.position, hand.position);
+    //     Vector3 dir = (tipPos - hand.position).normalized;
+    //     float upward = Mathf.Max(0f, (dir.y - 0.5f) * 2f);           // 손이 위를 향하면(입에 댐) 주먹에 조금 꽂는다
+    //     Vector3 at = tipPos + Vector3.up * modelHalfHeight * 0.9f - dir * modelHalfHeight * 1.6f * upward;
+    //     Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+    //     model.transform.rotation = Quaternion.LookRotation(fwd.sqrMagnitude > 1e-4f ? fwd : Vector3.forward, Vector3.up) * modelBaseRotation;
+    //     model.transform.position += at - model.transform.TransformPoint(modelLocalCenter); // 메시 가운데를 at에
+    //     if (animator != null && layer >= 0 && shownTool != 0 && animator.GetLayerWeight(layer) < 1f) animator.SetLayerWeight(layer, 1f);
+    // }
+
+    // 애니메이션이 끝난 뒤 손을 따라간다(Request1127 9부: 캐릭터 모델이 바뀌면 새 손으로, 모델이 사라졌으면 다시 만든다).
+    // 매 프레임 하는 일: 아바타 참조 비교 한 번 + 모델이 살아 있는지 + 위치 계산(새 할당 없음).
     private void LateUpdate()
     {
-        if (model == null || hand == null || forearm == null) return;
-        Vector3 tipPos = FistTip(forearm.position, hand.position);
-        Vector3 dir = (tipPos - hand.position).normalized;
-        float upward = Mathf.Max(0f, (dir.y - 0.5f) * 2f);           // 손이 위를 향하면(입에 댐) 주먹에 조금 꽂는다
-        Vector3 at = tipPos + Vector3.up * modelHalfHeight * 0.9f - dir * modelHalfHeight * 1.6f * upward;
-        Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-        model.transform.rotation = Quaternion.LookRotation(fwd.sqrMagnitude > 1e-4f ? fwd : Vector3.forward, Vector3.up) * modelBaseRotation;
-        model.transform.position += at - model.transform.TransformPoint(modelLocalCenter); // 메시 가운데를 at에
-        if (animator != null && layer >= 0 && shownTool != 0 && animator.GetLayerWeight(layer) < 1f) animator.SetLayerWeight(layer, 1f);
+        if (shownTool == 0 || !EnsureRig(out bool rebound)) return;
+        if (rebound) ApplyLayer();                             // 새 몸(Rebind): 들기·입에 대기 층을 다시 켠다
+        if ((held == null || !held.Alive) && failedTool != shownTool) Show(shownTool); // 혹시 지워졌으면 다시(같은 도구여도)
+        if (held == null || !bones.Usable) return;
+        held.Follow(bones.RightForearm.position, bones.RightHand.position, transform.forward);
+        if (layer >= 0 && animator.GetLayerWeight(layer) < 1f) animator.SetLayerWeight(layer, 1f);
     }
 
-    private void OnDestroy() { if (model != null) Destroy(model); }
+    // 시험·Play Mode 확인용(읽기 전용)
+    public LobbyHeldModel Held => held;
+    public CharacterBones Bones => bones;
+    public void ShowForTest(byte tool) => Show(tool);
+
+    // private void OnDestroy() { if (model != null) Destroy(model); }
+    private void OnDestroy() { held?.Dispose(); }
 }
 
 // ---------------- 대기실 안내(§109 N1·R5): 처음 들어왔을 때 한 번만 ----------------

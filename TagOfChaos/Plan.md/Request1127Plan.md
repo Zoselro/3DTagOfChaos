@@ -2845,3 +2845,355 @@ public static class LobbyGate
   - Play Mode(LobbyScene, Photon): 99를 넣으면 5로, 1을 넣으면 2로 되돌아가고 경고 "최소 2명, 최대 5명 까지 가능합니다."가 뜬다.
   - Console에는 원래 있던 에디터 첫 로드 멈춤 감시(`[Stall]`)만 나왔다. 출시 전 MinPlayers를 4로 되돌리면 "최소 4명"이 된다.
 
+
+---
+
+# 8부 — 하늘 빵집 Ramp_S 입구의 보이지 않는 울타리 충돌체 제거 (2026-11-27) — ✅
+
+- **현상**: 경사로(Ramp_S) 입구 오른쪽 땅에 NavMesh가 없고 플레이어도 지나가지 못했다.
+- **원인**: 섬 가장자리 울타리 충돌체 `Map/Rim/Colliders/COL_Fence_176`(보이지 않는 6 m 상자)이 보이는 울타리가 없는 입구 한가운데(x −8.4~−6.4)에 남아 있었다.
+  - 6부 G6 도구(`HobRampMouth`)가 입구를 경사로 중심선 ±2 m로만 보아 173·174만 열고 176을 놓쳤다. 실제 입구 폭은 약 9 m다.
+- **조치**(사용자 지시 "막혀 있는 충돌체는 없애줘"): `COL_Fence_176`을 씬에서 지우고 저장했다. 백업은 `Temp/r1127_backup/part8/HeavenOfBakery.unity`.
+- **검증**:
+  - 그 자리에서 몸 크기 캡슐이 앞쪽·앞 왼쪽으로 6 m 막힘 없이 지나간다. 오른쪽은 사용자 울타리 자리 `COL_Fence_177`과 채움 벽 `COL_FenceFill`이 그대로 막는다.
+  - 하늘 빵집 통행·맵 구성 시험과 6부 시험 23/23 통과.
+- **남은 점**: 섬 가장자리 충돌체를 다시 만드는 편집 도구를 다시 실행하면 176이 되살아날 수 있다.
+
+---
+
+# 9부 — 대기실 녹음기가 엄청 커지거나 안 보임 (2026-11-27)
+
+> 상태: **✅ 구현·검증 완료**(사용자 승인 2026-11-27 — A안: 캐릭터 뿌리 아래 소켓). 진행 기록 §73.
+
+## 64. 현상 (Steam 멀티, 사용자 보고)
+
+- 판을 마치고 대기실로 돌아오면 술래였던 사람의 녹음기가 **엄청 크게** 보인다.
+- 사람마다 다르다. 새로 들어온 사람에게는 커 보이고, 어떤 사람에게는 **안 보인다**.
+- 그 사람이 **캐릭터를 바꾸면 녹음기가 사라진다**.
+- `Player.log`(그 판의 술래 PC): 오류·예외 없음. 대기실마다 `Spawned cookie` → `[LobbyRecorder] Gave the glue recorder to the local cookie.` 순서는 정상이다. 다른 사람 화면의 녹음기 표시(`LobbyToolPresenter`)는 로그를 남기지 않는다.
+
+## 65. 코드 추적 (실제 코드)
+
+### 65.1 녹음기를 그리는 곳 — `Lobby/LobbyRecorder.cs` `LobbyToolPresenter`
+
+```csharp
+// 179~186행: 처음 한 번 찾은 Animator·손을 계속 쓴다
+private bool FindParts()
+{
+    if (animator == null) animator = GetComponentInChildren<Animator>();
+    ...
+    if (hand == null && animator.isHuman) { hand = animator.GetBoneTransform(HumanBodyBones.RightHand); forearm = ...; }
+    return true;
+}
+
+// 214~231행: 그 순간의 손 뼈 "아래"에 모델을 만든다. 같은 도구면 다시 만들지 않는다
+private void Show(byte tool)
+{
+    if (tool == shownTool && (tool == 0 || model != null)) return;
+    ...
+    model = EscapeVisuals.CreateItemModel(item, hand);          // = Instantiate(prefab, hand, false) — 배율 보정 없음
+    if (item.HeldScale != 1f) model.transform.localScale *= item.HeldScale;
+}
+```
+
+- `Show`는 `LTool`(녹음기를 들었다는 정보)이 바뀔 때만 부른다(`Start`, `OnPlayerStateChanged`).
+- **캐릭터 모델이 바뀌어도 다시 부르지 않고**, 손 뼈도 다시 찾지 않는다.
+
+### 65.2 캐릭터 모델 바꾸기 — `Unit/CharacterModelSwap.cs` · `Unit/PlayerSkinApplier.cs`
+
+- **언제 바꾸나**: `PlayerSkinApplier`는 `Awake`에서, 그리고 `SkinIndex`(플레이어)·`CharacterAssignments`(방) 정보가 바뀔 때 `CharacterModelSwap.Apply`를 부른다.
+- **쿠키가 아닌 캐릭터로 바꿀 때**: 쿠키 뼈대(`Armature`)를 **끄고**(`SetActive(false)`) `CharacterModel` 아래에 새 모델을 붙인다. 그다음 아바타를 바꾸고 `Rebind`한다.
+- **쿠키로 돌아갈 때**: 붙어 있던 `CharacterModel`을 **지운다**(`Destroy`).
+
+### 65.3 손 뼈 배율 실측 (에디터, 임시 인스턴스)
+
+| 캐릭터 | 오른손 뼈 세계 배율 |
+|---|---|
+| 쿠키 | **1** |
+| 마카롱 할아버지·몽블랑백작·에이드공주·붕어빵 소년 (`CHR_*`) | **100** |
+
+- 녹음기 프리팹의 배율은 100(FBX cm 단위)이고 `HeldScale`은 2다.
+- 쿠키 손 아래에서는 맞는 크기다. 다른 캐릭터 손 아래에서는 **100배**가 된다.
+
+### 65.4 게임 안 손 아이템은 이미 해결돼 있다 — `Escape/HeldItemPresenter.cs`
+
+- 모델을 **캐릭터 뿌리 아래 소켓**(`CarriedItemSocket`)에 만든다. 그래서 크기가 손 뼈 배율을 따르지 않는다.
+- 위치만 `LateUpdate`에서 손을 따라간다.
+- `RefreshBones()`가 `animator.avatar`가 바뀌면 손 뼈를 다시 찾는다(32~51행).
+
+## 66. 근본 원인
+
+1. 대기실 녹음기는 **손 뼈의 자식**이다. 그래서 크기가 어느 캐릭터 뼈대에 붙었느냐(배율 1 또는 100)에 따라 달라진다.
+2. 녹음기를 만든 뒤 **캐릭터 모델이 바뀌면 처리하지 않는다**. 그래서 화면마다 "녹음기 정보"와 "캐릭터 정보"가 도착한 순서에 따라 결과가 갈린다.
+
+| 그 화면에서의 순서 | 결과 |
+|---|---|
+| 캐릭터가 이미 `CHR_*`인 뒤 녹음기 표시 | `CHR_*` 손(×100) 아래 → **엄청 큼** |
+| 녹음기 표시 → 그 뒤 `CHR_*`로 바뀜 | 꺼진 쿠키 뼈대 아래에 남음 → **안 보임** |
+| `CHR_*` 손 아래 → 쿠키로 바뀜 | `CharacterModel`과 함께 지워짐 → **사라짐**(`shownTool`이 같아 다시 안 만듦) |
+
+- **술래였던 사람에게 잘 생기는 이유**: 대기실로 돌아오면 판의 배정(`CharacterAssignments`)이 지워져 그 사람이 고른 캐릭터로 **다시 바뀐다**.
+- **새로 들어온 사람에게 잘 생기는 이유**: 녹음기 정보와 캐릭터 정보를 한꺼번에 받는다. 둘 중 무엇이 먼저 처리되느냐에 따라 결과가 갈린다.
+
+## 67. 설계 — 객체지향 4특성 · 스위치 고려
+
+**방향**: 게임 안 손 아이템(`HeldItemPresenter`)과 같은 방식으로 맞춘다.
+- 모델은 **캐릭터 뿌리 아래 소켓**에 둔다. 크기가 캐릭터 뼈대와 무관해진다.
+- 손 뼈는 **아바타가 바뀔 때마다 다시 찾는다**.
+- 모델이 사라지면 **다시 만든다**.
+
+| 특성 | 적용 |
+|---|---|
+| **캡슐화** | `CharacterBones`가 뼈 찾기와 "아바타가 바뀌었는지"를 숨긴다. `LobbyHeldModel`이 모델·크기 측정·따라가기 계산을 숨긴다. 표시 담당(`LobbyToolPresenter`)은 순서만 정한다 |
+| **추상화** | `ILobbyToolLook`: 도구가 어떤 모습으로 손에 들리는지(만들기). 표시 담당은 도구 종류를 모른다 |
+| **상속** | `LobbyToolLookBase`(아이템 정의로 만들고 `HeldScale`·세운 회전·크기를 재는 공통 절차) → `RecorderLook`(녹음기 아이템 ID만 정함) |
+| **다형성** | `LobbyToolLook.For(toolId)`가 도구 번호(`LTool`)에 맞는 모습을 돌려준다(1 = 녹음기, 0 = 없음). 대기실 도구가 늘면 클래스 하나만 더한다 |
+
+**스위치(Photon ↔ Steam)**:
+- 네트워크 메시지·키를 하나도 더하지 않는다.
+- 이미 두 방식이 똑같이 복제하는 공유 상태(`LTool`·`LRec`·`SkinIndex`·`CharacterAssignments`, `Net.State`)만 읽는 **화면별 표시** 수정이다.
+- 정보가 어떤 순서로 도착하든 결과가 같아지도록, 순서 대신 **지금 상태**(아바타·모델이 살아 있는지)를 매 프레임 확인한다. Steam(방장이 전달) / Photon(서버 전달) 중 무엇이든 같다.
+
+## 68. 코드 스니펫
+
+### R1. `Unit/CharacterBones.cs` (새 파일 — 순수 C#)
+
+```csharp
+using UnityEngine;
+
+// 캐릭터 손 뼈(Request1127 9부). 캐릭터 모델 교체(CharacterModelSwap)는 아바타를 바꾸고 Rebind한다 — 아바타가 바뀌면 뼈를 다시 찾는다.
+// 매 프레임 불러도 아바타 참조 비교 한 번(HeldItemPresenter.RefreshBones와 같은 규칙).
+public sealed class CharacterBones
+{
+    private readonly Animator animator;
+    private Avatar seen;
+
+    public CharacterBones(Animator animator) { this.animator = animator; }
+
+    public Transform RightHand { get; private set; }
+    public Transform RightForearm { get; private set; }
+    public int Version { get; private set; } // 뼈를 다시 찾을 때마다 +1(시험·로그용)
+
+    // 아바타가 바뀌었으면 뼈를 다시 찾고 true
+    public bool Refresh()
+    {
+        if (animator == null || animator.avatar == seen) return false;
+        seen = animator.avatar;
+        RightHand = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
+        RightForearm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightLowerArm) : null;
+        Version++;
+        return true;
+    }
+
+    // 따라갈 수 있는 손인가(꺼진 쿠키 뼈대·지워진 모델의 손은 아니다)
+    public bool Usable => RightHand != null && RightForearm != null && RightHand.gameObject.activeInHierarchy;
+}
+```
+
+### R2. `Lobby/LobbyToolLook.cs` (새 파일 — 모습·손 모델)
+
+```csharp
+using UnityEngine;
+
+// 대기실 손 도구의 모습(Request1127 9부). 추상화: 표시 담당은 도구 종류를 모르고 이것만 부른다.
+public interface ILobbyToolLook
+{
+    LobbyHeldModel Build(Transform socket); // 소켓(캐릭터 뿌리 아래) 아래에 만든다 — 만들 수 없으면 null
+}
+
+// 공통 절차(상속): 아이템 정의로 모델을 만들고 HeldScale을 곱하고 세운 모습에서 크기를 잰다
+public abstract class LobbyToolLookBase : ILobbyToolLook
+{
+    protected abstract string ItemId { get; }
+
+    public LobbyHeldModel Build(Transform socket)
+    {
+        ItemSO item = EscapeCatalogSO.Current != null ? EscapeCatalogSO.Current.Find(ItemId) : null;
+        if (item == null || item.ModelPrefab == null || socket == null) return null;
+        GameObject go = EscapeVisuals.CreateItemModel(item, socket);       // 소켓 = 뿌리 아래 → 크기가 손 뼈 배율과 무관
+        if (item.HeldScale != 1f) go.transform.localScale *= item.HeldScale;
+        go.name = "Lobby" + ItemId;
+        return new LobbyHeldModel(go, item.ModelPrefab.transform.localRotation);
+    }
+}
+
+public sealed class RecorderLook : LobbyToolLookBase { protected override string ItemId => "Recorder"; }
+
+// 다형성: 도구 번호(LTool) → 모습
+public static class LobbyToolLook
+{
+    private static readonly ILobbyToolLook Recorder = new RecorderLook();
+    public static ILobbyToolLook For(byte toolId) => toolId == LobbyRecorderTool.RecorderId ? Recorder : null;
+}
+
+// 손에 든 모델 하나(캡슐화): 세운 모습 기준 크기·가운데를 기억하고, 손을 따라가는 계산을 가진다(예전 LateUpdate 계산을 옮김)
+public sealed class LobbyHeldModel
+{
+    private readonly GameObject go;
+    private readonly Quaternion baseRotation;
+    private readonly float halfHeight;
+    private readonly Vector3 localCenter;
+
+    public LobbyHeldModel(GameObject model, Quaternion prefabRotation)
+    {
+        go = model;
+        baseRotation = prefabRotation;
+        go.transform.rotation = baseRotation;                            // 세운 모습 기준으로 잰다
+        halfHeight = MeasureHalfHeight(go, out Vector3 worldCenter);
+        localCenter = go.transform.InverseTransformPoint(worldCenter);
+    }
+
+    public bool Alive => go != null;
+    public float HalfHeight => halfHeight;
+
+    // 애니메이션이 끝난 뒤(LateUpdate): 주먹 끝 위에 세워 들고, 입에 댈 때는 주먹에 조금 꽂는다(§109 규칙 그대로)
+    public void Follow(Vector3 elbow, Vector3 wrist, Vector3 bodyForward)
+    {
+        Vector3 tip = LobbyToolPresenter.FistTip(elbow, wrist);
+        Vector3 dir = (tip - wrist).normalized;
+        float upward = Mathf.Max(0f, (dir.y - 0.5f) * 2f);
+        Vector3 at = tip + Vector3.up * halfHeight * 0.9f - dir * halfHeight * 1.6f * upward;
+        Vector3 fwd = Vector3.ProjectOnPlane(bodyForward, Vector3.up);
+        go.transform.rotation = Quaternion.LookRotation(fwd.sqrMagnitude > 1e-4f ? fwd : Vector3.forward, Vector3.up) * baseRotation;
+        go.transform.position += at - go.transform.TransformPoint(localCenter);
+    }
+
+    public void Dispose() { if (go != null) Object.Destroy(go); }
+
+    // 예전 LobbyToolPresenter.HalfHeight를 옮김(메시 경계 8 꼭짓점 → 세계 높이)
+    private static float MeasureHalfHeight(GameObject g, out Vector3 center) { /* 기존 코드 그대로 */ }
+}
+```
+
+### R3. `Lobby/LobbyRecorder.cs` `LobbyToolPresenter` — 바꾸는 부분 (예전 줄은 주석)
+
+```csharp
+// private Transform hand, forearm;
+// private GameObject model;
+// private float modelHalfHeight; private Quaternion modelBaseRotation; private Vector3 modelLocalCenter;
+private CharacterBones bones;
+private Transform socket;        // 캐릭터 뿌리 아래(Request1127 9부) — 손 뼈 배율(쿠키 1, 다른 캐릭터 100)을 따르지 않게
+private LobbyHeldModel held;     // 지금 손에 든 모습(없으면 null)
+
+private bool EnsureRig()
+{
+    if (animator == null) animator = GetComponentInChildren<Animator>();
+    if (animator == null || animator.runtimeAnimatorController == null) return false;
+    if (bones == null) bones = new CharacterBones(animator);
+    if (bones.Refresh()) { layer = animator.GetLayerIndex(LayerName); playing = null; } // 새 몸: 층 번호·재생 상태를 다시
+    if (socket == null) { socket = new GameObject("LobbyToolSocket").transform; socket.SetParent(transform, false); }
+    return true;
+}
+
+private void Show(byte tool)
+{
+    // if (tool == shownTool && (tool == 0 || model != null)) return;
+    if (tool == shownTool && (tool == 0 || held != null && held.Alive)) return;
+    shownTool = tool;
+    held?.Dispose();
+    held = null;
+    ILobbyToolLook look = LobbyToolLook.For(tool);
+    if (look == null || !EnsureRig()) return;
+    held = look.Build(socket);
+}
+
+private void LateUpdate()
+{
+    if (shownTool == 0 || !EnsureRig()) return;          // EnsureRig 안에서 아바타가 바뀌었으면 손을 새 뼈로
+    if (held == null || !held.Alive) Show(shownTool);    // 혹시 지워졌으면 다시(같은 도구여도)
+    if (held == null || !bones.Usable) return;
+    held.Follow(bones.RightForearm.position, bones.RightHand.position, transform.forward);
+    if (layer >= 0 && animator.GetLayerWeight(layer) < 1f) animator.SetLayerWeight(layer, 1f);
+}
+
+private void OnDestroy() { held?.Dispose(); }
+```
+
+- `ApplyLayer`·`FistTip`·`Read`·`Refresh`(속성 읽기)는 그대로 둔다. `FindParts`는 `EnsureRig`로 바꾸고 예전 몸통은 주석으로 남긴다.
+- 매 프레임 하는 일은 아바타 참조 비교 한 번, 모델이 살아 있는지 확인 한 번, 위치 계산뿐이다. 새로 생기는 할당은 없다.
+
+## 69. 단계
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| L0 | 백업(`LobbyRecorder.cs`) | ✅ |
+| L1 | `CharacterBones` + 시험 | ✅ |
+| L2 | `ILobbyToolLook`·`LobbyToolLookBase`·`RecorderLook`·`LobbyHeldModel` + 시험 | ✅ |
+| L3 | `LobbyToolPresenter`를 소켓·뼈 다시 찾기·다시 만들기로 바꿈(예전 줄 주석) | ✅ |
+| L4 | 컴파일·Console + EditMode 시험 | ✅ |
+| L5 | Play Mode(Photon 오프라인·Steam): 캐릭터 0~4 바꾸기·순서 바꿔 보기 + 진행 기록 | ✅ |
+
+## 70. 시험
+
+### EditMode — `Request1127Part9Tests`
+
+1. `CharacterBones`
+   - 쿠키 → `CHR_Macaron`으로 바꾼 뒤 `Refresh()`가 true다. 손이 새 모델의 손이다(쿠키 뼈대 아래가 아님).
+   - 같은 아바타에서 다시 부르면 false다.
+2. **크기가 캐릭터와 무관**: 캐릭터 0~4 각각에서 녹음기 렌더러 세계 높이가 쿠키 때와 ±5% 안이다(지금은 ×100).
+3. **순서 바꿔 보기**
+   - 녹음기 표시 → 캐릭터 바꿈: 녹음기가 보이고(`activeInHierarchy`) 새 손을 따라간다.
+   - 캐릭터 바꿈 → 녹음기 표시: 같은 결과다.
+4. **바꿈 반복**(쿠키 → 마카롱 → 쿠키 → 붕어빵): 매번 녹음기가 살아 있고 크기가 같다.
+5. `LobbyToolLook.For(0) == null`, `For(1) is RecorderLook`.
+
+### Play Mode
+
+- **Photon 오프라인 대기실**(GameLobbyScene)
+  - 내 `SkinIndex`를 0 → 1 → 0 → 4로 바꿔 가며 녹음기 높이와 보임 여부를 잰다.
+  - 녹음 중(`LRec`)에 캐릭터를 바꿔도 입에 대는 자세가 이어지는지 본다.
+- **Steam**: 대기실에서 같은 확인을 하고 Console 0을 본다.
+- **두 PC 체크리스트(사용자)**
+  1. 판을 마치고 대기실로 돌아왔을 때 모두의 녹음기가 같은 크기인지
+  2. 새로 들어온 사람 화면에서도 같은지
+  3. 캐릭터를 바꿔도 녹음기가 남아 있는지
+
+## 71. 위험과 대처
+
+| 위험 | 대처 |
+|---|---|
+| 소켓을 뿌리 아래로 옮기면 쿠키 녹음기 크기도 바뀔까 | 쿠키 손 배율 = 1 = 뿌리 배율이라 쿠키는 지금과 같은 크기다(시험 2에서 쿠키 기준값으로 확인) |
+| `Rebind` 직후 같은 프레임에 뼈를 찾으면 옛 뼈를 볼까 | `CharacterModelSwap`이 옛 모델을 떼고(`SetParent(null)`) 쿠키 뼈 이름을 바꾼 뒤 Rebind한다. `HeldItemPresenter.RefreshBones`가 같은 방식으로 이미 동작 중 |
+| 다시 만들기가 매 프레임 반복될까 | 만들 수 없는 경우(아이템 정의 없음)는 `look.Build`가 null이다. 그 경우 `shownTool`을 그대로 두고 다음 `LTool` 변경 때만 다시 시도하도록, 만들기 실패를 기억하는 값 하나를 둔다 |
+
+## 72. 확인 질문
+
+- Q1. 게임 안 손 아이템(`HeldItemPresenter`)의 뼈 다시 찾기도 `CharacterBones`로 합칠까요? 같은 규칙을 한 곳에 두는 장점이 있지만, 이번 문제와 무관한 파일을 건드리게 돼요. **추천: 이번에는 대기실만 고치고, 합치기는 나중에.**
+
+## 73. 진행 기록 (2026-11-27)
+
+### 구현 — ✅ L0~L5 완료
+
+| 파일 | 내용 |
+|---|---|
+| `Unit/CharacterBones.cs` (새) | 순수 C#. 처음, 그리고 `animator.avatar`가 바뀔 때마다 오른손·오른 아래팔 뼈를 다시 찾는다(`Refresh`, `Version`). `Usable` = 손이 켜진 뼈대에 있음 |
+| `Lobby/LobbyToolLook.cs` (새) | `ILobbyToolLook`(추상화) · `LobbyToolLookBase`(아이템 정의 → 소켓 아래 모델 + `HeldScale`) · `RecorderLook`(상속) · `LobbyToolLook.For(toolId)`(다형성) · `LobbyHeldModel`(캡슐화: 모델·세운 높이·가운데·`Follow`·`Dispose`, 예전 `HalfHeight`를 `MeasureHalfHeight`로 옮김) |
+| `Lobby/LobbyRecorder.cs` `LobbyToolPresenter` | 녹음기를 손 뼈 대신 캐릭터 뿌리 아래 `LobbyToolSocket`에 둔다. `EnsureRig`가 아바타가 바뀌면 손을 새 뼈로 바꾸고 층을 다시 켠다. `LateUpdate`가 모델이 사라졌으면 다시 만든다(만들 수 없던 도구는 `failedTool`로 기억해 매 프레임 시도하지 않음). 예전 `FindParts`·`HalfHeight`·`Show`·`LateUpdate`·필드·`OnDestroy`는 주석으로 남겼다 |
+| `Assets/Editor/Tests/Request1127Part9Tests.cs` (새) | 7개 — 뼈 다시 찾기, 캐릭터 5종 크기 같음, 표시→바꿈, 바꿈→표시, 바꿈 반복, 도구 0이면 치움, `For` 다형성 |
+
+- **스위치(Photon ↔ Steam)**: 네트워크 메시지·키를 하나도 더하지 않았다. 공유 상태(`LTool`·`LRec`·`SkinIndex`·`CharacterAssignments`)만 읽고, 도착 순서와 관계없이 매 프레임 지금 상태(아바타·모델이 살아 있는지)로 맞춘다.
+- **백업**: `Temp/r1127_backup/part9/LobbyRecorder.cs`.
+- **계획과 다른 점**: `CharacterBones.Refresh`가 처음 한 번은 아바타 비교 없이 뼈를 찾게 했다(`looked`). 아바타가 처음부터 null인 경우에도 첫 호출에 손을 찾기 위해서다. 시험·Play Mode용 읽기 속성(`Held`·`Bones`)과 `ShowForTest`를 더했다.
+
+### 검증
+
+- **컴파일**: 오류·경고 0.
+- **EditMode**:
+  - `Request1127Part9Tests` 7/7 통과.
+  - 관련 시험(Request1029 캐릭터 교체 · Request109 대기실 녹음기 · Request1118)을 포함해 38/38 통과.
+- **Play Mode — 대기실(GameLobbyScene)에서 내 캐릭터를 0 → 1 → 0 → 4 → 2로 바꾸고, 녹음 중(`LRec`)에 3으로 바꿈**:
+
+| 방식 | 녹음기 높이 | 보임 | 부모 | 손과 거리 | 들기 층 |
+|---|---|---|---|---|---|
+| Photon 오프라인 | 모든 캐릭터 **0.368 m** | 늘 보임 | `LobbyToolSocket` | 0.22~0.34 m | Hold, 녹음 중 바꿔도 ToMouth 유지 |
+| Local | 0.368 m | 늘 보임 | `LobbyToolSocket` | 0.22~0.34 m | 같음 |
+| Steam(실제 로비 생성 → 대기실) | 0.368 m | 늘 보임 | `LobbyToolSocket` | 0.22~0.34 m | 같음 |
+
+  - 캐릭터를 바꿀 때마다 `CharacterBones.Version`이 1씩 올랐다. 손을 새 뼈로 다시 찾았다는 뜻이다.
+  - 예전 코드였다면 쿠키가 아닌 캐릭터 손 아래에서 100배로 커졌을 것이다.
+- **Console**: 에디터 첫 로드 멈춤 감시(`[Stall]`)와 에디터 창이 뒤에 있을 때의 저속 안내(`[MasterFrame]`)만 나왔다. 원래부터 있던 것이고 이번 코드에서 나온 오류·경고는 없다. 에디터 NetMode는 `steam`으로 되돌렸다.
+
+### 두 PC 체크리스트 (사용자) — §70과 같음
+1. 판을 마치고 대기실로 돌아왔을 때 모두의 녹음기가 같은 크기인지
+2. 새로 들어온 사람 화면에서도 같은지
+3. 캐릭터를 바꿔도 녹음기가 남아 있는지
