@@ -4,7 +4,8 @@ using System.Collections.Generic;
 // "방장이 마지막으로 보낸 목록"(AuthorityProps)을 기준으로 하고, 방에 실제로 남은 사람과 교집합을 낸다. 순수 계산이라 EditMode로 시험한다.
 public static class MonsterRoster
 {
-    // 방장 기준 현재 괴물 목록: 마지막으로 보낸 값 → 없으면 방 캐시.
+    // 방장 기준 현재 괴물 목록: (이번 임기에) 마지막으로 보낸 값 → 없으면 방 캐시.
+    // Request1127 4부: 기댓값은 방장·같은 임기·서버 응답을 기다리는 방식(Photon)일 때만 나온다 — 다시 방장이 된 PC의 옛 목록은 쓰지 않는다.
     public static int[] Current()
     {
         if (AuthorityProps.TryGetExpectedRoom(NetKeys.MonsterActorNumbers, out object sent))

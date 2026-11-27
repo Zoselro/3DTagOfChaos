@@ -1042,3 +1042,453 @@ Request1009 §19.7 Q6("다시 들어오는 것은 막지 않는다")와 부딪�
 - 판정·권한 이동은 그대로다: 방 주인이 술래인 판에는 뒤에서 다른 사람 PC가 판정한다. 화면의 방장 표시는 방 주인에게 남는다.
 - 방 주인이 나가면 다음으로 먼저 들어온 사람에게 표시가 옮겨 간다(술래여도 — 사용자: "이제 그런 건 상관 안 해").
 - 검증: 컴파일 오류 0, `Request1105Tests`(Tab 목록 시험) 6개 통과. Play Mode(CandyForest 오프라인 방, 방을 만든 나 = 술래): Tab 첫 줄 `방장  괴물`, `roomOwner=1`, Console 오류·경고 0. 오프라인은 한 명이라 진행 방장도 1번이므로 '진행 방장 ≠ 방 주인'인 경우는 두 PC에서 확인한다(방 주인이 술래인 판에 Tab을 눌러 방 주인에게 방장 표시가 있는지). 에디터 네트워크 방식 설정(Steam)은 확인 뒤 그대로 되돌렸다.
+
+---
+---
+
+# 3부 — 빌드에서 TMP 한글 글꼴 오류 수정 (A안, 2026-11-27)
+
+- 상태: **A안 완료 ✅ (2026-11-27)** — 빌드에서의 최종 확인은 사용자 환경 ⏳
+- 증상(빌드): `IndexOutOfRangeException` — `TMP_MaterialManager.GetFallbackMaterial` (`TMP_MaterialManager.cs:346`, `fontAsset.atlasTextures[atlasIndex]`), `ScrollRect.LateUpdate`·`Canvas.SendWillRenderCanvases`에서 반복. 빌드는 정상, 그 순간 일부 글자가 그려지지 않을 수 있다.
+
+## 20. 원인 (실제 값)
+- UI 기본 글꼴은 `LiberationSans SDF`(영문, 정적). 한글은 TMP 설정의 전역 대체 글꼴 `Assets/Fonts/NotoSansKR SDF.asset`(동적, `Clear Dynamic Data On Build` 켜짐 — 빌드는 빈 아틀라스로 시작해 실행 중에 글자를 그려 넣는다).
+- 그 글꼴의 설정: 아틀라스 1024×1024, 샘플링 크기 90, 여백 9, **여러 아틀라스 켜짐** → 글자 한 칸 ≈ 108px, 한 장에 한글 약 80자.
+- 채팅·방 목록·닉네임 등에서 한글이 80자를 넘으면 두 번째 아틀라스가 생기는데, 이때 TMP(ugui 2.0.0)가 대체 글꼴 재질을 찾으며 아직 배열에 없는 아틀라스 번호를 읽어 오류가 난다.
+- 에디터의 에셋은 멀쩡해 보인다(실행 중에만 생기는 일). 에디터 Console의 `Importer(NativeFormatImporter) generated inconsistent result … NotoSansKR SDF.asset`도 같은 동적 글꼴이 Play 중 글자를 채우며 생기는 것.
+
+## 21. A안 — 동적 유지 + 큰 아틀라스 한 장 (코드 변경 없음, 글꼴 에셋 설정만)
+| 항목 | 지금 | 바꿈 |
+|---|---|---|
+| 아틀라스 | 1024×1024 | **2048×2048** |
+| 샘플링 크기 | 90 | **48** |
+| 여백 | 9 | **5** |
+| 여러 아틀라스 | 켜짐 | **꺼짐**(문제의 두 번째 아틀라스 경로를 타지 않음) |
+| 채우기 방식 | 동적 | 동적(그대로) |
+| 빌드 때 비우기 | 켜짐 | 켜짐(그대로) |
+
+- 한 칸 ≈ 58px → 한 장에 약 1,200자. 메모리 약 4MB(알파 8비트 2048²).
+- 대체 글꼴은 크기를 비율로 맞추므로 화면의 글자 크기는 바뀌지 않는다(샘플링 크기는 선명도만 좌우).
+- GUID는 그대로 두고 같은 에셋을 고친다 — TMP 설정의 대체 글꼴 목록·재질 참조가 끊기지 않는다.
+
+## 22. 단계
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| F0 | 에셋 백업(`Temp/r1127_backup/`) · Play 끝난 뒤에만 작업 | ✅ |
+| F1 | (재현) 바꾸기 전 Play Mode에서 한글 300자를 그려 오류가 나는지 확인 | ✅ 에디터에서는 재현 안 됨(아래) |
+| F2 | 적용: `FontEngine.LoadFontFace(원본, 48)` → `faceInfo` · 아틀라스 2048·여백 5 · 여러 아틀라스 끔 · 생성 설정 갱신 · 재질 `_TextureWidth/_TextureHeight=2048`·`_GradientScale=6` · `ClearFontAssetData(true)` · 저장 | ✅ |
+| F3 | 검증: Play Mode에서 한글 1,000자 이상 → 오류 0 · 아틀라스 1장 · 글자 수 확인, 로비·대기실 한글 표시 확인, Console 0 | ✅ |
+| F4 | 시험 뒤 동적 데이터 비우기(에셋을 빈 상태로 — 빌드와 같게), 문서 | ✅ |
+
+## 23. 참고 — 저작권
+- `NotoSansKR-Regular.otf` = Google Noto Sans CJK, **SIL OFL 1.1**(글꼴 파일 메타데이터·`Assets/Fonts/NOTICE.md`에서 확인). 게임에 넣어 배포·상업 이용 가능, 글꼴만 따로 판매 금지, 배포 시 라이선스 문서 동봉.
+- A안은 설정만 바꾸므로 라이선스와 무관. **출시 전 할 일**: Noto CJK 공식 `OFL.txt`를 `Assets/Fonts`에 추가(지금 없음), 크레딧/제3자 라이선스에 Noto Sans CJK·Liberation Sans 표기.
+
+## 24. 진행 기록 (2026-11-27)
+- **F1 재현**: 바꾸기 전 에셋에는 이미 사용자 Play 세션에서 채운 글자 183자·아틀라스 2장이 남아 있었다(에디터에서는 동적 글꼴이 에셋에 그대로 쌓인다). 한글 300자를 더 그리자 아틀라스 5장·글자 480자가 됐지만 **에디터에서는 예외가 나지 않았다**. 오류는 빌드(플레이어)에서만 나는 경로다. 그래도 A안은 문제의 '여러 아틀라스' 경로 자체를 끄므로 원인과 무관하게 막힌다.
+- **F2 적용 결과**: 아틀라스 2048×2048 · 샘플링 48 · 여백 5 · 여러 아틀라스 꺼짐 · 동적 · 빌드 때 비우기 켜짐 · 재질 `_GradientScale` 6. GUID(`a04b00bb…`) 그대로, TMP 전역 대체 글꼴 목록 그대로(`NotoSansKR SDF`). 에셋 파일 1.47MB → 6.5KB(빈 동적 상태).
+- **F3 검증(Play Mode, LobbyScene, 기본 글꼴 → 대체 글꼴 경로)**: 한글 1,000자 → 아틀라스 1장에 1,053자, **오류·경고 0**. 용량 측정: 1,900자를 그리면 1,383자에서 아틀라스가 가득 찬다. 그 뒤 글자는 **예외 없이 □로 표시**되고 TMP 경고만 남는다(실행마다 빈 상태에서 시작하므로 한 판·한 세션에 서로 다른 글자 1,383자를 넘을 때만 해당).
+- **F4**: 시험으로 채운 글자를 비워 에셋을 빈 상태로 되돌렸다(글자 0, 텍스처 하위 에셋 1개). Console 0.
+- 남은 일: 새 빌드에서 채팅·방 목록·닉네임에 한글을 많이 써 보고 `IndexOutOfRangeException`이 사라졌는지 확인(사용자). 더 많은 글자가 필요하면 아틀라스를 4096×4096(약 5,500자, 메모리 16MB)으로 올릴 수 있다.
+
+---
+---
+
+# 4부 — 인원이 찼고 술래도 가마솥에 들어갔는데 시작 버튼이 켜지지 않음 (2026-11-27)
+
+- 상태: **완료 ✅ (2026-11-27)** — 두 PC 재시험은 사용자 환경 ⏳
+- 자료: 사용자 로그 2개. `D:/TagOfChaosGame`(GTX 1050, 번호 2) 로그에 전 과정이 있다. `F:/3DTagOfChaosGame`(RTX 3070 Ti) 로그는 실행 직후 종료뿐이라 정보가 없다.
+
+## 30. 로그 ↔ 코드 대조
+
+| 줄 | 로그(D: PC = 번호 2) | 뜻 |
+|---|---|---|
+| 73 | `Master switched to 2 … monsters [1]` | 1판: 술래 1번 → 진행 방장 2번(이 PC) |
+| 74~77 | `Start request from actor 1: Started` | 이 PC가 방장으로 1판을 시작 — `PrepareEndTime` 등을 **이 PC의 AuthorityProps 기댓값**에 기록 |
+| 156~166 | `All monsters left` → 대기실 → `RoundStateResetter: Cleared 19 round room keys` | 1번이 나감. 이 PC(방장)가 판 키를 지움(기댓값도 null로 갱신) |
+| 172~176 | `Monsters confirmed: [2]` → `Master 2 -> 3` | 이 PC가 술래 확정(**기댓값 `MonsterActorNumbers=[2]` 기록**) → 진행 방장이 3번으로 |
+| 179~195 | 2판(CursedCandyCarnival) → 대기실 | 3번이 방장으로 진행·정리(3번 PC의 기댓값만 바뀜) |
+| 207 | `Master switched to 2 \| … monsters - sent [2]` | 술래 지정이 지워져 방장이 다시 2번(이 PC). **실제 괴물 목록은 비었는데(`monsters -`) 이 PC의 기댓값은 옛 `[2]`(`sent [2]`)** |
+| 210~215 | `Monster claim result: AlreadyMonster` ×6 | 이 PC가 가마솥에 들어감 → 방장(이 PC)이 옛 `[2]`로 판정 → "이미 괴물" |
+| 216~217 | `Claim rejected: no seat left for actor 4` | 4번이 들어감 → 옛 `[2]`가 자리 1개를 차지 → "자리 없음" |
+| — | (시작 버튼 꺼짐) | 실제 괴물 목록은 끝내 비어 있음 → `IsMonsterSelectionComplete()` 거짓 → `GameStartAuthority.IsReady()` 거짓 |
+
+## 31. 근본 원인 (실제 코드)
+
+**① 기댓값 저장소의 수명 관리가 Photon 콜백에만 붙어 있다.**
+
+`Core/AuthorityProps.cs` — 방장이 쓴 값을 "기댓값"으로 기억한다(`room`·`players` 사전). 방장이 될 때 `Adopt`(지금 상태로 새로 받기), 방을 나갈 때 `Clear`가 불려야 한다. 그런데 부르는 곳은 `Core/RoomPropertyGuard.cs` 하나뿐이다:
+
+```csharp
+public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback   // ← PUN 콜백
+{
+    public override void OnJoinedRoom()  { … if (Net.Session.IsHost) AuthorityProps.Adopt(-1); }
+    public override void OnLeftRoom()    { … AuthorityProps.Clear(); … }
+    public override void OnMasterClientSwitched(Player newMasterClient)
+    { … if (Net.Session.IsHost) AuthorityProps.Adopt(previousMaster); }
+}
+```
+
+PUN 콜백은 **Photon 방식에서만** 온다. Steam·Local에서는 세 콜백이 한 번도 불리지 않는다. 그래서 다시 방장이 된 PC는 예전에 방장이었을 때의 기댓값을 그대로 들고 있다.
+
+- §115 S2에서 감시 기능(`Guarding`)은 의도적으로 Photon 전용으로 했다. Steam은 방장 복제 저장소가 쓰기 요청을 걸러 주기 때문이다.
+- 하지만 같은 클래스에 들어 있던 **기댓값 수명 관리(Adopt·Clear)도 함께 Photon 전용이 되어 버렸다.** S7 정리 때 이 클래스는 Photon 허용 목록 파일로 남겨 두어 `NetBehaviour`로 옮기지 않았다.
+
+**② 옛 기댓값을 "최신 값"으로 먼저 읽는 곳들**
+
+| 읽는 곳 | 코드 | 옛 값이 남으면 |
+|---|---|---|
+| `MonsterRoster.Current()` | `if (AuthorityProps.TryGetExpectedRoom(MonsterActorNumbers, out sent)) return sent;` — 방장인지도 보지 않는다 | 가마솥 판정(`MonsterAssignmentAuthority.DecideClaims`)이 옛 괴물로 "이미 괴물/자리 없음" → **이번 증상** |
+| `RoomState.TryGetRaw` (판 시작 키 5개) | `if (RoundStartKeys.Contains(key) && Net.Session.IsHost && AuthorityProps.TryGetExpectedRoom(key, out mine))` | 옛 `PrepareEndTime`이 남으면 `GameStartAuthority.TryStart`가 `AlreadyStarted`로 시작을 거절한다(이번에는 1판 뒤 이 PC가 직접 지워서 피했다) |
+| `GameStartAuthority.IsIntendedMaster`·`RoomLifecycleWatcher`·`MonsterPresence` | `MonsterRoster.Current()` | 방장 자격·괴물 이탈 판단이 옛 목록 기준 |
+
+**③ 방을 나가도 안 비운다(Steam·Local).** 방을 나갔다가 새 방을 만들면, 새 방의 방장이 **이전 방의** 괴물 목록·판 시작 값을 들고 시작한다. 같은 증상(가마솥 거절·시작 거절)이 새 방에서 처음부터 날 수 있다.
+
+**결론**: Photon에서는 생기지 않고 **Steam·Local에서만 생기는 스위치 버그**다. 감싸는 층의 세션 알림(방 들어감·나감·방장 바뀜)은 세 방식 모두 오지만, 기댓값 수명이 그 알림이 아닌 PUN 콜백에 묶여 있다.
+
+## 32. 설계 — 객체지향 4특성 · 스위치 고려
+
+```
+ Net.Session 알림(Photon·Steam·Local 공통)
+        │ Joined / Left / HostChanged
+        ▼
+ AuthorityLifecycle : NetBehaviour   (상속: 감싸는 층 알림 → 가상 메서드 재정의, 씬 무관 상주)
+        │ ledger.Rebase(...)
+        ▼
+ AuthorityLedger  (캡슐화: 기댓값 사전·최근 기록·유예·이전 방장·'임기 표지' 혼자 보관)
+        │ 읽기·쓰기 전 EnsureTerm()  ← 알림 순서와 무관하게 옛 값을 쓰지 않는다(안전망)
+        ▼
+ IAuthorityView (추상화: IsHost·HostSlot·Term·RoomSnapshot·PlayerSnapshot)
+    ├─ NetAuthorityView   — Net.Session·Net.State (실제, 세 방식 공통)
+    └─ FakeAuthorityView  — 시험
+ AuthorityProps (정적 창구 — 지금 이름·서명 그대로, 내부만 AuthorityLedger에 위임 → 부르는 곳 37개 파일 수정 없음)
+ RoomPropertyGuard (Photon 전용 감시만 남김 — Adopt/Clear 호출은 주석 처리)
+```
+
+| 특성 | 적용 |
+|---|---|
+| 캡슐화 | 지금 정적 사전 3개와 유예 값이 흩어져 있다. 이것을 `AuthorityLedger` 인스턴스로 모은다. 바깥에서는 `Write/TryGetExpected/Adopt/Clear`만 보인다. 기댓값이 "어느 방장 임기의 것인지"(`Term`)도 함께 저장해서, 임기가 다르면 읽지 않는다. |
+| 추상화 | `IAuthorityView` — 장부가 알아야 하는 것(내가 방장인가·방장 번호·지금 임기·상태 사본)만 노출한다. Photon·Steam의 차이는 여기 아래로 숨는다. |
+| 상속 | `AuthorityLifecycle : NetBehaviour` — 이미 있는 감싸는 층 기반 클래스(`OnJoinedRoom`·`OnLeftRoom`·`OnMasterClientSwitched` 가상 메서드)를 재정의한다. `RoomPropertyGuard`가 PUN 기반 클래스에 묶여 있던 것과 달리 세 방식 모두에서 불린다. |
+| 다형성 | `AuthorityLedger`는 `IAuthorityView`만 안다 — 실제(`NetAuthorityView`)와 가짜(시험)를 바꿔 끼운다. 방식 스위치(Photon↔Steam↔Local)는 `Net.Session`의 구현이 바뀌는 것뿐이라 장부 코드는 그대로다. |
+
+**임기 표지(`AuthorityTerm`)** = (방 세대 번호, 방장 ID). 방 세대 번호는 방에 들어가거나 나갈 때마다 1씩 오른다(`AuthorityLifecycle`). 방장 ID가 바뀌거나 다른 방이 되면 임기가 달라진다. 같은 사람이 나갔다가 새 방의 방장이 되어도 세대 번호가 달라서 구분된다.
+
+## 33. 코드 스니펫
+
+### P1. `Core/AuthorityLedger.cs` (새 파일 — 순수 C#, 시험 가능)
+
+```csharp
+using System.Collections.Generic;
+using TagOfChaos.Networking;
+
+// 방장 임기 표지(Request1127 4부): 방 세대(들어가기·나가기마다 증가) + 방장 ID. 다르면 다른 임기 — 그 임기에 쓴 기댓값은 쓰지 않는다.
+public readonly struct AuthorityTerm : System.IEquatable<AuthorityTerm>
+{
+    public readonly int RoomEpoch;
+    public readonly ulong Host;
+    public AuthorityTerm(int roomEpoch, ulong host) { RoomEpoch = roomEpoch; Host = host; }
+    public bool Equals(AuthorityTerm o) => RoomEpoch == o.RoomEpoch && Host == o.Host;
+    public override bool Equals(object o) => o is AuthorityTerm t && Equals(t);
+    public override int GetHashCode() => (RoomEpoch * 397) ^ Host.GetHashCode();
+    public override string ToString() => RoomEpoch + "/" + Host % 10000;
+}
+
+// 장부가 보는 세상(추상화) — 실제는 Net.Session·Net.State, 시험은 가짜
+public interface IAuthorityView
+{
+    bool InRoom { get; }
+    bool IsHost { get; }
+    int HostSlot { get; }
+    AuthorityTerm Term { get; }
+    IEnumerable<KeyValuePair<string, object>> RoomSnapshot();
+    IEnumerable<(int slot, IEnumerable<KeyValuePair<string, object>> props)> PlayerSnapshots();
+}
+
+// 방장이 쓴 값의 장부(캡슐화). 기댓값은 그것을 쓴 임기에서만 유효하다 — 임기가 바뀌면(방장 교체·방 나감·새 방) 방장이면 지금 상태로
+// 새로 받고(Adopt), 아니면 비운다. 알림이 늦거나 순서가 바뀌어도 읽기·쓰기 전에 EnsureTerm이 먼저 맞춘다.
+public sealed class AuthorityLedger
+{
+    public const float GraceSeconds = 1.5f;
+
+    private readonly IAuthorityView view;
+    private readonly System.Func<float> clock;
+    private readonly Dictionary<string, object> room = new Dictionary<string, object>();
+    private readonly Dictionary<string, object> players = new Dictionary<string, object>();
+    private AuthorityTerm term;
+    private bool hasTerm;
+    private float graceUntil = -1f;
+
+    public AuthorityLedger(IAuthorityView view, System.Func<float> clock) { this.view = view; this.clock = clock; }
+
+    public int PreviousMaster { get; private set; } = -1;
+    public int Rebases { get; private set; }            // 시험·로그용
+    public bool InGrace => clock() < graceUntil;
+
+    // 임기가 바뀌었으면 맞춘다. 방장이면 지금 상태를 기댓값으로 받고, 아니면 비운다.
+    public void EnsureTerm()
+    {
+        AuthorityTerm now = view.Term;
+        if (hasTerm && now.Equals(term)) return;
+        Rebase(now, -1); // 알림보다 먼저 읽힌 경우의 안전망 — 이전 방장 번호는 AuthorityLifecycle이 넘기는 값이 정확하다(유예 판정은 Photon 감시만 쓴다)
+    }
+
+    // AuthorityLifecycle이 알림을 받은 즉시 부른다(유예 시작 시각을 교체 순간에 맞추려고)
+    public void Rebase(AuthorityTerm now, int previousMaster)
+    {
+        room.Clear(); players.Clear();
+        term = now; hasTerm = true; Rebases++;
+        PreviousMaster = previousMaster;
+        if (!view.InRoom || !view.IsHost) { graceUntil = -1f; return; }
+        graceUntil = clock() + GraceSeconds;
+        foreach (KeyValuePair<string, object> e in view.RoomSnapshot())
+            if (NetKeys.IsMasterKey(e.Key, NetKeys.Target.Room)) room[e.Key] = e.Value;
+        foreach (var (slot, props) in view.PlayerSnapshots())
+            foreach (KeyValuePair<string, object> e in props)
+                if (NetKeys.IsMasterKey(e.Key, NetKeys.Target.Player)) players[Key(slot, e.Key)] = e.Value;
+    }
+
+    public void RecordRoom(string key, object value) { EnsureTerm(); room[key] = value; }
+    public void RecordPlayer(int slot, string key, object value) { EnsureTerm(); players[Key(slot, key)] = value; }
+
+    // 방장이 아니면 기댓값은 없다(옛 임기 값을 '최신'으로 읽지 않는다)
+    public bool TryGetRoom(string key, out object value)
+    {
+        EnsureTerm();
+        value = null;
+        return view.IsHost && room.TryGetValue(key, out value);
+    }
+
+    public bool TryGetPlayer(int slot, string key, out object value)
+    {
+        EnsureTerm();
+        value = null;
+        return view.IsHost && players.TryGetValue(Key(slot, key), out value);
+    }
+
+    public void Clear() { room.Clear(); players.Clear(); hasTerm = false; graceUntil = -1f; PreviousMaster = -1; }
+
+    private static string Key(int slot, string key) => slot + "|" + key;
+}
+```
+
+### P2. `Core/NetAuthorityView.cs` (새 파일 — 실제 구현, 세 방식 공통)
+
+```csharp
+using System.Collections.Generic;
+using TagOfChaos.Networking;
+
+// 장부가 보는 실제 세상 — 감싸는 층(Net.Session·Net.State)만 쓴다. Photon·Steam·Local 어느 방식이든 같다.
+public sealed class NetAuthorityView : IAuthorityView
+{
+    public static int RoomEpoch { get; internal set; }   // AuthorityLifecycle이 들어가기·나가기마다 올린다
+
+    public bool InRoom => RoomState.IsInRoom();
+    public bool IsHost => InRoom && Net.Session.IsHost;
+    public int HostSlot => Net.Session.HostSlot();
+    public AuthorityTerm Term => new AuthorityTerm(RoomEpoch, InRoom ? Net.Session.Host.Raw : 0UL);
+
+    public IEnumerable<KeyValuePair<string, object>> RoomSnapshot() => Net.State.RoomSnapshot();
+
+    public IEnumerable<(int slot, IEnumerable<KeyValuePair<string, object>> props)> PlayerSnapshots()
+    {
+        foreach (PlayerId p in Net.Session.Players)
+            yield return (Net.Session.ToSlot(p), Net.State.PlayerSnapshot(p));
+    }
+}
+```
+
+### P3. `Core/AuthorityLifecycle.cs` (새 파일 — 상속: `NetBehaviour`)
+
+```csharp
+using UnityEngine;
+using TagOfChaos.Networking;
+
+// 기댓값 장부의 수명(Request1127 4부). 예전에는 RoomPropertyGuard(PUN 콜백)가 해서 Steam·Local에서는 한 번도 불리지 않았다 —
+// 다시 방장이 된 PC가 옛 괴물 목록으로 가마솥 지원을 거절했다(2026-11-27 로그 `sent [2]`). 감싸는 층 알림은 세 방식 모두 온다.
+[DefaultExecutionOrder(-900)]
+public sealed class AuthorityLifecycle : NetBehaviour
+{
+    private static AuthorityLifecycle instance;
+    private int lastHostSlot = -1;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Bootstrap()
+    {
+        if (instance != null) return;
+        var go = new GameObject(nameof(AuthorityLifecycle));
+        DontDestroyOnLoad(go);
+        instance = go.AddComponent<AuthorityLifecycle>();
+    }
+
+    public override void OnJoinedRoom()
+    {
+        NetAuthorityView.RoomEpoch++;                 // 새 방 = 새 세대(같은 사람이 다시 방장이어도 옛 값과 구분)
+        lastHostSlot = Net.Session.HostSlot();
+        AuthorityProps.Rebase(-1);
+    }
+
+    public override void OnLeftRoom()
+    {
+        NetAuthorityView.RoomEpoch++;
+        lastHostSlot = -1;
+        AuthorityProps.Clear();
+    }
+
+    public override void OnMasterClientSwitched(NetPlayer newMasterClient)
+    {
+        int previous = lastHostSlot;
+        lastHostSlot = newMasterClient != null ? newMasterClient.ActorNumber : -1;
+        AuthorityProps.Rebase(previous);              // 방장이 되었으면 지금 상태로 새로 받고, 아니면 비운다
+    }
+}
+```
+
+### P4. `Core/AuthorityProps.cs` — 창구는 그대로, 내부만 장부에 맡김
+
+```csharp
+public static class AuthorityProps
+{
+    // private static readonly Dictionary<string, object> room = …;   (예전 필드들은 주석으로 남김)
+    // Request1127 4부: 기댓값은 임기를 아는 장부가 갖는다 — 방식(Photon·Steam·Local)과 무관
+    private static readonly AuthorityLedger ledger = new AuthorityLedger(new NetAuthorityView(), () => Time.realtimeSinceStartup);
+
+    public static int PreviousMaster => ledger.PreviousMaster;
+    public static bool InGrace => ledger.InGrace;
+
+    public static void SetRoom(NetProps props)
+    {
+        if (props == null || props.Count == 0 || !RoomState.IsInRoom()) return;
+        if (!Net.Session.IsHost) { Debug.LogWarning("[AuthorityProps] SetRoom ignored: not the master client."); return; }
+        foreach (KeyValuePair<string, object> e in props)
+            if (NetKeys.IsMasterKey(e.Key, NetKeys.Target.Room)) { ledger.RecordRoom(e.Key, e.Value); Remember(e.Key, e.Value); }
+        Net.State.SetRoom(props);
+    }
+
+    // public static void Adopt(int previousMaster) { room.Clear(); … }   → 아래 Rebase로
+    public static void Adopt(int previousMaster) => Rebase(previousMaster);          // 예전 이름(RoomPropertyGuard·시험 호환)
+    public static void Rebase(int previousMaster) { recent.Clear(); ledger.Rebase(new NetAuthorityView().Term, previousMaster); }
+    public static void Clear() { recent.Clear(); ledger.Clear(); }
+
+    public static bool TryGetExpectedRoom(string key, out object value) => ledger.TryGetRoom(key, out value);
+    public static object ExpectedRoom(string key) => ledger.TryGetRoom(key, out object v) ? v : null;
+    public static object ExpectedPlayer(int actor, string key) => ledger.TryGetPlayer(actor, key, out object v) ? v : null;
+    public static void AcceptRoom(string key, object value) => ledger.RecordRoom(key, value);
+    public static void AcceptPlayer(int actor, string key, object value) => ledger.RecordPlayer(actor, key, value);
+    // … SetPlayer·WasRecent·Remember는 그대로(장부 기록만 ledger.RecordPlayer로)
+}
+```
+
+### P5. `Core/RoomPropertyGuard.cs` — Photon 감시만 남김
+
+```csharp
+public override void OnJoinedRoom()
+{
+    lastRoomWriter.Clear();
+    lastSelfValue.Clear();
+    currentMaster = Net.Session.HostSlot();
+    // if (Net.Session.IsHost) AuthorityProps.Adopt(-1);   // Request1127 4부: 장부 수명은 AuthorityLifecycle(세 방식 공통)이 맡는다
+}
+
+public override void OnLeftRoom()
+{
+    lastRoomWriter.Clear();
+    lastSelfValue.Clear();
+    // AuthorityProps.Clear();
+    currentMaster = previousMaster = -1;
+}
+
+public override void OnMasterClientSwitched(Player newMasterClient)
+{
+    previousMaster = currentMaster;
+    currentMaster = newMasterClient != null ? newMasterClient.ActorNumber : -1;
+    switchedAt = Time.realtimeSinceStartup;
+    // if (Net.Session.IsHost) AuthorityProps.Adopt(previousMaster);
+}
+```
+
+### P6. `Monster/MonsterRoster.cs` — 바꾸지 않아도 되지만 의도를 주석으로
+
+`Current()`는 `AuthorityProps.TryGetExpectedRoom`을 쓴다. 이제 장부가 "방장이고 같은 임기일 때만" 값을 주므로 그대로 둔다. 주석만 고친다: "방장 기준 현재 괴물 목록: (이번 임기에) 마지막으로 보낸 값 → 없으면 방 캐시".
+
+## 34. 단계
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| T0 | 백업(`Temp/r1127_backup/`), Play 중이 아닐 때만 올림 | ✅ |
+| T1 | `AuthorityLedger`·`AuthorityTerm`·`IAuthorityView` (P1) | ✅ |
+| T2 | `NetAuthorityView` (P2) · `AuthorityLifecycle` (P3) | ✅ |
+| T3 | `AuthorityProps` 위임 (P4) · `RoomPropertyGuard` Adopt/Clear 주석 처리 (P5) · `MonsterRoster` 주석 (P6) | ✅ |
+| T4 | EditMode 시험 · 컴파일(개발·출시 정의) · Console | ✅ |
+| T5 | Play Mode: Local(방장 교체 재현) · Photon(예전과 같은지) · Steam(방 만들기·나가기 뒤 새 방) | ✅ |
+| T6 | 문서·두 PC 체크리스트 | ✅ |
+
+## 35. 시험
+
+**EditMode (`AuthorityLedgerTests` — 가짜 `IAuthorityView`)**
+1. 이번 로그 재현: 방장(임기 A)으로 `MonsterActorNumbers=[2]` 기록 → 방장이 남에게(임기 B) → 방 상태에서 괴물 목록 지움 → 다시 나에게(임기 C) → `TryGetRoom` 결과는 **방 상태의 빈 목록**(옛 `[2]` 아님).
+2. 방장이 아니면 `TryGetRoom`은 항상 false(→ `MonsterRoster.Current()`는 방 캐시).
+3. 방 나감 → 새 방의 방장(같은 ID, 세대만 다름) → 이전 방 값 없음.
+4. 알림 순서 무관: `Rebase`를 부르지 않고 임기만 바꿔도 `TryGetRoom`이 먼저 맞춘다(안전망).
+5. 같은 임기 안에서 쓴 값은 그대로 읽힌다(서버 응답 전 이어서 계산 — 예전 동작 유지, F-03·F-04).
+6. 유예: 방장이 된 직후 `GraceSeconds` 동안 `InGrace` 참, 방장이 아니면 거짓.
+- 기존 시험(`Audit11Tests`·`Request1031Tests`·감싸는 층 시험·`MonsterRoster` 시험)이 그대로 통과해야 한다.
+
+**Play Mode (에디터 1대)**
+- **Local**: 대기실에서 같은 허브에 가짜 두 번째 참가자를 붙인다(`new LocalBackend(hub).JoinRoom`). 그다음 다음 순서로 진행하고, 마지막 단계에서 방장 화면의 `MonsterRoster.Current()`가 빈 목록인지, 가마솥 지원이 받아들여지는지 확인한다(`sent` 로그가 사라짐).
+  1. 내가 술래 확정 → 방장을 넘김
+  2. 상대가 괴물 목록을 지움
+  3. 방장을 다시 받음
+- **Photon(오프라인)**: 판 시작 → 대기실 복귀 → 다음 판 시작이 예전과 같은지. Console 0.
+- **Steam**: 방 만들기 → 나가기 → 새 방 만들기 → 가마솥 → 시작 버튼 켜짐.
+
+**두 PC 체크리스트(사용자)**: 방 주인이 술래인 판을 끝내고 대기실로 돌아온다 → 같은 사람 또는 다른 사람이 가마솥에 들어간다 → 술래 확정·시작 버튼 켜짐. 방을 나갔다가 새 방을 만들어도 같다.
+
+## 36. 위험과 대처
+- **판 시작 직후 방장 화면이 빈 값을 읽는 문제(§108 L3)**가 다시 생길 수 있는가 → 같은 임기 안의 기록은 그대로 쓰므로 생기지 않는다. 시험 5로 확인한다.
+- **Photon 감시**는 `PreviousMaster`·`InGrace`를 계속 쓴다 → 장부가 같은 값을 제공한다. 장부 수명은 `AuthorityLifecycle`이 맡으니 Photon에서도 Adopt가 한 번씩 일어난다(전에는 RoomPropertyGuard가 하던 것). Photon Play Mode로 확인한다.
+- **알림 순서**(다른 컴포넌트가 방장 교체 알림에서 먼저 `MonsterRoster.Current()`를 읽는 경우) → `EnsureTerm` 안전망으로 막는다.
+
+## 37. 진행 기록 (2026-11-27)
+
+### 구현
+- 새 파일:
+  - `Core/AuthorityLedger.cs`: `AuthorityTerm`·`IAuthorityView`·`AuthorityLedger`
+  - `Core/NetAuthorityView.cs`
+  - `Core/AuthorityLifecycle.cs`: `NetBehaviour` 상속, 씬과 무관하게 상주
+  - `Assets/Editor/Tests/AuthorityLedgerTests.cs`: 시험 8개
+- 바꾼 파일:
+  - `Core/AuthorityProps.cs`: 공개 이름·서명은 그대로 두고 안쪽 사전을 장부에 맡겼다. 예전 `Adopt/Clear` 본문은 주석으로 남겼다.
+  - `Core/RoomPropertyGuard.cs`: Adopt·Clear 호출 3줄만 주석 처리했다. Photon 감시 기능은 그대로다.
+  - `Monster/MonsterRoster.cs`: 주석만 바꿨다.
+- 구현하며 정한 것:
+  1. **방장 복제 저장소(Steam·Local)에서는 기댓값을 읽지 않는다.** `IAuthorityView.HostCopyIsAuthoritative` = `Net.State is ReplicatedState`.
+     - 이 방식은 방장이 쓴 값이 방장 사본에 즉시 들어간다(`ReplicatedState.SetRoom` → `Apply`). 그래서 "서버 응답 전 값"이 존재하지 않는다.
+     - 덕분에 장부의 임기 관리와 별개로 **옛 기댓값이 끼어들 길 자체가 없다**(이중 안전).
+     - Photon은 서버를 돌아오는 방식이라 예전처럼 기댓값을 쓴다(F-03·F-04, §108 L3 유지).
+  2. 임기의 방장 값은 64비트 ID 대신 **방장 자리 번호**를 쓴다. `PlayerId.Raw`는 감싸는 층 내부 전용이라 게임 코드에서 읽을 수 없고, 자리 번호는 한 방 안에서 겹치지 않는다. 방 세대 번호로 방끼리 구분한다.
+
+### 검증
+- **컴파일**: 개발 정의 오류 0. 출시 정의(`NET_PHOTON` 뺌)도 오류 0이었다(`TagOfChaos.Net.Photon` 제외 확인). 정의는 되돌린 뒤 다시 컴파일했다.
+- **EditMode**:
+  - 새 `AuthorityLedgerTests` 8개를 포함해 관련 묶음 117개 통과.
+  - **전체 764개 중 762개 통과.** 실패 2개는 이번 변경과 무관한 에셋 시험이다.
+    - `Request1107Tests.Settings_HaveModelClipsAndSlimeCharacter`: 설정값이 30%가 아니라 1.0
+    - `Request1122Tests.BakeryPaint_IsTheChosen55sTwinRestCascadeHarp`: 음악 길이가 55초가 아니라 56.16초
+- **Play Mode, Local과 Steam(같은 시나리오)**: 방을 만들고 정원을 인원 수로 맞춘 뒤 진행했다(정원이 덜 차면 `MonsterAssignmentAuthority`가 괴물 지정을 바로 초기화한다 — 정상 동작).
+  1. 방장이 장부를 거쳐 괴물 `[나]`를 썼다 → `roster=[1]`.
+  2. 방 사본만 빈 목록으로 바꿨다(다른 PC의 정리가 도착한 상황) → **`roster=[]`, 가마솥 지원 가능.** 예전 코드라면 장부의 옛 `[1]`을 계속 돌려줬을 상황이다.
+  3. 다시 `[나]`를 쓰고 방을 나간 뒤 새 방을 만들었다 → 임기 `1/1 → 3/1`, **`roster=[]`** — 이전 방 값이 남지 않았다.
+  - Console 오류·경고 0. Local에서는 에디터 저속 안내 `MasterFrame`이 있었는데, 원래부터 있던 것이다.
+- **Play Mode, Photon(오프라인 CandyForest, 술래로 판 진행)**:
+  - 결과 단계까지 진행됐다.
+  - 장부가 기댓값을 그대로 제공했다(`expectedPrepare=True`, 서버 응답 전 이어서 계산 유지).
+  - 장부 수명 갱신이 `AuthorityLifecycle`로 1번 일어났다.
+  - 감시가 되돌린 값 0개, Console 0.
+- **처음 시도한 Local 재현이 실패한 이유**: 같은 허브에 가짜 두 번째 참가자를 붙여 방장을 넘겼다 받는 방식이었는데, 그 가짜 참가자는 게임 컴포넌트 없이 상태만 가진 백엔드라 공유 상태를 제대로 받지 못했다. 그래서 위의 직접 검증으로 바꿨다. 실제 두 사람 사이의 넘김은 두 PC 시험에서 확인한다.
+
+### 두 PC 체크리스트 (사용자)
+1. 방 주인이 가마솥으로 술래가 된다 → 판을 끝내고 대기실로 돌아온다 → 같은 사람 또는 다른 사람이 가마솥에 들어간다 → **술래가 확정되고 시작 버튼이 켜지는지**.
+2. 로그에 `[RoomSync] … sent [..]`가 보이지 않아야 한다. Steam에서는 더 이상 기댓값을 쓰지 않는다.
+3. 방을 나갔다가 새 방을 만들어도 가마솥과 시작이 정상인지.
+

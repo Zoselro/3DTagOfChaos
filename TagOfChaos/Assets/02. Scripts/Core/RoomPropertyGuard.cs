@@ -54,14 +54,14 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
         lastRoomWriter.Clear();
         lastSelfValue.Clear();
         currentMaster = Net.Session.HostSlot();
-        if (Net.Session.IsHost) AuthorityProps.Adopt(-1);
+        // if (Net.Session.IsHost) AuthorityProps.Adopt(-1); // Request1127 4부: 장부 수명은 AuthorityLifecycle(세 방식 공통)이 맡는다
     }
 
     public override void OnLeftRoom()
     {
         lastRoomWriter.Clear();
         lastSelfValue.Clear();
-        AuthorityProps.Clear();
+        // AuthorityProps.Clear(); // Request1127 4부: AuthorityLifecycle
         currentMaster = previousMaster = -1;
     }
 
@@ -70,7 +70,7 @@ public class RoomPropertyGuard : MonoBehaviourPunCallbacks, IOnEventCallback
         previousMaster = currentMaster;
         currentMaster = newMasterClient != null ? newMasterClient.ActorNumber : -1;
         switchedAt = Time.realtimeSinceStartup;
-        if (Net.Session.IsHost) AuthorityProps.Adopt(previousMaster);
+        // if (Net.Session.IsHost) AuthorityProps.Adopt(previousMaster); // Request1127 4부: AuthorityLifecycle
     }
 
     // ---------------- 방 속성 ----------------
