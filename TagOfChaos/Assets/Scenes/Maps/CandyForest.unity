@@ -12677,6 +12677,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e9b5fdd67c26c63458da8dd29ae68aa5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  openStyle: 0
 --- !u!65 &214708257
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -41929,6 +41930,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e9b5fdd67c26c63458da8dd29ae68aa5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  openStyle: 0
 --- !u!65 &680117795
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -52524,6 +52526,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e9b5fdd67c26c63458da8dd29ae68aa5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  openStyle: 0
 --- !u!65 &867162252
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -106448,6 +106451,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e9b5fdd67c26c63458da8dd29ae68aa5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  openStyle: 0
 --- !u!65 &1791070364
 BoxCollider:
   m_ObjectHideFlags: 0
