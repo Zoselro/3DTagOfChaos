@@ -81,22 +81,45 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
         if (!PhotonNetwork.OfflineMode) return;
         SetCharacter(startCharacter);
         var props = new NetProps { [NetKeys.TimeAttackDuration] = witchTimeSeconds };
-        if (spawnAsSpy && !spawnAsMonster)
-        {
-            props[NetKeys.SpyActorNumbers] = new[] { Net.Session.LocalSlot() };
-            props[NetKeys.EscapeState] = null; // 스파이가 있는 판으로 탈출 배치를 다시 짠다
-        }
+        // if (spawnAsSpy && !spawnAsMonster)
+        // {
+        //     props[NetKeys.SpyActorNumbers] = new[] { Net.Session.LocalSlot() };
+        //     props[NetKeys.EscapeState] = null; // 스파이가 있는 판으로 탈출 배치를 다시 짠다
+        // }
         // 혼자 술래로 시험(§90): 몸만 술래로 낳으면 방의 술래 목록이 비어 방장이 쿠키로 본다 — 바주카포(던지기 거절)·순간이동(T 무반응)·수색 폭탄이 막힌다.
         // 술래 목록에 자기를 넣고 탈출 배치를 다시 짜며, 남은 쿠키가 없어도 판이 끝나지 않게 한다(에디터 전용).
+        // if (spawnAsMonster)
+        // {
+        //     props[NetKeys.MonsterActorNumbers] = new[] { Net.Session.LocalSlot() };
+        //     props[NetKeys.EscapeState] = null;
+        AddRoleProps(props, spawnAsSpy, spawnAsMonster, Net.Session.LocalSlot()); // Request1127 10부: 러너도 역할 값을 쓴다(시작할 때 역할 카드)
         if (spawnAsMonster)
         {
-            props[NetKeys.MonsterActorNumbers] = new[] { Net.Session.LocalSlot() };
-            props[NetKeys.EscapeState] = null;
 #if UNITY_EDITOR
             EscapeRules.EditorKeepAlive = true;
 #endif
         }
         Net.State.SetRoom(props);
+    }
+
+    // 오프라인 방의 역할 값 — 실제 판에서 시작 버튼이 쓰는 것과 같게 한다(Request1127 10부 역할 카드가 이 값을 기다린다).
+    // 스파이: 스파이 목록에 나 + 탈출 배치 다시 짜기. 술래: 술래 목록에 나 + 탈출 배치 다시 짜기.
+    // 러너: 빈 스파이 목록(실제 판의 "스파이 0명"과 같다 — 스파이 목록을 읽는 곳은 모두 빈 목록과 없음을 똑같이 0명으로 본다).
+    public static void AddRoleProps(NetProps props, bool asSpy, bool asMonster, int localSlot)
+    {
+        if (asMonster)
+        {
+            props[NetKeys.MonsterActorNumbers] = new[] { localSlot };
+            props[NetKeys.EscapeState] = null;
+            return;
+        }
+        if (asSpy)
+        {
+            props[NetKeys.SpyActorNumbers] = new[] { localSlot };
+            props[NetKeys.EscapeState] = null; // 스파이가 있는 판으로 탈출 배치를 다시 짠다
+            return;
+        }
+        props[NetKeys.SpyActorNumbers] = new int[0];
     }
 
     // PhotonNetwork.OfflineMode와 SpawnAsMonster는 static이라 씬이 바뀌어도 남는다. 에디터에서 이 테스트 씬 다음에

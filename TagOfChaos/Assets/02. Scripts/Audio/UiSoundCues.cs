@@ -36,6 +36,10 @@ public static class UiSoundCues
     public const SoundId NoticeSound = SoundId.UiToastAlert;
     public static void Toast(bool alert) => GameAudio.Play(NoticeSound);
 
+    // Request1127 10부 역할 카드: 뒷면 등장음, 앞면 소리는 카드 종류(RoleCardFace.RevealSound)가 고른다.
+    public static void RoleCardAppeared() => GameAudio.Play(SoundId.UiRoleCardAppear);
+    public static void RoleCardRevealed(SoundId id) { if (id != SoundId.None) GameAudio.Play(id); }
+
     // 화면의 남은 초가 바뀔 때마다 부른다. 같은 프레임에 두 화면이 같은 초를 보여도 쿨다운으로 한 번만 난다.
     public static void CountdownTick(int secondsLeft)
     {

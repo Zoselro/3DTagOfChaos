@@ -3197,3 +3197,696 @@ private void OnDestroy() { held?.Dispose(); }
 1. 판을 마치고 대기실로 돌아왔을 때 모두의 녹음기가 같은 크기인지
 2. 새로 들어온 사람 화면에서도 같은지
 3. 캐릭터를 바꿔도 녹음기가 남아 있는지
+
+
+---
+
+# 10부 — 시작할 때 역할 카드 공개 연출 (2026-11-28)
+
+## 74. 요청
+
+- 지금은 스파이만 왼쪽 위에 "SPY" 표시와 "당신은 스파이" 알림이 뜬다.
+- 바꾸고 싶은 것: **술래를 뺀 모두**의 화면 가운데에 **카드 뒷면**이 나오고, **2초 뒤 앞면으로 뒤집히면서** 각자 **스파이 / 도망자(러너)** 카드가 보인다.
+- 앞면이 나오면 **은은하게 반짝이는 파티클**을 넣는다.
+- 그림: `Assets/01. Sprites/`에 사용자가 넣은 3장.
+
+| 파일 | 크기 | 투명 배경 | 비고 |
+|---|---|---|---|
+| `보라빛 가면 카드 뒷면.png` | 1024×1536 | 있음 | 카드 몸통 왼쪽 끝 x=11 (가운데 줄 기준) |
+| `보라빛 스파이 쿠키 카드.png` | 1024×1536 | 있음 | 카드 몸통 왼쪽 끝 x=27 → 뒷면보다 약 3% 좁다 |
+| `달리는 러너 게임 카드.png` | 1024×1536 | **없음** | 바깥 네 귀퉁이가 파란색으로 칠해져 있다 → §82 Q1 |
+
+- 세 장 모두 가져오기 설정이 아직 `Default`(텍스처)다. `Sprite (2D and UI)`로 바꿔야 UI에 쓸 수 있다(.meta만 바뀐다).
+- 앞면 그림에 "Spy"·"Runner" 글자가 이미 들어 있어서 TMP 글자는 따로 올리지 않는다.
+
+## 75. 코드 추적 (실제 코드)
+
+### 75.1 지금 스파이 표시 — `Escape/EscapeHud.cs`
+- HUD는 프리팹 없이 코드로 만든다. 맵마다 `EscapeManager.Start`가 `EscapeHud.Create(this)`를 부른다(EscapeManager.cs:251). Canvas는 ScreenSpaceOverlay, `sortingOrder = 40`, 기준 해상도 1920×1080, match 0.5다.
+- 왼쪽 위 배지(198~206줄): `SpyBadge`(140×44, 위치 (210, −60)), 글자는 `texts.spyBadge`.
+- `Update`(246~253줄):
+```csharp
+bool spy = RoomState.IsLocalSpy();
+if (spyBadge.activeSelf != spy) spyBadge.SetActive(spy);
+if (spy && !spyNoticeShown)
+{
+    spyNoticeShown = true;
+    ShowToast(texts.youAreSpy, 4f, false);
+    UiSoundCues.Toast(alert: false);
+}
+```
+
+### 75.2 역할 값은 언제 생기나
+- `Lobby/GameStartAuthority.cs`: 시작 버튼 때 방장이 `SpyActorNumbers`(스파이 0명이면 **빈 배열**), `PrepareEndTime`, `CharacterAssignments`, `MapLayout` 등을 **한 번에** 쓴다(143줄).
+- `MonsterActorNumbers`는 대기실에서 이미 정해진다(술래 가마솥).
+- `Core/RoomState.cs`: `IsLocalSpy()`, `IsLocalMonster()`, `TryGetIntArray(NetKeys.SpyActorNumbers, …)`. 판 시작 키는 방장이면 자기가 방금 쓴 값을 먼저 본다(§108 L3). 모두 `Net.State`를 읽으므로 Photon·Steam·Local이 같다.
+- `Core/RoundStartValues.cs`의 `RoundStartGate.Waiting()`: 판 시작 값이 다 올 때까지 `UI/LoadingOverlay`가 화면 전체를 가린다(`LoadingOverlay.Showing`, sortingOrder 580).
+- 따라서 **"로딩 화면이 걷혔고 `SpyActorNumbers` 배열이 있고 술래가 정해졌다"** = 내 역할을 확실히 아는 순간이다. 도착 순서·방식(Photon/Steam)과 상관없이 같은 조건으로 판단할 수 있다.
+
+### 75.3 반짝임 — 이미 있는 것
+- `UI/LobbySkin/UiGemSparkle.cs`: UI Image로 네 갈래 별을 깜박인다(파티클 아님). 별 그림은 `UiSoftSprites.Star`(그림 파일 없이 코드로 만든 스프라이트).
+- `Escape/GroundItemSparkle.cs`: 3D `ParticleSystem` 별(바닥 아이템용, 월드 공간).
+- 렌더 파이프라인은 **Built-in**. ScreenSpaceOverlay Canvas는 모든 카메라가 그린 **뒤에** 그려지므로, 보통 `ParticleSystemRenderer`는 Overlay UI 위에 나오지 않는다. 카드 위에 파티클을 보이려면 아래 둘 중 하나가 필요하다.
+  - **(가, 추천)** `ParticleSystem`은 시뮬레이션(방출·수명·크기·색 변화)만 하고, 그리는 일은 UI `Graphic`이 입자를 읽어 사각형 메시로 그린다. Overlay Canvas 안에서 카드와 같은 순서로 그려지고 카메라·레이어를 더할 필요가 없다.
+  - (나) 카드 전용 카메라 + ScreenSpace-Camera Canvas. 카메라 하나가 늘고 HUD(Overlay)가 그 위를 덮는다.
+
+### 75.4 소리
+- `Audio/UiSoundCues.cs`: `Toast(bool alert)` → `UiToastInfo(112)` / `UiToastAlert(113)`. 카드 전용 소리는 아직 없다 → §82 Q4.
+
+## 76. 설계 — 객체지향 4특성 · 스위치 고려
+
+```
+RoleCardRules (static, 순수)   ─ 내 카드 종류 / 시작해도 되나
+RoleCardTimeline (struct, 순수) ─ 시간 t → 자세(크기·뒤집힘·투명도·앞면 여부)
+RoleCardFace (abstract) ◁─ SpyCardFace / RunnerCardFace   ─ 앞면 그림·반짝임 색·끝난 뒤 배지
+RoleCardStyleSO (ScriptableObject) ─ 그림 3장·시간·크기 보정 (Resources/Escape/RoleCardStyle.asset)
+ICardSparkle ◁─ ParticleCardSparkle ─ 앞면이 나올 때 반짝임
+UiParticleGraphic (MaskableGraphic) ─ ParticleSystem 입자를 UI 메시로 그림
+RoleCardPresenter (MonoBehaviour) ─ 위를 조립해 화면에 보여 줌, 끝나면 Finished
+EscapeHud ─ 카드를 만들고, 스파이 배지는 카드가 끝난 뒤에 켬
+```
+
+| 특성 | 적용 |
+|---|---|
+| **캡슐화** | 연출 시간 계산은 `RoleCardTimeline` 안에만 있다. 바깥은 `Sample(t)`로 자세만 받는다. "언제 시작하나"·"어떤 카드냐"는 `RoleCardRules` 한 곳. 입자 버퍼·메시 갱신은 `UiParticleGraphic` 안에 숨긴다. |
+| **추상화** | 표시 담당(`RoleCardPresenter`)은 앞면 종류를 모르고 `RoleCardFace`만, 반짝임 방식을 모르고 `ICardSparkle`만 안다. |
+| **상속** | `RoleCardFace`가 공통 절차(그림 고르기·크기 보정·끝난 뒤 처리)를 갖고, 종류별 클래스는 다른 값만 정한다. `UiParticleGraphic`은 Unity `MaskableGraphic`을 상속한다. |
+| **다형성** | `RoleCardFace.For(kind)` → `SpyCardFace` / `RunnerCardFace`. 역할이 늘면(예: 다른 특수 역할) 클래스 하나와 `For`에 한 줄만 더한다. 반짝임도 `ICardSparkle` 구현만 바꿔 끼울 수 있다(예: 나중에 (나) 방식). |
+
+- **스위치(Photon ↔ Steam)**: 네트워크 메시지·키를 **하나도 더하지 않는다**. 각자 화면에서 `RoomState`(= `Net.State` 공유 상태)만 읽는다. 값이 늦게 와도 "값이 다 있을 때 한 번 시작"이므로 도착 순서와 상관없고, 방식별 코드가 없다.
+- **최적화**
+  - 카드는 맵마다 한 번만 만든다. 끝나면 GameObject를 꺼서 `Update` 비용이 0이 된다.
+  - `RoleCardTimeline`은 할당이 없는 struct다.
+  - `UiParticleGraphic`은 입자 버퍼를 한 번만 만들고, 살아 있는 입자가 있을 때만 메시를 다시 만든다(최대 24개 = 96 꼭짓점).
+  - 시작 조건 검사는 시작 전까지만 프레임마다 돌고(배열 조회 몇 번), 시작 뒤에는 하지 않는다.
+  - 그림은 압축(BC7)·밉맵 끔·최대 2048. 한 장 약 1.5 MB.
+- **입력**: 카드·입자는 `raycastTarget = false`. 연출 중에도 움직일 수 있다(준비 단계라 이동 제한 없음).
+
+## 77. 연출 시간표 (기본값, `RoleCardStyleSO`에서 바꿀 수 있음)
+
+| 구간 | 길이 | 모습 |
+|---|---|---|
+| Enter | 0.35초 | 뒷면이 가운데에서 0.6 → 1.0 배로 커지며 나타남(투명도 0 → 1) |
+| Hold | 2.0초 | **뒷면 그대로**(요청한 "2초 후") |
+| Flip | 0.5초 | 가로 배율이 1 → 0 → 1. **0 지점(한가운데)에서 앞면으로 바꿈** + 소리 |
+| Reveal | 2.5초 | 앞면 + **반짝임 파티클**, 살짝 커졌다(1.06) 돌아옴 |
+| Exit | 0.45초 | 스파이: 왼쪽 위 배지 자리로 작아지며 날아감 → 배지 켜짐 / 러너: 작아지며 사라짐 |
+
+- 합계 약 5.8초. 시간은 `Time.unscaledTime` 기준이다(일시정지 메뉴와 무관).
+- 뒤집기는 3D 회전 대신 **가로 배율(cos)**로 한다. Overlay Canvas에서도 원근 없이 깔끔하고, 앞면 그림이 좌우로 뒤집혀 보이는 문제가 없다.
+- 카드 크기: 화면 세로의 약 55%(기준 1080에서 높이 600, 폭 400).
+
+## 78. 코드 스니펫
+
+### 78.1 `Escape/RoleCard/RoleCardRules.cs` (새, 순수)
+```csharp
+// Request1127 part 10: which card this screen shows, and when it may start.
+public enum RoleCardKind : byte { None, Runner, Spy }
+
+public static class RoleCardRules
+{
+    // Monster sees no card. Spy array present (empty when 0 spies) = roles are settled.
+    public static RoleCardKind KindFor(bool rolesSettled, bool localMonster, bool localSpy)
+    {
+        if (!rolesSettled || localMonster) return RoleCardKind.None;
+        return localSpy ? RoleCardKind.Spy : RoleCardKind.Runner;
+    }
+
+    public static bool CanStart(bool loadingShowing, bool gateWaiting, bool resultShown, RoleCardKind kind) =>
+        !loadingShowing && !gateWaiting && !resultShown && kind != RoleCardKind.None;
+
+    // Live read (shared state only — same on Photon / Steam / Local).
+    public static bool RolesSettled() =>
+        RoomState.TryGetIntArray(NetKeys.SpyActorNumbers, out _) && RoomState.HasMonster();
+
+    public static RoleCardKind LocalKind() => KindFor(RolesSettled(), RoomState.IsLocalMonster(), RoomState.IsLocalSpy());
+}
+```
+
+### 78.2 `Escape/RoleCard/RoleCardTimeline.cs` (새, 순수)
+```csharp
+public enum RoleCardStage : byte { Enter, Hold, Flip, Reveal, Exit, Done }
+
+public readonly struct RoleCardPose
+{
+    public readonly RoleCardStage Stage;
+    public readonly float Scale;      // uniform
+    public readonly float Width;      // horizontal squash for the flip (0..1)
+    public readonly float Alpha;
+    public readonly bool ShowFront;
+    public readonly float ExitT;      // 0..1 during Exit (fly to badge / fade)
+    public RoleCardPose(RoleCardStage s, float scale, float width, float alpha, bool front, float exitT)
+    { Stage = s; Scale = scale; Width = width; Alpha = alpha; ShowFront = front; ExitT = exitT; }
+}
+
+public readonly struct RoleCardTimeline
+{
+    private readonly float enter, hold, flip, reveal, exit;
+
+    public RoleCardTimeline(float enter, float hold, float flip, float reveal, float exit)
+    { this.enter = enter; this.hold = hold; this.flip = flip; this.reveal = reveal; this.exit = exit; }
+
+    public float FlipStart => enter + hold;
+    public float SwapTime => FlipStart + flip * 0.5f;          // front appears here
+    public float RevealStart => FlipStart + flip;
+    public float Total => RevealStart + reveal + exit;
+
+    public RoleCardPose Sample(float t)
+    {
+        if (t < enter) { float k = Ease(t / enter); return new RoleCardPose(RoleCardStage.Enter, Mathf.Lerp(0.6f, 1f, k), 1f, k, false, 0f); }
+        if (t < FlipStart) return new RoleCardPose(RoleCardStage.Hold, 1f, 1f, 1f, false, 0f);
+        if (t < RevealStart)
+        {
+            float k = (t - FlipStart) / flip;                       // 0..1
+            return new RoleCardPose(RoleCardStage.Flip, 1f, Mathf.Abs(Mathf.Cos(k * Mathf.PI)), 1f, t >= SwapTime, 0f);
+        }
+        float revealEnd = RevealStart + reveal;
+        if (t < revealEnd)
+        {
+            float k = (t - RevealStart) / reveal;
+            float pop = 1f + 0.06f * Mathf.Sin(Mathf.Clamp01(k * 3f) * Mathf.PI);   // small bump right after the flip
+            return new RoleCardPose(RoleCardStage.Reveal, pop, 1f, 1f, true, 0f);
+        }
+        if (t < Total) { float k = Ease((t - revealEnd) / exit); return new RoleCardPose(RoleCardStage.Exit, 1f, 1f, 1f - k, true, k); }
+        return new RoleCardPose(RoleCardStage.Done, 0f, 1f, 0f, true, 1f);
+    }
+
+    private static float Ease(float x) { x = Mathf.Clamp01(x); return 1f - (1f - x) * (1f - x); }
+}
+```
+
+### 78.3 `Escape/RoleCard/RoleCardStyleSO.cs` (새)
+```csharp
+[CreateAssetMenu(menuName = "TagOfChaos/Role Card Style")]
+public class RoleCardStyleSO : ScriptableObject
+{
+    public Sprite back;
+    public Sprite spy;
+    public Sprite runner;
+    [Tooltip("Width correction so every face has the same card outline as the back (measured from the art).")]
+    public float spyScale = 1.033f, runnerScale = 1f;
+    public Color spySparkle = new Color(0.85f, 0.6f, 1f), runnerSparkle = new Color(0.65f, 0.85f, 1f);
+    public float height = 600f;                        // reference 1080
+    public float enter = 0.35f, hold = 2f, flip = 0.5f, reveal = 2.5f, exit = 0.45f;
+
+    public RoleCardTimeline Timeline => new RoleCardTimeline(enter, hold, flip, reveal, exit);
+
+    private static RoleCardStyleSO current;
+    public static RoleCardStyleSO Current => current != null ? current : current = Resources.Load<RoleCardStyleSO>("Escape/RoleCardStyle");
+}
+```
+- 에셋: `Assets/Resources/Escape/RoleCardStyle.asset`(`EscapeTexts.asset` 옆). 그림 3장을 연결한다.
+- `spyScale = 1.033`은 실측값이다(뒷면 몸통 폭 1002 px ÷ 스파이 970 px). 뒤집을 때 카드 테두리 크기가 튀지 않게 한다.
+
+### 78.4 `Escape/RoleCard/RoleCardFace.cs` (새 — 상속·다형성)
+```csharp
+public abstract class RoleCardFace
+{
+    public abstract RoleCardKind Kind { get; }
+    protected abstract Sprite PickSprite(RoleCardStyleSO style);
+    protected abstract float PickScale(RoleCardStyleSO style);
+    public abstract Color SparkleColor(RoleCardStyleSO style);
+    public virtual bool FlyToBadge => false;           // after the reveal: shrink into the corner badge, or just fade
+
+    public Sprite Sprite(RoleCardStyleSO style) => style != null ? PickSprite(style) : null;
+    public float Scale(RoleCardStyleSO style) => style != null ? Mathf.Max(0.5f, PickScale(style)) : 1f;
+
+    private static readonly RoleCardFace SpyFace = new SpyCardFace();
+    private static readonly RoleCardFace RunnerFace = new RunnerCardFace();
+
+    public static RoleCardFace For(RoleCardKind kind) =>
+        kind == RoleCardKind.Spy ? SpyFace : kind == RoleCardKind.Runner ? RunnerFace : null;
+}
+
+public sealed class SpyCardFace : RoleCardFace
+{
+    public override RoleCardKind Kind => RoleCardKind.Spy;
+    protected override Sprite PickSprite(RoleCardStyleSO s) => s.spy;
+    protected override float PickScale(RoleCardStyleSO s) => s.spyScale;
+    public override Color SparkleColor(RoleCardStyleSO s) => s.spySparkle;
+    public override bool FlyToBadge => true;           // the SPY badge (top-left) takes over
+}
+
+public sealed class RunnerCardFace : RoleCardFace
+{
+    public override RoleCardKind Kind => RoleCardKind.Runner;
+    protected override Sprite PickSprite(RoleCardStyleSO s) => s.runner;
+    protected override float PickScale(RoleCardStyleSO s) => s.runnerScale;
+    public override Color SparkleColor(RoleCardStyleSO s) => s.runnerSparkle;
+}
+```
+
+### 78.5 `UI/UiParticleGraphic.cs` (새 — ParticleSystem 입자를 Overlay UI에 그림)
+```csharp
+// Draws a ParticleSystem's live particles as UI quads so they show inside a ScreenSpaceOverlay canvas
+// (the normal ParticleSystemRenderer draws before overlay UI). Simulation space Local: positions are UI units.
+[RequireComponent(typeof(ParticleSystem))]
+public sealed class UiParticleGraphic : MaskableGraphic
+{
+    private ParticleSystem system;
+    private ParticleSystem.Particle[] buffer;
+    private Texture texture;
+    private int drawn;
+
+    public override Texture mainTexture => texture != null ? texture : s_WhiteTexture;
+
+    public void Init(Texture tex)
+    {
+        system = GetComponent<ParticleSystem>();
+        GetComponent<ParticleSystemRenderer>().enabled = false;   // we draw instead
+        buffer = new ParticleSystem.Particle[system.main.maxParticles];
+        texture = tex;
+        raycastTarget = false;
+    }
+
+    private void LateUpdate()
+    {
+        if (system != null && (system.particleCount > 0 || drawn > 0)) SetVerticesDirty();   // only while something is alive
+    }
+
+    protected override void OnPopulateMesh(VertexHelper vh)
+    {
+        vh.Clear();
+        drawn = 0;
+        if (system == null || buffer == null) return;
+        int n = system.GetParticles(buffer);
+        for (int i = 0; i < n; i++)
+        {
+            ParticleSystem.Particle p = buffer[i];
+            Vector2 c = p.position;
+            float h = p.GetCurrentSize(system) * 0.5f;
+            Color32 col = p.GetCurrentColor(system);
+            float r = -p.rotation * Mathf.Deg2Rad;
+            Vector2 ax = new Vector2(Mathf.Cos(r), Mathf.Sin(r)) * h, ay = new Vector2(-ax.y, ax.x);
+            int v = vh.currentVertCount;
+            vh.AddVert(c - ax - ay, col, new Vector2(0f, 0f));
+            vh.AddVert(c - ax + ay, col, new Vector2(0f, 1f));
+            vh.AddVert(c + ax + ay, col, new Vector2(1f, 1f));
+            vh.AddVert(c + ax - ay, col, new Vector2(1f, 0f));
+            vh.AddTriangle(v, v + 1, v + 2);
+            vh.AddTriangle(v, v + 2, v + 3);
+        }
+        drawn = n;
+    }
+}
+```
+
+### 78.6 `Escape/RoleCard/CardSparkle.cs` (새 — 추상화)
+```csharp
+public interface ICardSparkle
+{
+    void Play(Color tint);
+    void Stop();
+}
+
+// Soft four-point stars twinkling around the card edge: one burst at the flip, then a gentle trickle while the front is up.
+public sealed class ParticleCardSparkle : ICardSparkle
+{
+    private const int MaxStars = 24;
+    private readonly ParticleSystem system;
+
+    public ParticleCardSparkle(RectTransform card)
+    {
+        var go = new GameObject("Sparkle", typeof(RectTransform), typeof(ParticleSystem));
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(card, false);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = card.rect.size;
+        system = go.GetComponent<ParticleSystem>();
+        system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var m = system.main;
+        m.playOnAwake = false; m.loop = true; m.duration = 1f;
+        m.simulationSpace = ParticleSystemSimulationSpace.Local;
+        m.scalingMode = ParticleSystemScalingMode.Local;
+        m.useUnscaledTime = true;
+        m.maxParticles = MaxStars;
+        m.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+        m.startSpeed = new ParticleSystem.MinMaxCurve(4f, 18f);       // UI units / s — drifts a little
+        m.startSize = new ParticleSystem.MinMaxCurve(18f, 42f);
+        m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI / 4f);
+        var sh = system.shape;                                        // edge of the card
+        sh.shapeType = ParticleSystemShapeType.Rectangle;
+        sh.scale = new Vector3(card.rect.width * 1.02f, card.rect.height * 1.02f, 1f);
+        var em = system.emission; em.rateOverTime = 6f;
+        var size = system.sizeOverLifetime; size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.35f, 1f), new Keyframe(1f, 0f)));
+        var col = system.colorOverLifetime; col.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                  new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(0f, 1f) });
+        col.color = g;
+        go.AddComponent<UiParticleGraphic>().Init(UiSoftSprites.Star.texture);
+    }
+
+    public void Play(Color tint)
+    {
+        var m = system.main;
+        m.startColor = new ParticleSystem.MinMaxGradient(Color.white, tint);
+        system.Clear();
+        system.Play();
+        system.Emit(12);   // burst at the moment the front appears
+    }
+
+    public void Stop() => system.Stop(true, ParticleSystemStopBehavior.StopEmitting);   // let live stars fade out
+}
+```
+
+### 78.7 `Escape/RoleCard/RoleCardPresenter.cs` (새)
+```csharp
+// Request1127 part 10: face-down card in the middle of the screen -> 2 s -> flips to Spy / Runner with sparkles.
+// Local display only: reads shared room state, sends nothing (same on Photon / Steam / Local).
+public sealed class RoleCardPresenter : MonoBehaviour
+{
+    private RoleCardStyleSO style;
+    private RoleCardTimeline timeline;
+    private RoleCardFace face;
+    private RectTransform card;
+    private Image back, front;
+    private CanvasGroup group;
+    private ICardSparkle sparkle;
+    private Vector2 badgeAt;
+    private float startedAt = -1f;
+    private bool swapped, sparkleStopped;
+
+    public bool Finished { get; private set; }
+    public RoleCardKind Kind => face != null ? face.Kind : RoleCardKind.None;
+    public RoleCardStage Stage => startedAt < 0f ? RoleCardStage.Enter : timeline.Sample(Time.unscaledTime - startedAt).Stage;
+
+    public static RoleCardPresenter Create(Transform hudRoot, Vector2 badgeAnchoredPos)
+    {
+        RoleCardStyleSO s = RoleCardStyleSO.Current;
+        var go = new GameObject(nameof(RoleCardPresenter), typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(hudRoot, false);
+        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
+        var canvas = go.GetComponent<Canvas>();
+        canvas.overrideSorting = true;
+        canvas.sortingOrder = 450;                         // above HUD (40), below loading (580) / toasts (600)
+        var p = go.AddComponent<RoleCardPresenter>();
+        p.style = s;
+        p.badgeAt = badgeAnchoredPos;
+        p.group = go.GetComponent<CanvasGroup>();
+        p.group.blocksRaycasts = false; p.group.interactable = false; p.group.alpha = 0f;
+        if (s == null || s.back == null || s.spy == null || s.runner == null) p.Finished = true;   // no art -> EscapeHud keeps the old toast
+        return p;
+    }
+
+    private void Update()
+    {
+        if (Finished) { gameObject.SetActive(false); return; }
+        if (startedAt < 0f) { TryStart(); return; }
+        float t = Time.unscaledTime - startedAt;
+        RoleCardPose pose = timeline.Sample(t);
+        Apply(pose);
+        if (!swapped && pose.ShowFront) { swapped = true; back.enabled = false; front.enabled = true; sparkle.Play(face.SparkleColor(style)); UiSoundCues.Toast(alert: false); }
+        if (!sparkleStopped && pose.Stage == RoleCardStage.Exit) { sparkleStopped = true; sparkle.Stop(); }
+        if (pose.Stage == RoleCardStage.Done) Finished = true;
+    }
+
+    private void TryStart()
+    {
+        RoleCardKind kind = RoleCardRules.LocalKind();
+        if (!RoleCardRules.CanStart(LoadingOverlay.Showing, RoundStartGate.Waiting(), GamePhaseState.Current == GamePhase.Result, kind))
+        {
+            if (RoleCardRules.RolesSettled() && RoomState.IsLocalMonster()) Finished = true;   // monster: no card, ever
+            return;
+        }
+        face = RoleCardFace.For(kind);
+        timeline = style.Timeline;
+        Build();
+        startedAt = Time.unscaledTime;
+        UiSoundCues.Toast(alert: false);
+    }
+
+    private void Build()
+    {
+        float h = style.height, w = h * 2f / 3f;
+        card = EscapeHud.NewRect("Card", transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(w, h));
+        back = NewFace("Back", style.back, 1f);
+        front = NewFace("Front", face.Sprite(style), face.Scale(style));
+        front.enabled = false;
+        sparkle = new ParticleCardSparkle(card);
+    }
+
+    private Image NewFace(string name, Sprite sprite, float scale)
+    {
+        Image img = EscapeHud.NewImage(name, card, new Vector2(0.5f, 0.5f), Vector2.zero, card.sizeDelta);
+        img.sprite = sprite; img.preserveAspect = true; img.color = Color.white;
+        img.rectTransform.localScale = Vector3.one * scale;
+        return img;
+    }
+
+    private void Apply(RoleCardPose pose)
+    {
+        group.alpha = pose.Alpha;
+        float s = pose.Scale;
+        Vector2 at = Vector2.zero;
+        if (pose.Stage == RoleCardStage.Exit && face.FlyToBadge)
+        {
+            Vector2 corner = BadgeInCardSpace();
+            at = Vector2.Lerp(Vector2.zero, corner, pose.ExitT);
+            s = Mathf.Lerp(1f, 0.12f, pose.ExitT);
+            group.alpha = Mathf.Lerp(1f, 0.6f, pose.ExitT);
+        }
+        else if (pose.Stage == RoleCardStage.Exit) s = Mathf.Lerp(1f, 0.8f, pose.ExitT);
+        card.anchoredPosition = at;
+        card.localScale = new Vector3(s * pose.Width, s, 1f);
+    }
+
+    // Badge sits at (badgeAt) from the top-left corner; the card is anchored at screen centre.
+    private Vector2 BadgeInCardSpace()
+    {
+        Vector2 size = ((RectTransform)transform).rect.size;
+        return new Vector2(-size.x * 0.5f + badgeAt.x, size.y * 0.5f + badgeAt.y);
+    }
+}
+```
+
+### 78.8 `Escape/EscapeHud.cs` 변경 (예전 코드는 주석으로 남김)
+```csharp
+private RoleCardPresenter roleCard;   // part 10
+
+// Create(): after Build() / board
+instance.roleCard = RoleCardPresenter.Create(go.transform, new Vector2(210f, -60f));   // same spot as the SPY badge
+
+// Update():
+bool spy = RoomState.IsLocalSpy();
+bool cardDone = roleCard == null || roleCard.Finished;
+// if (spyBadge.activeSelf != spy) spyBadge.SetActive(spy);
+bool badge = spy && cardDone;                                  // the card flies into the badge, then it lights up
+if (spyBadge.activeSelf != badge) spyBadge.SetActive(badge);
+// if (spy && !spyNoticeShown)
+if (spy && !spyNoticeShown && (roleCard == null || roleCard.Kind == RoleCardKind.None) && cardDone)   // fallback only: no card art
+{
+    spyNoticeShown = true;
+    ShowToast(texts.youAreSpy, 4f, false);
+    UiSoundCues.Toast(alert: false);
+}
+```
+- 카드 그림이 있으면 "당신은 스파이" 알림은 뜨지 않는다(카드가 대신함). 그림이 없을 때만 예전처럼 알림이 뜬다(안전장치).
+
+### 78.9 그림 가져오기 설정 (에디터에서 한 번, .meta만 바뀜)
+```csharp
+var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+ti.textureType = TextureImporterType.Sprite;
+ti.spriteImportMode = SpriteImportMode.Single;
+ti.mipmapEnabled = false;
+ti.alphaIsTransparency = true;
+ti.maxTextureSize = 2048;
+ti.textureCompression = TextureImporterCompression.CompressedHQ;   // BC7 on PC
+ti.SaveAndReimport();
+```
+
+## 79. 단계
+
+| 단계 | 내용 |
+|---|---|
+| C0 | 백업(`Temp/r1127_backup/part10/EscapeHud.cs`). 그림 3장 가져오기 설정 변경(§78.9) |
+| C1 | `RoleCardRules`·`RoleCardTimeline`·`RoleCardFace`·`RoleCardStyleSO` + `RoleCardStyle.asset` 만들고 그림 연결 |
+| C2 | `UiParticleGraphic`·`ParticleCardSparkle` |
+| C3 | `RoleCardPresenter` + `EscapeHud` 연결(예전 코드 주석) |
+| C4 | 컴파일·Console 확인, EditMode 시험(§80) |
+| C5 | Play Mode 검증(Photon 오프라인·Local·Steam), 사진으로 단계별 확인, NetMode `steam` 되돌림 |
+| C6 | 계획 문서 진행 기록 |
+
+## 80. 시험
+
+### EditMode — `Assets/Editor/Tests/Request1127Part10Tests.cs` (새)
+1. `KindFor`: 술래 → None, 역할 미확정 → None, 스파이 → Spy, 그 밖 → Runner(스파이 0명 방 포함).
+2. `CanStart`: 로딩 화면·판 시작 대기·결과 화면 중에는 false.
+3. `Timeline`: 0~2.35초 뒷면, `SwapTime`(2.6초) 전에는 앞면 false·뒤에는 true, `Width`가 SwapTime에서 0에 가깝다, `Total` 뒤에는 Done.
+4. `RoleCardFace.For`: 다형성(Spy → `SpyCardFace`, Runner → `RunnerCardFace`, None → null), `FlyToBadge`는 스파이만.
+5. `RoleCardStyle.asset`이 Resources에서 읽히고 그림 3장이 연결되어 있다. 세 그림 모두 Sprite 형식.
+6. `UiParticleGraphic`: 입자 N개를 내보내면 꼭짓점 4N개를 만든다. 입자가 없으면 0.
+7. `RoleCardPresenter`: 그림이 없으면 바로 `Finished`(예전 알림으로 돌아감).
+
+### Play Mode
+- Photon 오프라인 · Local · Steam 각각, 맵에 들어가서
+  - 로딩 화면이 걷힌 뒤 카드 뒷면이 나오는지, 2초 뒤 뒤집히는지, 앞면이 내 역할과 맞는지, 반짝임이 보이는지(단계마다 사진).
+  - 스파이로 시작: 카드가 왼쪽 위로 날아간 뒤 SPY 배지가 켜지는지.
+  - 러너로 시작: 카드가 사라지고 배지가 없는지.
+  - 술래로 시작: 카드가 전혀 안 나오는지.
+  - 카드가 끝나면 GameObject가 꺼지는지(Update 비용 0).
+- Console에 Exception·Warning이 없어야 한다.
+
+## 81. 위험과 대처
+
+| 위험 | 대처 |
+|---|---|
+| 러너 그림 귀퉁이가 불투명해서 사각형 파란 모서리가 보임 | §82 Q1 |
+| 세 그림의 카드 테두리 크기가 조금 달라 뒤집을 때 튐 | 실측 보정값 `spyScale`·`runnerScale`(스타일 에셋에서 조정 가능) |
+| 역할 값이 늦게 오는 화면(Steam 참가자) | 값이 다 있고 로딩 화면이 걷혔을 때 시작 → 늦게 와도 같은 연출. 술래로 확정되면 카드를 영영 안 만든다 |
+| 다른 가운데 표시(대기 배너, 준비 카운트다운)와 겹침 | 대기 배너·로딩은 sortingOrder 580이라 카드보다 위. 카운트다운 위치는 Play Mode 사진으로 확인하고 겹치면 카드 높이를 조정 |
+| Overlay UI 안 파티클 | `UiParticleGraphic`으로 UI 메시로 그림(카메라 추가 없음) |
+
+## 82. 확인 질문
+
+- **Q1. 러너 카드 귀퉁이**: 러너 그림만 투명 배경이 없어서 둥근 모서리 바깥이 파랗게 칠해져 있다.
+  - (가, 추천) 러너 그림을 **투명 배경 PNG로 다시 저장**해서 같은 이름으로 덮어쓰기. 코드는 그대로.
+  - (나) 코드에서 뒷면 카드 모양으로 잘라내기(Mask). 모서리 둥글기가 그림마다 조금 달라 테두리가 살짝 잘릴 수 있다.
+- **Q2. 끝맺음**: 스파이는 카드가 왼쪽 위 SPY 배지로 날아가 들어가고, 러너는 작아지며 사라짐(추천). 아니면 둘 다 그냥 사라짐.
+- **Q3. 예전 "당신은 스파이" 알림**: 카드로 대신하고 끔(추천, 그림이 없을 때만 안전장치로 뜸). 아니면 카드 뒤에도 띄움.
+- **Q4. 소리**: 지금 있는 알림 소리를 카드 등장·뒤집기에 재사용(추천). 전용 소리(카드 넘기는 소리·반짝 소리)는 나중에 파일을 주시면 바꿔 끼움.
+- **Q5. 반짝임 방식**: ParticleSystem + UI로 그리기(§75.3 가, 추천). 아니면 전용 카메라(나).
+
+## 83. 상태
+
+- 계획 작성 완료 → §84 답변 반영 → **✅ 구현·검증 완료(Steam Play Mode 제외 — Steam 꺼져 있음)**, §85 진행 기록.
+
+## 84. 사용자 답변 반영 (2026-11-28) — 승인
+
+- **Q1 그림**: 사용자가 배경을 지운 그림을 다시 넣었다. 다시 잰 결과(알파 0.5 기준, 텍스처 아래가 y=0):
+
+| 그림 | 카드 몸통 | 비율(폭/높이) | 바깥 |
+|---|---|---|---|
+| `보라빛 스파이 쿠키 카드.png` | x76–948, y108–1402 (872×1294) | 0.674 | 투명 ✅ |
+| `달리는 러너 게임 카드.png` | x80–944, y102–1418 (864×1316) | 0.657 | 투명 ✅ |
+| `보라빛 가면 카드 뒷면.png` | — | — | **회색·흰색 체크무늬가 그림 안에 칠해져 있다(알파 전부 255)** |
+
+  - 뒷면은 원본을 건드리지 않고 **`Assets/01. Sprites/RoleCardBack.png`** 사본을 만들었다. 가장자리에서 채우기로 "채도 낮고 밝은 회색"만 지우고 보라 테두리에서 멈춘다. 테두리 바로 바깥 한 줄은 반투명. 결과 몸통 x45–978, y18–1522 (933×1504, 비율 0.620).
+  - 사용자가 나중에 제대로 투명한 뒷면을 주면 스타일 에셋의 `back`만 바꾸면 된다.
+- **설계 변경 — 크기 보정**: 세 그림의 여백이 서로 많이 달라(몸통 높이 1294~1504) `spyScale` 한 값으로는 맞지 않는다. → **몸통 사각형 잘라 쓰기**로 바꾼다.
+  - `RoleCardStyleSO`에 그림마다 몸통 사각형(`backBody`·`spyBody`·`runnerBody`, 픽셀)을 저장한다. 에디터 도구 `RoleCardArtTool`이 PNG 파일을 직접 읽어 알파 경계로 잰다(텍스처를 Read/Write로 바꿀 필요 없음).
+  - 실행 중에는 `Sprite.Create(texture, body, …)`로 몸통만 잘라 쓴 스프라이트를 한 번 만든다(그림 메모리는 그대로 공유).
+  - 세 장을 **같은 높이**로 그리고 비율은 각자 유지한다. 폭 차이(최대 8%)는 뒤집기 중(폭이 0을 지남)에 바뀌므로 눈에 띄지 않는다.
+  - `spyScale`·`runnerScale`은 쓰지 않는다(필드 대신 몸통 사각형).
+- **Q2 끝맺음**: 추천대로 — 스파이는 왼쪽 위 SPY 배지로 날아가 들어가고, 러너는 작아지며 사라진다.
+- **Q3 예전 "당신은 스파이" 알림**: 추천대로 카드가 대신하고 끈다(그림이 없을 때만 안전장치).
+- **Q4 소리**: 사용자가 효과음 3개를 줬다(각 3.0초, 소리 1.3~1.9초 + 무음). 새 소리 ID(UI 묶음 끝에 덧붙임, 114는 은퇴 번호라 건너뜀):
+
+| ID | 값 | 파일 | 언제 |
+|---|---|---|---|
+| `UiRoleCardAppear` | 115 | 카드 등장 효과음 | 뒷면 카드가 나타날 때 |
+| `UiRoleCardSpy` | 116 | `Spy` 효과음 | 앞면이 스파이로 바뀌는 순간 |
+| `UiRoleCardRunner` | 117 | `Runner` 효과음 (앞 0.19초 무음) | 앞면이 러너로 바뀌는 순간 |
+
+  - 파일은 `Assets/10. Audio/SFX/UI/<ID>.wav`(mp3 → wav 변환만, 내용 그대로), `Tools/TagOfChaos/Audio/Build Catalogs`로 카탈로그에 넣는다(UI 묶음 기본값: 2D, Ui 버스, 높은 중요도).
+  - 소리 고르기는 다형성으로: `RoleCardFace.RevealSound`(Spy → `UiRoleCardSpy`, Runner → `UiRoleCardRunner`). 등장음은 `UiSoundCues.RoleCardAppeared()`.
+- **Q5 반짝임**: "앞면이 펼쳐졌을 때 약간의 반짝임만" → ParticleSystem + UI로 그리기(가). 양을 줄인다: 뒤집히는 순간 8개 터짐 + 앞면 동안 초당 3개, 최대 16개.
+  - **러너 = 파란색** `(0.35, 0.7, 1)`, **스파이 = 보라색** `(0.75, 0.4, 1)`. 같은 계열의 밝은 색과 섞어 고른다(흰색으로 바래지 않게).
+- 바뀐 스니펫(요지):
+```csharp
+// RoleCardStyleSO
+public Sprite back, spy, runner;
+public RectInt backBody, spyBody, runnerBody;        // card outline inside each texture (pixels, measured by RoleCardArtTool)
+public Color spySparkle = new Color(0.75f, 0.4f, 1f), runnerSparkle = new Color(0.35f, 0.7f, 1f);
+
+// RoleCardArt — crop once, reuse
+public static Sprite Crop(Sprite source, RectInt body)
+{
+    if (source == null) return null;
+    Rect r = body.width > 0 && body.height > 0 ? new Rect(body.x, body.y, body.width, body.height) : source.rect;
+    return Sprite.Create(source.texture, r, new Vector2(0.5f, 0.5f), source.pixelsPerUnit);
+}
+
+// RoleCardFace
+public abstract SoundId RevealSound { get; }   // Spy: UiRoleCardSpy, Runner: UiRoleCardRunner
+```
+
+## 85. 진행 기록 (2026-11-28)
+
+| 단계 | 상태 | 내용 |
+|---|---|---|
+| C0 | ✅ | 백업 `Temp/r1127_backup/part10/`(EscapeHud.cs·SoundId.cs·UiSoundCues.cs·SoundCatalog.asset). 그림 3장 Sprite 설정(밉맵 끔·알파 투명·최대 2048·고품질 압축). 뒷면 정리 사본 `RoleCardBack.png` |
+| C1 | ✅ | `RoleCardRules`·`RoleCardTimeline`·`RoleCardFace`(Spy/Runner)·`RoleCardStyleSO`(+`RoleCardArt` 몸통 자르기)·`Resources/Escape/RoleCardStyle.asset`, 에디터 도구 `RoleCardArtTool`(메뉴 Tools/TagOfChaos/UI/Measure Role Card Art) |
+| C2 | ✅ | `UI/UiParticleGraphic.cs`·`Escape/RoleCard/CardSparkle.cs`(`ICardSparkle`·`ParticleCardSparkle`) |
+| C3 | ✅ | `RoleCardPresenter` + `EscapeHud` 연결(예전 배지·알림 코드는 주석으로 남김), 소리 3개(`SoundId` 115~117, `UiSoundCues.RoleCardAppeared/RoleCardRevealed`, 카탈로그 빌드) |
+| C4 | ✅ | 컴파일 오류·경고 0, EditMode `Request1127Part10Tests` 14/14 · `AudioTests` · `Request1127Part9Tests` 합 78/78 |
+| C5 | ✅ (Steam 제외) | Play Mode — 아래 |
+| C6 | ✅ | 이 기록 |
+
+### 만든·바꾼 파일
+
+| 파일 | 내용 |
+|---|---|
+| `Escape/RoleCard/RoleCardRules.cs` (새) | `RoleCardKind`, `KindFor`·`CanStart`(순수), `RolesSettled`(= `SpyActorNumbers`가 있음), `NeverForLocal`(술래) |
+| `Escape/RoleCard/RoleCardTimeline.cs` (새) | `RoleCardStage`·`RoleCardPose`·`RoleCardTimeline.Sample(t)` |
+| `Escape/RoleCard/RoleCardStyleSO.cs` (새) | 그림 3장·몸통 사각형·반짝임 색·시간, `RoleCardArt.Crop/Cached/Aspect` |
+| `Escape/RoleCard/RoleCardFace.cs` (새) | `RoleCardFace`(추상) ← `SpyCardFace`(배지로 날아감, `UiRoleCardSpy`, 보라) / `RunnerCardFace`(제자리에서 사라짐, `UiRoleCardRunner`, 파랑), `For(kind)` |
+| `Escape/RoleCard/CardSparkle.cs` (새) | `ICardSparkle` ← `ParticleCardSparkle`(최대 16개, 뒤집힐 때 8개 + 초당 3개, 카드 테두리 BoxEdge) |
+| `Escape/RoleCard/RoleCardPresenter.cs` (새) | 자기 Canvas(정렬 450), 시작 조건 → `Begin` → `Tick`(앞면 바꿈·소리·반짝임·배지로 날아감), 끝나면 GameObject 끔 |
+| `UI/UiParticleGraphic.cs` (새) | ParticleSystem 입자를 UI 사각형으로 그림(입자 수 × 꼭짓점 4) |
+| `Editor/Escape/RoleCardArtTool.cs` (새) | PNG 알파 경계로 몸통 사각형을 재서 스타일 에셋에 적음 |
+| `Editor/Tests/Request1127Part10Tests.cs` (새) | 14개 — 규칙 10(TestCase), 시간표, 다형성·색·소리, 그림·몸통, 소리 카탈로그, 반짝임 그리기, 그림 없음 → 바로 끝, 전체 진행(스파이·러너) |
+| `Escape/EscapeHud.cs` | `roleCard` 생성, 배지는 `spy && 카드 끝남`일 때, "당신은 스파이" 알림은 카드가 없을 때만. 예전 두 줄은 주석. 이 파일은 원래 LF 줄끝이라 그대로 유지 |
+| `Audio/SoundId.cs` · `Audio/UiSoundCues.cs` | `UiRoleCardAppear=115`·`UiRoleCardSpy=116`·`UiRoleCardRunner=117`, `RoleCardAppeared()`·`RoleCardRevealed(id)` |
+| `Assets/10. Audio/SFX/UI/UiRoleCard*.mp3` (새) | 사용자 효과음 3개(mp3 그대로 — wav 변환은 하지 않았다. 다른 SFX와 같은 가져오기 규칙: DecompressOnLoad·Vorbis) |
+| `Resources/Audio/SoundCatalog.asset` | Build Catalogs — 115~117 항목 추가(2D·Ui 버스·중요도 High), 525 항목은 enum 순서대로 자리만 옮겨짐. 다른 항목 값 변화 없음 |
+| `Resources/Escape/RoleCardStyle.asset` (새) | 몸통: back (45,18,934×1505) · spy (76,108,874×1296) · runner (79,102,867×1317) |
+| `Assets/01. Sprites/RoleCardBack.png` (새) | 뒷면 사본 — 그림 안에 칠해진 체크무늬 제거 |
+
+- **계획과 다른 점**
+  - 반짝임: ParticleSystem(렌더러)과 CanvasRenderer는 한 GameObject에 둘 수 없어서 `Sparkle`(UI 그리기) 아래 `Emitter`(ParticleSystem)로 나눴다. 렌더러를 꺼 두므로 `cullingMode = AlwaysSimulate`(안 보임으로 멈추지 않게). — 처음 Play Mode에서 별이 안 보여 찾은 원인.
+  - 반짝임은 카드의 자식이 아니라 형제로 두었다(뒤집기 가로 배율에 별이 찌그러지지 않게).
+  - 소리 파일은 mp3 그대로(§84의 wav 변환은 하지 않음 — 내용·길이 동일).
+  - 오프라인 개발 방(OfflineModeBootstrap)에서는 스파이로 시작하지 않으면 `SpyActorNumbers`가 없어서 카드가 나오지 않는다(실제 판은 시작 버튼이 늘 씀).
+
+### Play Mode 검증
+
+- **Photon 오프라인, 스파이(CandyForest)** — 역할 값을 맵 도착 뒤 늦게 보냄:
+  - 값이 오기 전: `kind=None started=False`(기다림).
+  - 값이 온 즉시 시작 → 0~1.9초 `Hold`(뒷면) → 3.5초 `Reveal`(앞면, 별 2개 그려짐) → 5.1초 `Exit`(배지 쪽 (−386, 247), 0.55배) → 6.8초 `Done`: 카드 (−750, 480)·0.12배 = SPY 배지 자리, **배지 켜짐**, 카드 GameObject 꺼짐, 예전 알림 안 뜸(`oldToast=False`).
+  - 사진(1920×1080, 단계별 스파이·러너 각 4장): 뒷면 → 뒤집기 중 → 앞면 + 반짝임(스파이 보라, 러너 파랑) → 스파이는 왼쪽 위 배지로 작아지며 날아감 / 러너는 제자리에서 작아지며 흐려짐.
+- **Photon 오프라인, 술래**: 카드가 시작되지 않고 바로 `finished=True`, GameObject 꺼짐.
+- **Local, 러너(대기실 → 시작 버튼과 같은 값 쓰기 → CandyForest)**: 로딩 화면 동안 `loading=True started=False`(기다림) → 로딩이 걷히자 `Hold`로 시작, `cardKind=Runner`.
+  - 혼자라 술래가 없어서 기존 규칙(`[RoomLifecycle] All monsters left … Returning to lobby in 5s`)으로 5초 뒤 대기실로 돌아가 뒤집기 전까지만 봤다. 뒤집기 이후는 Photon과 같은 코드(방식별 코드 없음).
+- **Steam**: PC에서 Steam이 실행 중이 아니어서(`Steam is not running`) 검증하지 못했다. 에디터 NetMode는 `steam`으로 되돌렸다.
+- **Console**: 이번 코드에서 나온 오류·경고 없음. 나온 것은 에디터 창이 뒤에 있을 때의 `[MasterFrame] … 2 fps`(원래 있던 안내), 다시 컴파일할 때 Photon이 남기는 `Disconnecting PUN due to recompile`(Play 종료 뒤, 원래 있던 메시지)뿐.
+- **EditMode 전체**: 실패 4개 — 원래 있던 3개(EscapeTests MinPlayers 4 vs 2, Request1107 거대 괴물 30%, Request1122 음악 길이) + Steam이 꺼져 있어 첫 네트워크 초기화가 남기는 오류 로그를 그때 돌던 시험 하나가 잡은 것(실행마다 다른 시험: Voice_MuLawRoundTrip / WitchTimeline_RocketShownBeforeWitch). 이번 변경과 무관.
+
+### 두 PC 체크리스트 (사용자)
+1. 판을 시작하면 술래가 아닌 모두에게 뒷면 카드 → 2초 뒤 각자 역할 앞면(스파이/러너)이 나오는지
+2. 등장음, 스파이·러너 효과음이 각각 맞게 나는지
+3. 스파이는 카드가 왼쪽 위로 날아간 뒤 SPY 배지가 켜지는지, 러너는 카드가 사라지는지
+4. 술래 화면에는 카드가 안 나오는지
+5. 늦게 도착한 사람(로딩이 긴 PC)도 로딩이 걷힌 뒤 카드가 나오는지
+
+## 86. 추가 — 오프라인 개발 방(OfflineModeBootstrap)에도 역할 카드 (2026-11-28) — ✅
+
+- **요청**: 오프라인 부트스트랩에서도 카드가 나오게(Photon 방식으로 시험).
+- **원인**: `OfflineModeBootstrap.OnJoinedRoom`이 스파이로 시작할 때만 `SpyActorNumbers`를 썼다 → 러너 시작은 역할 미확정으로 카드가 나오지 않았다.
+- **수정**
+  - `Dev/OfflineModeBootstrap.cs`: 역할 값 쓰기를 `AddRoleProps(props, asSpy, asMonster, localSlot)`(정적, 시험 가능)로 옮겼다. 예전 블록은 주석으로 남겼다.
+    - 술래: 술래 목록에 나 + 탈출 배치 다시 짜기(예전과 같음, 스파이 목록 없음).
+    - 스파이: 스파이 목록에 나 + 탈출 배치 다시 짜기(예전과 같음).
+    - **러너: 빈 스파이 목록 `new int[0]`**(실제 판의 "스파이 0명"과 같다). 스파이 목록을 읽는 11곳 모두 빈 목록과 없음을 똑같이 0명으로 본다.
+  - `RoleCardRules.NeverForLocal`: `RolesSettled() && IsLocalMonster()` → `IsLocalMonster()`(예전 줄 주석). 술래는 대기실에서 정해지므로 스파이 목록을 기다릴 필요가 없다. 오프라인 술래 시작은 스파이 목록을 쓰지 않아서 카드가 "끝남"이 되지 않고 매 프레임 검사만 계속하던 것을 Play Mode에서 찾아 고쳤다.
+  - 시험 `OfflineBootstrap_WritesRolesLikeARealStart` 4가지(러너·스파이·술래·둘 다 켬 → 술래).
+- **검증**
+  - 컴파일 오류·경고 0(재컴파일 때 Photon의 `Disconnecting PUN due to recompile` 안내만). `Request1127Part10Tests` 22/22.
+  - Play Mode(Photon 오프라인, CandyForest에 부트스트랩을 붙여 자동 방 생성):
+
+| 시작 | 방의 스파이 목록 | 결과 |
+|---|---|---|
+| 러너(기본) | `[]` | 1.3초 등장 → Hold → 4.6초 앞면(러너, 별 그려짐) → 7.5초 끝(제자리에서 0.8배로 작아지며 사라짐), 배지 없음 |
+| 스파이 체크 | `[1]` | Hold → 앞면(스파이, 별) → 끝: (−750, 480)·0.12배로 배지 자리, **SPY 배지 켜짐** |
+| 술래 체크 | 없음 | 카드 시작 안 함, 1.4초에 바로 끝남·GameObject 꺼짐 |
+
+  - Console 오류·경고 0. 씬은 바꾸지 않았다(부트스트랩은 Play 중에만 붙였다가 Play 종료로 사라짐).
+  - 에디터 NetMode: 사용자가 메뉴에서 `photon`으로 바꿔 둔 상태(Editor.log `[Net] Editor network mode set to 'photon'`) 그대로 두었다.
+
+## 87. 러너 카드 효과음 교체 (2026-11-28) — ✅
+
+- 사용자가 준 새 러너 효과음(3.0초, 소리 0.13~1.71초 + 무음)으로 `Assets/10. Audio/SFX/UI/UiRoleCardRunner.mp3`를 덮어썼다. GUID(01b5e013…)가 그대로라 소리 카탈로그(`UiRoleCardRunner`=117) 연결·코드는 바뀌지 않았다.
+- 예전 파일 백업: `Temp/r1127_backup/part10/UiRoleCardRunner_v1.mp3`.
+- 검증: 다시 가져오기 후 카탈로그 클립 = 새 파일(md5 일치). Play Mode에서 `GameAudio.Play(UiRoleCardRunner)` → 같은 GUID 클립 재생 확인, 부트스트랩 러너 시작으로 카드 전체 진행 정상. Console 오류·경고 0. NetMode `photon`(사용자 설정) 유지.

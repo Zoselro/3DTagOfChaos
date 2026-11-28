@@ -19,6 +19,9 @@ public enum SoundId
     UiTickFinal = 110,
     UiToastInfo = 112,
     UiToastAlert = 113,
+    UiRoleCardAppear = 115, // Request1127 10부 시작할 때 역할 카드 뒷면이 나타남(사용자 효과음)
+    UiRoleCardSpy = 116,    // 카드가 스파이 앞면으로 뒤집힘
+    UiRoleCardRunner = 117, // 카드가 러너(도망자) 앞면으로 뒤집힘
 
     // 캐릭터(3D)
     CookieStep = 200,

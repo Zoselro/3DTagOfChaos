@@ -38,6 +38,8 @@ public class EscapeHud : MonoBehaviour
     private const float RequirementRefreshSeconds = 0.25f; // 수리 게이지 %
     private PlayerInventory boundInventory;
     private bool spyNoticeShown;
+    private RoleCardPresenter roleCard; // Request1127 10부 시작할 때 역할 카드
+    private static readonly Vector2 SpyBadgePos = new Vector2(210f, -60f);
     private int lastTimeAttackSeconds = -1;
     private static Sprite whiteSprite;
 
@@ -61,6 +63,7 @@ public class EscapeHud : MonoBehaviour
         instance.texts = EscapeTextsSO.Current;
         instance.Build();
         instance.board = HudNoticeBoard.Create(go.transform);   // §101.3 위 가운데 줄(타이머·알림 3줄·경고) — Build 뒤에 만들어 맨 위에 그린다
+        instance.roleCard = RoleCardPresenter.Create(go.transform, SpyBadgePos); // §84 HUD 위(정렬 450) — 끝나면 SPY 배지가 켜진다
         owner.StateChanged += instance.RefreshRequirements;
         PlayerListHud.Create(); // Tab 참가자 목록(§59 PL) — 게임 맵에만 생긴다
         go.AddComponent<FallWarningHud>().Init(owner, go.transform);   // §90 W2·W3 Heaven Of Bakery 낙하 경고
@@ -195,7 +198,8 @@ public class EscapeHud : MonoBehaviour
         // 가운데 위 알림·마녀 타이머·낙하 경고는 HudNoticeBoard(§101.3)
 
         // 스파이 표시(왼쪽 위, 본인에게만)
-        var badge = NewRect("SpyBadge", transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(210f, -60f), new Vector2(140f, 44f));
+        // var badge = NewRect("SpyBadge", transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(210f, -60f), new Vector2(140f, 44f));
+        var badge = NewRect("SpyBadge", transform, new Vector2(0f, 1f), new Vector2(0f, 1f), SpyBadgePos, new Vector2(140f, 44f)); // 역할 카드가 같은 자리로 날아온다
         var badgeBg = badge.gameObject.AddComponent<Image>();
         badgeBg.sprite = WhiteSprite(); badgeBg.color = new Color(0.55f, 0f, 0.1f, 0.85f); badgeBg.raycastTarget = false;
         var badgeText = NewText("Text", badge, 26f, TextAlignmentOptions.Center);
@@ -244,8 +248,14 @@ public class EscapeHud : MonoBehaviour
         }
 
         bool spy = RoomState.IsLocalSpy();
-        if (spyBadge.activeSelf != spy) spyBadge.SetActive(spy);
-        if (spy && !spyNoticeShown)
+        // if (spyBadge.activeSelf != spy) spyBadge.SetActive(spy);
+        // if (spy && !spyNoticeShown)
+        // Request1127 10부: 역할 카드가 끝난 뒤 배지를 켠다(카드가 배지 자리로 날아와 들어간다). "당신은 스파이" 알림은 카드가 대신하고,
+        // 카드 그림이 없을 때(카드 없이 끝남)만 예전처럼 띄운다.
+        bool cardDone = roleCard == null || roleCard.Finished;
+        bool showBadge = spy && cardDone;
+        if (spyBadge.activeSelf != showBadge) spyBadge.SetActive(showBadge);
+        if (spy && !spyNoticeShown && cardDone && (roleCard == null || roleCard.Kind == RoleCardKind.None))
         {
             spyNoticeShown = true;
             ShowToast(texts.youAreSpy, 4f, false);
