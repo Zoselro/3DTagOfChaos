@@ -26,6 +26,11 @@ public class ResultScreenController : NetBehaviour /* §115 S7: 예전 MonoBehav
     [SerializeField] private TMP_Text lobbyButtonCountdownText;
     [SerializeField] private float autoReturnDelay = 12f;
     [SerializeField] private string lobbyCountdownFormat = "Back to lobby ({0})"; // 인스펙터에서 입력(코드에 한글 금지)
+    // Request1127 12부 L4: 결과 제목·숫자 설명(문구는 프리팹 값). 승패 제목은 없다 — 승리 조건이 없어졌다(사용자 결정).
+    [SerializeField] private TMP_Text headlineText;
+    [SerializeField] private string escapedHeadlineFormat = "{0} cookie(s) escaped!";
+    [SerializeField] private string escapedCountFormat = "Escaped {0} / {1}";
+    [SerializeField] private string remainingCountFormat = "Cookies left {0} / {1}";
 
     private CanvasGroup rootGroup;
     private bool isShown;
@@ -138,7 +143,9 @@ public class ResultScreenController : NetBehaviour /* §115 S7: 예전 MonoBehav
         }
 
         // 분모는 실제 쿠키 수(최대 3명) — 예전에는 4로 하드코딩돼 있었다(research.md §8.23).
-        if (remainingCountText != null) remainingCountText.text = $"{aliveCount} / {cookieCount}";
+        // if (remainingCountText != null) remainingCountText.text = $"{aliveCount} / {cookieCount}";
+        if (remainingCountText != null) remainingCountText.text = ResultHeadline.Count(remainingCountFormat, aliveCount, cookieCount);
+        SetHeadline(ResultHeadline.TextFor(GameResult.MonsterWins, 0, escapedHeadlineFormat));
         StartCoroutine(AutoReturnCountdown());
     }
 
@@ -181,9 +188,21 @@ public class ResultScreenController : NetBehaviour /* §115 S7: 예전 MonoBehav
 
         bool monsterWins = escapedCookies == 0 && totalCatches > 0;
         if (monsterWins) MonsterJarTrophy.Build(root.transform, jarEntries); // 괴물이 쿠키 유리병을 들고 선다(추천안)
-        if (remainingCountText != null) remainingCountText.text = $"{escapedCookies} / {cookieCount}";
+        // if (remainingCountText != null) remainingCountText.text = $"{escapedCookies} / {cookieCount}";
+        if (remainingCountText != null) remainingCountText.text = ResultHeadline.Count(escapedCountFormat, escapedCookies, cookieCount);
+        SetHeadline(ResultHeadline.TextFor(GameResult.EscapeEnded, escapedCookies, escapedHeadlineFormat));
         StartCoroutine(AutoReturnCountdown());
     }
+
+    private void SetHeadline(string text)
+    {
+        if (headlineText == null) return;
+        bool show = !string.IsNullOrEmpty(text);
+        if (headlineText.gameObject.activeSelf != show) headlineText.gameObject.SetActive(show);
+        if (show) headlineText.text = text;
+    }
+
+    public string HeadlineShown => headlineText != null && headlineText.gameObject.activeSelf ? headlineText.text : null; // 시험·점검용
 
     private void AddCookieIcon(bool isBroken)
     {

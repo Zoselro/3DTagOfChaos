@@ -11,6 +11,7 @@ public class SkillHud : MonoBehaviour
 {
     private const float SlotSize = 104f;
     private const float RefreshSeconds = 0.1f;
+    private const int SurvivorSlots = 1;   // Request1127 11부: 쿠키·스파이는 회피 칸만("미정" 칸 숨김) — 생존자 스킬이 생기면 2로
 
     private struct Slot { public GameObject Root; public TMP_Text Name, Key, Time; public Image Cover; }
 
@@ -70,7 +71,8 @@ public class SkillHud : MonoBehaviour
             BombState(out float left, out int charges);
             Set(slots[1], texts.skillBomb, KeyAction.MonsterSkill, left, EscapeAuthority.BombCooldownFor(manager != null ? manager.State : null), charges > 0 ? charges + "/" + EscapeAuthority.BombMaxCharges : null);
             // if (!slots[2].Root.activeSelf) { slots[2].Root.SetActive(true); Width(3); }
-            if (!slots[4].Root.activeSelf) { for (int i = 2; i < slots.Length; i++) slots[i].Root.SetActive(true); Width(5); }
+            // if (!slots[4].Root.activeSelf) { for (int i = 2; i < slots.Length; i++) slots[i].Root.SetActive(true); Width(5); }
+            if (!slots[4].Root.activeSelf) { for (int i = SurvivorSlots; i < slots.Length; i++) slots[i].Root.SetActive(true); Width(5); } // 쿠키 → 술래로 바뀌어도 다시 켠다
             Set(slots[2], texts.skillSearch, KeyAction.MonsterSearch, NoiseBombPresenter.SearchReadyAt - Time.time, EscapeAuthority.SearchCooldown, null);
             Set(slots[3], texts.skillWarp, KeyAction.MonsterWarp, MonsterWarpPresenter.ReadyAt - Time.time, MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown), null);          // §90 T2
             Set(slots[4], texts.skillBazooka, KeyAction.MonsterAim, BazookaSkill.ReadyAt - Time.time, MonsterModifiers.Cooldown(BazookaRules.Cooldown), null);                 // §90 B3 우클릭 조준
@@ -80,9 +82,10 @@ public class SkillHud : MonoBehaviour
             Set(slots[0], texts.skillDodge, KeyAction.Dodge, cookie.DodgeCooldownLeft, HideOrSeekPlayer.DodgeCooldown, null);
             // 스태미나가 회피 비용보다 적으면 칸을 어둡게 덮는다(쿨타임 숫자는 그대로, §46.3 ST3).
             if (cookie.DodgeCooldownLeft <= 0.05f && cookie.Stamina != null && !cookie.Stamina.CanDodge) slots[0].Cover.fillAmount = 1f;
-            Set(slots[1], texts.skillUnknown, null, 0f, 1f, null, disabled: true);
+            // Set(slots[1], texts.skillUnknown, null, 0f, 1f, null, disabled: true);
             // if (slots[2].Root.activeSelf) { slots[2].Root.SetActive(false); Width(2); } // 쿠키는 칸 2개
-            if (slots[2].Root.activeSelf) { for (int i = 2; i < slots.Length; i++) slots[i].Root.SetActive(false); Width(2); } // 쿠키는 칸 2개
+            // if (slots[2].Root.activeSelf) { for (int i = 2; i < slots.Length; i++) slots[i].Root.SetActive(false); Width(2); } // 쿠키는 칸 2개
+            if (slots[SurvivorSlots].Root.activeSelf) { for (int i = SurvivorSlots; i < slots.Length; i++) slots[i].Root.SetActive(false); Width(SurvivorSlots); }
         }
     }
 
@@ -101,6 +104,8 @@ public class SkillHud : MonoBehaviour
             if (b.Owner == me && b.Spent) soonest = Mathf.Min(soonest, (float)(b.SpentAt + EscapeAuthority.BombCooldownFor(s) - now));
         if (soonest < float.MaxValue) left = Mathf.Max(0f, soonest);
     }
+
+    public int VisibleSlots { get { int n = 0; foreach (Slot s in slots) if (s.Root != null && s.Root.activeSelf) n++; return n; } } // 시험·점검용
 
     // 오른쪽 끝에 붙인 채 칸 수만큼 폭을 맞춘다.
     private void Width(int count) => root.sizeDelta = new Vector2(SlotSize * count + 12f * (count - 1), SlotSize);

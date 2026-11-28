@@ -1,4 +1,5 @@
 // using Photon.Pun; // §115 S7
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -12,7 +13,8 @@ using System.Collections.Generic;
 // 방장이 판을 시작하면 숨긴다(§26 H3). 씬을 고치지 않도록 대기실에 들어올 때 코드로 만든다. 문구는 EscapeTextsSO.
 public class VoiceRecorderPanel : MonoBehaviour
 {
-    private Text listenLabel, statusLabel, hintLabel;
+    // private Text listenLabel, statusLabel, hintLabel;
+    private TMP_Text listenLabel, statusLabel, hintLabel; // Request1127 12부 L6: 게임 글꼴(TMP)로
     private Button listenButton;
     private Canvas canvas;
     private AudioSource preview;
@@ -50,9 +52,13 @@ public class VoiceRecorderPanel : MonoBehaviour
         gameObject.AddComponent<GraphicRaycaster>();
 
         listenButton = NewButton("ListenVoice", new Vector2(24f, 24f), new Vector2(170f, 56f), Listen);
-        listenLabel = listenButton.GetComponentInChildren<Text>();
-        hintLabel = NewText("RecordHint", new Vector2(0f, 0f), new Vector2(24f, 88f), new Vector2(560f, 36f), 22, TextAnchor.MiddleLeft);
-        statusLabel = NewText("RecordStatus", new Vector2(0.5f, 0f), new Vector2(-300f, 150f), new Vector2(600f, 56f), 34, TextAnchor.MiddleCenter);
+        // listenLabel = listenButton.GetComponentInChildren<Text>();
+        // hintLabel = NewText("RecordHint", new Vector2(0f, 0f), new Vector2(24f, 88f), new Vector2(560f, 36f), 22, TextAnchor.MiddleLeft);
+        // statusLabel = NewText("RecordStatus", new Vector2(0.5f, 0f), new Vector2(-300f, 150f), new Vector2(600f, 56f), 34, TextAnchor.MiddleCenter);
+        listenLabel = listenButton.GetComponentInChildren<TMP_Text>();
+        // Request1127 12부 O2: 녹음 안내는 "들어보기" 버튼 오른쪽 — 위쪽 채팅 칸(화면 y 90부터)과 겹치지 않게
+        hintLabel = NewText("RecordHint", new Vector2(0f, 0f), new Vector2(210f, 34f), new Vector2(560f, 36f), 22, TextAlignmentOptions.MidlineLeft);
+        statusLabel = NewText("RecordStatus", new Vector2(0.5f, 0f), new Vector2(-300f, 150f), new Vector2(600f, 56f), 34, TextAlignmentOptions.Center);
         preview = gameObject.AddComponent<AudioSource>();
         preview.playOnAwake = false;
         preview.spatialBlend = 0f;
@@ -73,24 +79,52 @@ public class VoiceRecorderPanel : MonoBehaviour
     private void OnCancelled() { Flash(EscapeTextsSO.Current.lobbyRecordCancelled); ShowIdle(); }
     private void Flash(string text) { flash = text; flashUntil = Time.unscaledTime + 1.2f; }
 
-    private Text NewText(string name, Vector2 anchor, Vector2 pos, Vector2 size, int fontSize, TextAnchor align)
+    private TMP_Text NewText(string name, Vector2 anchor, Vector2 pos, Vector2 size, float fontSize, TextAlignmentOptions align)
     {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Text), typeof(Outline));
+        var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
         var rt = (RectTransform)go.transform;
         rt.SetParent(transform, false);
         rt.anchorMin = rt.anchorMax = anchor;
         rt.pivot = Vector2.zero;
         rt.anchoredPosition = pos;
         rt.sizeDelta = size;
-        var t = go.GetComponent<Text>();
-        t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        var t = go.GetComponent<TextMeshProUGUI>();
+        Styled(t, fontSize, align);
+        return t;
+    }
+
+    // 다른 화면과 같은 게임 글꼴 + 검은 외곽선(예전 Outline과 같은 느낌)
+    private static void Styled(TextMeshProUGUI t, float fontSize, TextAlignmentOptions align)
+    {
+        if (TMP_Settings.defaultFontAsset != null) t.font = TMP_Settings.defaultFontAsset;
         t.fontSize = fontSize;
         t.alignment = align;
         t.color = Color.white;
         t.raycastTarget = false;
-        go.GetComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
-        return t;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.outlineWidth = 0.2f;
+        t.outlineColor = new Color32(0, 0, 0, 204);
+        t.text = string.Empty; // 예전 Text처럼 빈 글자로 시작(null 아님)
     }
+
+    // private Text NewText(string name, Vector2 anchor, Vector2 pos, Vector2 size, int fontSize, TextAnchor align)
+    // {
+    //     var go = new GameObject(name, typeof(RectTransform), typeof(Text), typeof(Outline));
+    //     var rt = (RectTransform)go.transform;
+    //     rt.SetParent(transform, false);
+    //     rt.anchorMin = rt.anchorMax = anchor;
+    //     rt.pivot = Vector2.zero;
+    //     rt.anchoredPosition = pos;
+    //     rt.sizeDelta = size;
+    //     var t = go.GetComponent<Text>();
+    //     t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    //     t.fontSize = fontSize;
+    //     t.alignment = align;
+    //     t.color = Color.white;
+    //     t.raycastTarget = false;
+    //     go.GetComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+    //     return t;
+    // }
 
     private Button NewButton(string name, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick)
     {
@@ -105,17 +139,14 @@ public class VoiceRecorderPanel : MonoBehaviour
         var button = buttonGo.GetComponent<Button>();
         button.onClick.AddListener(onClick);
 
-        var textGo = new GameObject("Text", typeof(RectTransform), typeof(Text));
+        // var textGo = new GameObject("Text", typeof(RectTransform), typeof(Text));
+        // ... label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); label.fontSize = 24; (Request1127 12부 L6 전)
+        var textGo = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
         var trt = (RectTransform)textGo.transform;
         trt.SetParent(rt, false);
         trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
         trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
-        var label = textGo.GetComponent<Text>();
-        label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        label.fontSize = 24;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.color = Color.white;
-        label.raycastTarget = false;
+        Styled(textGo.GetComponent<TextMeshProUGUI>(), 24f, TextAlignmentOptions.Center);
         return button;
     }
 
@@ -169,7 +200,8 @@ public class VoiceRecorderPanel : MonoBehaviour
             statusLabel.color = new Color(1f, 0.35f, 0.35f);
         }
         else if (Time.unscaledTime < flashUntil) { statusLabel.text = flash; statusLabel.color = Color.white; }
-        else if (statusLabel.text.Length > 0) { statusLabel.text = ""; ShowIdle(); }
+        // else if (statusLabel.text.Length > 0) { statusLabel.text = ""; ShowIdle(); }
+        else if (!string.IsNullOrEmpty(statusLabel.text)) { statusLabel.text = string.Empty; ShowIdle(); } // TMP 글자는 처음에 null일 수 있다
     }
 
     // 작게 녹음된 목소리를 키운다: 가장 큰 소리가 TargetPeak가 되도록(최대 MaxGain배). 거의 무음이면 그대로(잡음만 커지지 않게).

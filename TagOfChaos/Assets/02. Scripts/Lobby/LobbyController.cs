@@ -17,6 +17,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
     [SerializeField] private TMP_Text feedbackText;
     [SerializeField] private Transform roomListContent;
     [SerializeField] private RoomListItem roomListItemPrefab;
+    [SerializeField] private TMP_Text emptyListText; // Request1127 12부 L3: 방 목록이 비었을 때 안내(문구는 프리팹 값)
     [SerializeField] private Button refreshButton;
 
     [Header("Room Settings (Request1009Plan.md §25.5 A)")]
@@ -289,13 +290,24 @@ public class LobbyController : MonoBehaviourPunCallbacks
             Destroy(roomListItems[name].gameObject);
             roomListItems.Remove(name);
         }
+        ShowEmptyHint();
     }
+
+    // 방이 하나도 없으면 안내 글자를 보인다(Request1127 12부 L3).
+    private void ShowEmptyHint()
+    {
+        bool empty = roomListItems.Count == 0;
+        if (emptyListText != null && emptyListText.gameObject.activeSelf != empty) emptyListText.gameObject.SetActive(empty);
+    }
+
+    public bool EmptyHintShown => emptyListText != null && emptyListText.gameObject.activeSelf; // 시험·점검용
 
     private void ClearRoomListView()
     {
         foreach (var kv in roomListItems)
             Destroy(kv.Value.gameObject);
         roomListItems.Clear();
+        ShowEmptyHint();
     }
 
     public void OnMakeRoomButtonClicked()

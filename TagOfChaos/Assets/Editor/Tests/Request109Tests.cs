@@ -176,7 +176,8 @@ public class Request109Tests
     {
         EscapeTextsSO t = EscapeTextsSO.Current;
         StringAssert.Contains("{0}", t.cursorKeyHint);
-        Assert.AreEqual("게임에서 '접착 녹음기' 아이템을 사용하면 미리 녹음한 목소리를 분신에게 부착 시킬 수 있습니다.", t.lobbyRecorderHint1);
+        // Assert.AreEqual("게임에서 '접착 녹음기' 아이템을 사용하면 미리 녹음한 목소리를 분신에게 부착 시킬 수 있습니다.", t.lobbyRecorderHint1);
+        Assert.AreEqual("게임에서 '접착 녹음기' 아이템을 사용하면 미리 녹음한 목소리를 분신에게 붙일 수 있어요.", t.lobbyRecorderHint1); // Request1127 11부 문구 정리
         Assert.AreEqual("실제 게임에서 사용할 목소리를 지금 녹음해 주세요!", t.lobbyRecorderHint2);
         var key = new KeyHintNotice(KeyAction.ShowCursor, t.cursorKeyHint, 5f);
         StringAssert.Contains(KeyBindings.DisplayName(KeyBindings.Get(KeyAction.ShowCursor)), key.Text);

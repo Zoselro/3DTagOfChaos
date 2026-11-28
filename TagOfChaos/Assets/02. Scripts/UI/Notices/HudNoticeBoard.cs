@@ -13,13 +13,30 @@ public sealed class HudNoticeBoard : MonoBehaviour, INoticeSink
     public static HudNoticeBoard Current { get; private set; }
 
     private readonly Dictionary<NoticeLaneKind, NoticeLane> lanes = new Dictionary<NoticeLaneKind, NoticeLane>();
+    private readonly List<RectTransform> laneRoots = new List<RectTransform>(3);
 
-    public static HudNoticeBoard Create(Transform hudCanvas)
+    public NoticeBoardLayout Layout { get; private set; }
+    public RectTransform[] LaneRoots => laneRoots.ToArray(); // HudCutsceneHider가 남길 줄(Request1127 12부 O5)
+
+    // public static HudNoticeBoard Create(Transform hudCanvas)
+    // {
+    //     var board = hudCanvas.gameObject.AddComponent<HudNoticeBoard>();
+    //     board.lanes[NoticeLaneKind.Timer] = new ValueLane(Lane(hudCanvas, "TimerLane", TimerTop, 60f), 400f, 44f, new Color(1f, 0.25f, 0.25f));
+    //     board.lanes[NoticeLaneKind.Toast] = new StackLane(Lane(hudCanvas, "ToastLane", ToastTop, StackLane.RowStep * StackLane.Rows), Width);
+    //     board.lanes[NoticeLaneKind.Warning] = new StickyLane(Lane(hudCanvas, "WarningLane", WarningTop, 60f), 900f, new Color(1f, 0.86f, 0.2f));
+    //     Current = board;
+    //     return board;
+    // }
+    public static HudNoticeBoard Create(Transform hudCanvas) => Create(hudCanvas, NoticeBoardLayout.Map);
+
+    // Request1127 12부 O1: 화면마다 줄 자리를 다르게(맵 = 예전 자리, 대기실 = 캐릭터 버튼 아래)
+    public static HudNoticeBoard Create(Transform hudCanvas, NoticeBoardLayout layout)
     {
         var board = hudCanvas.gameObject.AddComponent<HudNoticeBoard>();
-        board.lanes[NoticeLaneKind.Timer] = new ValueLane(Lane(hudCanvas, "TimerLane", TimerTop, 60f), 400f, 44f, new Color(1f, 0.25f, 0.25f));
-        board.lanes[NoticeLaneKind.Toast] = new StackLane(Lane(hudCanvas, "ToastLane", ToastTop, StackLane.RowStep * StackLane.Rows), Width);
-        board.lanes[NoticeLaneKind.Warning] = new StickyLane(Lane(hudCanvas, "WarningLane", WarningTop, 60f), 900f, new Color(1f, 0.86f, 0.2f));
+        board.Layout = layout;
+        board.lanes[NoticeLaneKind.Timer] = new ValueLane(board.Lane(hudCanvas, "TimerLane", layout, layout.TimerTop, 60f), 400f, 44f, new Color(1f, 0.25f, 0.25f));
+        board.lanes[NoticeLaneKind.Toast] = new StackLane(board.Lane(hudCanvas, "ToastLane", layout, layout.ToastTop, StackLane.RowStep * StackLane.Rows), layout.Width);
+        board.lanes[NoticeLaneKind.Warning] = new StickyLane(board.Lane(hudCanvas, "WarningLane", layout, layout.WarningTop, 60f), Mathf.Min(900f, layout.Width), new Color(1f, 0.86f, 0.2f));
         Current = board;
         return board;
     }
@@ -45,10 +62,17 @@ public sealed class HudNoticeBoard : MonoBehaviour, INoticeSink
         if (Current == this) Current = null;
     }
 
-    private static RectTransform Lane(Transform parent, string name, float top, float height)
+    // private static RectTransform Lane(Transform parent, string name, float top, float height)
+    // {
+    //     RectTransform rt = EscapeHud.NewRect(name, parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top), new Vector2(Width, height));
+    //     rt.pivot = new Vector2(0.5f, 1f);
+    //     return rt;
+    // }
+    private RectTransform Lane(Transform parent, string name, NoticeBoardLayout layout, float top, float height)
     {
-        RectTransform rt = EscapeHud.NewRect(name, parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top), new Vector2(Width, height));
+        RectTransform rt = EscapeHud.NewRect(name, parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(layout.OffsetX, top), new Vector2(layout.Width, height));
         rt.pivot = new Vector2(0.5f, 1f);
+        laneRoots.Add(rt);
         return rt;
     }
 }

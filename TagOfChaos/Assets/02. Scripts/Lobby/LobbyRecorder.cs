@@ -414,7 +414,8 @@ public class LobbyRecorderBootstrap : MonoBehaviour
         seq.Add(new PlainNotice(t.lobbyRecorderHint2, LobbyNoticeSequencer.EachSeconds));
         // 모양: 게임 씬 "모든 AI가 사라졌다!"와 같은 알림판 강조 줄(대기실에는 알림판이 없어 녹음 패널 캔버스에 만든다)
         Canvas canvas = GetComponent<Canvas>();
-        HudNoticeBoard board = HudNoticeBoard.Current != null ? HudNoticeBoard.Current : canvas != null ? HudNoticeBoard.Create(canvas.transform) : null;
+        // HudNoticeBoard board = HudNoticeBoard.Current != null ? HudNoticeBoard.Current : canvas != null ? HudNoticeBoard.Create(canvas.transform) : null;
+        HudNoticeBoard board = HudNoticeBoard.Current != null ? HudNoticeBoard.Current : canvas != null ? HudNoticeBoard.Create(canvas.transform, NoticeBoardLayout.Lobby) : null; // Request1127 12부 O1
         seq.SetOutput(new HudBoardAlertOutput(board));
     }
 

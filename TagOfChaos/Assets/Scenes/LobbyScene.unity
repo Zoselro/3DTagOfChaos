@@ -2034,7 +2034,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC544\uB2C8\uC624"
+  m_text: "\uC544\uB2C8\uC694"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -2261,7 +2261,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uAC8C\uC784\uC744 \uC885\uB8CC\uD558\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?"
+  m_text: "\uAC8C\uC784\uC744 \uC885\uB8CC\uD560\uAE4C\uC694?"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -3539,6 +3539,14 @@ PrefabInstance:
       propertyPath: m_fontColor32.rgba
       value: 4278190080
       objectReference: {fileID: 0}
+    - target: {fileID: 3580859263353093764, guid: 9f2424703544926439374a554cc5d669, type: 3}
+      propertyPath: m_text
+      value: "\uC9C0\uC5ED"
+      objectReference: {fileID: 0}
+    - target: {fileID: 3580859263353093764, guid: 9f2424703544926439374a554cc5d669, type: 3}
+      propertyPath: m_fontSize
+      value: 15.85
+      objectReference: {fileID: 0}
     - target: {fileID: 4070669084524130495, guid: 9f2424703544926439374a554cc5d669, type: 3}
       propertyPath: m_SizeDelta.x
       value: 200
@@ -3662,6 +3670,18 @@ PrefabInstance:
     - target: {fileID: 5890568220437050786, guid: 9f2424703544926439374a554cc5d669, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6050009374213226964, guid: 9f2424703544926439374a554cc5d669, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 10
+      objectReference: {fileID: 0}
+    - target: {fileID: 6082173334991914203, guid: 9f2424703544926439374a554cc5d669, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: -1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6082173334991914203, guid: 9f2424703544926439374a554cc5d669, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: -15
       objectReference: {fileID: 0}
     - target: {fileID: 6270323610576887117, guid: 9f2424703544926439374a554cc5d669, type: 3}
       propertyPath: m_SizeDelta.y

@@ -1,0 +1,118 @@
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UI;
+
+// Request1127 part 12: UI overlaps and layout — lobby notice lane, chat box, cutscene HUD, result headline, lobby/settings fixes.
+public class Request1127Part12Tests
+{
+    // Waiting room (1920x1080): character buttons go down to 120 below the top, the room panel starts at x 1300.
+    private const float SkinPanelBottom = 120f;
+    private const float RoomPanelLeft = 1300f;
+
+    [Test]
+    public void NoticeLayout_MapUnchanged_LobbyClearOfButtonsAndPanel()
+    {
+        NoticeBoardLayout m = NoticeBoardLayout.Map;
+        Assert.AreEqual(-30f, m.TimerTop); Assert.AreEqual(-100f, m.ToastTop); Assert.AreEqual(-310f, m.WarningTop);
+        Assert.AreEqual(1100f, m.Width); Assert.AreEqual(0f, m.OffsetX);
+        Assert.AreEqual(HudNoticeBoard.Width, m.Width, "the old constant is still the map width");
+
+        NoticeBoardLayout l = NoticeBoardLayout.Lobby;
+        Assert.LessOrEqual(l.ToastTop, -SkinPanelBottom - 10f, "below the character buttons");
+        Assert.LessOrEqual(l.Right(1920f), RoomPanelLeft - 20f, "left of the room panel");
+        Assert.GreaterOrEqual(l.Left(1920f), 0f, "on screen");
+    }
+
+    [Test]
+    public void ChatActivity_HoldsThenFades_TypingKeepsIt()
+    {
+        var a = new ChatActivity();
+        a.Touch(0f);
+        Assert.AreEqual(1f, a.AlphaAt(5f, false));
+        Assert.AreEqual(1f, a.AlphaAt(ChatActivity.HoldSeconds, false));
+        Assert.AreEqual(0.5f, a.AlphaAt(ChatActivity.HoldSeconds + ChatActivity.FadeSeconds * 0.5f, false), 1e-4f);
+        Assert.AreEqual(0f, a.AlphaAt(ChatActivity.HoldSeconds + ChatActivity.FadeSeconds + 0.1f, false));
+        Assert.AreEqual(1f, a.AlphaAt(100f, true), "typing shows the box");
+        a.Touch(100f);
+        Assert.AreEqual(1f, a.AlphaAt(101f, false), "a new line shows it again");
+    }
+
+    [Test]
+    public void ChatScroll_SameSpeedAsLobbyRoomList()
+    {
+        Assert.AreEqual(UiScrollTuning.RoomList, UiScrollTuning.Chat);
+        Assert.Greater(UiScrollTuning.Chat, 1f, "the old default (1) barely moved per wheel step");
+    }
+
+    [Test]
+    public void CutsceneHider_Targets()
+    {
+        Assert.AreEqual(0f, HudCutsceneHider.TargetFor(true));
+        Assert.AreEqual(1f, HudCutsceneHider.TargetFor(false));
+    }
+
+    [Test]
+    public void ResultHeadline_OnlyForEscapeRounds_NoWinLoss()
+    {
+        const string format = "\uCFE0\uD0A4 {0}\uBA85 \uD0C8\uCD9C!";
+        Assert.AreEqual("\uCFE0\uD0A4 2\uBA85 \uD0C8\uCD9C!", ResultHeadline.TextFor(GameResult.EscapeEnded, 2, format));
+        Assert.AreEqual("\uCFE0\uD0A4 0\uBA85 \uD0C8\uCD9C!", ResultHeadline.TextFor(GameResult.EscapeEnded, 0, format));
+        Assert.IsNull(ResultHeadline.TextFor(GameResult.MonsterWins, 0, format), "no win/loss headline");
+        Assert.IsNull(ResultHeadline.TextFor(GameResult.CookiesWin, 3, format));
+        Assert.AreEqual("1 / 3", ResultHeadline.Count(null, 1, 3));
+        Assert.AreEqual("1 / 3", ResultHeadline.Count("{5}", 1, 3), "a broken format falls back");
+    }
+
+    private static SerializedObject Comp<T>(string prefab) where T : Component
+    {
+        var root = AssetDatabase.LoadAssetAtPath<GameObject>(prefab);
+        Assert.NotNull(root, prefab);
+        T c = root.GetComponentInChildren<T>(true);
+        Assert.NotNull(c, typeof(T).Name);
+        return new SerializedObject(c);
+    }
+
+    private static Transform Find(Transform t, string name)
+    {
+        if (t.name == name) return t;
+        foreach (Transform c in t) { Transform r = Find(c, name); if (r != null) return r; }
+        return null;
+    }
+
+    private static float FontSize(Object text) => new SerializedObject(text).FindProperty("m_fontSize").floatValue;
+    private static string TextOf(Object text) => new SerializedObject(text).FindProperty("m_text").stringValue;
+
+    [Test]
+    public void Prefabs_HaveTheNewLayout()
+    {
+        const string core = "Assets/04. Prefabs/Scene/GameSceneCore.prefab";
+        SerializedObject result = Comp<ResultScreenController>(core);
+        Assert.NotNull(result.FindProperty("headlineText").objectReferenceValue, "result headline");
+        StringAssert.Contains("{0}", result.FindProperty("escapedHeadlineFormat").stringValue);
+        StringAssert.Contains("\uCFE0\uD0A4", result.FindProperty("escapedCountFormat").stringValue);
+        StringAssert.Contains("\uCFE0\uD0A4", result.FindProperty("remainingCountFormat").stringValue);
+
+        var coreRoot = AssetDatabase.LoadAssetAtPath<GameObject>(core);
+        Assert.AreEqual(420f, ((RectTransform)Find(coreRoot.transform, "PanelLogMsg")).sizeDelta.x, "chat box width");
+
+        var row = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/UI/Scene/PlayerResultRow/PlayerResultRow.prefab");
+        Assert.AreEqual(new Vector2(600f, 44f), ((RectTransform)row.transform).sizeDelta);
+        Assert.IsFalse(row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth, "name and status sit together in the middle");
+        foreach (string n in new[] { "NameText", "StatusText" })
+        {
+            Component t = Find(row.transform, n).GetComponent("TMP_Text") ?? Find(row.transform, n).GetComponent("TextMeshProUGUI");
+            Assert.AreEqual(26f, FontSize(t), n);
+        }
+
+        var settings = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/04. Prefabs/UI/SettingsMenu.prefab");
+        ScrollRect keys = Find(Find(settings.transform, "ControlsPage"), "Scroll").GetComponent<ScrollRect>();
+        Assert.NotNull(keys.verticalScrollbar, "key list scrollbar");
+
+        const string lobby = "Assets/Resources/UI/Scene/LobbyPanel/LobbyPanel.prefab";
+        Assert.NotNull(Comp<LobbyController>(lobby).FindProperty("emptyListText").objectReferenceValue, "empty room hint");
+        var lobbyRoot = AssetDatabase.LoadAssetAtPath<GameObject>(lobby);
+        Component viewLabel = Find(Find(lobbyRoot.transform, "Row_ViewRegion"), "Label").GetComponent("TextMeshProUGUI");
+        Assert.AreEqual("\uBAA9\uB85D \uC9C0\uC5ED", TextOf(viewLabel));
+    }
+}

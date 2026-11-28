@@ -287,9 +287,11 @@ public class Request110Tests
     {
         EscapeTextsSO t = EscapeTextsSO.Current;
         Assert.AreEqual("게임에서 '접착 녹음기' 아이템을 사용하면", t.lobbyRecorderHint1a);
-        Assert.AreEqual("미리 녹음한 목소리를 분신에게 부착 시킬 수 있습니다.", t.lobbyRecorderHint1b);
+        // Assert.AreEqual("미리 녹음한 목소리를 분신에게 부착 시킬 수 있습니다.", t.lobbyRecorderHint1b);
+        Assert.AreEqual("미리 녹음한 목소리를 분신에게 붙일 수 있어요.", t.lobbyRecorderHint1b); // Request1127 11부 문구 정리
         Assert.AreEqual("실제 게임에서 사용할 목소리를 지금 녹음해 주세요!", t.lobbyRecorderHint2);
-        StringAssert.Contains("마우스가 보입니다", t.cursorKeyHint);
+        // StringAssert.Contains("마우스가 보입니다", t.cursorKeyHint);
+        StringAssert.Contains("마우스가 보여요", t.cursorKeyHint);
         Assert.AreEqual(5f, LobbyNoticeSequencer.StartDelay);
         Assert.AreEqual(5f, LobbyNoticeSequencer.EachSeconds);
     }

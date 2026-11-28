@@ -3890,3 +3890,544 @@ public abstract SoundId RevealSound { get; }   // Spy: UiRoleCardSpy, Runner: Ui
 - 사용자가 준 새 러너 효과음(3.0초, 소리 0.13~1.71초 + 무음)으로 `Assets/10. Audio/SFX/UI/UiRoleCardRunner.mp3`를 덮어썼다. GUID(01b5e013…)가 그대로라 소리 카탈로그(`UiRoleCardRunner`=117) 연결·코드는 바뀌지 않았다.
 - 예전 파일 백업: `Temp/r1127_backup/part10/UiRoleCardRunner_v1.mp3`.
 - 검증: 다시 가져오기 후 카탈로그 클립 = 새 파일(md5 일치). Play Mode에서 `GameAudio.Play(UiRoleCardRunner)` → 같은 GUID 클립 재생 확인, 부트스트랩 러너 시작으로 카드 전체 진행 정상. Console 오류·경고 0. NetMode `photon`(사용자 설정) 유지.
+
+
+---
+
+# 11부 — UI 점검 결과 1단계: 글자 고치기 (2026-11-28)
+
+## 88. 배경
+
+- 전체 UI 점검(1920×1080, Photon 오프라인 사진 + 겹침 자동 검사)에서 찾은 것 중 **1단계(글자만 바꾸면 되는 것)**를 먼저 고친다.
+- 사용자 결정: 시킨 쪽 이름은 **'술래'**, 쿠키 모양 AI(디코이)는 **'분신'**으로 통일.
+- 2단계(겹침 고치기)·3단계(배치)·4단계(디자인 통일)는 이 부가 끝난 뒤 따로 계획한다.
+
+## 89. 코드·에셋 추적 (실제 위치)
+
+### 89.1 '괴물' → '술래' (플레이어에게 보이는 글자만)
+
+| 파일 | 위치 | 지금 | 바꿀 글자 |
+|---|---|---|---|
+| `Assets/Scenes/GameLobbyScene.unity` | 술래 발표 배너 컴포넌트(fileID 478262771) `revealFormat` | {0}이(가) 괴물이 되었습니다! | {0}이(가) 술래가 되었습니다! |
+| 〃 | `localMonsterText` | 당신이 괴물입니다! 쿠키들이 변장하는 동안 대기실에서 기다립니다. | 당신이 술래입니다! 쿠키들이 변장하는 동안 대기실에서 기다립니다. |
+| 〃 | `unknownMonsterText` | 괴물이 정해졌습니다! | 술래가 정해졌습니다! |
+| `Assets/Resources/Escape/EscapeTexts.asset` | `claimRoomNotFull` | 정원이 다 차야 괴물을 신청할 수 있어요 | 정원이 다 차야 술래를 신청할 수 있어요 |
+| 〃 | `claimNoSeat` | 괴물 자리가 이미 찼어요 | 술래 자리가 이미 찼어요 |
+| 〃 | `playerListMonster` (Tab 참가자 목록) | 괴물 | 술래 |
+| `Assets/Resources/UI/Scene/PlayerResultRow/PlayerResultRow.prefab` | `monsterLabel`·`monsterRoleLabel` (결과 화면) | (괴물) | (술래) |
+| `Assets/04. Prefabs/UI/SettingsMenu.prefab` | `actionLabels` (키 설정 이름) | 괴물: 돌진 / 괴물: 사이렌 함정 / 괴물: 잡기 / 수색 폭탄 (술래) | 술래: 돌진 / 술래: 사이렌 함정 / 술래: 잡기 / 술래: 수색 폭탄 |
+| `Assets/04. Prefabs/Scene/GameSceneCore.prefab` | SettingsMenu 덮어쓰기 `actionLabels[24]`·`[25]` | 수색 폭탄 (술래) / 괴물: 잡기 | 술래: 수색 폭탄 / 술래: 잡기 |
+| `Assets/02. Scripts/Core/KeyLayout.cs` | `LabelOverride` | 괴물: 바주카 조준 / 괴물: 순간이동 지도 | 술래: 바주카 조준 / 술래: 순간이동 지도 |
+
+- **그대로 두는 것**
+  - `PlayerResultRow.giantKilledLabel` "거대 괴물에게 밟힘": 마녀가 부르는 **거대 괴물**은 술래와 다른 존재라 이름을 유지한다(§93 Q1).
+  - 인스펙터 설명(Tooltip)·주석·로그의 '괴물'은 플레이어에게 안 보여서 바꾸지 않는다.
+- 키 설정 이름은 모양도 "술래: ○○"로 맞춘다(지금은 "괴물: 돌진"과 "수색 폭탄 (술래)" 두 모양이 섞여 있다).
+
+### 89.2 'AI' → '분신'
+
+| 파일 | 필드 | 지금 | 바꿀 글자 |
+|---|---|---|---|
+| `EscapeTexts.asset` | `allDecoysGone` | 모든 AI가 사라졌다! | 모든 분신이 사라졌다! |
+| 〃 | `recorderAim` | 내 AI를 조준하고 쓰세요 | 내 분신을 조준하고 쓰세요 |
+
+### 89.3 입장·퇴장 문구 — `GameManager`(채팅 기록)
+- `GameManager.cs` 27줄 `connectedFormat` 기본값과, 실제로 쓰이는 직렬화 값 두 곳(`GameLobbyScene.unity`, `GameSceneCore.prefab`): `\n<color=#33ff33>[{0}] Connected</color>` — 영어, 이름을 [ ]로 감쌈.
+- 퇴장은 `RoomExitController.leaveLogFormat`(같은 두 곳): `\n<color=#ff0000>[{0}] 방 나감</color>`.
+- 채팅 기록 글자(`txtLogMsg`) 크기 **36**: 다른 화면 글자(14~20)보다 훨씬 크다. 채팅 본문도 같은 글자 상자를 쓴다.
+
+| 항목 | 지금 | 바꿀 값 |
+|---|---|---|
+| 입장 | `[{0}] Connected` (초록) | `{0}님이 들어왔습니다` (초록 그대로) |
+| 퇴장 | `[{0}] 방 나감` (빨강) | `{0}님이 나갔습니다` (빨강을 조금 밝게 `#ff6666` — 어두운 바탕에서 읽기 쉽게) |
+| 채팅 글자 크기 | 36 | **24** (§93 Q2) |
+
+### 89.4 '미정' 스킬 칸 — `Escape/SkillHud.cs`
+- 쿠키·스파이일 때 83줄에서 둘째 칸을 "미정" + 꺼짐으로 그리고 85줄에서 칸 2개 폭으로 맞춘다.
+- → 쿠키·스파이는 **회피 칸 하나만** 보인다(생존자 스킬이 생기면 그때 다시 켠다).
+
+### 89.5 띄어쓰기 — 대기실 녹음기 안내
+- `EscapeTextsSO.lobbyRecorderHint1`·`lobbyRecorderHint1b`: "…분신에게 **부착 시킬** 수 있습니다." → "…분신에게 **부착시킬** 수 있습니다."
+- 지금 `EscapeTexts.asset`에는 이 두 값이 저장되어 있지 않아서 코드 기본값이 쓰인다. 에셋에 고친 값을 저장한다(코드 기본값은 그대로 — 코드 안 한글을 늘리지 않는다).
+- 이 문장을 그대로 비교하는 기존 시험 `Request109Tests`(179줄)·`Request110Tests`(290줄)의 기대 문장도 함께 고친다.
+
+## 90. 설계
+
+- 거의 모두 **데이터(에셋·장면·프리팹의 글자 값)** 수정이라 새 클래스는 만들지 않는다. 문구는 지금처럼 에셋·인스펙터 값에 두고 코드에는 넣지 않는다(코드 한글 금지 규칙).
+  - 예외 `KeyLayout.LabelOverride` 두 줄은 원래 코드에 있던 한글 글자라 그 자리에서 고친다(새로 늘리지 않음, §93 Q3).
+- **SkillHud(캡슐화 유지)**: 쿠키 칸 수를 상수로 둔다.
+```csharp
+private const int SurvivorSlots = 1;   // 회피만 — 생존자 스킬이 생기면 2로
+...
+else if (me is HideOrSeekPlayer cookie)
+{
+    Set(slots[0], texts.skillDodge, KeyAction.Dodge, cookie.DodgeCooldownLeft, HideOrSeekPlayer.DodgeCooldown, null);
+    if (cookie.DodgeCooldownLeft <= 0.05f && cookie.Stamina != null && !cookie.Stamina.CanDodge) slots[0].Cover.fillAmount = 1f;
+    // Set(slots[1], texts.skillUnknown, null, 0f, 1f, null, disabled: true);
+    // if (slots[2].Root.activeSelf) { for (int i = 2; i < slots.Length; i++) slots[i].Root.SetActive(false); Width(2); } // 쿠키는 칸 2개
+    if (slots[SurvivorSlots].Root.activeSelf) { for (int i = SurvivorSlots; i < slots.Length; i++) slots[i].Root.SetActive(false); Width(SurvivorSlots); }
+}
+```
+- **글자 바꾸기 방법**: YAML을 직접 고치지 않고 에디터에서 `SerializedObject`로 값을 바꾼다.
+  - 장면은 열어서 값만 바꾸고 저장한다(시험 오브젝트 없음, Play 중에는 하지 않는다).
+  - 프리팹은 `PrefabUtility.LoadPrefabContents` → 수정 → `SaveAsPrefabAsset`.
+  - 바꾸기 전에 파일을 `Temp/r1127_backup/part11/`에 백업한다.
+- **스위치(Photon ↔ Steam)**: 화면 글자만 바뀌고 네트워크로 오가는 값은 그대로다. 입장 문구는 받은 사람 화면에서 이름을 끼워 만든다(지금과 같음).
+- **최적화**: 실행 비용 변화 없음. SkillHud는 칸이 하나 줄어 오히려 덜 그린다.
+
+## 91. 단계
+
+| 단계 | 내용 |
+|---|---|
+| T0 ✅ | 백업(GameLobbyScene.unity, EscapeTexts.asset, PlayerResultRow.prefab, SettingsMenu.prefab, GameSceneCore.prefab, KeyLayout.cs, SkillHud.cs, Request109/110Tests.cs) |
+| T1 ✅ | '술래' 통일(§89.1) |
+| T2 ✅ | '분신' 통일(§89.2) |
+| T3 ✅ | 입장·퇴장 문구와 채팅 글자 크기(§89.3) |
+| T4 ✅ | '미정' 칸 숨기기(§89.4) |
+| T5 ✅ | 띄어쓰기 + 기존 시험 기대 문장(§89.5) |
+| T6 ✅ | 컴파일·Console, EditMode, Play Mode 확인 |
+| T7 ✅ | 진행 기록 |
+
+## 92. 시험
+
+### EditMode — `Assets/Editor/Tests/Request1127Part11Tests.cs` (새)
+1. **보이는 글자에 '괴물' 없음**: EscapeTexts의 모든 문자열, SettingsMenu·GameSceneCore 키 이름, PlayerResultRow 이름표, 대기실 발표 배너 문구, `KeyLayout.LabelOverride`에 "괴물"이 없다. "거대 괴물"만 예외.
+2. **'AI' 없음**: 같은 범위에 한글 앞뒤로 붙은 "AI"(예: "AI가", "내 AI")가 없다.
+3. **입장·퇴장 문구**: `{0}`이 들어 있고, 영어 "Connected"가 없고, 채팅 글자 크기가 24다(대기실·맵 프리팹 둘 다).
+4. **띄어쓰기**: "부착 시킬"이 없다.
+5. 기존 `Request109Tests`·`Request110Tests`가 새 문장으로 통과한다.
+
+### Play Mode (Photon 오프라인)
+- 대기실: 입장 문구 "#1님이 들어왔습니다"가 24 크기로 보이고 녹음 안내와 겹침이 줄었는지 사진으로 확인.
+- 맵(쿠키): 오른쪽 아래 스킬 칸이 회피 하나뿐인지. Tab 참가자 목록의 역할 이름.
+- 맵(술래): 스킬 칸 5개 그대로인지, 참가자 목록에 "술래"로 나오는지.
+- 설정 창 > 조작키 > 술래 탭 이름 확인.
+- Console 오류·경고 없음.
+
+## 93. 확인 질문
+
+- **Q1.** 결과 화면 "거대 괴물에게 밟힘"의 **거대 괴물**(마녀가 부르는 큰 괴물)은 술래와 다른 존재라 그대로 두려고 해요. 맞나요?
+- **Q2.** 채팅 글자 크기를 36 → **24**로 줄여요(채팅 칸에 약 9줄). 다른 크기를 원하시면 알려 주세요.
+- **Q3.** `KeyLayout.cs`의 키 이름 두 줄은 원래 코드 안에 있던 한글이라 그 자리에서 "술래: ○○"로만 바꿔요(코드 한글을 새로 늘리지 않음). 괜찮을까요?
+
+## 94. 상태
+- 승인됨(질문 1~5 모두 "응", 말투 규칙 추천대로) — **✅ 구현·검증 완료** (§96).
+
+## 95. 추가 — 한국어 문구 점검 (2026-11-28)
+
+- 사용자 요청: 한국어로 바꾼 뒤에도 어색한 문구가 있는지 함께 본다.
+- 방법: 장면·프리팹·설정 파일·아이템 정의에 저장된 플레이어용 한글 문구 약 250개 + 코드 기본값(에셋에 저장되지 않은 13개)을 모두 뽑아 읽었다(`Temp/ui_strings.txt`).
+
+### 95.1 맞춤법·띄어쓰기 (확실히 틀린 것)
+
+| 위치 | 지금 | 고친 글자 |
+|---|---|---|
+| 결과 화면 `PlayerResultRow.brokenLabel` | X 부숴짐 | X 부서짐 |
+| 대기실 방 설정 `outOfRangeMessage` | 최소 {0}명, 최대 {1}명 까지 가능합니다. | 최소 {0}명, 최대 {1}명까지 가능합니다. |
+| 맵 `departureMessage` | 술래가 나갔습니다. {0}초뒤에 대기실로 돌아갑니다. | 술래가 나갔습니다. {0}초 뒤에 대기실로 돌아갑니다. |
+| 맵 나가기 확인 `leaveConfirmMessage` | 게임이 진행중입니다. 나가시겠습니까? | 게임이 진행 중입니다. 나가시겠습니까? |
+| 첫 로비 종료 확인 버튼 | 아니오 | 아니요 |
+| 대기실 녹음기 안내 `lobbyRecorderHint1·1b` | …분신에게 부착 시킬 수 있습니다. | …분신에게 붙일 수 있습니다. (§89.5보다 더 자연스럽게) |
+| 녹음 버튼 `recordVoice` / `reRecordVoice` | 목소리 녹음(5초) / 다시 녹음 (5초) | 목소리 녹음 (5초) / 다시 녹음 (5초) (괄호 앞 띄어쓰기 통일) |
+| 캐릭터 이름 `SkinCatalog` | 몽블랑백작 / 에이드공주 | 몽블랑 백작 / 에이드 공주 (다른 이름 "마카롱 할아버지"·"붕어빵 소년"과 같게 — 버튼에서 단어 중간 줄바꿈도 줄어든다) |
+| 아이템 `Item_RepairKit` · `rocketKits` | 수리키트 / 수리키트 사용 {0} | 수리 키트 / 수리 키트 {0}개 사용 |
+
+### 95.2 번역투·딱딱한 말
+
+| 위치 | 지금 | 제안 |
+|---|---|---|
+| 첫 로비 `kickedMessage` | 방장에 의해 강퇴되었습니다. | 방장이 방에서 내보냈습니다. |
+| 결과 화면 `witchKilledLabel` | 마녀에 의해 사망 | 마녀에게 부서짐 (쿠키는 "부서짐"을 쓰고, "거대 괴물에게 밟힘"과 모양도 맞춤) |
+| 대기실 `readyForOthersFormat` | 술래: {0} — 방장 {1}의 시작을 기다리는 중 | 술래: {0} — 방장 {1}님이 시작하기를 기다리는 중 |
+| 대기실 방 설정 이름 | 스파이(명) | 스파이 수 |
+| 설정 창 소리 | 입력 크기 | 마이크 음량 |
+
+### 95.3 같은 것을 다르게 부르는 곳
+
+| 내용 | 지금 섞여 있는 말 | 제안 |
+|---|---|---|
+| 접속 지역(한국·일본·아시아·미국·유럽) | "국가" — 아시아·유럽은 나라가 아니다 | **지역** |
+| 탈출 장치가 켜짐 | "건물 하나가 가동됐다!" / 순간이동 지도 "수리됨" | **가동**으로 통일("가동됨") |
+| 탈출구 열림 알림 | `deviceComplete` "탈출구가 열렸습니다!" / `exitsOpened` "탈출구 두 곳이 열렸다!" | 말투만 통일(§95.4) |
+| 참가자 기다림 | 대기실 "{0} / {1} 참가자를 기다리는 중" / 맵 "다른 참가자를 기다리는 중 ({0}/{1})" | 둘 다 "참가자를 기다리는 중 ({0}/{1})" |
+| 말줄임표 | "..."(점 셋)과 "…"(한 글자)가 섞임 | "…"로 통일 |
+| 아이템 이름 | "레드 버튼"만 영어 음역(나머지는 빨간 룬·빨간 막대사탕) | 빨간 버튼 |
+
+### 95.4 말투가 섞여 있음 (사용자 결정 필요)
+
+지금 같은 종류의 문구가 세 가지 말투로 섞여 있다.
+
+| 종류 | 합니다체 | 해요체 | 반말(~다) |
+|---|---|---|---|
+| 모두에게 뜨는 사건 알림 | 스파이가 잡혔습니다 · 탈출구가 열렸습니다! · 마녀가 다가오고 있습니다… · 상자가 다시 채워졌습니다 | — | 건물 하나가 가동됐다! · 탈출구 두 곳이 열렸다! · 무지개 상자가 나타났다! · 모든 AI가 사라졌다! · 사이렌! 건물이 철창에 갇혔다 |
+| 나에게 하는 안내·거절 | 맞지 않는 재료입니다 · 마이크가 없습니다 · 녹음된 목소리가 없습니다 · 참가 가능한 방이 없습니다. | 이 건물에는 이미 함정이 있어요 · 던지기가 취소됐어요 · 가마솥 안에 들어가야 신청돼요 | 마차를 세울 빈 곳이 없다 · 대포를 세울 빈 곳이 없다 · 껌에 붙었다! 느려집니다(한 줄 안에서도 섞임) |
+| 확인 창 질문 | 로비로 나가시겠습니까? · 게임을 종료하시겠습니까? · 모든 키를 기본값으로 되돌리시겠습니까? | {0}님을 강퇴할까요? | — |
+
+- **제안(추천)**:
+  - 모두에게 뜨는 사건 알림 → **반말 "~했다!"** (짧고 게임다운 느낌, 지금 가장 많이 쓰는 말투)
+  - 나에게 하는 안내·거절 → **해요체 "~해요"** (부드럽고, 최근에 넣은 문구들이 이미 이 말투)
+  - 확인 창 질문 → **"~할까요?"**
+- 정해지면 해당 문구를 모두 그 말투로 바꾼 표를 만들어 보여 드린 뒤 적용한다.
+
+### 95.5 바꾸지 않는 것
+- 아이템 이름("기어", "스턴건", "초콜릿 원유" 등)은 뜻이 통하고 취향 문제라 그대로 둔다.
+- "당신은 스파이입니다!", "관전 중: {0} (Space: 다음 · 우클릭 드래그: 시점 회전)" 같은 안내는 자연스러워서 그대로 둔다.
+
+### 95.6 시험 추가 (§92에 더함)
+- 맞춤법 표(§95.1)의 틀린 글자("부숴짐", "아니오", "초뒤에", "진행중", "명 까지", "부착 시킬")가 플레이어용 문구 어디에도 없다.
+- 말줄임표 "..."가 플레이어용 문구에 없다.
+
+## 96. 진행 기록 (2026-11-28)
+
+- 사용자 답: 말투 규칙 추천대로 · "국가" → "지역" · "거대 괴물" 그대로 · 채팅 24 · 키 이름 두 줄 그 자리에서 고침 — 모두 "응".
+
+| 단계 | 상태 | 내용 |
+|---|---|---|
+| T0 | ✅ | 백업 `Temp/r1127_backup/part11/`(장면 2, 프리팹 6, 에셋 4, 코드 2) |
+| T1 | ✅ | '술래' 통일 — 대기실 발표 3, 가마솥 2, 참가자 목록 1, 결과 화면 2, 키 이름 6(프리팹 4 + 맵 공용 프리팹 덮어쓰기 2 + 코드 2) |
+| T2 | ✅ | '분신' 통일 2 |
+| T3 | ✅ | 입장 "{0}님이 들어왔습니다"(초록) · 퇴장 "{0}님이 나갔습니다"(`#ff6666`) · 채팅 글자 36 → 24 (대기실 장면 + 맵 공용 프리팹, 맵 5곳 모두 이어받음 확인) |
+| T4 | ✅ | `SkillHud` — 쿠키·스파이는 회피 칸 하나(`SurvivorSlots = 1`). 술래가 되면 다시 5칸. 예전 줄 주석 |
+| T5 | ✅ | §95 맞춤법·번역투·용어·말투 전체 적용, 에셋에 없던 코드 기본값 3개(녹음기 안내 2, 커서 안내 1)는 에셋에 저장. 기존 시험 `Request109Tests`·`Request110Tests` 기대 문장 갱신(예전 줄 주석) |
+| T6 | ✅ | 아래 |
+| T7 | ✅ | 이 기록 |
+
+### 바꾼 방법
+- 에디터 안에서 `SerializedObject`로 **글자 값이 정확히 같은 것만** 바꿨다(77개 규칙, 92곳). 장면은 열어서 바꾸고 저장, 프리팹은 `LoadPrefabContents` → `SaveAsPrefabAsset`. 시험 오브젝트는 넣지 않았다.
+- 바뀐 목록 전체: `Temp/p11_changes.txt`.
+- 말투 규칙(§95.4): 모두에게 뜨는 알림 "~했다!", 나에게 하는 안내·거절 "~해요", 확인 창 "~할까요?".
+  - 예: "스파이가 잡혔다!" · "탈출구가 열렸다!" · "마녀가 다가오고 있다…" / "맞지 않는 재료예요" · "마이크가 없어요" · "마차를 세울 빈 곳이 없어요" · "껌에 붙었어요! 느려져요" / "로비로 나갈까요?" · "게임을 종료할까요?" · "모든 키를 기본값으로 되돌릴까요?"
+  - 6부 G10 문구도 규칙대로: "술래가 나갔습니다. {0}초뒤에 대기실로 돌아갑니다." → "술래가 나갔다! {0}초 뒤에 대기실로 돌아간다."
+- 코드 기본값(`EscapeTextsSO.cs`·`GameManager.cs`)의 예전 문구는 바꾸지 않았다(코드 안 한글을 늘리지 않음 — 에셋 값이 쓰인다).
+
+### 검증
+- **컴파일** 오류·경고 0(시험 파일의 TMP 참조 오류 1회 → 직렬화 값으로 읽게 고침).
+- **EditMode**: 새 `Request1127Part11Tests` 5개 + `Request109Tests`·`Request110Tests` = 46/46 통과. `EscapeTests`·`Request1127Part10Tests` 함께 돌림 — 실패는 원래 있던 `EscapeTests.Settings_AssetMatchesReform`(최소 인원 4 vs 2) 하나.
+  - 새 시험: ① 플레이어용 문구 어디에도 '괴물' 없음("거대 괴물" 제외) ② 한글에 붙은 'AI' 없음 ③ 틀린 글자·"..." 없음 ④ 입장·퇴장 문구 한국어 + 채팅 24 ⑤ 캐릭터 이름 띄어쓰기. 시험 코드 안 한글은 모두 `\u` 표기.
+- **Play Mode (Photon 오프라인)**
+  - 대기실: 채팅 "#1님이 들어왔습니다"(24 크기), 알림 "미리 녹음한 목소리를 분신에게 붙일 수 있어요.", 캐릭터 버튼 "몽블랑 백작"·"에이드 공주".
+  - 맵 쿠키: 스킬 칸 1개 [회피], 참가자 목록 [방장 쿠키].
+  - 맵 술래: 스킬 칸 5개 [돌진·사이렌 함정·수색 폭탄·순간이동·바주카포], 참가자 목록 [방장 술래].
+  - 첫 로비: [지역] 두 곳, 입력 칸 "방 이름을 입력하세요…". 설정 > 조작키 > 술래 탭: 술래: 돌진 / 사이렌 함정 / 수색 폭탄 / 잡기 / 순간이동 지도 / 바주카 조준.
+  - Console 오류·경고 0. 에디터 NetMode는 사용자가 정한 `photon` 그대로.
+- **남은 것(2·3단계 범위)**: 채팅 입장 문구가 작아졌지만 녹음 안내 글자와 여전히 겹친다(위치 문제). 캐릭터 버튼이 좁아 "몽블랑 백 / 작"처럼 여전히 줄이 바뀐다(버튼 폭 문제). 첫 로비의 "지역" 두 곳(방 만들기용·목록 보기용)은 이름이 같다.
+
+
+---
+
+# 12부 — UI 점검 2·3단계: 겹침과 배치 고치기 (2026-11-28)
+
+## 97. 범위
+
+- 2단계(겹침): O1 대기실 알림 줄 · O2 녹음 안내 · O3 채팅 칸 · O4 술래 폭탄 글자 중복 · O5 마녀 장면 중 HUD.
+- 3단계(배치): L1 캐릭터 버튼 · L2 첫 로비 "지역" 두 곳 · L3 빈 방 안내 · L4 결과 화면 · L5 설정 조작키 목록 · L6 녹음기 글꼴.
+- 4단계(디자인 통일 — 나무 틀 모양)는 이번 범위가 아니다.
+
+## 98. 코드 추적 (실제 코드·실측)
+
+| 번호 | 지금 | 원인 |
+|---|---|---|
+| O1 | 대기실 알림 "미리 녹음한 목소리를…"(폭 1100)가 캐릭터 버튼(위 −10~−120)과 오른쪽 대기실 창(화면 x 1300~1900)을 가림 | `LobbyRecorder.cs:417`이 `HudNoticeBoard.Create(canvas)`를 그대로 불러 **맵과 같은 자리**(위 −100, 가운데, 폭 1100)에 줄을 만든다(`HudNoticeBoard.cs:10~22` 상수) |
+| O2 | 녹음 안내 "왼쪽 클릭을 누르고 있으면 녹음"(왼쪽 아래 24, 88)이 채팅 칸(화면 y 90부터) 안쪽 아래와 겹침 | `VoiceRecorderPanel.cs:54` 자리 고정 |
+| O3 | 채팅 칸(`PanelLogMsg`, 530×190)이 화면에서는 795×285 — 아이템 칸 왼쪽 끝(화면 x 773)을 넘음. 메시지가 없어도 회색 상자가 늘 보임 | 채팅 캔버스 배율이 HUD와 달라 1.5배로 그려진다. 크기는 `GameLobbyScene`·`GameSceneCore.prefab`에 저장 |
+| O4 | 술래 화면 아래 "폭탄 3/3"이 스킬 칸 "사이렌 함정 3/3"과 같은 정보 | `EscapeHud.cs` `bombText`·`RefreshBombs` (스킬 칸이 생기기 전에 넣은 표시) |
+| O5 | 마녀 등장 장면 동안 아이템 칸·재료 목록·스킬 칸이 장면 위에 남음 | `EscapeHud.Update`는 결과 화면일 때만 숨긴다. 장면 중 신호 `PlayerInput.CutsceneActive`가 이미 있다 |
+| L1 | 캐릭터 버튼 100×100, 글자 24 → "마카롱 할 / 아버지", "몽블랑 백 / 작" | 버튼이 이름보다 좁다(`GameLobbyScene` `SkinSelectPanel` 560 폭, 가로 배치) |
+| L2 | 첫 로비 "지역" 두 곳(방 만들기 줄 · 목록 보기 줄) 이름이 같음 | `LobbyPanel.prefab` `Row_Region`·`Row_ViewRegion` 이름표 |
+| L3 | 방 목록이 비어도 아무 글자 없음 | `LobbyController.RefreshRoomListView`(269줄)에 빈 상태 처리 없음 |
+| L4 | 결과 화면: 승패 제목 없음, "0 / 1"이 무엇인지 설명 없음, 줄 글자 18(300×30 줄) | `ResultScreenController`(`Present`·`PresentEscape`)·`PlayerResultRow.prefab` |
+| L5 | 설정 > 조작키 목록 마지막 줄이 반쯤 잘리고 스크롤 막대가 없음 | `SettingsMenu.prefab` `ControlsPage/Scroll`의 `verticalScrollbar` 없음 |
+| L6 | 대기실 녹음기 글자("들어보기", 녹음 안내)만 Unity 기본 글꼴(Arial 계열) | `VoiceRecorderPanel.NewText`가 `UnityEngine.UI.Text` + `LegacyRuntime.ttf` |
+
+- **바꾸지 않는 것**: 술래도 아이템을 주울 수 있어서(`EscapeAuthority.CanPickUp`에 술래 제한 없음) 술래의 아이템 칸은 그대로 둔다.
+
+## 99. 설계 — 객체지향 4특성 · 스위치 고려
+
+| 특성 | 적용 |
+|---|---|
+| 캡슐화 | 알림판 줄 자리는 `NoticeBoardLayout`(값 묶음) 안에만. 채팅 칸 사라짐 시간 계산은 `ChatActivity`(순수 클래스) 안에만. 결과 제목 고르기는 `ResultHeadline` 안에만 |
+| 추상화 | 알림판은 "어느 화면인지"를 모르고 `NoticeBoardLayout`만 받는다. 장면 중 숨김은 `HudCutsceneHider`가 "숨길 것 / 남길 것"만 안다 |
+| 상속 | `ChatIdleFade`·`HudCutsceneHider`는 `MonoBehaviour`, `NoticeBoardLayout`은 불변 값(readonly struct) |
+| 다형성 | `NoticeBoardLayout.Map` / `NoticeBoardLayout.Lobby` 두 배치를 같은 `Create`에 넘긴다. 결과 제목은 `ResultHeadline.For(...)`가 판 결과마다 종류를 고른다 |
+
+- **스위치(Photon ↔ Steam)**: 모두 내 화면 표시만 바꾼다. 네트워크 키·메시지는 그대로이고, 결과 제목도 이미 동기화된 `GameResult`·탈출 상태만 읽는다.
+- **최적화**
+  - 채팅 칸 사라짐은 `CanvasGroup.alpha` 하나만 바꾸고, 변화가 끝나면 매 프레임 작업이 없다.
+  - 장면 중 숨김은 신호가 바뀔 때만 값을 쓴다.
+  - 결과 제목은 결과가 나올 때 한 번만 정한다.
+- **문구**는 코드가 아니라 프리팹·장면 값에 둔다(코드 한글 금지). 코드 기본값은 영어로 둔다.
+
+## 100. 코드 스니펫
+
+### 100.1 O1 — `UI/Notices/NoticeBoardLayout.cs` (새) + `HudNoticeBoard`
+```csharp
+// Where the top-centre notice lanes sit (1920x1080 reference, top-anchored). Map = the old constants.
+public readonly struct NoticeBoardLayout
+{
+    public readonly float TimerTop, ToastTop, WarningTop, Width, OffsetX;
+    public NoticeBoardLayout(float timerTop, float toastTop, float warningTop, float width, float offsetX)
+    { TimerTop = timerTop; ToastTop = toastTop; WarningTop = warningTop; Width = width; OffsetX = offsetX; }
+
+    public static readonly NoticeBoardLayout Map = new NoticeBoardLayout(-30f, -100f, -310f, 1100f, 0f);
+    // Waiting room: character buttons occupy the top (-10..-120) and the room panel the right side (x >= 1300):
+    // notices go below the buttons and a little to the left so they stay clear of both.
+    public static readonly NoticeBoardLayout Lobby = new NoticeBoardLayout(-140f, -140f, -360f, 860f, -170f);
+}
+
+// HudNoticeBoard
+// public static HudNoticeBoard Create(Transform hudCanvas)
+public static HudNoticeBoard Create(Transform hudCanvas) => Create(hudCanvas, NoticeBoardLayout.Map);
+public static HudNoticeBoard Create(Transform hudCanvas, NoticeBoardLayout layout)
+{
+    var board = hudCanvas.gameObject.AddComponent<HudNoticeBoard>();
+    board.lanes[NoticeLaneKind.Timer] = new ValueLane(Lane(hudCanvas, "TimerLane", layout, layout.TimerTop, 60f), 400f, 44f, new Color(1f, 0.25f, 0.25f));
+    board.lanes[NoticeLaneKind.Toast] = new StackLane(Lane(hudCanvas, "ToastLane", layout, layout.ToastTop, StackLane.RowStep * StackLane.Rows), layout.Width);
+    board.lanes[NoticeLaneKind.Warning] = new StickyLane(Lane(hudCanvas, "WarningLane", layout, layout.WarningTop, 60f), Mathf.Min(900f, layout.Width), new Color(1f, 0.86f, 0.2f));
+    Current = board;
+    return board;
+}
+
+// LobbyRecorder.cs:417
+// HudNoticeBoard board = ... HudNoticeBoard.Create(canvas.transform) : null;
+HudNoticeBoard board = HudNoticeBoard.Current != null ? HudNoticeBoard.Current : canvas != null ? HudNoticeBoard.Create(canvas.transform, NoticeBoardLayout.Lobby) : null;
+```
+
+### 100.2 O2 — 녹음 안내를 "들어보기" 버튼 오른쪽으로 (`VoiceRecorderPanel.cs:54`)
+```csharp
+// hintLabel = NewText("RecordHint", new Vector2(0f, 0f), new Vector2(24f, 88f), new Vector2(560f, 36f), 22, TextAnchor.MiddleLeft);
+hintLabel = NewText("RecordHint", Vector2.zero, new Vector2(210f, 34f), new Vector2(560f, 36f), 22, TextAlignmentOptions.MidlineLeft); // beside the Listen button, below the chat box
+```
+
+### 100.3 O3 — 채팅 칸 폭 530 → 420(화면 630) + 쉬면 사라짐
+```csharp
+// Chat/ChatActivity.cs (pure): fully shown for HoldSeconds after the last activity, then fades over FadeSeconds.
+public sealed class ChatActivity
+{
+    public const float HoldSeconds = 10f, FadeSeconds = 1.5f;
+    private float lastActive = float.NegativeInfinity;
+    public void Touch(float now) => lastActive = now;
+    public float AlphaAt(float now, bool typing) =>
+        typing ? 1f : 1f - Mathf.Clamp01((now - lastActive - HoldSeconds) / FadeSeconds);
+}
+
+// Chat/ChatIdleFade.cs — on PanelLogMsg (CanvasGroup on the panel). GameManager calls Touch when a line is added.
+public sealed class ChatIdleFade : MonoBehaviour
+{
+    [SerializeField] private TMP_InputField input;
+    private readonly ChatActivity activity = new ChatActivity();
+    private CanvasGroup group;
+    public static ChatIdleFade Current { get; private set; }
+    private void Awake() { group = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>(); group.blocksRaycasts = false; Current = this; activity.Touch(Time.unscaledTime); }
+    public void Touch() => activity.Touch(Time.unscaledTime);
+    private void Update()
+    {
+        float a = activity.AlphaAt(Time.unscaledTime, input != null && input.isFocused);
+        if (!Mathf.Approximately(group.alpha, a)) group.alpha = a;
+    }
+}
+// GameManager.LogMsg → after txtLogMsg.text = ...;  ChatIdleFade.Current?.Touch();
+```
+- 채팅을 치려고 키를 눌러 입력 칸이 켜지면 바로 다시 보인다(`isFocused`).
+- 폭: `GameLobbyScene`·`GameSceneCore.prefab`의 `PanelLogMsg` 530 → 420. 녹음 상태 글자(화면 x 660부터)와도 떨어진다.
+
+### 100.4 O4 — 술래 폭탄 글자 끄기 (`EscapeHud.cs`)
+```csharp
+// RefreshBombs();   // Request1127 12부 O4: 스킬 칸 "사이렌 함정 3/3"과 같은 정보 — 아래 표시는 쓰지 않는다
+if (bombText.gameObject.activeSelf) bombText.gameObject.SetActive(false);
+```
+
+### 100.5 O5 — 마녀 장면 중 HUD 숨김 (`Escape/HudCutsceneHider.cs`, 새)
+```csharp
+// While a cutscene plays (PlayerInput.CutsceneActive) the HUD fades out except the notice lanes (they carry the story).
+public sealed class HudCutsceneHider : MonoBehaviour
+{
+    private const float FadeSpeed = 4f;
+    private CanvasGroup group;
+    private bool lastCutscene;
+    public void Init(params RectTransform[] keep)
+    {
+        group = gameObject.GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+        foreach (RectTransform k in keep) if (k != null) (k.GetComponent<CanvasGroup>() ?? k.gameObject.AddComponent<CanvasGroup>()).ignoreParentGroups = true;
+    }
+    private void Update()
+    {
+        float target = PlayerInput.CutsceneActive ? 0f : 1f;
+        if (Mathf.Approximately(group.alpha, target)) return;
+        group.alpha = Mathf.MoveTowards(group.alpha, target, FadeSpeed * Time.unscaledDeltaTime);
+    }
+}
+// EscapeHud.Create: go.AddComponent<HudCutsceneHider>().Init(board.LaneRoots());   // TimerLane · ToastLane · WarningLane
+```
+
+### 100.6 L1 — 캐릭터 버튼 (`GameLobbyScene` 값)
+- 버튼 100×100 → **150×80**, 이름 글자 24 → **22**, 줄바꿈은 띄어쓰기에서만(이름이 두 단어면 두 줄로 깔끔하게).
+- `SkinSelectPanel` 폭 560 → **810**(5칸 × 150 + 사이 4 × 10 + 여백). 위 자리(−65)는 그대로.
+
+### 100.7 L2 — 첫 로비 이름표 (`LobbyPanel.prefab`)
+- 방 만들기 줄 `Row_Region`: "지역" 그대로. 목록 보기 줄 `Row_ViewRegion`: "지역" → **"목록 지역"** (§104 Q1).
+
+### 100.8 L3 — 빈 방 안내 (`LobbyController`)
+```csharp
+[SerializeField] private TMP_Text emptyListText; // "열린 방이 없어요. 방을 만들어 보세요!" (프리팹 값)
+
+private void RefreshRoomListView()
+{
+    ... // 예전 그대로
+    if (emptyListText != null && emptyListText.gameObject.activeSelf != (roomListItems.Count == 0))
+        emptyListText.gameObject.SetActive(roomListItems.Count == 0);
+}
+```
+- `LobbyPanel.prefab`의 방 목록 `Viewport` 가운데에 글자(26, 흐린 색)를 하나 만들어 연결한다. `ClearRoomListView` 뒤에도 같은 처리.
+
+### 100.9 L4 — 결과 화면 (`Monster/ResultHeadline.cs` 새 + `ResultScreenController` + 프리팹)
+```csharp
+public enum ResultHeadlineKind : byte { CookiesWin, MonsterWins, CookiesEscaped }
+
+// Which headline a finished round gets (pure — EditMode tests).
+public static class ResultHeadline
+{
+    public static ResultHeadlineKind For(GameResult result, bool monsterWinsEscape, int escapedCookies)
+    {
+        if (result == GameResult.EscapeEnded) return monsterWinsEscape || escapedCookies == 0 ? ResultHeadlineKind.MonsterWins : ResultHeadlineKind.CookiesEscaped;
+        return result == GameResult.MonsterWins ? ResultHeadlineKind.MonsterWins : ResultHeadlineKind.CookiesWin;
+    }
+}
+
+// ResultScreenController (new serialized fields; text values live in the prefab)
+[SerializeField] private TMP_Text headlineText;
+[SerializeField] private string cookiesWinText = "Cookies win!";
+[SerializeField] private string monsterWinsText = "The seeker wins!";
+[SerializeField] private string cookiesEscapedFormat = "{0} cookie(s) escaped!";
+[SerializeField] private string remainingFormat = "Cookies left {0} / {1}";
+[SerializeField] private string escapedCountFormat = "Escaped {0} / {1}";
+
+private void SetHeadline(ResultHeadlineKind kind, int escaped)
+{
+    if (headlineText == null) return;
+    headlineText.text = kind == ResultHeadlineKind.CookiesWin ? cookiesWinText
+        : kind == ResultHeadlineKind.MonsterWins ? monsterWinsText : string.Format(cookiesEscapedFormat, escaped);
+}
+// Present():        remainingCountText.text = string.Format(remainingFormat, aliveCount, cookieCount); SetHeadline(ResultHeadline.For(result, false, 0), 0);
+// PresentEscape():  remainingCountText.text = string.Format(escapedCountFormat, escapedCookies, cookieCount); SetHeadline(ResultHeadline.For(GameResult.EscapeEnded, monsterWins, escapedCookies), escapedCookies);
+```
+- 프리팹 값(한국어): 제목 "쿠키 승리!" / "술래 승리!" / "쿠키 {0}명 탈출!", 숫자 "남은 쿠키 {0} / {1}" / "탈출한 쿠키 {0} / {1}".
+- `GameSceneCore.prefab` `ResultScreen`에 제목 글자(위 0.8~0.92, 64 굵게, 흰색 + 그림자)를 만든다.
+- `PlayerResultRow.prefab`: 줄 300×30 → **640×44**, 이름 360 / 상태 280, 글자 18 → **26**.
+
+### 100.10 L5 — 설정 조작키 목록 스크롤 막대 (`SettingsMenu.prefab`)
+- `ControlsPage/Scroll`에 세로 스크롤 막대를 만들어 연결한다(`verticalScrollbarVisibility = AutoHideAndExpandViewport`). 막대 색은 지금 설정 창 색(흰 버튼·노란 탭)에 맞춘다.
+- 줄 높이 54 + 사이 6 = 60. 보이는 높이를 60의 배수로 맞춰 마지막 줄이 반쯤 잘리지 않게 한다.
+
+### 100.11 L6 — 녹음기 글자 글꼴 (`VoiceRecorderPanel.cs`)
+- `UnityEngine.UI.Text` + `LegacyRuntime.ttf` → `TextMeshProUGUI` + 게임 기본 글꼴(`TMP_Settings.defaultFontAsset`, 다른 화면과 같은 한글 글꼴).
+- 외곽선은 TMP 외곽선(0.2)으로 같은 느낌을 낸다. 예전 줄은 주석으로 남긴다.
+
+## 101. 단계
+
+| 단계 | 내용 |
+|---|---|
+| U0 ✅ | 백업 `Temp/r1127_backup/part12/` |
+| U1 ✅ | O1 알림판 배치 |
+| U2 ✅ | O2 녹음 안내 자리 + L6 녹음기 글꼴 |
+| U3 ✅ | O3 채팅 칸 폭 + 쉬면 사라짐 |
+| U4 ✅ | O4 술래 폭탄 글자 + O5 장면 중 HUD 숨김 |
+| U5 ✅ | L1 캐릭터 버튼 + L2 이름표 + L3 빈 방 안내 |
+| U6 ✅ | L4 결과 화면 |
+| U7 ✅ | L5 설정 스크롤 막대 |
+| U8 ✅ | 컴파일·Console, EditMode, Play Mode(사진 + 겹침 자동 검사) |
+| U9 ✅ | 진행 기록 |
+
+## 102. 시험
+
+### EditMode — `Request1127Part12Tests.cs` (새)
+1. `NoticeBoardLayout.Lobby` 알림 줄이 캐릭터 버튼 영역(위 −120까지)과 대기실 창(x ≥ 1300)에 닿지 않는다. `Map`은 예전 값 그대로(맵 화면 변화 없음).
+2. `ChatActivity`: 10초 동안 1, 11.5초 뒤 0, 입력 중이면 늘 1, 새 메시지가 오면 다시 1.
+3. `ResultHeadline.For`: 쿠키 승 / 술래 승 / 탈출 판 0명(술래 승) / 탈출 판 n명(쿠키 탈출).
+4. 프리팹 값: 결과 제목 문구 3개·숫자 문구 2개가 한국어이고 `{0}`가 있다. 결과 줄 글자 26. 캐릭터 버튼 150×80. 설정 목록에 스크롤 막대가 연결됨. 빈 방 안내 글자가 연결됨.
+
+### Play Mode (Photon 오프라인, 1920×1080)
+- 대기실: 사진 + 겹침 자동 검사에서 알림 줄 × 캐릭터 버튼 / 대기실 창, 채팅 × 녹음 안내 겹침이 **없어짐**. 캐릭터 이름 한 단어도 중간에서 안 끊김. 채팅 칸이 10초 뒤 사라지고 새 메시지에 다시 보임.
+- 맵: 채팅 × 아이템 칸 겹침 없음. 술래 화면 "폭탄 3/3" 없음. 마녀 장면 동안 아이템 칸·스킬 칸이 숨고 알림은 보임, 끝나면 돌아옴.
+- 첫 로비: "목록 지역", 방이 없을 때 안내 글자. 설정 > 조작키 스크롤 막대.
+- 결과 화면: 제목·숫자 설명·큰 줄 글자 사진.
+- Console 오류·경고 없음.
+
+## 103. 위험과 대처
+
+| 위험 | 대처 |
+|---|---|
+| 알림판을 쓰는 다른 곳(맵)의 자리가 바뀜 | 맵은 `NoticeBoardLayout.Map`(예전 상수 그대로) — 시험으로 확인 |
+| 채팅이 사라져 메시지를 놓침 | 새 메시지가 오면 10초 동안 다시 보이고, 입력 중에는 늘 보인다 |
+| 장면 중 숨김이 끝나지 않음 | `CutsceneActive`가 꺼지면 바로 돌아온다. 결과 화면 숨김은 예전 규칙 그대로 |
+| 장면·프리팹 값 수정 | 에디터 기능으로 값만 바꾸고 백업한다. Play 중에는 하지 않는다 |
+
+## 104. 확인 질문
+
+- **Q1.** 첫 로비 아래쪽(방 목록 보기) 이름표를 **"목록 지역"**으로 할까요?
+- **Q2.** 채팅 칸은 **10초 동안 아무 일 없으면 서서히 사라지고**, 새 메시지가 오거나 채팅 키를 누르면 다시 보이게 할까요? (아니면 회색 상자만 숨기고 글자는 늘 보이게)
+- **Q3.** 결과 화면 제목 **"쿠키 승리!" / "술래 승리!" / "쿠키 {0}명 탈출!"**, 숫자 설명 **"남은 쿠키 {0} / {1}" / "탈출한 쿠키 {0} / {1}"** 괜찮을까요?
+- **Q4.** 마녀 등장 장면 동안 **알림 줄만 남기고 나머지 HUD를 숨기는 것** 괜찮을까요?
+
+## 105. 상태
+- 계획 작성 완료 → §106 답변 반영, **✅ 구현·검증 완료** (§107).
+
+## 106. 사용자 답변 반영 (2026-11-28) — 승인
+
+- **Q1** 권장안대로: 아래쪽 이름표 "목록 지역".
+- **Q2** **회색 상자만 숨기고 글자는 늘 보인다.** → `ChatIdleFade`는 채팅 칸의 바탕(`Image`)과 스크롤 막대만 흐리게 하고, 글자(`txtLogMsg`)는 그대로 둔다. 바탕 그룹에만 `CanvasGroup`을 두고, 글자 쪽은 `ignoreParentGroups`로 빠진다.
+- **Q3** **승리 조건이 이제 없으므로 승패 제목("쿠키 승리!"·"술래 승리!")은 넣지 않는다.** 그 밖은 권장안대로:
+  - 탈출 판 결과 제목 **"쿠키 {0}명 탈출!"**(0명이어도 같은 모양).
+  - 숫자 설명 "탈출한 쿠키 {0} / {1}"(탈출 판) · "남은 쿠키 {0} / {1}"(예전 판 결과 경로).
+  - 줄 글자 26.
+  - `ResultHeadlineKind`의 승패 항목을 없애고 `ResultHeadline.TextFor(result, escaped, format)` — 탈출 판만 제목, 그 밖은 제목을 숨긴다.
+- **Q4** 응: 마녀 장면 동안 알림 줄만 남기고 HUD를 숨긴다.
+- 대기실 알림판 배치: 대기실은 알림(Toast) 줄만 쓰므로(`HudBoardAlertOutput`) `Lobby = (timer −380, toast −140, warning −440, 폭 860, 가로 −170)`.
+
+## 107. 진행 기록 (2026-11-28)
+
+| 단계 | 상태 | 내용 |
+|---|---|---|
+| U0 | ✅ | 백업 `Temp/r1127_backup/part12/`(코드 7, 장면 1, 프리팹 4) |
+| U1 | ✅ | O1 `NoticeBoardLayout`(새, Map = 예전 상수 · Lobby) + `HudNoticeBoard.Create(parent, layout)`, `LobbyRecorder`가 Lobby 배치 사용 |
+| U2 | ✅ | O2 녹음 안내를 "들어보기" 오른쪽(210, 34)으로 · L6 녹음기 글자 3개를 TMP(게임 글꼴 + 외곽선)로 |
+| U3 | ✅ | O3 채팅 칸 530 → 420(화면 795 → 630, 대기실·맵 공용 프리팹) · `ChatActivity`(새, 순수) + `ChatIdleFade`(새) — 10초 쉬면 1.5초 동안 회색 바탕·스크롤 막대만 흐려지고 글자는 그대로, 새 줄·입력 중이면 다시 보임 |
+| U4 | ✅ | O4 술래 "폭탄 n/n" 글자 끔(스킬 칸에 같은 정보) · O5 `HudCutsceneHider`(새) — 장면 중 HUD 흐림, 알림 줄 3개는 `ignoreParentGroups`로 남김 |
+| U5 | ✅ | L1 캐릭터 버튼 144×80, 묶음 760 폭 · 가운데에서 왼쪽 60(오른쪽 대기실 창과 겹치지 않게), 이름 한 줄 + 자동 크기 16~22 · L2 "목록 지역"(자동 크기 12~19) · L3 빈 방 안내 `emptyListText` |
+| U6 | ✅ | L4 `ResultHeadline`(새, 순수) — 탈출 판만 제목 "쿠키 {0}명 탈출!", 승패 제목 없음 · 숫자 "탈출한 쿠키 {0} / {1}" / "남은 쿠키 {0} / {1}" · 결과 줄 600×44, 가운데 모음(이름 오른쪽 정렬 300 + 상태 왼쪽 정렬 260), 글자 26(상태 글자의 자동 축소 끔) |
+| U7 | ✅ | L5 설정 > 조작키 목록 오른쪽 스크롤 막대(노란 손잡이), 목록 폭은 막대만큼 줄임 |
+| U8 | ✅ | 아래 |
+| U9 | ✅ | 이 기록 |
+
+### 계획과 다른 점
+- **캐릭터 버튼**: 계획의 150×80·810 폭은 오른쪽 대기실 창(x 1300부터)과 65만큼 새로 겹쳐서 144×80·760 폭 + 왼쪽 60으로 바꿨다(x 520~1280).
+- **이름 줄바꿈**: 게임 글꼴은 한글을 글자마다 끊어서("마카롱 할아버 / 지") 줄바꿈 대신 한 줄 + 자동 크기(16~22)로 했다.
+- **녹음기 글자 오류**: TMP 글자는 처음 값이 null이라 `statusLabel.text.Length`에서 NullReferenceException이 났다(Play Mode에서 찾음) → 빈 글자로 시작 + `IsNullOrEmpty` 검사.
+- **채팅 흐림 방식**: 그룹(CanvasGroup) 대신 바탕 그림 색만 바꾼다(안쪽 가림 Mask가 같이 사라지지 않게). 사용자 결정대로 글자는 늘 보인다.
+- **결과 줄**: 가로 배치가 칸을 양 끝으로 벌려(`childForceExpandWidth`) 가운데로 모았다.
+- 목록 높이를 줄 높이 배수로 맞추는 것은 하지 않았다 — 스크롤 막대로 더 있다는 것이 보인다.
+
+### 검증
+- **컴파일** 오류·경고 0.
+- **EditMode**: `Request1127Part12Tests` 5개(알림 자리 · 채팅 흐림 시간 · 장면 숨김 · 결과 제목 · 프리팹 값) + 11부·10부·녹음기 문구 시험 = 73/73 통과. 전체 시험: 아래 §107.1.
+- **Play Mode (Photon 오프라인, 1920×1080)** — 겹침 자동 검사:
+  - 대기실: **겹침 0**(예전 4 — 알림 × 캐릭터 버튼, 알림 × 대기실 창, 채팅 × 녹음 안내, 채팅 × 녹음 상태). 캐릭터 이름 5개 모두 한 줄. 6초 바탕 0.43 → 17초 0(글자 그대로 1). 녹음 안내 TMP.
+  - 맵(쿠키): **겹침 0**(예전 채팅 × 아이템 칸). 마녀 장면 중 HUD 0, 알림 줄 남음, 끝나면 1로 돌아옴.
+  - 맵(술래): 아래 "폭탄 3/3" 없음, 스킬 칸 "사이렌 함정 3/3" 그대로.
+  - 결과 화면: 제목 "쿠키 0명 탈출!", "탈출한 쿠키 0 / 1", 줄 "(쿠키) 탈출 실패" 가운데, 겹침 0.
+  - 첫 로비: 빈 방 안내 보임, "목록 지역"(15.9 크기, 넘침 없음). 설정 > 조작키 스크롤 막대 보임.
+  - Console 오류·경고 0(위 null 오류 고친 뒤). 에디터 NetMode는 사용자가 정한 `photon` 그대로.
+- **남은 것(4단계 범위)**: 설정 창·메뉴 창·대기실 화면의 디자인 통일(나무 틀), 첫 로비 아래 줄이 좁아 "목록 지역" 글자가 작다(15.9).
+
+### 107.1 전체 시험 (EditMode, 80개 시험 클래스를 묶음으로 나눠 실행)
+- 한 번에 다 돌리면 시작 단계에서 시간 초과가 나서 묶음으로 나눴다. `Request103Tests`는 따로 19/19 통과.
+- 실패는 원래부터 있던 3개뿐: `EscapeTests.Settings_AssetMatchesReform`(최소 인원 4 vs 2), `Request1107Tests`(거대 괴물 30%), `Request1122Tests`(음악 길이).
+- 실행 중 한 번 "Play Mode 중에는 시험을 시작할 수 없음"이 나왔다 — 사용자가 그동안 Play를 한 것으로 보여 기다렸다가 다시 돌렸다.
+
+## 108. 추가 — 채팅 칸 마우스 휠 빠르기 (2026-11-28) — ✅
+
+- **요청**: 채팅 칸을 휠로 올리는 속도가 너무 느리다 → 첫 로비 방 목록과 같은 빠르기로.
+- **원인**: 첫 로비 방 목록은 `UiScrollTuning.RoomList = 30`을 `ScrollSensitivityApplier`로 넣는데(§109 S1), 채팅 칸(`PanelLogMsg`의 ScrollRect)은 기본값 **1**이었다.
+- **수정(같은 방식 재사용)**
+  - `Lobby/UiScrollTuning.cs`: `public const float Chat = RoomList;` (값 한 곳에서 관리, 로비 목록을 바꾸면 채팅도 같이)
+  - `GameManager.Awake`: 채팅 칸을 찾은 자리에서 `ScrollSensitivityApplier.Apply(scroll, new FixedScrollSpeed(UiScrollTuning.Chat))` — 대기실·맵 모두(같은 코드).
+- **검증**: 컴파일 0. 시험 `ChatScroll_SameSpeedAsLobbyRoomList` 추가, `Request1127Part12Tests`·`Part11Tests` 11/11. Play Mode(대기실, 채팅 40줄): 휠 한 칸에 **30px**(예전 1px) — 첫 로비 방 목록과 같다. Console 오류·경고 0.

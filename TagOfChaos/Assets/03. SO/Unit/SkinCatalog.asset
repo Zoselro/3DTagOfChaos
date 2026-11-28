@@ -28,7 +28,7 @@ MonoBehaviour:
     - {r: 0.98973656, g: 0.9862374, b: 0.9858065, a: 1}
     - {r: 0.72644025, g: 0.1909498, b: 0.40595102, a: 1}
     - {r: 0.99492663, g: 0.72203773, b: 0.7962046, a: 1}
-  - label: "\uBABD\uBE14\uB791\uBC31\uC791"
+  - label: "\uBABD\uBE14\uB791 \uBC31\uC791"
     material: {fileID: 2100000, guid: 16d98025bbf6c6a438ca8768fe4b2c8d, type: 2}
     modelPrefab: {fileID: 3321632212124277523, guid: 855398379b77eee4bb4a9f822d17a0cc, type: 3}
     crumbColors:
@@ -36,7 +36,7 @@ MonoBehaviour:
     - {r: 0.92786956, g: 0.61224675, b: 0.3233602, a: 1}
     - {r: 0.995028, g: 0.991033, b: 0.987129, a: 1}
     - {r: 0.98950493, g: 0.71792763, b: 0.4247874, a: 1}
-  - label: "\uC5D0\uC774\uB4DC\uACF5\uC8FC"
+  - label: "\uC5D0\uC774\uB4DC \uACF5\uC8FC"
     material: {fileID: 2100000, guid: 934725aa025398b41a83c67595887545, type: 2}
     modelPrefab: {fileID: 8851807616903767691, guid: 215af49f6f4556f45a2c7fba1c1ea77d, type: 3}
     crumbColors:

@@ -63,6 +63,7 @@ public class EscapeHud : MonoBehaviour
         instance.texts = EscapeTextsSO.Current;
         instance.Build();
         instance.board = HudNoticeBoard.Create(go.transform);   // §101.3 위 가운데 줄(타이머·알림 3줄·경고) — Build 뒤에 만들어 맨 위에 그린다
+        go.AddComponent<HudCutsceneHider>().Init(instance.board.LaneRoots); // Request1127 12부 O5: 마녀 장면 동안 알림 줄만 남기고 숨김
         instance.roleCard = RoleCardPresenter.Create(go.transform, SpyBadgePos); // §84 HUD 위(정렬 450) — 끝나면 SPY 배지가 켜진다
         owner.StateChanged += instance.RefreshRequirements;
         PlayerListHud.Create(); // Tab 참가자 목록(§59 PL) — 게임 맵에만 생긴다
@@ -236,7 +237,8 @@ public class EscapeHud : MonoBehaviour
         if (!Mathf.Approximately(hotbar.anchoredPosition.y, HotbarY)) hotbar.anchoredPosition = new Vector2(0f, HotbarY);
         if (!Mathf.Approximately(hotbarGroup.alpha, 1f)) hotbarGroup.alpha = 1f;
         if (Time.unscaledTime >= nextRequirementRefresh) { nextRequirementRefresh = Time.unscaledTime + RequirementRefreshSeconds; RefreshRequirements(); }
-        RefreshBombs();
+        // RefreshBombs();   // Request1127 12부 O4: 스킬 칸 "사이렌 함정 3/3"과 같은 정보라 아래 글자는 쓰지 않는다
+        if (bombText.gameObject.activeSelf) bombText.gameObject.SetActive(false);
 
         if (boundInventory != PlayerInventory.Local)
         {

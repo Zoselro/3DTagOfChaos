@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using TagOfChaos.Networking;
 
 // 채팅 전담(스폰은 PlayerSpawner, 퇴장은 RoomExitController로 분리됨). 외부에서 참조하는 곳이 없던 싱글톤
@@ -42,6 +43,13 @@ public class GameManager : MonoBehaviour, INetRpcTarget
         // 입력창 바깥을 클릭해 선택이 풀리면 채팅을 닫은 것으로 본다 — 예전에는 bEnter가 true로 남아 다음 Enter가 "닫기"로
         // 처리되고, 그동안 이동 잠금이 풀리지 않았다(research.md R5-1, Bug-fix-plan.md §41 ㊵). 쓰던 글은 지우지 않는다.
         if (InputFdChat != null) InputFdChat.onDeselect.AddListener(_ => { if (bEnter) CloseChat(send: false); });
+        // Request1127 12부 O3: 쉬는 동안 채팅 칸의 회색 바탕만 숨긴다(글자는 늘 보임)
+        if (txtLogMsg != null)
+        {
+            ScrollRect scroll = txtLogMsg.GetComponentInParent<ScrollRect>(true);
+            ScrollSensitivityApplier.Apply(scroll, new FixedScrollSpeed(UiScrollTuning.Chat)); // 휠 빠르기 = 로비 방 목록과 같게(예전 1)
+            ChatIdleFade.Attach(scroll != null ? (RectTransform)scroll.transform : (RectTransform)txtLogMsg.transform.parent, txtLogMsg, InputFdChat);
+        }
     }
 
     private void Start()
@@ -158,6 +166,7 @@ public class GameManager : MonoBehaviour, INetRpcTarget
         for (int i = 0; i < m_MsgList.Count; i++)
             logBuilder.Append(m_MsgList[i]);
         txtLogMsg.text = logBuilder.ToString();
+        if (ChatIdleFade.Current != null) ChatIdleFade.Current.Touch(); // 새 줄 — 바탕을 다시 보인다
     }
 
     //채팅 내용을 중계하는 함수

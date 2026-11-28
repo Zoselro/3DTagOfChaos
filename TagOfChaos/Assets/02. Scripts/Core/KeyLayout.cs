@@ -34,8 +34,10 @@ public static class KeyLayout
         switch (a)
         {
             case KeyAction.CameraRotate: return "도구 조준";
-            case KeyAction.MonsterAim: return "괴물: 바주카 조준";
-            case KeyAction.MonsterWarp: return "괴물: 순간이동 지도";
+            // case KeyAction.MonsterAim: return "괴물: 바주카 조준";
+            // case KeyAction.MonsterWarp: return "괴물: 순간이동 지도";
+            case KeyAction.MonsterAim: return "술래: 바주카 조준";   // Request1127 11부: '술래'로 통일
+            case KeyAction.MonsterWarp: return "술래: 순간이동 지도";
             default: return null;
         }
     }
