@@ -77,8 +77,11 @@ public static class GameStartAuthority
     // 시작 조건: 정원이 모두 찼고(사용자 결정 D1), 이번 판에 필요한 괴물이 모두 정해졌고(괴물 선정은 GameLobbyScene에만
     // 있으므로, 괴물 없이 시작하면 GameScene에서 괴물이 영영 정해지지 않는다), 모두 대기실에 들어와 있다(§43 — 막 재입장해
     // 대기실을 불러오는 중인 사람이 있으면 기다린다).
+    // public static bool IsReady() =>
+    //     StartReadiness.IsReady(RoomState.IsRoomFull(), RoomState.IsMonsterSelectionComplete(), RoomState.AllPlayersInScene(SceneNames.GameLobby));
+    // Request1127 16부: + 방장 외 모두 준비 완료 — 호스트 버튼과 진행 방장의 TryStart가 같은 조건을 쓴다(화면만 속여 요청해도 막힘)
     public static bool IsReady() =>
-        StartReadiness.IsReady(RoomState.IsRoomFull(), RoomState.IsMonsterSelectionComplete(), RoomState.AllPlayersInScene(SceneNames.GameLobby));
+        StartReadiness.IsReady(RoomState.IsRoomFull(), RoomState.IsMonsterSelectionComplete(), RoomState.AllPlayersInScene(SceneNames.GameLobby), RoomState.AllNonHostReady());
 
     // 호스트 화면에서 호출: 내가 진행 권한을 가진 방장이면 바로 실행하고, 아니면 방장에게 요청을 보낸다.
     public static void RequestStart()

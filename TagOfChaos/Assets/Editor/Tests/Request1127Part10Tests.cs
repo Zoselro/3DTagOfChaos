@@ -81,7 +81,8 @@ public class Request1127Part10Tests
         Assert.IsTrue(tl.Sample(4f).ShowFront);
         Assert.AreEqual(1f, tl.Sample(4f).Width, 1e-4f);
         Assert.AreEqual(RoleCardStage.Exit, tl.Sample(5.6f).Stage);
-        Assert.AreEqual(RoleCardStage.Done, tl.Sample(6f).Stage);
+        // Assert.AreEqual(RoleCardStage.Done, tl.Sample(6f).Stage);
+        Assert.AreEqual(RoleCardStage.Docked, tl.Sample(6f).Stage, "part 15: stays docked at the top-left");
     }
 
     // ---------------- 다형성 ----------------
@@ -94,7 +95,8 @@ public class Request1127Part10Tests
         Assert.IsInstanceOf<SpyCardFace>(spy);
         Assert.IsInstanceOf<RunnerCardFace>(runner);
         Assert.IsTrue(spy.FlyToBadge);
-        Assert.IsFalse(runner.FlyToBadge);
+        // Assert.IsFalse(runner.FlyToBadge);
+        Assert.IsTrue(runner.FlyToBadge, "part 15: the runner card docks too");
         Assert.AreEqual(SoundId.UiRoleCardSpy, spy.RevealSound);
         Assert.AreEqual(SoundId.UiRoleCardRunner, runner.RevealSound);
         Assert.AreNotEqual(spy.SparkleColor(Style), runner.SparkleColor(Style));
@@ -188,11 +190,13 @@ public class Request1127Part10Tests
         Assert.Greater(p.Sparkle.Root.GetComponent<UiParticleGraphic>().Fill(new VertexHelper()), 0, "sparkles on the front");
 
         p.Tick(tl.ExitStart + 0.44f);
-        if (kind == RoleCardKind.Spy) Assert.Less(p.Card.anchoredPosition.x, -500f, "flies toward the top-left badge");
-        else Assert.AreEqual(Vector2.zero, p.Card.anchoredPosition, "runner shrinks in place");
+        // if (kind == RoleCardKind.Spy) Assert.Less(p.Card.anchoredPosition.x, -500f, "flies toward the top-left badge");
+        // else Assert.AreEqual(Vector2.zero, p.Card.anchoredPosition, "runner shrinks in place");
+        Assert.Less(p.Card.anchoredPosition.x, -500f, "part 15: both fly toward the top-left");
 
         p.Tick(tl.Total + 0.1f);
         Assert.IsTrue(p.Finished);
+        Assert.IsTrue(p.Docked, "part 15: stays as a small card");
     }
 
     // ---------------- 오프라인 개발 방(OfflineModeBootstrap) ----------------

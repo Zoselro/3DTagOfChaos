@@ -67,7 +67,8 @@ public class AuditFixTests
             Assert.IsTrue(NetKeys.IsSelfKey(k), k + " is written by the player");
         foreach (NetKeys.Scope s in NetKeys.Scopes)
             if (s.Target == NetKeys.Target.Room) Assert.AreEqual(NetKeys.Writer.Master, s.Writer, s.Key + " (room keys are master-only)");
-        CollectionAssert.AreEquivalent(new[] { NetKeys.SelectedSlot }, NetKeys.RoundSelfPlayerKeys);
+        // CollectionAssert.AreEquivalent(new[] { NetKeys.SelectedSlot }, NetKeys.RoundSelfPlayerKeys);
+        CollectionAssert.AreEquivalent(new[] { NetKeys.SelectedSlot, NetKeys.Ready }, NetKeys.RoundSelfPlayerKeys); // Request1127 16부: 대기실 준비(본인이 쓰고 판마다 지움)
         CollectionAssert.AreEquivalent(new[] { NetKeys.HitCount, NetKeys.DeathCause, NetKeys.CatchCount }, NetKeys.RoundMasterPlayerKeys);
         Assert.IsFalse(NetKeys.IsMasterKey("curScn", NetKeys.Target.Room), "PUN internal keys are not in the table");
     }

@@ -145,6 +145,7 @@ public class MonsterAssignmentAuthority : NetBehaviour /* §115 S7: 예전 MonoB
         }
         if (decideAt >= 0f && Time.unscaledTime >= decideAt) DecideClaims();
         ResetSelectionIfRoomNotFull();
+        PickRandomIfAllReady();
     }
 
     // 대기실에서 괴물이 나가면 그 사람만 목록에서 빼고, 모자란 자리는 가마솥으로 다시 뽑는다(Bug-fix-plan.md
@@ -187,6 +188,26 @@ public class MonsterAssignmentAuthority : NetBehaviour /* §115 S7: 예전 MonoB
         });
         Debug.Log("[MonsterAssignment] Room is no longer full. Monster selection reset.");
         return true;
+    }
+
+    // Request1127 16부 Q2: 아무도(또는 모자라게) 가마솥에 들어가지 않았는데 방장 외 모두 준비 완료면, 남은 술래 자리를 무작위로 채운다(방장도 후보).
+    // 서버 응답 전 같은 요청을 반복하지 않도록 randomRequested로 막고, 조건이 풀리면 다시 허용한다.
+    private bool randomRequested;
+    private readonly System.Random rng = new System.Random();
+
+    private void PickRandomIfAllReady()
+    {
+        RoomState.ReadyCount(out int readyCount, out int readyNeeded);
+        bool should = ReadyRules.ShouldPickRandom(RoomState.IsRoomFull(), LobbyGate.RoomArrivedNow(), readyCount, readyNeeded,
+            RoomState.IsMonsterSelectionComplete(), RoomState.TryGetDouble(NetKeys.PrepareEndTime, out _), decideAt >= 0f || claims.Count > 0);
+        if (!should) { randomRequested = false; return; }
+        if (randomRequested) return;
+        int capacity = GameSettings.Current.MonsterCountFor(NetPlayer.Count);
+        int[] roster = MonsterRoster.Remaining(MonsterRoster.Current(), NetPlayer.Slots);
+        int[] next = ReadyRules.FillRandom(roster, new List<int>(NetPlayer.Slots), capacity, rng);
+        if (next.Length == roster.Length) return;
+        randomRequested = true;
+        ConfirmMonsters(next, "random - everyone ready");
     }
 
     private void ConfirmMonsters(int[] monsterActorNumbers, string reason)

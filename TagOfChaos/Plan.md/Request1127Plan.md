@@ -4889,3 +4889,152 @@ grill-me 인터뷰(Q1~Q21)로 정한 내용. **사용자 승인 전에는 작업
 - 출시 직전: 최소 인원 4명으로 되돌리기, 실제 Steam 앱 ID를 받으면 `steam_appid.txt`·`SteamBackend.AppId` 바꾸기.
 - 예전 빌드(`MonoBleedingEdge` 안 복사본)는 사용자가 삭제.
 - 참고: Steamworks.NET(MIT)·Photon 라이선스 표기는 이번 범위 밖 — 원하면 `ThirdPartyNoticesRule.Sources`에 한 줄씩 추가.
+
+# 15부 — 역할 카드를 왼쪽 위에 작은 카드로 남기기 (2026-11-29)
+
+## 129. 요청과 현재 동작
+
+- 요청: 스파이로 정해졌을 때처럼 도망자도 왼쪽 위로 날아가게 하고, **둘 다 작은 카드로 왼쪽 위에 남게** 한다.
+- 지금(코드 추적):
+  - `RoleCardPresenter.Apply` — Exit 동안 `face.FlyToBadge`면 왼쪽 위 배지 자리(`EscapeHud.SpyBadgePos` = 왼쪽 위에서 (210, −60))로 작아지며(배율 1 → 0.12) 흐려지고(1 → 0.6), Done이면 GameObject를 끈다.
+  - `SpyCardFace.FlyToBadge = true`, `RunnerCardFace`는 false(그 자리에서 0.8배로 작아지며 사라짐).
+  - 스파이는 카드가 끝나면 `EscapeHud`의 빨간 "스파이" 글자 상자(140×44)가 켜진다.
+  - 카드 그림 아래에 영어로 "Spy"/"Runner"가 그려져 있다.
+  - 카드 캔버스(정렬 450)는 HUD 아래 자식이라 HUD의 장면 숨김(`HudCutsceneHider`의 CanvasGroup)을 그대로 따른다.
+
+## 130. 설계 — 객체지향 4특성 · Photon↔Steam
+
+- **캡슐화**: 시간표에 마지막 단계 `Docked`(왼쪽 위에 머묾)를 넣는다. `RoleCardTimeline.Sample`은 Exit가 끝나면 Done 대신 Docked를 돌려준다(`Done`은 카드가 없는 경우에만).
+- **다형성**: `RoleCardFace.FlyToBadge`를 두 얼굴 모두 true로 하고(기본값을 true로), 남는 카드 아래 이름표 `DockLabel`(스파이 "스파이", 도망자 "도망자")를 얼굴마다 정한다(글자는 `EscapeTextsSO`에서 — 데이터).
+- **표시**(`RoleCardPresenter`): 도킹 자리 = 지금 배지 자리 그대로, 배율 `DockScale`(카드 높이 600 → 약 120px), 흐려짐 없음(1.0). 도킹하면 매 프레임 계산을 멈춘다(`enabled = false` — Update 비용 0, GameObject는 켠 채).
+- 스파이 빨간 글자 상자: 카드가 도킹하면 켜지 않는다(카드가 대신). 카드 그림이 없을 때만 예전처럼 상자 + 알림.
+- 숨김: 마녀 장면 동안은 HUD와 함께 흐려진다(이미 부모 CanvasGroup을 따름). 결과 화면이 나오면 끈다(`GamePhase.Result`).
+- 내 화면에만 그리는 표시라 네트워크로 보내는 것이 없다 — 공유 상태(RoomState)만 읽는다(Photon·Steam·Local 같음).
+
+## 131. 단계
+
+| 단계 | 상태 | 내용 |
+|---|---|---|
+| Y0 | ✅ | 백업 `F:\3DTagOfChaos\Backup\part15\` |
+| Y1 | ✅ | `RoleCardTimeline` Docked 단계 · `RoleCardFace`(FlyToBadge 둘 다, DockLabel) · `EscapeTextsSO` 이름표 글자 |
+| Y2 | ✅ | `RoleCardPresenter` 도킹(크기·흐려짐 없음·이름표·Update 멈춤·결과 화면에서 끔) · `EscapeHud` 스파이 상자 조건 |
+| Y3 | ✅ | 시험 수정(10부 시험의 Done·0.6 기대값) + `Request1127Part15Tests` |
+| Y4 | ✅ | 컴파일·Console·EditMode, Play Mode(스파이·도망자 각각: 날아감 → 왼쪽 위 작은 카드, 마녀 장면에 숨음, 사진 + 겹침 검사) |
+| Y5 | ✅ | 진행 기록 |
+
+## 132. 시험
+- 시간표: Exit 뒤 `Docked`(배율·위치 고정, 알파 1), 카드가 없으면 Done.
+- 두 얼굴 모두 FlyToBadge, 이름표 글자.
+- 표시: 도킹 뒤 카드 크기 ≈ 120px, 왼쪽 위 자리, 스파이 빨간 상자 꺼짐, 결과 단계에서 카드 꺼짐.
+- Play Mode: 오프라인 Photon으로 스파이·도망자 각각.
+
+## 133. 위험과 대처
+| 위험 | 대처 |
+|---|---|
+| 왼쪽 위 다른 HUD와 겹침 | 지금 배지 자리 그대로(그동안 겹침 없음), 겹침 자동 검사 |
+| 10부 시험(Done 기대) 깨짐 | 새 동작에 맞게 고치고 예전 줄은 주석 |
+| 카드가 계속 그려져 비용 | 도킹 뒤 Update 끔, 정적 이미지 2장 |
+
+## 134. 확인 질문
+- **Q1 크기**: 왼쪽 위 카드 높이 **120px**(지금 날아가 사라지는 끝 크기 72px보다 조금 크게, 그림의 Spy/Runner 글자가 겨우 보이는 정도)로 할까요?
+- **Q2 이름표**: 카드 그림 글자가 영어라, 카드 아래에 작게 한국어 **"스파이" / "도망자"** 이름표를 붙일까요? (빨간 "스파이" 글자 상자는 없애고 카드가 대신)
+- **Q3 보이는 동안**: 판 내내 보이고, 마녀 장면 동안은 HUD와 함께 숨고, 결과 화면에서 사라지게 할까요? (도망자가 탈출하거나 잡혀도 그대로 둠)
+
+## 135. 상태
+- ~~계획 작성 완료, **사용자 승인 대기**.~~
+- 승인 → **✅ 구현·검증 완료**(§136).
+
+## 136. 사용자 답변 · 진행 기록 (2026-11-29)
+
+- 답: **Q1** 글자가 읽힐 정도로만 → 높이 **160px**(120px은 그림 속 글자 약 12px라 읽기 어려움 — 플레이 화면 확대로 "Spy"·"Runner" 읽힘 확인) · **Q2** 이름표 없음 · **Q3** 판 내내, 마녀 장면에 숨음, 결과 화면에서 사라짐.
+
+| 단계 | 상태 | 내용 |
+|---|---|---|
+| Y0 | ✅ | 백업 `F:\3DTagOfChaos\Backup\part15\` |
+| Y1 | ✅ | `RoleCardStage.Docked`(Exit 뒤 머묾, Done = 카드 없이 끝남), `RoleCardFace.FlyToBadge` 기본값 true(스파이·도망자 모두) |
+| Y2 | ✅ | `RoleCardPresenter`: 왼쪽 위 여백 (24, 24)에 카드 왼쪽 위 모서리, 높이 `DockHeight` 160, 흐려짐 없음, `Docked` 상태, 결과 단계에서 끔. `EscapeHud`: 카드가 남아 있으면 빨간 "스파이" 상자를 켜지 않음(그림이 없을 때만 예전 상자·알림) |
+| Y3 | ✅ | 10부 시험 4줄 새 동작으로(예전 줄 주석), `Request1127Part15Tests` 4개(시간표·두 얼굴·스파이/도망자 크기와 자리) |
+| Y4 | ✅ | 컴파일 오류 0, Console 오류·경고 0, EditMode 10·15부 26/26. Play Mode(Photon 오프라인): 스파이·도망자 각각 — 날아감 → 왼쪽 위 작은 카드(겹침 0), 마녀 장면에 HUD와 함께 숨음(알파 0), 결과 화면에서 꺼짐 |
+| Y5 | ✅ | 이 기록 |
+
+- 계획과 다른 점: 자리는 예전 배지 가운데(210, −60) 대신 **왼쪽 위 모서리 여백 24** — 160px 카드는 예전 자리에 두면 위가 화면 밖으로 나간다.
+
+# 16부 — 대기실 준비 버튼 · 로비 밝기 (2026-11-29)
+
+## 137. 요청
+- A. 방장이 아닌 사람: "준비" 버튼 → 누르면 "준비 완료", 다시 누르면 "준비". 방장: "게임 시작" 버튼은 평소 눌리지 않고(Interactable 꺼짐), 모든 사람이 준비 완료이면 눌려 시작한다.
+- B. 로비 밝기를 지금보다 약 30% 높인다.
+
+## 138. 코드·에셋 추적 (조사한 사실)
+- `GameLobbyController.RefreshStartButton`: 시작 버튼은 호스트에게만 보이고(`SetActive(isHost)`), `interactable = CanStartGame()`. 방장 아닌 사람에게는 버튼이 없다.
+- 시작 조건 `GameStartAuthority.IsReady()` = `StartReadiness.IsReady(정원 참, 술래 정해짐, 모두 대기실 도착)`. 진행 방장이 받는 `TryStart`도 같은 `IsReady`로 다시 확인한다.
+- 사람별 값은 `Net.State.SetPlayer(Net.Session.Local, …)`로 본인이 쓰고(예: `HasVoice`), `NetKeys.Scopes` 표에 대상·수명을 적으면 판이 끝날 때 `RoundStateResetter`가 Round 키를 자동으로 지운다.
+- 상태 문구는 인스펙터 값(코드에 한글 없음) — 예: "술래: {0} - 게임을 시작할 수 있어요".
+- 밝기:
+  - **첫 로비(LobbyScene)**: 2D 배경 그림(`BackGround` Image) + 분위기 효과. 3D 조명 영향 없음 — 그림 색이 이미 흰색(1.0)이라 그대로는 더 밝게 할 수 없고, 밝기 배율이 있는 UI 재질(셰이더)이 필요하다.
+  - **대기실(GameLobbyScene)**: 3D 장면 — 환경광(Trilight 0.22, 0.18, 0.34) + 달빛(1.0) + 점·스포트 조명 21개(0.9~3.2), 안개 켬. 지금 화면이 꽤 어둡다.
+
+## 139. 설계 — 객체지향 4특성 · Photon↔Steam
+- **준비 값**: `NetKeys.Ready`(bool, Player, **Round**, Writer.Self) — 본인만 쓰고, 판이 끝나 대기실로 돌아오면 자동으로 지워진다. 감싸는 층(`Net.State`)만 쓰므로 Photon·Steam 같음.
+- **규칙(순수, 시험 가능)**: `ReadyRules`(새) — `AllReady(players, hostActor, isReady)` = 방장 외 모두 준비 완료. `StartReadiness.IsReady`에 `allReady` 조건 추가 → 호스트 버튼과 진행 방장의 `TryStart`가 같은 규칙을 쓴다(호스트 화면만 속여 시작 요청을 보내도 진행 방장이 막는다).
+- **버튼(캡슐화·다형성)**: 같은 자리 하나의 버튼을 역할에 따라 다르게 — `LobbyActionButton`(추상) → `StartGameAction`(방장: "게임 시작", 조건 만족 시 눌림) / `ReadyToggleAction`(그 밖: "준비" ↔ "준비 완료", 늘 눌림). `GameLobbyController`는 "지금 역할의 행동"만 고른다. 준비 완료일 때 버튼 모양은 13부 `TabStyle`(보라 = 준비 완료, 나무 = 준비).
+- 글자("준비"·"준비 완료"·"게임 시작"·상태 문구)는 인스펙터/텍스트 에셋(코드에 한글 없음).
+- **밝기**: 고르신 장면의 조명 값을 1.3배로 바꾸는 편집기 도구(한 번만 적용되도록 표시, 다시 실행해도 그대로).
+
+## 140. 단계
+| 단계 | 상태 | 내용 |
+|---|---|---|
+| R0 | ✅ | 백업 `F:\3DTagOfChaos\Backup\part16\` |
+| R1 | ✅ | `NetKeys.Ready` + `RoomState.IsReady` + `ReadyRules` + `StartReadiness` 조건 |
+| R2 | ✅ | `LobbyActionButton`·두 행동, `GameLobbyController` 연결, 문구·목록 표시 |
+| R3 | ✅ | 밝기 도구 + 적용 |
+| R4 | ✅ | 시험(`Request1127Part16Tests`), 컴파일·Console, Play Mode(Photon 오프라인: 방장 버튼 잠김/풀림, 준비 토글, 판 끝나면 초기화 / 밝기 전후 사진) |
+| R5 | ✅ | 진행 기록 |
+
+## 141. 위험과 대처
+| 위험 | 대처 |
+|---|---|
+| 준비 안 한 사람 때문에 방이 막힘 | 방장은 목록에서 누가 준비했는지 보고 강퇴할 수 있다(기존 기능) |
+| 이전 판 준비 값이 남음 | Round 수명 — RoundStateResetter가 지움(시험) |
+| 혼자 시험할 때(최소 2명) 시작 못 함 | 방장 혼자면 "방장 외 모두" = 0명 → 준비 조건 통과(정원 조건은 그대로) |
+| 밝게 하면 분위기·글자 대비가 달라짐 | 전후 사진 비교, 1.3배 한 번만 |
+
+## 142. 확인 질문
+- **Q1 어느 로비**: 밝게 할 곳은 ① 대기실(GameLobbyScene, 3D, 지금 어두움) ② 첫 로비(LobbyScene, 배경 그림) ③ 둘 다 중 어디인가요?
+- **Q2 술래도 준비**: 가마솥에 들어가 술래가 된 사람도(방장이 아니면) 준비를 눌러야 시작되게 할까요?
+- **Q3 목록 표시**: 대기실 오른쪽 참가자 목록에서 준비한 사람 이름 옆에 "준비 완료" 표시(초록)를 붙일까요?
+- **Q4 초기화**: 판이 끝나 대기실로 돌아오면 모두 "준비"로 돌아가게 할까요? (방 설정이 바뀌어도 준비 상태는 그대로)
+- **Q5 상태 문구**: 방장 화면 위 상태 줄에 "준비 {n} / {m}"(아직 준비 안 된 사람이 있을 때)을 보여 줄까요?
+
+## 143. 상태
+- ~~계획 작성 완료, **사용자 승인 대기**.~~
+- 승인 → **✅ 구현·검증 완료**(§144).
+
+## 144. 사용자 답변 · 진행 기록 (2026-11-29)
+
+- 답: **Q1** ① 대기실 · **Q2** 응 + **아무도(또는 모자라게) 가마솥에 들어가지 않았는데 모두 준비하면 무작위로 술래** · **Q3** 응 · **Q4** 응 · **Q5** 응.
+
+| 단계 | 상태 | 내용 |
+|---|---|---|
+| R0 | ✅ | 백업 `F:\3DTagOfChaos\Backup\part16\` |
+| R1 | ✅ | `NetKeys.Ready`(Player·Round·Self — 판이 끝나면 각자 지움), `RoomState.IsReady/AllNonHostReady/ReadyCount`, `ReadyRules`(새, 순수), `StartReadiness.IsReady(…, everyoneReady)` → `GameStartAuthority.IsReady`(호스트 버튼·진행 방장 TryStart 공통) |
+| R1+ | ✅ | Q2 추가: `MonsterAssignmentAuthority.PickRandomIfAllReady` — 정원 참·모두 도착·방장 외 모두 준비(1명 이상)·술래 모자람·가마솥 신청 모으는 중 아님·판 시작 전 → `ReadyRules.FillRandom`으로 남은 자리를 무작위(방장 포함)로 채움(가마솥에 들어간 사람은 자리 유지). 같은 술래 목록 기록이라 Photon·Steam 같음 |
+| R2 | ✅ | `LobbyAction`(새, 추상) → `StartGameAction`(방장, 조건 만족 시만 눌림, 보라) / `ReadyToggleAction`(그 밖, 준비 ↔ 준비 완료, 완료면 보라 `TabStyle`). `GameLobbyController`: 버튼을 모두에게 보이고 역할에 맞는 행동, 준비 값이 바뀌면 목록·버튼 갱신, 상태 문구(방장 "준비 완료 n / m", 미준비 "준비 버튼을 눌러 주세요", 술래 선정 "가마솥에 들어가거나 모두 준비하세요"). 목록 이름 뒤 초록 "준비 완료"(`PlayerListItem.readyMark`) |
+| R3 | ✅ | `SceneBrightness`(새, 원래 값 기억) + `SceneBrightnessTool`(메뉴 Tools/TagOfChaos/Lighting/Brighten Waiting Room): 대기실 환경광·실시간 조명 21개·안개 색·카메라 바탕 ×1.3. 두 번 실행해도 1.3배(겹치지 않음) |
+| R4 | ✅ | 아래 |
+| R5 | ✅ | 이 기록 |
+
+### 계획과 다른 점
+- **혼자일 때 무작위 술래 금지**: 방장 혼자면 "방장 외 모두 준비"가 0명이라 바로 통과돼 방장이 즉시 술래가 됐다 → 준비해야 할 사람이 1명 이상일 때만 무작위로 뽑는다(혼자 시험할 때는 예전처럼 가마솥).
+- **상태 문구를 짧게**: 처음 넣은 긴 문구가 대기실 창(500px)을 넘어 줄임(새 문구 3개 모두 한 줄).
+- 시험 `AuditFixTests.NetKeys_WritersMatchAuthority`의 "각자 쓰는 판 키" 기대값에 Ready 추가(예전 줄 주석).
+
+### 검증
+- 컴파일 오류 0, Play Mode 동안 Console 오류·경고 0(테스트 실행기 자체의 예외 1건은 끊긴 실행 흔적 — 게임 코드 무관).
+- EditMode `Request1127Part16Tests` 7/7, `AuditFixTests` 통과. 전체(968개 실행)에서 새 실패 없음 — 남은 실패 2개는 예전부터(`EscapeTests` 최소 4명 알림, `Request1122` 음악 길이).
+- Play Mode(Photon 오프라인, 방장 혼자): 시작 버튼 "게임 시작" 잠김, 술래 저절로 안 정해짐, 상태 문구 한 줄. 준비 행동을 직접 눌러 `Ready` 값이 참 ↔ 거짓으로 바뀌고 글자 "준비 완료" ↔ "준비" 확인.
+- 밝기: 같은 자리 화면 평균 밝기 0.0985 → 0.1192(조명 1.3배), 전후 사진 비교.
+
+### 남은 것
+- **방장이 아닌 사람 화면**(준비 버튼 모양·눌림, 목록 표시, 모두 준비 → 무작위 술래 → 방장 시작)은 오프라인 방이 1명뿐이라 **두 PC에서 확인 필요**.
+- 참고(이번 범위 밖, 예전부터): 대기실 채팅 입력칸은 아직 흰 상자("Enter text...")이고, 대기실 위 알림 두 줄이 겹쳐 보인다 — 원하면 다음에.

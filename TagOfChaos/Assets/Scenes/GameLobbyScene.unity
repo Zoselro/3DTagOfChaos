@@ -15,14 +15,14 @@ RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
   m_Fog: 1
-  m_FogColor: {r: 0.08, g: 0.07, b: 0.12, a: 1}
+  m_FogColor: {r: 0.103999995, g: 0.091, b: 0.15599999, a: 1}
   m_FogMode: 3
   m_FogDensity: 0.012
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.22, g: 0.18, b: 0.34, a: 1}
-  m_AmbientEquatorColor: {r: 0.14, g: 0.11, b: 0.19, a: 1}
-  m_AmbientGroundColor: {r: 0.05, g: 0.04, b: 0.06, a: 1}
+  m_AmbientSkyColor: {r: 0.28599998, g: 0.234, b: 0.442, a: 1}
+  m_AmbientEquatorColor: {r: 0.182, g: 0.14299999, b: 0.247, a: 1}
+  m_AmbientGroundColor: {r: 0.065, g: 0.051999997, b: 0.077999994, a: 1}
   m_AmbientIntensity: 1
   m_AmbientMode: 1
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
@@ -346,7 +346,7 @@ MonoBehaviour:
   m_lineSpacingMax: 0
   m_paragraphSpacing: 0
   m_charWidthMaxAdj: 0
-  m_TextWrappingMode: 0
+  m_TextWrappingMode: 3
   m_wordWrappingRatios: 0.4
   m_overflowMode: 0
   m_linkedTextComponent: {fileID: 0}
@@ -1951,7 +1951,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -2048,7 +2048,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -2319,7 +2319,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.924285, g: 0.63928497, b: 0.39928502, a: 1}
-  m_Intensity: 1.2
+  m_Intensity: 1.5600001
   m_Range: 8
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -3890,7 +3890,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -4054,7 +4054,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -4407,7 +4407,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -4901,7 +4901,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -5152,7 +5152,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -5802,7 +5802,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.598545, g: 0.433545, b: 0.883545, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 7
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -5935,7 +5935,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -6435,7 +6435,7 @@ Light:
   serializedVersion: 11
   m_Type: 0
   m_Color: {r: 0.72, g: 0.45, b: 1, a: 1}
-  m_Intensity: 3.2
+  m_Intensity: 4.16
   m_Range: 25
   m_SpotAngle: 75
   m_InnerSpotAngle: 21.80208
@@ -6846,7 +6846,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -7223,7 +7223,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -7649,7 +7649,7 @@ Camera:
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 2
-  m_BackGroundColor: {r: 0.08, g: 0.07, b: 0.12, a: 1}
+  m_BackGroundColor: {r: 0.103999995, g: 0.091, b: 0.15599999, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -7822,7 +7822,7 @@ Light:
   serializedVersion: 11
   m_Type: 0
   m_Color: {r: 1, g: 0.62, b: 0.32, a: 1}
-  m_Intensity: 3.2
+  m_Intensity: 4.16
   m_Range: 25
   m_SpotAngle: 75
   m_InnerSpotAngle: 21.80208
@@ -9919,7 +9919,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -10656,7 +10656,7 @@ Light:
   serializedVersion: 11
   m_Type: 0
   m_Color: {r: 0.62, g: 0.7, b: 1, a: 1}
-  m_Intensity: 2.2
+  m_Intensity: 2.86
   m_Range: 45
   m_SpotAngle: 50
   m_InnerSpotAngle: 21.80208
@@ -10775,6 +10775,101 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 5491734343732800351, guid: b2ababee20f270749addf6ebf31d0b59, type: 3}
   m_PrefabInstance: {fileID: 1296207949}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1305745207
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1305745209}
+  - component: {fileID: 1305745208}
+  m_Layer: 0
+  m_Name: SceneBrightness
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1305745208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1305745207}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f1d5e1dd24e26d4aaf8b4a8f6584577, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  factor: 1.3
+  captured: 1
+  ambientSky: {r: 0.22, g: 0.18, b: 0.34, a: 1}
+  ambientEquator: {r: 0.14, g: 0.11, b: 0.19, a: 1}
+  ambientGround: {r: 0.05, g: 0.04, b: 0.06, a: 1}
+  ambientLight: {r: 0.22, g: 0.18, b: 0.34, a: 1}
+  fogColor: {r: 0.08, g: 0.07, b: 0.12, a: 1}
+  cameraBackground: {r: 0.08, g: 0.07, b: 0.12, a: 1}
+  lights:
+  - light: {fileID: 1342261036}
+    intensity: 2.5600002
+  - light: {fileID: 1342261035}
+    intensity: 1.9200001
+  - light: {fileID: 251761595}
+    intensity: 0.8999999
+  - light: {fileID: 256330997}
+    intensity: 0.8999999
+  - light: {fileID: 281001768}
+    intensity: 1.2
+  - light: {fileID: 454356680}
+    intensity: 0.8999999
+  - light: {fileID: 463125971}
+    intensity: 0.8999999
+  - light: {fileID: 478382260}
+    intensity: 0.8999999
+  - light: {fileID: 564575275}
+    intensity: 0.8999999
+  - light: {fileID: 574385197}
+    intensity: 0.8999999
+  - light: {fileID: 632580209}
+    intensity: 0.8999999
+  - light: {fileID: 667157180}
+    intensity: 0.8999999
+  - light: {fileID: 739119386}
+    intensity: 3.2
+  - light: {fileID: 764448361}
+    intensity: 0.8999999
+  - light: {fileID: 772758585}
+    intensity: 0.8999999
+  - light: {fileID: 841839673}
+    intensity: 3.2
+  - light: {fileID: 1174747704}
+    intensity: 0.8999999
+  - light: {fileID: 1282441592}
+    intensity: 2.2
+  - light: {fileID: 1614467332}
+    intensity: 0.8999999
+  - light: {fileID: 1665854524}
+    intensity: 1
+  - light: {fileID: 1928431419}
+    intensity: 3.2
+--- !u!4 &1305745209
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1305745207}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1318445289
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11186,7 +11281,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 444891590136918683, guid: 66e9483d1c01a6948881ef004449bc96, type: 3}
       propertyPath: m_Intensity
-      value: 1.9200001
+      value: 2.496
       objectReference: {fileID: 0}
     - target: {fileID: 4333067479643233895, guid: 66e9483d1c01a6948881ef004449bc96, type: 3}
       propertyPath: m_Name
@@ -11206,7 +11301,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5972818544675266414, guid: 66e9483d1c01a6948881ef004449bc96, type: 3}
       propertyPath: m_Intensity
-      value: 2.5600002
+      value: 3.328
       objectReference: {fileID: 0}
     - target: {fileID: 6729061244217166578, guid: 66e9483d1c01a6948881ef004449bc96, type: 3}
       propertyPath: m_DirtyAABB
@@ -11276,6 +11371,16 @@ PrefabInstance:
 --- !u!4 &1342261034 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8183571026172359910, guid: 66e9483d1c01a6948881ef004449bc96, type: 3}
+  m_PrefabInstance: {fileID: 1342261033}
+  m_PrefabAsset: {fileID: 0}
+--- !u!108 &1342261035 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 444891590136918683, guid: 66e9483d1c01a6948881ef004449bc96, type: 3}
+  m_PrefabInstance: {fileID: 1342261033}
+  m_PrefabAsset: {fileID: 0}
+--- !u!108 &1342261036 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 5972818544675266414, guid: 66e9483d1c01a6948881ef004449bc96, type: 3}
   m_PrefabInstance: {fileID: 1342261033}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &1343006250
@@ -13999,7 +14104,7 @@ Light:
   serializedVersion: 11
   m_Type: 2
   m_Color: {r: 0.92135, g: 0.62135005, b: 0.39635003, a: 1}
-  m_Intensity: 0.8999999
+  m_Intensity: 1.1699998
   m_Range: 5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -14282,7 +14387,7 @@ Light:
   serializedVersion: 11
   m_Type: 1
   m_Color: {r: 0.55, g: 0.6, b: 0.85, a: 1}
-  m_Intensity: 1
+  m_Intensity: 1.3
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -14451,7 +14556,7 @@ MonoBehaviour:
   m_lineSpacingMax: 0
   m_paragraphSpacing: 0
   m_charWidthMaxAdj: 0
-  m_TextWrappingMode: 0
+  m_TextWrappingMode: 3
   m_wordWrappingRatios: 0.4
   m_overflowMode: 0
   m_linkedTextComponent: {fileID: 0}
@@ -16009,7 +16114,7 @@ Light:
   serializedVersion: 11
   m_Type: 0
   m_Color: {r: 0.72, g: 0.45, b: 1, a: 1}
-  m_Intensity: 3.2
+  m_Intensity: 4.16
   m_Range: 25
   m_SpotAngle: 75
   m_InnerSpotAngle: 21.80208
@@ -17273,8 +17378,28 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1331827098797998682, guid: c8e0fd40b4c64ce4b8f0b9eae85a4e70, type: 3}
+      propertyPath: readyLabel
+      value: "\uC900\uBE44"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1331827098797998682, guid: c8e0fd40b4c64ce4b8f0b9eae85a4e70, type: 3}
+      propertyPath: startLabel
+      value: "\uAC8C\uC784 \uC2DC\uC791"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1331827098797998682, guid: c8e0fd40b4c64ce4b8f0b9eae85a4e70, type: 3}
       propertyPath: startingText
       value: "\uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uB294 \uC911\u2026"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1331827098797998682, guid: c8e0fd40b4c64ce4b8f0b9eae85a4e70, type: 3}
+      propertyPath: pressReadyText
+      value: "\uC900\uBE44 \uBC84\uD2BC\uC744 \uB20C\uB7EC \uC8FC\uC138\uC694"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1331827098797998682, guid: c8e0fd40b4c64ce4b8f0b9eae85a4e70, type: 3}
+      propertyPath: readyDoneLabel
+      value: "\uC900\uBE44 \uC644\uB8CC"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1331827098797998682, guid: c8e0fd40b4c64ce4b8f0b9eae85a4e70, type: 3}
+      propertyPath: readyWaitFormat
+      value: "\uC900\uBE44 \uC644\uB8CC {0} / {1}"
       objectReference: {fileID: 0}
     - target: {fileID: 1331827098797998682, guid: c8e0fd40b4c64ce4b8f0b9eae85a4e70, type: 3}
       propertyPath: kickConfirmFormat
@@ -17289,6 +17414,11 @@ PrefabInstance:
       propertyPath: selectingMonstersFormat
       value: "\uC220\uB798 {0}\uBA85 \uC120\uC815 \uC911 ({1}/{0}) \u2014 \uAC00\uB9C8\uC1A5\uC5D0
         {2}\uBA85 \uB354 \uB4E4\uC5B4\uAC00\uC138\uC694"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1331827098797998682, guid: c8e0fd40b4c64ce4b8f0b9eae85a4e70, type: 3}
+      propertyPath: selectingMonsterNoTimerText
+      value: "\uAC00\uB9C8\uC1A5\uC5D0 \uB4E4\uC5B4\uAC00\uAC70\uB098 \uBAA8\uB450
+        \uC900\uBE44\uD558\uC138\uC694"
       objectReference: {fileID: 0}
     - target: {fileID: 2902768698410604447, guid: c8e0fd40b4c64ce4b8f0b9eae85a4e70, type: 3}
       propertyPath: m_Name
@@ -17379,3 +17509,4 @@ SceneRoots:
   - {fileID: 461929254}
   - {fileID: 1213974273}
   - {fileID: 210916836}
+  - {fileID: 1305745209}

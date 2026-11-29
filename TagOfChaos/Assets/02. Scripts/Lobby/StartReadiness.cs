@@ -5,6 +5,10 @@ public static class StartReadiness
     public static bool IsReady(bool roomFull, bool monstersChosen, bool everyoneInLobby) =>
         roomFull && monstersChosen && everyoneInLobby;
 
+    // Request1127 16부: + 방장 외 모두 "준비 완료"
+    public static bool IsReady(bool roomFull, bool monstersChosen, bool everyoneInLobby, bool everyoneReady) =>
+        IsReady(roomFull, monstersChosen, everyoneInLobby) && everyoneReady;
+
     // 방장 교체가 진행 중이거나 막 끝났으면 시작을 미룬다 — 교체와 씬 변경이 서버에서 엇갈리지 않도록.
     public static bool IsSettling(bool switchPending, float secondsSinceLastSwitch, float settleSeconds) =>
         switchPending || secondsSinceLastSwitch < settleSeconds;

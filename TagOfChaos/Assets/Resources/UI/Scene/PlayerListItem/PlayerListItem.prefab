@@ -93,6 +93,7 @@ MonoBehaviour:
   nicknameText: {fileID: 1745225977435046554}
   kickButton: {fileID: 4269476138377529111}
   recordedMark: " <color=#66ff88>\u25CF</color>"
+  readyMark: " <color=#7CFC7C>\uC900\uBE44 \uC644\uB8CC</color>"
   volumeSlider: {fileID: 0}
   volumeLabel: {fileID: 0}
 --- !u!1 &5938365643618860770

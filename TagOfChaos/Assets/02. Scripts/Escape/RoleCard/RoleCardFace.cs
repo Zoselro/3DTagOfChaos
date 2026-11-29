@@ -9,8 +9,9 @@ public abstract class RoleCardFace
     protected abstract Sprite PickSprite(RoleCardStyleSO style);
     protected abstract Color PickSparkle(RoleCardStyleSO style);
 
-    // 앞면이 보인 뒤: 왼쪽 위 배지 자리로 작아지며 날아감(true) / 그 자리에서 작아지며 사라짐(false)
-    public virtual bool FlyToBadge => false;
+    // 앞면이 보인 뒤: 왼쪽 위로 작아지며 날아가 작은 카드로 남음(true) / 그 자리에서 작아지며 사라짐(false)
+    // public virtual bool FlyToBadge => false;
+    public virtual bool FlyToBadge => true; // Request1127 15부: 스파이·도망자 모두 왼쪽 위에 작은 카드로 남는다
 
     public Sprite Sprite(RoleCardStyleSO style) => style != null ? PickSprite(style) : null;
     public Color SparkleColor(RoleCardStyleSO style) => style != null ? PickSparkle(style) : Color.white;
@@ -33,7 +34,6 @@ public sealed class SpyCardFace : RoleCardFace
 {
     public override RoleCardKind Kind => RoleCardKind.Spy;
     public override SoundId RevealSound => SoundId.UiRoleCardSpy;
-    public override bool FlyToBadge => true; // 카드가 SPY 배지로 들어간 뒤 배지가 켜진다
     protected override Sprite PickSprite(RoleCardStyleSO style) => style.SpySprite;
     protected override Color PickSparkle(RoleCardStyleSO style) => style.spySparkle;
 }

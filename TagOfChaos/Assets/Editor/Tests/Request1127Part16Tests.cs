@@ -1,0 +1,102 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+// Request1127 part 16: ready button in the waiting room (+ random monster when everyone is ready) and a 30 % brighter waiting room.
+public class Request1127Part16Tests
+{
+    private static readonly int[] Slots = { 1, 2, 3, 4 };
+
+    [Test]
+    public void Ready_EveryoneButTheHost()
+    {
+        var ready = new HashSet<int> { 2, 3 };
+        ReadyRules.Count(Slots, 1, s => ready.Contains(s), out int r, out int n);
+        Assert.AreEqual(2, r); Assert.AreEqual(3, n, "the host does not ready");
+        Assert.IsFalse(ReadyRules.AllReady(Slots, 1, s => ready.Contains(s)));
+        ready.Add(4);
+        Assert.IsTrue(ReadyRules.AllReady(Slots, 1, s => ready.Contains(s)));
+        Assert.IsTrue(ReadyRules.AllReady(new[] { 1 }, 1, s => false), "host alone: nobody to wait for (room-full rule still applies)");
+    }
+
+    [Test]
+    public void Start_NeedsEveryoneReady()
+    {
+        Assert.IsFalse(StartReadiness.IsReady(true, true, true, false), "not everyone ready");
+        Assert.IsTrue(StartReadiness.IsReady(true, true, true, true));
+        Assert.IsFalse(StartReadiness.IsReady(false, true, true, true), "room not full");
+        Assert.IsFalse(StartReadiness.IsReady(true, false, true, true), "no monster yet");
+    }
+
+    [Test]
+    public void RandomMonster_OnlyWhenEveryoneReadyAndNobodyChosen()
+    {
+        Assert.IsTrue(ReadyRules.ShouldPickRandom(true, true, 3, 3, false, false, false));
+        Assert.IsFalse(ReadyRules.ShouldPickRandom(true, true, 2, 3, false, false, false), "someone not ready");
+        Assert.IsFalse(ReadyRules.ShouldPickRandom(true, true, 3, 3, true, false, false), "cauldron already chose");
+        Assert.IsFalse(ReadyRules.ShouldPickRandom(true, true, 3, 3, false, false, true), "cauldron claims being collected");
+        Assert.IsFalse(ReadyRules.ShouldPickRandom(false, true, 3, 3, false, false, false), "room not full");
+        Assert.IsFalse(ReadyRules.ShouldPickRandom(true, true, 0, 0, false, false, false), "alone: nobody pressed ready");
+        Assert.IsFalse(ReadyRules.ShouldPickRandom(true, true, 3, 3, false, true, false), "already started");
+
+        var rng = new System.Random(7);
+        int[] one = ReadyRules.FillRandom(new int[0], Slots, 1, rng);
+        Assert.AreEqual(1, one.Length);
+        CollectionAssert.Contains(Slots, one[0], "anyone, the host included");
+        int[] two = ReadyRules.FillRandom(new[] { 3 }, Slots, 2, rng);
+        Assert.AreEqual(3, two[0], "the cauldron volunteer keeps the seat");
+        Assert.AreEqual(2, two.Distinct().Count());
+        Assert.AreSame(two, ReadyRules.FillRandom(two, Slots, 2, rng), "full: unchanged");
+        var seen = new HashSet<int>();
+        for (int i = 0; i < 200; i++) seen.Add(ReadyRules.FillRandom(new int[0], Slots, 1, rng)[0]);
+        Assert.AreEqual(4, seen.Count, "every player can be picked");
+    }
+
+    [Test]
+    public void ReadyKey_IsPlayerOwned_AndClearedEachRound()
+    {
+        CollectionAssert.Contains(NetKeys.RoundSelfPlayerKeys, NetKeys.Ready, "each player clears it when back in the waiting room");
+        Assert.IsTrue(NetKeys.IsSelfKey(NetKeys.Ready));
+    }
+
+    [Test]
+    public void Actions_ByRole()
+    {
+        bool can = false; int started = 0;
+        var start = new StartGameAction(() => "S", () => can, () => started++);
+        Assert.IsFalse(start.Interactable);
+        start.Press(); Assert.AreEqual(0, started, "locked until everyone is ready");
+        can = true; Assert.IsTrue(start.Interactable); start.Press(); Assert.AreEqual(1, started);
+        Assert.IsTrue(start.Highlighted);
+        var ready = new ReadyToggleAction(() => "R", () => "D", () => false);
+        Assert.AreEqual("R", ready.Label, "not in a room: shows Ready");
+        Assert.IsTrue(ready.Interactable);
+        Assert.IsFalse(ready.Highlighted);
+    }
+
+    [Test]
+    public void ListMark_AndKoreanLabels()
+    {
+        var root = PrefabUtility.LoadPrefabContents(WoodSkinInstaller.PlayerItemPrefab);
+        try
+        {
+            var item = root.GetComponent<PlayerListItem>();
+            StringAssert.Contains("준비 완료", new SerializedObject(item).FindProperty("readyMark").stringValue);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    [Test]
+    public void WaitingRoom_Is30PercentBrighter()
+    {
+        string text = System.IO.File.ReadAllText(SceneBrightnessTool.LobbyScene);
+        StringAssert.Contains("factor: 1.3", text, "SceneBrightness factor saved in the scene");
+        StringAssert.Contains("captured: 1", text);
+        Assert.AreEqual(1.3f, SceneBrightnessTool.LobbyFactor, 1e-4f);
+        Color c = SceneBrightness.Scale(new Color(0.2f, 0.1f, 0.4f, 1f), 1.3f);
+        Assert.AreEqual(0.26f, c.r, 1e-4f); Assert.AreEqual(1f, c.a, 1e-4f);
+    }
+}

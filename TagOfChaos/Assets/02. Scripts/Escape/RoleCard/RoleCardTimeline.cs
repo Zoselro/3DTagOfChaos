@@ -1,8 +1,9 @@
 using UnityEngine;
 
 // Request1127 10부: 역할 카드 연출 시간표(캡슐화 — 바깥은 Sample(t)로 자세만 받는다). 할당 없는 struct.
-// Enter(뒷면 나타남) → Hold(뒷면 그대로 2초) → Flip(가로 배율 1→0→1, 0에서 앞면) → Reveal(앞면 + 반짝임) → Exit → Done
-public enum RoleCardStage : byte { Enter, Hold, Flip, Reveal, Exit, Done }
+// Enter(뒷면 나타남) → Hold(뒷면 그대로 2초) → Flip(가로 배율 1→0→1, 0에서 앞면) → Reveal(앞면 + 반짝임) → Exit → Docked(15부: 왼쪽 위에 작은 카드로 머묾)
+// public enum RoleCardStage : byte { Enter, Hold, Flip, Reveal, Exit, Done }
+public enum RoleCardStage : byte { Enter, Hold, Flip, Reveal, Exit, Done, Docked } // Done = 카드 없이 끝남(그림 없음·술래)
 
 public readonly struct RoleCardPose
 {
@@ -70,7 +71,8 @@ public readonly struct RoleCardTimeline
             float k = Ease((t - ExitStart) / exit);
             return new RoleCardPose(RoleCardStage.Exit, 1f, 1f, 1f - k, true, k);
         }
-        return new RoleCardPose(RoleCardStage.Done, 0f, 1f, 0f, true, 1f);
+        // return new RoleCardPose(RoleCardStage.Done, 0f, 1f, 0f, true, 1f);
+        return new RoleCardPose(RoleCardStage.Docked, 1f, 1f, 1f, true, 1f); // Request1127 15부: 날아간 자리에 그대로 남는다
     }
 
     private static float Ease(float x)

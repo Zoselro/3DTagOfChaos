@@ -13,9 +13,17 @@ public class PlayerListItem : MonoBehaviour
 
     [SerializeField] private string recordedMark = " <color=#66ff88>\u25CF</color>";
 
-    public void SetNickname(string nickname, bool recorded = false)
+    [Tooltip("Request1127 16부: 준비 완료 표시(대기실 목록, 이름 뒤)")]
+    [SerializeField] private string readyMark = " <color=#7CFC7C>READY</color>";
+
+    // public void SetNickname(string nickname, bool recorded = false)
+    // {
+    //     nicknameText.text = recorded ? nickname + recordedMark : nickname;
+    // }
+    public void SetNickname(string nickname, bool recorded = false, bool ready = false)
     {
-        nicknameText.text = recorded ? nickname + recordedMark : nickname;
+        string text = recorded ? nickname + recordedMark : nickname;
+        nicknameText.text = ready ? text + readyMark : text;
     }
 
     public void SetKick(bool visible, Action onKick)

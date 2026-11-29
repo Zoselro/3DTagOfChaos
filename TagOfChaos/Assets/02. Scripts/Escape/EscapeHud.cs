@@ -40,6 +40,7 @@ public class EscapeHud : MonoBehaviour
     private bool spyNoticeShown;
     private RoleCardPresenter roleCard; // Request1127 10부 시작할 때 역할 카드
     private static readonly Vector2 SpyBadgePos = new Vector2(210f, -60f);
+    public static readonly Vector2 RoleCardDockMargin = new Vector2(24f, -24f); // 15부: 남는 역할 카드의 왼쪽 위 모서리(화면 왼쪽 위에서)
     private int lastTimeAttackSeconds = -1;
     private static Sprite whiteSprite;
 
@@ -64,7 +65,8 @@ public class EscapeHud : MonoBehaviour
         instance.Build();
         instance.board = HudNoticeBoard.Create(go.transform);   // §101.3 위 가운데 줄(타이머·알림 3줄·경고) — Build 뒤에 만들어 맨 위에 그린다
         go.AddComponent<HudCutsceneHider>().Init(instance.board.LaneRoots); // Request1127 12부 O5: 마녀 장면 동안 알림 줄만 남기고 숨김
-        instance.roleCard = RoleCardPresenter.Create(go.transform, SpyBadgePos); // §84 HUD 위(정렬 450) — 끝나면 SPY 배지가 켜진다
+        // instance.roleCard = RoleCardPresenter.Create(go.transform, SpyBadgePos); // §84 HUD 위(정렬 450) — 끝나면 SPY 배지가 켜진다
+        instance.roleCard = RoleCardPresenter.Create(go.transform, RoleCardDockMargin); // Request1127 15부: 끝나면 왼쪽 위에 작은 카드로 남는다
         owner.StateChanged += instance.RefreshRequirements;
         PlayerListHud.Create(); // Tab 참가자 목록(§59 PL) — 게임 맵에만 생긴다
         go.AddComponent<FallWarningHud>().Init(owner, go.transform);   // §90 W2·W3 Heaven Of Bakery 낙하 경고
@@ -259,7 +261,8 @@ public class EscapeHud : MonoBehaviour
         // Request1127 10부: 역할 카드가 끝난 뒤 배지를 켠다(카드가 배지 자리로 날아와 들어간다). "당신은 스파이" 알림은 카드가 대신하고,
         // 카드 그림이 없을 때(카드 없이 끝남)만 예전처럼 띄운다.
         bool cardDone = roleCard == null || roleCard.Finished;
-        bool showBadge = spy && cardDone;
+        // bool showBadge = spy && cardDone;
+        bool showBadge = spy && cardDone && (roleCard == null || !roleCard.Docked); // 15부: 카드가 남아 있으면 빨간 글자 상자 대신 카드
         if (spyBadge.activeSelf != showBadge) spyBadge.SetActive(showBadge);
         if (spy && !spyNoticeShown && cardDone && (roleCard == null || roleCard.Kind == RoleCardKind.None))
         {

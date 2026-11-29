@@ -38,6 +38,27 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
     [Tooltip("녹음하지 않은 사람이 있을 때 시작 확인 문구(§26 H11)")]
     [SerializeField] private string unrecordedConfirmText = "Some players have not recorded. Start anyway?";
 
+    // Request1127 16부: 준비 버튼(방장이 아닌 사람)·시작 버튼 글자와 준비 상태 문구
+    [Header("Ready (Request1127 part 16, set in inspector)")]
+    [SerializeField] private string startLabel = "Start Game";
+    [SerializeField] private string readyLabel = "Ready";
+    [SerializeField] private string readyDoneLabel = "Ready!";
+    [Tooltip("방장 화면: 아직 준비하지 않은 사람이 있을 때. {0} = 준비한 사람, {1} = 준비해야 할 사람")]
+    [SerializeField] private string readyWaitFormat = "Ready {0} / {1}";
+    [Tooltip("방장이 아닌 사람이 아직 준비하지 않았을 때")]
+    [SerializeField] private string pressReadyText = "Press Ready (or enter the cauldron to be the monster)";
+
+    private LobbyAction startAction, readyAction;
+    private LobbyAction CurrentAction
+    {
+        get
+        {
+            if (startAction == null) startAction = new StartGameAction(() => startLabel, CanStartGame, OnStartGameButtonClicked);
+            if (readyAction == null) readyAction = new ReadyToggleAction(() => readyLabel, () => readyDoneLabel, IsStarting);
+            return RoomState.IsLocalHost() ? startAction : readyAction;
+        }
+    }
+
     // 시작 요청 후 방장 응답(씬 전환)을 기다리는 동안 버튼을 잠시 막는다 — 방장 교체 순간에 요청이 무시됐으면 다시 누를 수 있다.
     private const float StartRequestCooldown = 5f; // 시작 요청 뒤 방 씬이 바뀔 때까지 버튼을 잠근다(그 뒤는 IsStarting이 잠근다)
     private float startRequestPendingUntil = float.NegativeInfinity;
@@ -113,6 +134,7 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
         if (changedProps == null) return;
         if (changedProps.ContainsKey(NetKeys.HasVoice)) RefreshPlayerList();
         if (changedProps.ContainsKey(NetKeys.LoadedScene)) RefreshStartButton(); // 누가 대기실에 들어오면 시작 조건이 바뀐다(§43)
+        if (changedProps.ContainsKey(NetKeys.Ready)) { RefreshPlayerList(); RefreshStartButton(); } // 16부: 준비 표시·시작 조건
     }
 
     public override void OnPlayerLeftRoom(NetPlayer otherPlayer)
@@ -212,7 +234,8 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
         foreach (NetPlayer p in NetPlayer.All.OrderBy(pl => pl.ActorNumber)) // 입장 순서대로 표시
         {
             var item = Instantiate(playerListItemPrefab, playerListContent);
-            item.SetNickname(p.NickName, RoomState.HasVoice(p));
+            // item.SetNickname(p.NickName, RoomState.HasVoice(p));
+            item.SetNickname(p.NickName, RoomState.HasVoice(p), p.ActorNumber != RoomState.HostActor() && RoomState.IsReady(p)); // 16부: 준비 완료 표시
             NetPlayer target = p;
             item.SetKick(LobbyKick.LocalCanKick(target), () => ConfirmKick(target));
             item.SetVolume(target, p.IsLocal); // 사람별 목소리 음량(§69 A3)
@@ -273,9 +296,16 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
     // 만족할 때만 눌린다(회색/흰색 전환은 Button 컴포넌트가 자동 처리). 호스트가 괴물이어도 버튼은 그대로다(§33).
     private void RefreshStartButton()
     {
-        bool isHost = RoomState.IsLocalHost();
-        startGameButton.gameObject.SetActive(isHost);
-        if (isHost) startGameButton.interactable = CanStartGame();
+        // bool isHost = RoomState.IsLocalHost();
+        // startGameButton.gameObject.SetActive(isHost);
+        // if (isHost) startGameButton.interactable = CanStartGame();
+        // Request1127 16부: 모두에게 보인다 — 방장은 "게임 시작"(모두 준비 완료일 때 눌림), 그 밖은 "준비 ↔ 준비 완료"
+        LobbyAction action = CurrentAction;
+        startGameButton.gameObject.SetActive(true);
+        startGameButton.interactable = action.Interactable;
+        TMP_Text label = startGameButton.GetComponentInChildren<TMP_Text>(true);
+        if (label != null) label.text = action.Label;
+        if (startGameButton.targetGraphic != null) TabStyle.For(WoodSkinSO.Current, Color.white, Color.white).Apply(startGameButton.targetGraphic, action.Highlighted);
         RefreshStatus();
     }
 
@@ -303,6 +333,19 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
         if (!IsRoomFull())
         {
             statusText.text = string.Format(waitingPlayersFormat, NetPlayer.Count, Net.Lobby.RoomMaxPlayers);
+            return;
+        }
+
+        // Request1127 16부: 준비 — 방장은 몇 명이 준비했는지, 아직 준비하지 않은 사람은 준비(또는 가마솥) 안내
+        RoomState.ReadyCount(out int readyCount, out int readyNeeded);
+        if (!RoomState.IsLocalHost() && !RoomState.IsReady(NetPlayer.Local))
+        {
+            statusText.text = pressReadyText;
+            return;
+        }
+        if (RoomState.IsLocalHost() && readyCount < readyNeeded)
+        {
+            statusText.text = string.Format(readyWaitFormat, readyCount, readyNeeded);
             return;
         }
 
@@ -368,6 +411,7 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
     // 아니면 방장에게 요청한다(GameStartAuthority).
     public void OnStartGameButtonClicked()
     {
+        if (!RoomState.IsLocalHost()) { CurrentAction.Press(); return; } // 16부: 방장이 아니면 같은 버튼이 준비 토글
         if (!RoomState.IsLocalHost() || !CanStartGame()) return; // 방어적 재확인
 
         // 녹음하지 않은 사람이 있으면 한 번 묻는다(§26 H11 — 예: 시작, 아니오: 그대로)

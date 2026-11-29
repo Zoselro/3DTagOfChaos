@@ -76,6 +76,12 @@ public static class RoomState
     // 대기실에서 목소리를 녹음했는지(§26 H11).
     public static bool HasVoice(NetPlayer player) => TryGetPlayerBool(player, NetKeys.HasVoice, out bool v) && v;
 
+    // Request1127 16부: 대기실 준비. 방장(호스트) 외 모두 준비 완료인지(방장은 준비하지 않는다).
+    public static bool IsReady(NetPlayer player) => TryGetPlayerBool(player, NetKeys.Ready, out bool v) && v;
+    public static bool IsReadySlot(int slot) => IsReady(NetPlayer.Find(slot));
+    public static bool AllNonHostReady() => IsInRoom() && ReadyRules.AllReady(NetPlayer.Slots, HostActor(), IsReadySlot);
+    public static void ReadyCount(out int ready, out int needed) => ReadyRules.Count(NetPlayer.Slots, HostActor(), IsReadySlot, out ready, out needed);
+
     public static bool TryGetPlayerBool(NetPlayer player, string key, out bool value)
     {
         value = default;
