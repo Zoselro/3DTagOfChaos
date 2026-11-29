@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// 게임 입력을 읽는 유일한 창구(research.md §12 E5). 게임 코드는 "의도"(이동·점프·회피·그랩·색칠·시점 회전)만
+// 게임 입력을 읽는 유일한 창구(research.md §12 E5). 게임 코드는 "의도"(이동·점프·회피·그랩·도구·시점 회전)만
 // 묻고, 어떤 키인지와 어떤 입력 API인지는 여기서만 안다. 레거시 Input Manager를 쓰고 있으며, Input System
 // 패키지로 옮길 때는 이 파일만 바꾸면 된다. 키 값은 KeyBindings(사용자 설정 → 없으면 Resources/InputBindings 기본값)에서 읽는다.
 public static class PlayerInput
@@ -27,7 +27,7 @@ public static class PlayerInput
 
     // 채팅 입력 중처럼 키보드가 게임 조작이 아닌 곳에 쓰이는 동안 true(Bug-fix-plan.md §41 ㊵). 게임플레이 키 입력이 모두 중립값을
     // 돌려주므로 쿠키·괴물·관전·상호작용, 그리고 이후 추가될 캐릭터도 따로 잠그지 않아도 멈추고 Idle로 돌아간다. 채팅을 닫는 키와
-    // 마우스(시점 회전·색칠)는 막지 않는다. 정적 값이라 켠 쪽(GameManager)이 비활성·파괴될 때 반드시 되돌린다.
+    // 마우스(시점 회전)는 막지 않는다. 정적 값이라 켠 쪽(GameManager)이 비활성·파괴될 때 반드시 되돌린다.
     public static bool IsGameplaySuppressed
     {
         get => chatSuppressed || IsMenuOpen || CutsceneActive;

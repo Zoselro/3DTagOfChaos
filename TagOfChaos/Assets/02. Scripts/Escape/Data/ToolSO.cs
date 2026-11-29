@@ -34,8 +34,6 @@ public class ToolSO : ScriptableObject
     [SerializeField, Min(0f)] private float stunSecondsCookie = 1.5f;
     [SerializeField, Min(0f)] private float stunSecondsMonster = 1f;
     [SerializeField, Min(0f)] private float cooldownSeconds = 3f;
-    [Tooltip("맞은 쿠키를 무작위 색으로 칠한다(물풍선).")]
-    [SerializeField] private bool paintsTarget;
     [Tooltip("효과 시간(초): 스케이트 빠르기, 녹음기 AI가 걷는 시간.")]
     [SerializeField, Min(0f)] private float effectSeconds = 5f;
     [Tooltip("스케이트 빠르기 배율(1 = 그대로, 2 = +100%).")]
@@ -57,7 +55,6 @@ public class ToolSO : ScriptableObject
     public float StunSecondsCookie => stunSecondsCookie;
     public float StunSecondsMonster => stunSecondsMonster;
     public float CooldownSeconds => cooldownSeconds;
-    public bool PaintsTarget => paintsTarget;
     public float EffectSeconds => effectSeconds;
     public float SpeedMultiplier => speedMultiplier;
     public ProjectileConfigSO Projectile => projectile;
@@ -70,7 +67,7 @@ public class ToolSO : ScriptableObject
 #if UNITY_EDITOR
     public void EditorSetProjectile(ProjectileConfigSO config) => projectile = config;
 
-    public void EditorSetup(ToolKind toolKind, int count, float rangeMeters, float radius, float cookieStun, float monsterStun, float cooldown, bool paints,
+    public void EditorSetup(ToolKind toolKind, int count, float rangeMeters, float radius, float cookieStun, float monsterStun, float cooldown,
         float effect = 5f, float speed = 2f)
     {
         effectSeconds = effect;
@@ -82,7 +79,6 @@ public class ToolSO : ScriptableObject
         stunSecondsCookie = cookieStun;
         stunSecondsMonster = monsterStun;
         cooldownSeconds = cooldown;
-        paintsTarget = paints;
     }
 #endif
 }

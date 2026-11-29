@@ -155,6 +155,14 @@ public static class SoundDefaults
                     e.cooldown = 0f;
                     e.importance = SoundImportance.High;
                 }
+                else if (id == SoundId.GiantRoar)
+                {
+                    Flat(e, SoundBus.Sfx); // 등장 연출 — 모두에게 같은 크기(14부 Q7)
+                    e.pitchRange = Vector2.one;
+                    e.cooldown = 0f;
+                    e.maxInstances = 1;
+                    e.importance = SoundImportance.Critical;
+                }
                 else if (id == SoundId.GiantStep || id == SoundId.GiantAttack)
                 {
                     e.cooldown = 0f;
@@ -166,7 +174,7 @@ public static class SoundDefaults
                     Flat(e, SoundBus.Sfx);
                 }
                 break;
-            case 3: // 색칠(본인)
+            case 3: // UI(본인)
                 Flat(e, SoundBus.Sfx);
                 e.maxInstances = 2;
                 break;

@@ -72,19 +72,24 @@ public class Request1107Tests
     // ---------------- 시각표 ----------------
 
     [Test]
-    public void Timeline_GiantInsertsCircleAndRevealBeforeReturn()
+    public void Timeline_GiantInsertsCircleRevealAndRoarBeforeReturn()
     {
         const double appear = 100, launch = 97;
         double end = WitchTimeline.TimeAttackEnd(appear, 60, true);
-        Assert.AreEqual(appear + 10 + 5 + 60, end, 1e-6, "witch intro 10 + giant 5 + witch time");
+        // Assert.AreEqual(appear + 10 + 5 + 60, end, 1e-6, "witch intro 10 + giant 5 + witch time");
+        Assert.AreEqual(appear + 10 + 10.4 + 60, end, 1e-4, "witch intro 10 + giant 10.4 (circle 3 + walk out 2 + roar 5.4, Request1127 part 14) + witch time");
         WitchShot At(double t, bool giant) => WitchTimeline.ShotAt(WitchMode.TimeAttack, appear + t, true, launch, appear, end, false, giant);
         Assert.AreEqual(WitchShot.Face, At(6.5, true));
         Assert.AreEqual(WitchShot.GiantCircle, At(7.5, true));
         Assert.AreEqual(WitchShot.GiantReveal, At(10.5, true));
-        Assert.AreEqual(WitchShot.Return, At(12.5, true));
-        Assert.AreEqual(WitchShot.None, At(15.5, true));
+        // Assert.AreEqual(WitchShot.Return, At(12.5, true));
+        // Assert.AreEqual(WitchShot.None, At(15.5, true));
+        Assert.AreEqual(WitchShot.GiantRoar, At(12.5, true));
+        Assert.AreEqual(WitchShot.Return, At(17.9, true));
+        Assert.AreEqual(WitchShot.None, At(20.9, true));
         Assert.AreEqual(WitchShot.Return, At(7.5, false), "no giant: unchanged");
-        Assert.AreEqual(appear + 15, WitchTimeline.WalkStart(appear, true), 1e-6);
+        // Assert.AreEqual(appear + 15, WitchTimeline.WalkStart(appear, true), 1e-6);
+        Assert.AreEqual(appear + 20.4, WitchTimeline.WalkStart(appear, true), 1e-4);
         Assert.AreEqual(appear + 10, WitchTimeline.WalkStart(appear, false), 1e-6);
     }
 
@@ -157,7 +162,8 @@ public class Request1107Tests
         Assert.IsNotNull(s.Model);
         Assert.IsNotNull(s.IdleClip);
         Assert.IsNotNull(s.WalkClip);
-        Assert.AreEqual(0.3f, s.SpawnChance, 1e-4f, "user decision: fixed 30 %");
+        // Assert.AreEqual(0.3f, s.SpawnChance, 1e-4f, "user decision: fixed 30 %");
+        Assert.AreEqual(1f, s.SpawnChance, 1e-4f, "Request1127 part 14 Q13: the giant always comes (release value)");
         Assert.IsTrue(s.OozesSlime(3), "Princess Ade (slot 3) oozes slime");
         Assert.IsFalse(s.OozesSlime(0));
         var catalog = AssetDatabase.LoadAssetAtPath<SkinCatalogSO>("Assets/03. SO/Unit/SkinCatalog.asset");

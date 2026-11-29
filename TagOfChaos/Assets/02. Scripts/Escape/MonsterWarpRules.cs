@@ -21,6 +21,16 @@ public static class MonsterWarpRules
     public static double RemoveAt(EscapeState.Warp w) => DoneAt(w) + CloseAfter;
     public static double RiseEndAt(EscapeState.Warp w) => OpenAt(w) + RiseDelay + RiseSeconds;
 
+    // Request1127 14부 C1: 이 술래가 지금 순간이동 중인가(신청 시각부터 다 나올 때까지 + 여유) — 순간이동 기록 도구가 정상 이동으로 본다
+    public const double WarpProbeSlack = 1.0;
+    public static bool Warping(EscapeState s, int actor, double now)
+    {
+        if (s == null) return false;
+        foreach (EscapeState.Warp w in s.Warps)
+            if (w.Actor == actor && now >= w.At - WarpProbeSlack && now <= System.Math.Max(DoneAt(w), RiseEndAt(w)) + WarpProbeSlack) return true;
+        return false;
+    }
+
     // 뚜껑 아래에서 올라온 정도(0 = 아래에서 기다림, 1 = 바닥 위).
     public static float Rise01(EscapeState.Warp w, double now)
     {

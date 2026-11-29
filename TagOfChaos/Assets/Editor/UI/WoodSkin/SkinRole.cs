@@ -221,6 +221,42 @@ public sealed class SliderRole : SkinRole
     }
 }
 
+// Request1127 14부 D1: 드롭다운을 펼친 목록 — 안쪽 나무 칸 바탕 + 크림 글자 + 마우스를 올리면·고르면 보라 줄
+public sealed class DropdownListRole : SkinRole
+{
+    public static readonly Color Hover = new Color(0.72f, 0.32f, 1f, 0.55f);
+    public static readonly Color Chosen = new Color(0.72f, 0.32f, 1f, 0.32f);
+
+    public override void Paint(Transform template, WoodSkinSO s)
+    {
+        SetSprite(template, s.subPanel, s.smallPanelPpu);
+        Transform viewport = template.Find("Viewport");
+        if (viewport != null)
+        {
+            var v = (RectTransform)viewport;
+            v.offsetMin = new Vector2(12f, 12f);   // 안쪽 칸 테두리(약 25px) 안쪽
+            v.offsetMax = new Vector2(-30f, -12f);
+        }
+        foreach (Toggle item in template.GetComponentsInChildren<Toggle>(true))
+        {
+            if (item.targetGraphic is Image back) { back.sprite = null; back.color = Color.white; }
+            ColorBlock c = item.colors;
+            c.normalColor = new Color(1f, 1f, 1f, 0f); // 평소에는 바탕 없음(나무 칸이 보임)
+            c.highlightedColor = Hover;
+            c.pressedColor = Hover;
+            c.selectedColor = Chosen;
+            c.disabledColor = new Color(1f, 1f, 1f, 0f);
+            c.fadeDuration = 0.08f;
+            item.colors = c;
+            item.transition = Selectable.Transition.ColorTint;
+            if (item.graphic != null) item.graphic.color = s.cream;
+            foreach (TMP_Text x in item.GetComponentsInChildren<TMP_Text>(true)) SetText(x, s, s.cream, false, 0f);
+        }
+        Scrollbar bar = template.GetComponentInChildren<Scrollbar>(true);
+        if (bar != null) new ScrollbarRole().Paint(bar.transform, s);
+    }
+}
+
 // 음량 막대(채움 비율만 코드가 바꾼다): 슬라이더와 같은 크림 바탕 + 보라 채움
 public sealed class MeterRole : SkinRole
 {
@@ -283,5 +319,45 @@ public sealed class ArrowRole : SkinRole
         foreach (TMP_Text x in t.GetComponentsInChildren<TMP_Text>(true)) x.gameObject.SetActive(false);
         Tint(t.GetComponent<Selectable>());
         if (t.GetComponent<Button>() != null) Ensure<UiHoverGlow>(t.gameObject).Configure(s.purple, 12f, false, 0f);
+    }
+}
+
+// Request1127 14부 D2: 반투명 나무 칸(게임 화면을 가리지 않게) — HudWood와 같은 그림·배율
+public sealed class TranslucentPanelRole : SkinRole
+{
+    private readonly float alpha;
+    public TranslucentPanelRole(float alpha) { this.alpha = alpha; }
+    public override void Paint(Transform t, WoodSkinSO s)
+    {
+        Image img = SetSprite(t, s.subPanel, HudWood.FramePpu);
+        if (img != null) img.color = new Color(1f, 1f, 1f, alpha);
+    }
+}
+
+// Request1127 14부 D2: 채팅 입력칸 — 양피지 + 진한 갈색 글자, 영어 안내 글자는 한국어로
+public sealed class ChatFieldRole : SkinRole
+{
+    public const float Ppu = 4f; // 높이 30px 칸에 맞는 테두리
+    private readonly string placeholder;
+    public ChatFieldRole(string placeholder) { this.placeholder = placeholder; }
+    public override void Paint(Transform t, WoodSkinSO s)
+    {
+        TMP_InputField input = t.GetComponent<TMP_InputField>();
+        if (input == null) return;
+        Image img = SetSprite(t, s.field, Ppu);
+        if (img != null) img.color = new Color(1f, 1f, 1f, 0.92f);
+        if (input.textComponent != null) { SetText(input.textComponent, s, s.ink, false, 0f); }
+        if (input.placeholder is TMP_Text ph) { SetText(ph, s, s.inkFaint, false, 0f); ph.text = placeholder; ph.fontStyle = FontStyles.Italic; }
+        input.caretColor = s.ink;
+        input.customCaretColor = true;
+        if (input.textViewport != null)
+        {
+            var area = input.textViewport;
+            float cap = s.field.border.x * 100f / (s.field.pixelsPerUnit * Ppu);
+            // area.offsetMin = new Vector2(Mathf.Max(area.offsetMin.x, cap * 0.8f), area.offsetMin.y);
+            // area.offsetMax = new Vector2(Mathf.Min(area.offsetMax.x, -cap * 0.8f), area.offsetMax.y);
+            area.offsetMin = new Vector2(Mathf.Round(cap * 1.5f), 4f);   // 왼쪽 보석 장식 뒤에서 시작, 위아래는 글자 한 줄(21px)이 들어가게
+            area.offsetMax = new Vector2(-Mathf.Round(cap * 0.8f), -4f);
+        }
     }
 }

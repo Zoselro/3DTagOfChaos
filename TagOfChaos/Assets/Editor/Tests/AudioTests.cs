@@ -200,10 +200,10 @@ public class AudioTests
     [Test]
     public void Music_SelectTable()
     {
-        var mapPaint = new System.Collections.Generic.Dictionary<MusicScene, MusicId>
+        var mapPrepare = new System.Collections.Generic.Dictionary<MusicScene, MusicId>
         {
-            { MusicScene.CandyForest, MusicId.CandyForestPaint }, { MusicScene.Gingerbread, MusicId.GingerbreadPaint },
-            { MusicScene.Factory, MusicId.FactoryPaint }, { MusicScene.Carnival, MusicId.CarnivalPaint }, { MusicScene.Bakery, MusicId.BakeryPaint },
+            { MusicScene.CandyForest, MusicId.CandyForestPrepare }, { MusicScene.Gingerbread, MusicId.GingerbreadPrepare },
+            { MusicScene.Factory, MusicId.FactoryPrepare }, { MusicScene.Carnival, MusicId.CarnivalPrepare }, { MusicScene.Bakery, MusicId.BakeryPrepare },
         };
         foreach (MusicScene scene in (MusicScene[])Enum.GetValues(typeof(MusicScene)))
         foreach (GamePhase phase in (GamePhase[])Enum.GetValues(typeof(GamePhase)))
@@ -216,7 +216,7 @@ public class AudioTests
             else if (scene == MusicScene.GameLobby) expected = monsterInGame ? MusicId.MonsterWait : MusicId.GameLobby;
             else if (phase == GamePhase.Result) expected = MusicId.Result;
             else if (monster) expected = MusicId.None;                         // 괴물은 맵 곡 없음
-            else if (phase == GamePhase.Lobby || phase == GamePhase.Prepare) expected = mapPaint[scene];
+            else if (phase == GamePhase.Lobby || phase == GamePhase.Prepare) expected = mapPrepare[scene];
             else expected = MusicId.None;                                       // 변장이 끝나면 끈다
             var c = new MusicContext { Scene = scene, Phase = phase, LocalIsMonster = monster };
             Assert.AreEqual(expected, MusicRules.Select(c), $"{scene} {phase} monster={monster}");
@@ -349,7 +349,7 @@ public class AudioTests
         }
     }
 
-    // S4(캐릭터·색칠·대기실) 소리는 클립이 있고, 본인만 듣는 소리는 2D다(SoundPlan.md S4).
+    // S4(캐릭터·UI·대기실) 소리는 클립이 있고, 본인만 듣는 소리는 2D다(SoundPlan.md S4).
     [Test]
     public void S4Sounds_HaveClips_AndRightSpace()
     {

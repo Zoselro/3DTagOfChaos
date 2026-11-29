@@ -20,6 +20,7 @@ public enum WitchShot
     FinaleEnd,      // 도착 테이크 3: 검은 화면 뒤 정면 위에서 밟고 선 마녀와 박살 → 결과(End)
     GiantCircle,    // 거대 괴물(§64): 나오는 곳 — 마법진이 그려짐(얼굴 다음, 복귀 앞)
     GiantReveal,    // 거대 괴물: 마법진에서 서서히 나타나는 괴물을 올려다봄
+    GiantRoar,      // 거대 괴물(14부 Q6): 다 나온 자리에서 포효 — 카메라는 괴물을 계속 본다
 }
 
 // 마녀 시각표(Request1009Plan.md §19.2, §23.3). 마녀·카메라·방장 판정이 같은 계산을 쓴다. 시각은 모두 공통 시계(PhotonNetwork.Time)와
@@ -118,6 +119,8 @@ public static class WitchTimeline
             t -= GiantRules.CircleSeconds;
             if (t < GiantRules.RevealSeconds) return WitchShot.GiantReveal;
             t -= GiantRules.RevealSeconds;
+            if (t < GiantRules.RoarSeconds) return WitchShot.GiantRoar;
+            t -= GiantRules.RoarSeconds;
         }
         return t < ReturnSeconds ? WitchShot.Return : WitchShot.None;
     }

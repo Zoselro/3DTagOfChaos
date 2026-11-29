@@ -324,7 +324,7 @@ public static class P90AssetSetup
     private static ToolSO Tool(string file, ToolKind kind, int charges, float range, float radius, float cookieStun, float monsterStun, float cooldown, ProjectileConfigSO proj)
     {
         var t = LoadOrCreate<ToolSO>($"{SoRoot}/Tools/{file}.asset");
-        t.EditorSetup(kind, charges, range, radius, cookieStun, monsterStun, cooldown, false);
+        t.EditorSetup(kind, charges, range, radius, cookieStun, monsterStun, cooldown);
         t.EditorSetProjectile(proj);
         EditorUtility.SetDirty(t);
         return t;

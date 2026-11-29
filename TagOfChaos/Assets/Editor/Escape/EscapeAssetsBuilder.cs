@@ -22,10 +22,10 @@ public static class EscapeAssetsBuilder
         EnsureFolder("Assets/Resources", "Escape");
 
         // 도구(D23 — 첫 기본값, 플레이해 보고 조정)
-        // §45(2026-10-29): 뿅망치 5 m, 스턴건 20 m, 물풍선 10 m·5초 갇힘·색칠 없음
-        ToolSO hammerTool = Tool("Tool_Hammer", ToolKind.Hammer, 3, 5f, 1.2f, 3f, 3f, 3f, false); // 기절 3초(2026-10-29 사용자 지시)
-        ToolSO stunTool = Tool("Tool_StunGun", ToolKind.StunGun, 3, 20f, 0.35f, 2f, 1.5f, 3f, false);
-        ToolSO balloonTool = Tool("Tool_WaterBalloon", ToolKind.WaterBalloon, 3, 10f, 1.5f, 5f, 5f, 3f, false);
+        // §45(2026-10-29): 뿅망치 5 m, 스턴건 20 m, 물풍선 10 m·5초 갇힘
+        ToolSO hammerTool = Tool("Tool_Hammer", ToolKind.Hammer, 3, 5f, 1.2f, 3f, 3f, 3f); // 기절 3초(2026-10-29 사용자 지시)
+        ToolSO stunTool = Tool("Tool_StunGun", ToolKind.StunGun, 3, 20f, 0.35f, 2f, 1.5f, 3f);
+        ToolSO balloonTool = Tool("Tool_WaterBalloon", ToolKind.WaterBalloon, 3, 10f, 1.5f, 5f, 5f, 3f);
 
         var items = new List<ItemSO>();
         ItemSO Mat(string id, string name, Color c)
@@ -78,12 +78,12 @@ public static class EscapeAssetsBuilder
         ItemSO repairKit = Item("Item_RepairKit", "RepairKit", "Repair Kit", new Color(0.85f, 0.35f, 0.15f), HoldType.OneHanded, ItemCategory.Material, null);
         items.Add(repairKit);
         if (repairKit.ModelPrefab == null && toolbox.ModelPrefab != null) repairKit.EditorSetVisuals(toolbox.Icon, toolbox.ModelPrefab);
-        ItemSO dismantle = ToolItem("Dismantle", "Dismantle Tool", new Color(0.55f, 0.55f, 0.6f), Tool("Tool_Dismantle", ToolKind.Dismantle, 1, 2f, 0.5f, 0f, 0f, 1f, false));
-        ItemSO skates = ToolItem("Skates", "Inline Skates", new Color(0.95f, 0.3f, 0.55f), Tool("Tool_Skates", ToolKind.Skates, 1, 1f, 0.5f, 0f, 0f, 1f, false, 5f, 2f));
-        ItemSO pumpkin = ToolItem("Pumpkin", "Pumpkin Carriage", new Color(1f, 0.55f, 0.1f), Tool("Tool_Pumpkin", ToolKind.Pumpkin, 1, 1f, 0.5f, 0f, 0f, 1f, false));
-        ItemSO recorder = ToolItem("Recorder", "Sticky Voice Recorder", new Color(0.75f, 0.45f, 0.95f), Tool("Tool_Recorder", ToolKind.Recorder, 1, 1f, 0.5f, 0f, 0f, 1f, false, 30f, 1f));
-        ItemSO heliHat = ToolItem("HeliHat", "Helicopter Hat", new Color(1f, 0.45f, 0.75f), Tool("Tool_HeliHat", ToolKind.HeliHat, 1, 1f, 0.5f, 0f, 0f, 0f, false));
-        ItemSO noiseBomb = ToolItem("NoiseBomb", "Noise Bomb", new Color(0.3f, 0.1f, 0.1f), Tool("Tool_NoiseBomb", ToolKind.NoiseBomb, 1, 4f, 4f, 2f, 0f, 0f, false));
+        ItemSO dismantle = ToolItem("Dismantle", "Dismantle Tool", new Color(0.55f, 0.55f, 0.6f), Tool("Tool_Dismantle", ToolKind.Dismantle, 1, 2f, 0.5f, 0f, 0f, 1f));
+        ItemSO skates = ToolItem("Skates", "Inline Skates", new Color(0.95f, 0.3f, 0.55f), Tool("Tool_Skates", ToolKind.Skates, 1, 1f, 0.5f, 0f, 0f, 1f, 5f, 2f));
+        ItemSO pumpkin = ToolItem("Pumpkin", "Pumpkin Carriage", new Color(1f, 0.55f, 0.1f), Tool("Tool_Pumpkin", ToolKind.Pumpkin, 1, 1f, 0.5f, 0f, 0f, 1f));
+        ItemSO recorder = ToolItem("Recorder", "Sticky Voice Recorder", new Color(0.75f, 0.45f, 0.95f), Tool("Tool_Recorder", ToolKind.Recorder, 1, 1f, 0.5f, 0f, 0f, 1f, 30f, 1f));
+        ItemSO heliHat = ToolItem("HeliHat", "Helicopter Hat", new Color(1f, 0.45f, 0.75f), Tool("Tool_HeliHat", ToolKind.HeliHat, 1, 1f, 0.5f, 0f, 0f, 0f));
+        ItemSO noiseBomb = ToolItem("NoiseBomb", "Noise Bomb", new Color(0.3f, 0.1f, 0.1f), Tool("Tool_NoiseBomb", ToolKind.NoiseBomb, 1, 4f, 4f, 2f, 0f, 0f));
 
         var recipes = new List<EscapeRecipeSO>
         {
@@ -207,13 +207,13 @@ public static class EscapeAssetsBuilder
         EditorUtility.SetDirty(mat);
     }
 
-    private static ToolSO Tool(string file, ToolKind kind, int charges, float range, float radius, float cookieStun, float monsterStun, float cooldown, bool paints,
+    private static ToolSO Tool(string file, ToolKind kind, int charges, float range, float radius, float cookieStun, float monsterStun, float cooldown,
         float effect = 5f, float speed = 2f)
     {
         var tool = LoadOrCreate<ToolSO>($"{SoRoot}/Tools/{file}.asset");
         if (!EditorPrefs.GetBool("EscapeAssets.ToolsTuned." + file, false)) // 밸런스 조정 값은 한 번만 기본값으로 넣는다
         {
-            tool.EditorSetup(kind, charges, range, radius, cookieStun, monsterStun, cooldown, paints, effect, speed);
+            tool.EditorSetup(kind, charges, range, radius, cookieStun, monsterStun, cooldown, effect, speed);
             EditorPrefs.SetBool("EscapeAssets.ToolsTuned." + file, true);
         }
         EditorUtility.SetDirty(tool);

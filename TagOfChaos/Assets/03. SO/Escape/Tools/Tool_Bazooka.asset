@@ -19,7 +19,6 @@ MonoBehaviour:
   stunSecondsCookie: 1.5
   stunSecondsMonster: 0
   cooldownSeconds: 10
-  paintsTarget: 0
   effectSeconds: 5
   speedMultiplier: 2
   projectile: {fileID: 11400000, guid: 74f6279714c4028479d68720184ebb62, type: 2}

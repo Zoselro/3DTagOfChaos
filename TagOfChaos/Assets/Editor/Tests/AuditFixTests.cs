@@ -85,7 +85,7 @@ public class AuditFixTests
         Assert.IsFalse(Grab(distance: 9f), "far away (S-06)");
         Assert.IsFalse(Grab(rise: 6f), "too high");
         Assert.IsFalse(Grab(monster: false), "sender is not a monster (fake monster object)");
-        Assert.IsFalse(Grab(hunt: false), "paint phase / result");
+        Assert.IsFalse(Grab(hunt: false), "before hunt / result");
         Assert.IsFalse(Grab(alive: false), "already broken");
         Assert.IsFalse(Grab(onMap: false), "escaped or riding");
         Assert.IsFalse(Grab(since: 0.5f), "faster than the grab animation");

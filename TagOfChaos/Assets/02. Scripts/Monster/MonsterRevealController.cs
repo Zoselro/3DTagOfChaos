@@ -12,7 +12,7 @@ using TagOfChaos.Networking;
 // 단순화했다 — §10.6의 가마솥 파티클 확보 후 별도로 보강 필요.
 //
 // 예전에는 OnRoomPropertiesUpdate(= 값이 바뀔 때)에만 표시해, 괴물이 정해진 뒤 입장한 사람은 누가 괴물인지
-// 알 수 없었다. 그래서 가마솥에 들어간 사람을 괴물로 착각해 "술래가 GameScene으로 넘어가 색칠한다"로 보였다
+// 알 수 없었다. 그래서 가마솥에 들어간 사람을 괴물로 착각했다
 // (Bug-fix-plan.md §24.3 ⑰-B). 입장 시점에도 표시하고, 괴물 본인에게는 별도 문구를 보여준다.
 public class MonsterRevealController : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {

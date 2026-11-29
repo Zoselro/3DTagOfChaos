@@ -554,6 +554,19 @@ MonoBehaviour:
     cooldown: 0.05
     maxInstances: 4
     importance: 1
+  - id: 227
+    clips:
+    - {fileID: 8300000, guid: 22eedea6edba16e4dacb896f4d3a0167, type: 3}
+    volume: 1
+    pitchRange: {x: 1, y: 1}
+    space: 0
+    bus: 1
+    maxDistance: 15
+    minDistance: 1.5
+    falloff: 2
+    cooldown: 0
+    maxInstances: 1
+    importance: 3
   - id: 304
     clips:
     - {fileID: 8300000, guid: 30ba2cb69553e05478dc62a2d8bfff5e, type: 3}

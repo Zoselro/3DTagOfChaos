@@ -50,7 +50,7 @@ public static class MusicRules
         if (c.Phase == GamePhase.Result) return MusicId.Result;
         if (IsFullHell(c)) return MusicId.BakeryHellRock;   // §99.3 완전한 지옥 — 모두(술래 포함, §99.18 Q3) 락 버전을 작게
         if (c.LocalIsMonster) return MusicId.None;
-        return c.Phase == GamePhase.Lobby || c.Phase == GamePhase.Prepare ? MapPaint(c.Scene) : MusicId.None;
+        return c.Phase == GamePhase.Lobby || c.Phase == GamePhase.Prepare ? MapPrepare(c.Scene) : MusicId.None;
     }
 
     public static bool IsFullHell(MusicContext c) =>
@@ -81,15 +81,15 @@ public static class MusicRules
         return won ? MusicId.JgEscapeSuccess : MusicId.JgEscapeFail;
     }
 
-    private static MusicId MapPaint(MusicScene scene)
+    private static MusicId MapPrepare(MusicScene scene)
     {
         switch (scene)
         {
-            case MusicScene.CandyForest: return MusicId.CandyForestPaint;
-            case MusicScene.Gingerbread: return MusicId.GingerbreadPaint;
-            case MusicScene.Factory: return MusicId.FactoryPaint;
-            case MusicScene.Carnival: return MusicId.CarnivalPaint;
-            default: return MusicId.BakeryPaint;
+            case MusicScene.CandyForest: return MusicId.CandyForestPrepare;
+            case MusicScene.Gingerbread: return MusicId.GingerbreadPrepare;
+            case MusicScene.Factory: return MusicId.FactoryPrepare;
+            case MusicScene.Carnival: return MusicId.CarnivalPrepare;
+            default: return MusicId.BakeryPrepare;
         }
     }
 }

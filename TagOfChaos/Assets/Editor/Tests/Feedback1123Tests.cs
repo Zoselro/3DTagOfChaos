@@ -98,7 +98,7 @@ public class Feedback1123Tests
         c.Phase = GamePhase.TimeAttack; Assert.AreEqual(MusicId.BakeryHellRock, MusicRules.Select(c));
         c.Hell = 0.6f; Assert.AreEqual(MusicId.None, MusicRules.Select(c), "not until full hell");
         c = new MusicContext { Scene = MusicScene.Bakery, Phase = GamePhase.Prepare, Hell = 1f };
-        Assert.AreEqual(MusicId.BakeryPaint, MusicRules.Select(c));
+        Assert.AreEqual(MusicId.BakeryPrepare, MusicRules.Select(c));
         c = new MusicContext { Scene = MusicScene.CandyForest, Phase = GamePhase.Hunt, Hell = 1f };
         Assert.AreEqual(MusicId.None, MusicRules.Select(c));
         var cat = UnityEngine.Resources.Load<MusicCatalogSO>("Audio/MusicCatalog");

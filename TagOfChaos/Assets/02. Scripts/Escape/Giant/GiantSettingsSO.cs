@@ -15,6 +15,8 @@ public class GiantSettingsSO : ScriptableObject
     [SerializeField] private AnimationClip idleClip;
     [SerializeField] private AnimationClip walkClip;
     [SerializeField] private AnimationClip stompClip;
+    [Tooltip("Request1127 14부: 마법진에서 다 나온 뒤 포효(MixedMonster_Roar.fbx, 5.4초). 비우면 포효 없이 서 있다.")]
+    [SerializeField] private AnimationClip roarClip;
 
     [Header("Look")]
     [SerializeField] private Color circleColor = new Color(0.85f, 0.2f, 1f);
@@ -36,6 +38,7 @@ public class GiantSettingsSO : ScriptableObject
     public AnimationClip IdleClip => idleClip;
     public AnimationClip WalkClip => walkClip;
     public AnimationClip StompClip => stompClip;
+    public AnimationClip RoarClip => roarClip;
     public Color CircleColor => circleColor;
     public float CircleGlow => circleGlow;
     public Material PortalMaterial => portalMaterial;
@@ -67,5 +70,6 @@ public class GiantSettingsSO : ScriptableObject
     }
 
     public void EditorSetSpawnChance(float chance) => spawnChance = Mathf.Clamp01(chance);
+    public void EditorBindRoar(AnimationClip roar) => roarClip = roar;
 #endif
 }

@@ -17,7 +17,7 @@ public static class UiSoundInstaller
     {
         switch (buttonName)
         {
-            case "ResetButton": return SoundId.PaintReset;
+            case "ResetButton": return SoundId.UiReset;
             case "StartGameButton": return SoundId.UiStart;
             case "YesButton":
             case "ApplyButton":

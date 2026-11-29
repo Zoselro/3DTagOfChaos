@@ -96,7 +96,6 @@ public class Request1029Tests
         Assert.AreEqual(catalog.Find("Flashbang").Tool.Range, balloon.Tool.Range, "§104 throw range = flashbang (was 10 m)");
         Assert.AreEqual(5f, balloon.Tool.StunSecondsCookie, "trapped 5 s");
         Assert.AreEqual(5f, balloon.Tool.StunSecondsMonster);
-        Assert.IsFalse(balloon.Tool.PaintsTarget, "no more paint (Q2)");
         foreach (ItemSO t in catalog.SpyRandomTools) Assert.AreNotEqual("JailBalloon", t.ItemId, "jail balloon merged into the water balloon (Q1)");
     }
 

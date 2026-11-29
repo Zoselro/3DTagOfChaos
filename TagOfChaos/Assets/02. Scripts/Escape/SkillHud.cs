@@ -10,6 +10,7 @@ using TagOfChaos.Networking;
 public class SkillHud : MonoBehaviour
 {
     private const float SlotSize = 104f;
+    private const float CoverInset = 9f; // 나무 틀 테두리 두께(HudWood.FramePpu 8 기준)
     private const float RefreshSeconds = 0.1f;
     private const int SurvivorSlots = 1;   // Request1127 11부: 쿠키·스파이는 회피 칸만("미정" 칸 숨김) — 생존자 스킬이 생기면 2로
 
@@ -37,15 +38,25 @@ public class SkillHud : MonoBehaviour
         rt.pivot = Vector2.zero;
         Image bg = rt.gameObject.AddComponent<Image>();
         bg.sprite = EscapeHud.WhiteSprite(); bg.color = new Color(0.36f, 0.27f, 0.45f, 0.9f); bg.raycastTarget = false;
+        HudWood.Frame(bg, 0.9f); // 14부 D2: 나무 칸, 스킨이 없으면 위 보라 단색 그대로
         var slot = new Slot { Root = rt.gameObject };
         slot.Name = Label(rt, "Name", 20f, TextAlignmentOptions.Center, new Vector2(0f, 0.55f), new Vector2(1f, 1f));
         slot.Key = Label(rt, "Key", 18f, TextAlignmentOptions.Center, new Vector2(0f, 0f), new Vector2(1f, 0.4f));
+        HudWood.Text(slot.Name);
+        if (HudWood.Available) // 14부 D2: 이름을 나무 틀 테두리 안쪽에, 길면 줄여서
+        {
+            slot.Name.rectTransform.offsetMin = new Vector2(CoverInset, 2f);
+            slot.Name.rectTransform.offsetMax = new Vector2(-CoverInset, -CoverInset);
+            slot.Name.enableAutoSizing = true; slot.Name.fontSizeMin = 14f; slot.Name.fontSizeMax = 20f;
+        }
         slot.Key.color = new Color(1f, 0.85f, 0.4f);
         Image cover = EscapeHud.NewImage("Cover", rt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(SlotSize, SlotSize));
         cover.color = new Color(0f, 0f, 0f, 0.7f);
         cover.type = Image.Type.Filled; cover.fillMethod = Image.FillMethod.Radial360; cover.fillOrigin = (int)Image.Origin360.Top; cover.fillClockwise = false;
+        if (HudWood.Available) cover.rectTransform.sizeDelta = Vector2.one * (SlotSize - 2f * CoverInset); // 14부 D2: 덮개를 나무 틀 테두리 안쪽에
         slot.Cover = cover;
         slot.Time = Label(rt, "Time", 30f, TextAlignmentOptions.Center, Vector2.zero, Vector2.one);
+        HudWood.Text(slot.Time);
         return slot;
     }
 

@@ -29,26 +29,48 @@ public class HeldItemPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourP
     private Vector3 holdOffset;   // 몸 방향 기준 추가 위치(ItemSO.HoldOffset)
     private Quaternion holdRotation = Quaternion.identity;
 
-    // 캐릭터 모델이 바뀌면(아바타 교체, §45 CH6) 손 뼈를 다시 찾는다.
-    private Avatar boneAvatar;
+    // 캐릭터 모델이 바뀌면(아바타 교체, §45 CH6) 손 뼈를 다시 찾는다 — Request1127 14부 Q9: 찾기는 CharacterBones 한 곳에서, 여기는 Changed만 받는다.
+    private CharacterBones bones;
 
-    private void RefreshBones()
+    private void RefreshBones() => bones?.Refresh();
+
+    // 뼈가 바뀌었다(처음 포함): 자주 쓰는 뼈를 받아 두고, 잰 값(머리·앞면·손바닥)은 새 몸에서 다시 잰다
+    private void OnBonesChanged()
     {
-        if (animator == null || animator.avatar == boneAvatar) return;
-        boneAvatar = animator.avatar;
-        rightHand = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
-        leftHand = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftHand) : null;
-        rightForearm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightLowerArm) : null;
-        leftForearm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftLowerArm) : null;
-        headBone = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+        rightHand = bones.RightHand;
+        leftHand = bones.LeftHand;
+        rightForearm = bones.RightForearm;
+        leftForearm = bones.LeftForearm;
+        headBone = bones.Head;
+        rightUpperArm = bones.RightUpperArm;
+        leftUpperArm = bones.LeftUpperArm;
         actionLayerIndex = animator.GetLayerIndex(PlayerActionPose.ActionLayer);
         carryLayerIndex = animator.GetLayerIndex(CarryLayerName);
-        rightUpperArm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightUpperArm) : null;
-        leftUpperArm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftUpperArm) : null;
         headMeasured = false; // 새 몸의 머리 크기는 다음 망치 자세에서 잰다(모델이 붙은 뒤)
         bodyFrontMeasured = false; // 새 몸의 앞면·손바닥 축은 다음 두 손 들기에서 잰다(§88)
         palmR.Known = palmL.Known = false;
     }
+
+    // 예전 RefreshBones(14부 Q9 이전)
+    // private Avatar boneAvatar;
+    //
+    // private void RefreshBones()
+    // {
+    //     if (animator == null || animator.avatar == boneAvatar) return;
+    //     boneAvatar = animator.avatar;
+    //     rightHand = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
+    //     leftHand = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftHand) : null;
+    //     rightForearm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightLowerArm) : null;
+    //     leftForearm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftLowerArm) : null;
+    //     headBone = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+    //     actionLayerIndex = animator.GetLayerIndex(PlayerActionPose.ActionLayer);
+    //     carryLayerIndex = animator.GetLayerIndex(CarryLayerName);
+    //     rightUpperArm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightUpperArm) : null;
+    //     leftUpperArm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftUpperArm) : null;
+    //     headMeasured = false; // 새 몸의 머리 크기는 다음 망치 자세에서 잰다(모델이 붙은 뒤)
+    //     bodyFrontMeasured = false; // 새 몸의 앞면·손바닥 축은 다음 두 손 들기에서 잰다(§88)
+    //     palmR.Known = palmL.Known = false;
+    // }
 
     public void Init(EscapeManager escape, NetEntity ownerView)
     {
@@ -56,7 +78,10 @@ public class HeldItemPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourP
         view = ownerView;
         cookie = GetComponent<HideOrSeekPlayer>();
         animator = GetComponent<Animator>();
-        boneAvatar = null;
+        // boneAvatar = null;
+        if (bones != null) bones.Changed -= OnBonesChanged;
+        bones = new CharacterBones(animator);
+        bones.Changed += OnBonesChanged;
         RefreshBones();
         socket = new GameObject("CarriedItemSocket").transform;
         socket.SetParent(transform, false);

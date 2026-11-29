@@ -127,7 +127,7 @@ public class InteractableDoor : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
 
     // ---------------- IInteractable ----------------
 
-    // 문 쪽 조건은 없다. 메시지 큐가 멈춘 동안(색칠 시간에 대기실에 혼자 남은 괴물)도 쓸 수 있다 — RequestState 참고(Bug-fix-plan.md §36).
+    // 문 쪽 조건은 없다. 메시지 큐가 멈춘 동안에도 쓸 수 있다 — RequestState 참고(Bug-fix-plan.md §36).
     public bool CanInteract(IGameCharacter character) => true;
 
     public void Interact(IGameCharacter character)

@@ -6,7 +6,7 @@ using UnityEngine;
 using TagOfChaos.Networking;
 
 // GameLobbyScene 배치(MonsterManagers). 한 판이 끝나 대기실로 돌아왔을 때 이전 판의 Room/Player
-// 상태를 지워, 다음 판에서 괴물을 새로 뽑고 색칠 페이즈·승패 판정이 다시 동작하게 한다(research.md §8.7,
+// 상태를 지워, 다음 판에서 괴물을 새로 뽑고 준비 시간·승패 판정이 다시 동작하게 한다(research.md §8.7,
 // Bug-fix-plan.md §24.5). 방장은 게임 시작 때 닫았던 방도 다시 연다(§26.3 ㉑-1 — 결과 화면 경로로 돌아오면
 // 방이 닫힌 채 남아 LobbyScene에서 입장할 수 없었다).
 public class RoundStateResetter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */

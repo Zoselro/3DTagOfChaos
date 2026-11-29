@@ -164,10 +164,12 @@ public class EscapeHud : MonoBehaviour
             row.pivot = new Vector2(0.5f, 1f);
             var bg = row.gameObject.AddComponent<Image>();
             bg.sprite = WhiteSprite(); bg.color = new Color(0f, 0f, 0f, 0.45f); bg.raycastTarget = false;
+            HudWood.Frame(bg, 0.75f); // 14부 D2: 나무 칸(반투명), 스킨이 없으면 위 단색 그대로
             var icon = NewImage("Icon", row, new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(28f, 28f));
             var label = NewText("Label", row, 22f, TextAlignmentOptions.MidlineLeft);
             label.rectTransform.anchorMin = new Vector2(0f, 0f); label.rectTransform.anchorMax = new Vector2(1f, 1f);
             label.rectTransform.offsetMin = new Vector2(40f, 0f); label.rectTransform.offsetMax = new Vector2(-8f, 0f);
+            HudWood.Text(label);
             rows.Add(new RequirementRow { Root = row.gameObject, Icon = icon, Label = label });
             row.gameObject.SetActive(false);
         }
@@ -182,6 +184,7 @@ public class EscapeHud : MonoBehaviour
             var cell = NewRect("Slot" + (i + 1), bar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(48f + i * 96f, 0f), new Vector2(86f, 86f));
             var frame = cell.gameObject.AddComponent<Image>();
             frame.sprite = WhiteSprite(); frame.raycastTarget = false;
+            HudWood.Frame(frame);
             var icon = NewImage("Icon", cell, new Vector2(0.5f, 0.5f), new Vector2(0f, 8f), new Vector2(50f, 50f));
             var name = NewText("Name", cell, 15f, TextAlignmentOptions.Bottom);
             name.rectTransform.anchorMin = Vector2.zero; name.rectTransform.anchorMax = Vector2.one;
@@ -193,6 +196,7 @@ public class EscapeHud : MonoBehaviour
             var charges = NewText("Charges", cell, 18f, TextAlignmentOptions.TopRight);
             charges.rectTransform.anchorMin = Vector2.zero; charges.rectTransform.anchorMax = Vector2.one;
             charges.rectTransform.offsetMin = new Vector2(2f, 2f); charges.rectTransform.offsetMax = new Vector2(-6f, -4f);
+            HudWood.Text(name); HudWood.Text(number); HudWood.Text(charges);
             slots[i] = new SlotView { Frame = frame, Icon = icon, Name = name, Charges = charges };
         }
 
@@ -302,7 +306,8 @@ public class EscapeHud : MonoBehaviour
         {
             ItemSO item = inv != null ? inv.ItemAt(i) : null;
             bool selected = inv != null && inv.Selected == i;
-            slots[i].Frame.color = selected ? new Color(1f, 0.85f, 0.3f, 0.9f) : new Color(0f, 0f, 0f, 0.5f);
+            // slots[i].Frame.color = selected ? new Color(1f, 0.85f, 0.3f, 0.9f) : new Color(0f, 0f, 0f, 0.5f);
+            slots[i].Frame.color = HudWood.Available ? HudWood.SlotColor(selected) : selected ? new Color(1f, 0.85f, 0.3f, 0.9f) : new Color(0f, 0f, 0f, 0.5f);
             slots[i].Icon.enabled = item != null;
             bool unknown = item != null && IsUnknownToLocal(item);
             if (item != null)
@@ -358,7 +363,8 @@ public class EscapeHud : MonoBehaviour
             rows[i].Icon.sprite = e.Icon;
             rows[i].Icon.color = e.Color;
             rows[i].Label.text = e.Label;
-            rows[i].Label.color = e.Done ? new Color(0.5f, 1f, 0.5f) : Color.white;
+            // rows[i].Label.color = e.Done ? new Color(0.5f, 1f, 0.5f) : Color.white;
+            rows[i].Label.color = e.Done ? new Color(0.5f, 1f, 0.5f) : HudWood.TextColor;
         }
     }
 

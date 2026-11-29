@@ -7,7 +7,6 @@ using TagOfChaos.Networking;
 
 // HideOrSeekPlayer.prefab에 부착. bodyRenderer는 쿠키 몸 SkinnedMeshRenderer(GameRule.md §1.5).
 // Awake()에서 적용한다 — 다른 컴포넌트의 Start가 몸 재질·모델을 읽기 전에 스킨이 반영돼 있도록(research.md §5.7).
-// (몸 색칠 캔버스 PlayerPaintCanvas는 없앴다 — Request1009Plan.md §47 CL4.)
 public class PlayerSkinApplier : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     [SerializeField] private NetEntity pv;

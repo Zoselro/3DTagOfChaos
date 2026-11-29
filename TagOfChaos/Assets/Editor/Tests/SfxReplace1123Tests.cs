@@ -48,7 +48,7 @@ public class SfxReplace1123Tests
         StringAssert.DoesNotContain("SoundId.MonsterStep", giant);
         StringAssert.DoesNotContain("SoundId.WitchStep", giant);
         StringAssert.Contains("SoundId.GumBurst", Src("Escape/ToolHitReceiver.cs"));
-        StringAssert.Contains("SoundId.GumSplat", Src("ColorTag/CookieLifeStatePresenter.cs"), "slime splat keeps its sound (Q4)");
+        StringAssert.Contains("SoundId.GumSplat", Src("Unit/CookieLifeStatePresenter.cs"), "slime splat keeps its sound (Q4)");
         StringAssert.Contains("SoundId.HeliHatRotor", Src("Escape/HatFlight.cs"));
     }
 }

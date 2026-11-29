@@ -1,7 +1,4 @@
-// Room/Player CustomProperties 키. Lobby/GameManager/Unit/ColorTag/Monster 전 도메인이 참조하므로
-// Core/에 둔다(research.md §7 — 원래 ColorTag/에 있었다). 구 4라운드 색상 미니게임 전용 키
-// (RoundIndex/RoundEndTime/Color0~3/Tagger*/VoteColorIndex/CookiesDeparted)는 읽고 쓰는 곳이 없어
-// 제거했다(research.md §8.21).
+// Room/Player CustomProperties 키. Lobby/GameManager/Unit/Monster 전 도메인이 참조하므로 Core/에 둔다(research.md §7).
 //
 // 새 키를 추가하면 아래 Scopes 표에 대상(Room/Player)과 수명(Round/Session)을 함께 적는다. 판 초기화 목록
 // (RoundRoomKeys/RoundPlayerKeys)은 이 표에서 자동으로 만들어진다 — 예전에는 초기화 목록을 따로 손으로 관리해
@@ -11,7 +8,7 @@ public static class NetKeys
     // 괴물 선정(GameRule.md §2)
     public const string MonsterActorNumbers = "MonsterActorNumbers"; // int[]
 
-    // 판 시작 신호 겸 준비 끝 시각(Request1009Plan.md §25.5 C — 예전 색칠 끝 PaintPhaseEndTime·괴물 합류 MonsterJoined를 대신한다)
+    // 판 시작 신호 겸 준비 끝 시각(Request1009Plan.md §25.5 C)
     public const string PrepareEndTime = "PrepareEndTime";
 
     // 이탈/방장 위임(GameRule.md §7)

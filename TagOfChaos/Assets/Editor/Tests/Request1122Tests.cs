@@ -387,11 +387,11 @@ public class Request1122Tests
 
     // ---------------- §93-8 HeavenOfBakery 하프 곡(TwinHands 시작 → Cascade, 페르마타로 끝) ----------------
 
-    // (사용자가 60초 두 가지를 들어 보고 고르기로 해 게임에 넣지 않음 — BakeryPaint.ogg 는 옛 곡으로 되돌림. 고른 뒤 길이를 바꿔 다시 켤 것)
+    // (사용자가 60초 두 가지를 들어 보고 고르기로 해 게임에 넣지 않음 — BakeryPrepare.ogg 는 옛 곡으로 되돌림. 고른 뒤 길이를 바꿔 다시 켤 것)
     // [Test]
-    // public void BakeryPaint_IsTheTwinCascadeHarp_EndingOnAFermata()
+    // public void BakeryPrepare_IsTheTwinCascadeHarp_EndingOnAFermata()
     // {
-    //     var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/10. Audio/BGM/BakeryPaint.ogg");
+    //     var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/10. Audio/BGM/BakeryPrepare.ogg");
     //     Assert.IsNotNull(clip);
     //     Assert.AreEqual(93f, clip.length, 1.5f, "TwinHands 7.3 s + short Cascade intro 5.7 s + Cascade + ritardando + fermata");
     //     Assert.AreEqual(2, clip.channels);
@@ -407,18 +407,18 @@ public class Request1122Tests
     //     // Assert.Greater(held, body * 0.25f, "the fermata chord still rings 2 s after it starts");
     //     // Assert.Less(end, body * 0.1f, "and has died away by the end");
     //     // (스트리밍으로 가져온 곡이라 GetData를 못 쓴다 — 페르마타 울림은 만들 때 h92/harp6.py 출력의 구간 음량으로 확인: 85 s −25 dB, 90 s −49 dB)
-    //     Assert.IsTrue(MusicCatalogSO.IsLoopById(MusicId.BakeryPaint), "plays again from the TwinHands opening after the fermata");
+    //     Assert.IsTrue(MusicCatalogSO.IsLoopById(MusicId.BakeryPrepare), "plays again from the TwinHands opening after the fermata");
     // }
 
     // §93.F-4 사용자가 고른 곡: HarpFull11 — TwinHands 2마디(7.3초) → 글리산도·낮은 도입 없이 1마디(2.9초) 쉼 → Cascade 높은 하프 → 페르마타, 55초
     [Test]
-    public void BakeryPaint_IsTheChosen55sTwinRestCascadeHarp()
+    public void BakeryPrepare_IsTheChosen55sTwinRestCascadeHarp()
     {
-        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/10. Audio/BGM/BakeryPaint.ogg");
+        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/10. Audio/BGM/BakeryPrepare.ogg");
         Assert.IsNotNull(clip);
         Assert.AreEqual(55f, clip.length, 0.3f, "TwinHands 7.3 s + 2.9 s rest + Cascade 31.4 s + ritardando 3.8 s + fermata");
         Assert.AreEqual(2, clip.channels);
         // (스트리밍 곡이라 GetData 불가 — 쉼과 페르마타는 h92/harp8.py 출력 구간 음량으로 확인: 9.5 s −57 dB(쉼), 10.0 s −28 dB(Cascade 시작))
-        Assert.IsTrue(MusicCatalogSO.IsLoopById(MusicId.BakeryPaint), "plays again from the TwinHands opening after the fermata");
+        Assert.IsTrue(MusicCatalogSO.IsLoopById(MusicId.BakeryPrepare), "plays again from the TwinHands opening after the fermata");
     }
 }

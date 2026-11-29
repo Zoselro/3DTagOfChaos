@@ -54,7 +54,8 @@ public static class WoodSkinInstaller
         Prefab(ConfirmPrefab, root => new ConfirmDialogSkin().Apply(root, skin), log);
         Prefab(GameLobbyPanelPrefab, root => new GameLobbyPanelSkin().Apply(root, skin), log);
         Prefab(PlayerItemPrefab, root => new PlayerListItemSkin().Apply(root, skin), log);
-        Prefab(CorePrefab, root => Shared(root, skin), log);
+        // Prefab(CorePrefab, root => Shared(root, skin), log);
+        Prefab(CorePrefab, root => Shared(root, skin) + new HudChatSkin().Apply(root, skin), log); // 14부 D2 채팅 칸
 
         string active = EditorSceneManager.GetActiveScene().path;
         Scene(LobbyScene, root => Each(root, "LobbyEscMenu", t => new LobbyEscMenuSkin().Apply(t, skin)) + Shared(root, skin), log);

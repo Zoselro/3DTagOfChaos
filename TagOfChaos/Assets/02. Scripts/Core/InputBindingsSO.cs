@@ -20,7 +20,7 @@ public class InputBindingsSO : ScriptableObject
     [Header("Cookie Inventory (EscapePlan.md §1.9)")]
     [Tooltip("손에 든 아이템 떨어뜨리기.")]
     [SerializeField] private KeyCode dropKey = KeyCode.G;
-    [Tooltip("손에 든 도구 쓰기(0=왼쪽 마우스). 색칠 시간에는 쓰지 않는다.")]
+    [Tooltip("손에 든 도구 쓰기(0=왼쪽 마우스).")]
     [SerializeField, Range(0, 2)] private int useToolButton = 0;
 
     [Header("Cookie / Monster")]

@@ -13,7 +13,9 @@ public static class GiantRules
     // 등장 연출
     public const float CircleSeconds = 3f;          // 마법진: 원이 그려지고(절반) 안에 별이 그려짐(절반)
     public const float RevealSeconds = 2f;          // 괴물이 마법진에서 서서히 나타남
-    public const float IntroSeconds = CircleSeconds + RevealSeconds;
+    public const float RoarSeconds = 5.4f;          // Request1127 14부 Q6: 다 나온 뒤 그 자리에서 포효(Monster_Roar·소리 길이)
+    // public const float IntroSeconds = CircleSeconds + RevealSeconds;
+    public const float IntroSeconds = CircleSeconds + RevealSeconds + RoarSeconds;
     public const float CircleFadeSeconds = 1f;      // 다 나타난 뒤 마법진이 사라지는 시간
 
     // 몸
@@ -66,6 +68,8 @@ public static class GiantRules
         appearAt + WitchTimeline.RevealSeconds + WitchTimeline.TurnSeconds + WitchTimeline.FaceSeconds;
     public static double RevealStart(double appearAt) => CircleStart(appearAt) + CircleSeconds;
     public static double RevealEnd(double appearAt) => RevealStart(appearAt) + RevealSeconds;
+    public static double RoarStart(double appearAt) => RevealEnd(appearAt);
+    public static double RoarEnd(double appearAt) => RoarStart(appearAt) + RoarSeconds;
 
     // 등장 진행(0~1): 마법진 원·별, 괴물 나타남.
     public static float CircleRingProgress(double now, double appearAt) => Clamp01((now - CircleStart(appearAt)) / (CircleSeconds * 0.5));

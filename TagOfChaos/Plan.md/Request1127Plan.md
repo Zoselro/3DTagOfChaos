@@ -4736,3 +4736,156 @@ else bg.color = new Color(0.15f, 0.1f, 0.2f, 0.85f);   // 스킨이 없으면 �
 ### 남은 것
 - 방 설정 창(`RoomSettingsPanel`)은 대기실에서 방장 메뉴로만 열려 이번 Play Mode에서는 열지 못함 — 프리팹 값(틀·버튼·화살표·입력칸)은 설치 결과와 테스트로 확인.
 - 드롭다운을 펼쳤을 때 목록(흰 바탕)은 그대로(이번 범위 밖, 원하면 다음에).
+
+# 14부 — 출시 준비 · 포효 연출 · 남은 정리 · UI 마무리 · 색칠 흔적 제거 (2026-11-29)
+
+grill-me 인터뷰(Q1~Q21)로 정한 내용. **사용자 승인 전에는 작업하지 않는다.**
+
+## 120. 결정 사항 (인터뷰 답)
+
+| 번호 | 결정 |
+|---|---|
+| Q1 | 실제 Steam 앱 ID는 아직 없음 → 프로젝트 폴더의 `steam_appid.txt`(480)는 유지, 출시 빌드에는 넣지 않음 |
+| Q2·Q14 | Noto 글꼴(실제 파일 = Noto Sans CJK KR, Copyright © 2014, 2015 Adobe, SIL OFL 1.1, 예약 이름 없음)은 상업 게임에 써도 됨. 의무 = 게임과 함께 저작권 줄 + 라이선스 원문(텍스트 파일). → `Assets/Fonts/OFL.txt` + 빌드 후 실행 파일 옆 `ThirdPartyNotices.txt` 자동 복사 + 설정 창 아래 "글꼴: Noto Sans KR (SIL OFL 1.1)" |
+| Q3·Q13 | 최소 2명은 **시험용**(출시 직전 4명으로 되돌림) — `EscapeTests` 최소 4명 시험은 알림으로 남김. 괴물 등장 100%는 **실제 값** → `Request1107` 시험을 100%로 |
+| Q4 | 예전 빌드(`F:\3DTagOfChaosGame\MonoBleedingEdge\` 안 복사본)는 **사용자가 직접 삭제** |
+| Q5 | 포효 동작을 Blender로 다시 만듦(지난번 파일은 Unity `Temp`에 있어 사라짐) — 소리에 맞춰 **5.4초**, 원본 `.blend`는 `F:\3DTagOfChaos\괴물FBX\`, Unity용 FBX는 `Assets/Animation/Monster/NewAnimation/`, **미리보기 영상 먼저** |
+| Q6 | 괴물이 마법진에서 다 걸어 나온 뒤 **새 포효 장면 5.4초**(카메라는 괴물). 시작 연출과 추격 시작이 5.4초 늦어짐(마녀 시간은 그대로) |
+| Q7 | 포효 소리는 모두에게 같은 크기(2D) |
+| Q8 | NetJump(술래 100~375 m 순간 이동 기록): 원인 조사 → **보고 → 승인 → 수정** |
+| Q9 | `HeldItemPresenter`의 손 뼈대 다시 찾기 → `CharacterBones`로 |
+| Q10 | 드롭다운 펼친 목록: 안쪽 나무 칸 바탕 + 크림 글자 + 보라 줄(마우스 올림·고름) |
+| Q11 | 게임 안 HUD: 아이템 칸·스킬 칸·재료 목록·채팅 칸만 나무 틀 + 크림 글자, **반투명 유지**. 타이머·알림 줄은 그대로 |
+| Q12 | 방장으로 대기실 방 설정 창을 실제로 열어 사진 + 넘침·겹침 검사 |
+| Q15 | 빌드 후 처리: 개발 빌드에는 `steam_appid.txt`(480) 자동 복사, 출시 빌드에는 넣지 않고(남아 있으면 지움) 앱 ID가 480이면 경고 |
+| Q16·Q19 | 쓰이지 않는 색칠 코드는 **주석으로도 남기지 않고 완전 삭제**(이번만 "주석으로 남기기" 규칙의 예외. 되돌릴 때는 git 기록) |
+| Q17 | 쓰이는데 이름만 Paint인 것: 준비 시간 음악 5곡 `*Paint` → `*Prepare`, 버튼 소리 `PaintReset` → `UiReset`(번호·GUID 유지) |
+| Q18·Q20 | 주석에서 색칠 이야기 제거(역사만 말하는 줄은 삭제, 섞인 줄은 색칠 부분만 빼고 다시 씀). 다시 쓰면 안 되는 번호 안내는 "사용 중지된 번호 — 다시 쓰지 않음"으로 남김. `Plan.md`·`research.md` 등 기록 문서는 건드리지 않음 |
+| Q21 | `SFX/Paint/` → `SFX/UI/`(있으면 합침), `PaintReset.wav` → `UiReset.wav`(Unity 안에서 옮김) |
+| 범위 밖 | 새 게임 모드 기획(4번, 아직 안 함) |
+
+## 121. 범위와 묶음
+
+| 묶음 | 내용 |
+|---|---|
+| **A 출시 준비** | A1 `Request1107` 시험 100% · A2 OFL.txt + ThirdPartyNotices 빌드 복사 + 설정 창 글꼴 표기 · A3 빌드 후 처리(steam_appid.txt 개발 빌드만, 출시 빌드 경고) |
+| **B 포효 연출** | B1 Blender 포효 5.4초 + 미리보기(사용자 확인) · B2 FBX 가져오기 · B3 포효 장면(시각표·카메라·동작·소리) |
+| **C 남은 정리** | C1 NetJump 조사·보고(수정은 승인 뒤) · C2 손 뼈대 → `CharacterBones` |
+| **D UI 마무리** | D1 드롭다운 목록 · D2 HUD 4곳 · D3 방 설정 창 실제 확인 |
+| **E 색칠 흔적 제거** | E1 죽은 코드 삭제 · E2 Paint 이름 바꾸기 · E3 소리 폴더 · E4 주석 정리 |
+
+## 122. 코드·에셋 추적 (조사한 사실)
+
+- 설정 값: `GameSettings.asset` minPlayers 2·maxPlayers 5, `GiantSettings.asset` spawnChance 1.
+- 거대 괴물 시각표: `GiantRules` CircleSeconds 3 · RevealSeconds 2 · `IntroSeconds = Circle + Reveal`. `WitchTimeline.IntroSecondsFor(giant)`가 이 값을 더해 **걷기 시작·마녀 시간 끝이 자동으로 밀린다**. 장면은 `WitchTimeline.ShotAt` → `WitchShot.GiantCircle/GiantReveal`, 카메라는 `WitchRevealCamera`(GiantCirclePose·GiantRevealPose).
+- 괴물 동작: `GiantPresenter`가 Playables 섞개(idle·walk·stomp 3칸)로 공통 시계(`Net.Clock`) 기준 재생 — 네트워크로 동작을 보내지 않는다.
+- 소리: `SoundId` 거대 괴물 220(GiantStep)·221(GiantAttack) → **222 GiantRoar** 비어 있음. 포효 소리 원본 `F:\3DTagOfChaos\효과음\괴물 등장 씬 포효 소리.mp3`(5.42초, 192 kbps, 48 kHz).
+- 글꼴: `Assets/Fonts/NotoSansKR-Regular.otf`(이름 표: Noto Sans CJK KR Regular, OFL 1.1) + `NotoSansKR SDF.asset`(Dynamic → otf가 빌드에 들어감).
+- Steam: `SteamBackend.AppId = 480`, 빌드 때 `steam_appid.txt`를 다루는 코드는 없음(지금 빌드 폴더 것은 손으로 넣음).
+- 색칠 흔적: `ToolSO.paintsTarget/PaintsTarget/EditorSetup(paints)` + `EscapeAssetsBuilder` + `Request1029Tests` 한 줄, `NetTamperMenu` "5 Paint other cookie"(이름만), `SoundId.PaintReset`(304, `UiSoundInstaller` ResetButton), `MusicId.*Paint` 5곡 + `MusicRules.MapPaint` + 시험 3곳, `AudioCatalogBuilder` "색칠(본인)" 분류, 색칠 주석 약 25개 파일. `Mesh_0` 콜라이더는 괴물 조준·시야·바닥 검사에 쓰여 **남김**(설명만 고침). `M_MO_RedPaint`는 맵 재질이라 무관.
+
+## 123. 설계 — 객체지향 4특성 · Photon↔Steam
+
+- **포효 = 시각표 한 칸 추가(캡슐화)**: `GiantRules.RoarSeconds = 5.4f`, `IntroSeconds = Circle + Reveal + Roar`, `RoarStart/RoarEnd`. 장면·카메라·동작·소리는 모두 이 시각을 공통 시계로 계산 → **새 네트워크 메시지·키 없음**(Photon·Steam 어느 쪽이든 그대로).
+- `WitchShot.GiantRoar`(새 장면) — `ShotAt`이 GiantReveal 다음에 반환. `WitchRevealCamera`는 다 나온 자리 정면(GiantRevealPose k=1)에서 살짝 올려다보며 천천히 다가감.
+- `GiantPresenter`: 섞개 4칸(roar 추가), 포효 동안 roar 가중치 1, 시간 = now − RoarStart. `GiantSettingsSO.roarClip`(없으면 포효 칸 생략 — 예전 동작).
+- 소리: `GiantRoarCue`(작은 클래스, 단일 책임) — 판마다 RoarStart를 지날 때 한 번 `GameAudio.Play2D(SoundId.GiantRoar)`. 늦게 들어온 사람은 지난 시각이면 재생 안 함.
+- **빌드 후 처리(다형성)**: `IBuildFileRule`(Apply(report)) — `SteamAppIdRule`·`ThirdPartyNoticesRule` 두 구현, `BuildFilePostprocessor : IPostprocessBuildWithReport`가 목록을 돈다. 규칙 판단(개발/출시, 480 경고)은 순수 함수 `SteamAppIdRules.Decide(isDevelopment, appId)`로 시험.
+- **HUD 스킨**: 13부 `ScreenSkin`을 상속한 `HudSkin`(아이템 칸·스킬 칸·재료 목록·채팅 표) + `TranslucentPanelRole`(나무 틀 그림 + 알파 유지). 실행 중 만들어지는 HUD(`EscapeHud`가 코드로 만듦)는 `WoodSkinSO.Current`에서 그림을 읽는 작은 도우미(`HudWood`)로 같은 모양.
+- 드롭다운 목록: `DropdownListRole`(Template 바탕·Item 줄·글자·선택 색).
+- 손 뼈대: `CharacterBones`가 모델 교체 이벤트를 내고 손 뼈대를 캐시 → `HeldItemPresenter`는 구독만(중복 탐색 제거, 캡슐화).
+- 색칠 제거는 동작 변화 없음(늘 꺼진 값·이름만 남은 메뉴). 이름 바꾸기는 enum **번호 그대로**, 에셋은 `AssetDatabase.MoveAsset`(GUID 유지).
+
+## 124. 단계
+
+| 단계 | 상태 | 내용 |
+|---|---|---|
+| X0 | ✅ | 백업 `Temp/r1127_backup/part14/` 대신 **`F:\3DTagOfChaos\Backup\part14\`**(Temp는 에디터를 다시 켜면 지워짐) |
+| X1 | ✅ | E1~E4 색칠 흔적 제거 + 이름 바꾸기(컴파일·시험) |
+| X2 | ✅ | A1~A3 출시 준비 |
+| X3 | ✅ | C2 손 뼈대 정리 |
+| X4 | ✅ | B1 포효 동작 → 미리보기 영상 → **사용자 확인 대기**(그동안 X5~X7 진행) |
+| X5 | ✅ | D1 드롭다운 · D2 HUD |
+| X6 | ✅ | C1 NetJump 조사 → **보고 → 승인 대기** |
+| X7 | ✅ | B2·B3 포효 연출(사용자가 동작을 확인한 뒤) |
+| X8 | ✅ | 검증(아래) + D3 방 설정 창 |
+| X9 | ✅ | 진행 기록 |
+
+## 125. 시험
+
+### EditMode — `Request1127Part14Tests.cs` (새)
+1. 시각표: `GiantRules.IntroSeconds = 10.4`, `ShotAt` 순서 GiantCircle → GiantReveal → **GiantRoar(5.4초)** → Return, 걷기 시작이 5.4초 늦음, 괴물 없는 판은 그대로.
+2. `GiantSettings.roarClip` 연결, 길이 5.4±0.1초. `SoundId.GiantRoar = 222` 소리 연결, 2D.
+3. `SteamAppIdRules.Decide`: 개발 → 복사, 출시 → 넣지 않음, 출시 + 480 → 경고.
+4. `Assets/Fonts/OFL.txt`에 저작권 줄과 "SIL OPEN FONT LICENSE Version 1.1" 포함, 설정 창 글꼴 표기 글자.
+5. 색칠 흔적: 스크립트(`Assets/02. Scripts`, `Assets/Editor`)에 `Paint`(대소문자 무시, 13부 스킨의 `Paint` 메서드·`M_MO_RedPaint` 제외)·"색칠"·"칠하" 0건, `ToolSO`에 paintsTarget 없음, `SFX/Paint` 폴더 없음, `UiReset.wav` 존재(같은 GUID).
+6. 드롭다운 목록·HUD 4곳 스킨 결과, HUD 바탕 알파 < 1.
+7. `CharacterBones` 손 뼈대: 모델 교체 뒤 새 손을 돌려줌.
+- 고친 시험: `Request1107`(100%), `Request1029`(paint 줄 삭제), 음악 이름 시험 3곳.
+
+### Play Mode (Photon 오프라인)
+- 맵: 마녀 등장 → 마법진 → 걸어 나옴 → **포효(동작·소리·카메라)** → 각자 시점 → 추격(늦춰진 시각) — 사진·소리 재생 기록.
+- 맵 HUD 4곳 사진 + 넘침·겹침 검사, 드롭다운 펼침 사진, 대기실 방장으로 방 설정 창 사진.
+- Console 오류·경고 0, 전체 EditMode에서 예전부터 있던 실패 외 0(EscapeTests 최소 4명은 알림으로 남음).
+
+## 126. 위험과 대처
+
+| 위험 | 대처 |
+|---|---|
+| 포효로 연출이 길어져 마녀 시간 계산이 어긋남 | 모든 시각이 `IntroSecondsFor(giant)` 하나에서 나옴 — 시험 1로 확인 |
+| 이름 바꾸기로 연결이 끊김 | enum 번호 유지, `MoveAsset`으로 GUID 유지, 컴파일 + 음악·소리 시험 |
+| 색칠 완전 삭제 후 되돌리기 어려움 | 백업 폴더 + 사용자의 git |
+| 빌드 후 처리가 빌드를 깨뜨림 | 파일 복사만, 실패해도 경고만(빌드는 성공) |
+| HUD 스킨이 게임 화면을 가림 | 반투명 유지, 크기·위치 그대로, 사진으로 확인 |
+| Blender 작업물 유실(지난번) | `F:\3DTagOfChaos\괴물FBX\`에 저장, 만들기 스크립트도 같은 곳에 |
+
+## 127. 상태
+- ~~인터뷰 완료, 계획 작성 완료, **사용자 승인 대기**.~~
+- 승인(“전부 구현해라”) → **✅ 구현·검증 완료**(§128).
+## 128. 진행 기록 (2026-11-29)
+
+| 묶음 | 상태 | 내용 |
+|---|---|---|
+| E1 | ✅ | 쓰이지 않는 색칠 코드 완전 삭제(주석도 남기지 않음, Q19): `ToolSO.paintsTarget/PaintsTarget/EditorSetup(paints)` + `EscapeAssetsBuilder`·`P90AssetSetup` 호출 9곳 + `Request1029` 시험 한 줄, `NetTamperMenu` "5 Paint other cookie". 도구 에셋 15개 다시 저장(남은 `paintsTarget` 0) |
+| E2 | ✅ | 이름 바꾸기(번호·GUID 유지): 음악 `*Paint` → `*Prepare` 5곡(enum·파일·`MusicRules.MapPrepare`·시험 3곳), 소리 `PaintReset` → `UiReset`(304) |
+| E3 | ✅ | `SFX/Paint/PaintReset.wav` → `SFX/UI/UiReset.wav`(이미 있던 UI 폴더로 합침), `Assets/02. Scripts/ColorTag/` → `CookieLifeStatePresenter.cs`를 `Unit/`으로 옮기고 빈 폴더 삭제 |
+| E4 | ✅ | 주석 약 30개 파일에서 색칠 이야기 제거·사실대로 고침(예: Mesh_0 = 괴물 조준·시야·바닥 검사용). 다시 쓰면 안 되는 번호 안내(네트워크 이벤트 1·3·4, 소리 300~305)는 이름 없이 "사용 중지된 번호"로 남김. 옛 색상 미니게임 언급도 정리 |
+| A1 | ✅ | `Request1107` 시험: 괴물 등장 100%(실제 값). 최소 2명은 시험 값 → `EscapeTests` 최소 4명 시험은 알림으로 그대로 |
+| A2 | ✅ | `Assets/Fonts/OFL.txt`(Noto Sans CJK KR 저작권 줄 + OFL 1.1 원문, noto-cjk 저장소), 설정 창 왼쪽 아래 "글꼴: Noto Sans KR (SIL OFL 1.1)" |
+| A3 | ✅ | 빌드 후 처리 `BuildFilePostprocessor`(새) + 규칙 `IBuildFileRule`: `SteamAppIdRule`(개발 빌드만 `steam_appid.txt` 복사, 출시 빌드는 빼고 480이면 경고 — 순수 판단 `SteamAppIdRules`), `ThirdPartyNoticesRule`(실행 파일 옆 `ThirdPartyNotices.txt` = Noto + TMP 기본 글꼴 LiberationSans 라이선스) |
+| C2 | ✅ | `CharacterBones`가 양손·팔뚝·위팔·머리를 찾고 `Changed`를 알림, `HeldItemPresenter`는 구독만(예전 `RefreshBones` 주석) |
+| B1 | ✅ | Blender 포효 다시 만듦: 5.4초(163프레임) — 소리(0.1~3.0초 크게, 4.2초까지 잦아듦)에 맞춰 시간을 다시 배치. 원본 `F:\3DTagOfChaos\괴물FBX\MixedMonster_Roar.blend` + `make_roar_v2.py`, 미리보기 확인(사용자: "괜찮은거같아") |
+| B2 | ✅ | `Assets/Animation/Monster/NewAnimation/MixedMonster_Roar.fbx`(Generic, 클립 `Monster_Roar` 5.4초). 다시 내보낸 Idle을 원본과 비교해 뼈 경로·자세 일치 확인(최대 0.48°) — 뼈대만 내보내면 경로가 달라져 메시도 함께 내보냄 |
+| B3 | ✅ | `GiantRules.RoarSeconds = 5.4`, `IntroSeconds = 마법진 3 + 걸어 나옴 2 + 포효 5.4`(→ 걷기 시작·마녀 시간 끝이 자동으로 밀림), `WitchShot.GiantRoar`(새 장면 — 다 나온 자리에서 괴물 쪽으로 살짝 다가갔다 돌아옴), `GiantPresenter` 섞개 4칸(포효), `GiantRoarCue`(새 — 등장마다 한 번, 늦게 들어온 사람은 틀지 않음) + 화면 흔들림, `GiantSettings.roarClip`, 소리 `SoundId.GiantRoar = 227`(2D) + `SFX/Escape/GiantRoar.wav` |
+| C1 | ✅ | NetJump 조사 결과 아래(§128.1) — 도구만 고침 |
+| D1 | ✅ | 드롭다운 펼친 목록 `DropdownListRole`: 안쪽 나무 칸 + 크림 글자 + 보라 줄(마우스 올림·고름) |
+| D2 | ✅ | HUD `HudWood`(새, 실행 중): 아이템 칸(고른 칸 보라 빛)·재료 목록·스킬 칸(덮개·이름을 테두리 안으로) 반투명 나무 칸 + 크림 글자, 채팅 칸 `HudChatSkin`(나무 칸 + 글 목록 안쪽 여백, 양피지 입력칸, 안내 "채팅 입력…") |
+| D3 | ✅ | 대기실 방 설정 창: 지역 값 흰 상자 → 양피지 칸, 줄(인원·스파이 수·지역)을 테두리 안으로 44 |
+
+### 계획과 다른 점
+- **소리 번호**: 계획의 222는 이미 `CoughCookie`(기본 쿠키 기침)가 쓰고 있어 **227**로. 잠깐 겹쳤을 때 소리 목록이 기침 소리를 덮어써 백업으로 되돌린 뒤 다시 만듦(시험으로 기침 클립 확인).
+- **`ColorTag` 폴더 정리**: 계획에 없던 항목 — "색칠 관련 모두 제거"에 맞춰 폴더 이름까지 정리(스크립트 GUID 유지).
+- **채팅 칸 안쪽 여백**: 처음에 보기 칸을 직접 옮겼더니 채팅 글 칸 너비가 0이 됨 → 되돌리고 글 목록(Content)의 여백으로 띄움(첫 시도는 주석으로 남김).
+- **Blender 파일 유실**: 지난번 포효는 Unity `Temp`에 있어 에디터를 다시 켤 때 지워짐 → 이번에는 `괴물FBX` 폴더에 저장. 백업도 `F:\3DTagOfChaos\Backup\part14\`.
+
+### 128.1 NetJump 조사 결과(C1)
+- 로그 5개(`플레이어들 로그 기록`, 11-27), NetJump 1,059줄.
+- **술래 100~375 m(311줄)**: 술래 "순간이동 지도"(건물 벽장으로 이동). 방장 로그는 같은 순간마다 `Monster N warps to building` 기록이 있고, 다른 사람 로그에도 같은 거리(예: 126.0 · 121.6 · 63.3 m)가 그대로 찍힘 → 정상 이동을 도구가 셈.
+- **쿠키 40~230 m**: 대부분 장면을 불러온 직후 다른 사람이 늦게 들어와 제자리로 옮겨짐(모두 들어오기까지 최대 약 5초), 나머지는 탈출·파괴 때 옮겨짐.
+- **작은 것**: AI 경로 바뀜(중앙값 2.9 m), 들려 가는 쿠키(약 2 m) — 기준(1.5 m)을 살짝 넘는 정도.
+- 실제 위치 어긋남은 찾지 못함 → **도구만 고침**: 술래 순간이동 중에는 세지 않음(`MonsterWarpRules.Warping`), 장면을 불러온 뒤 8초는 세지 않음(`LoadGrace`).
+
+### 검증
+- 컴파일 오류 0, Play Mode 동안 Console 오류·경고 0.
+- EditMode `Request1127Part14Tests` 9/9, 관련(13부·9부·Audio·1107·1029·SfxReplace1123·AuditFix 등) 통과.
+- **전체 851개 중 실패 2개는 예전부터 있던 것**: `EscapeTests` 최소 4명(시험 값 2명을 쓰는 동안 남겨 둔 알림), `Request1122` 음악 길이. 예전 실패였던 `Request1107` 30%는 100%로 바뀌어 통과.
+- Play Mode(Photon 오프라인):
+  - 맵: 마녀 타이머 → 마법진 → 걸어 나옴 → **포효**(장면 `GiantRoar`, 동작 가중치 1, 카메라 21 m → 18 m → 21 m) → 6초에 복귀, 소리 한 번. 사진 6장.
+  - 맵 HUD: 쿠키(아이템 4칸·재료 목록·회피 칸), 술래(스킬 5칸), 채팅 칸 열기 — 사진 + 넘침·겹침 0.
+  - 첫 로비 설정 창: 드롭다운 펼침, 글꼴 표기. 대기실: 방 설정 창.
+- 설치 도구는 세 번 실행해도 파일이 같음(같은 해시).
+
+### 남은 것
+- 출시 직전: 최소 인원 4명으로 되돌리기, 실제 Steam 앱 ID를 받으면 `steam_appid.txt`·`SteamBackend.AppId` 바꾸기.
+- 예전 빌드(`MonoBleedingEdge` 안 복사본)는 사용자가 삭제.
+- 참고: Steamworks.NET(MIT)·Photon 라이선스 표기는 이번 범위 밖 — 원하면 `ThirdPartyNoticesRule.Sources`에 한 줄씩 추가.

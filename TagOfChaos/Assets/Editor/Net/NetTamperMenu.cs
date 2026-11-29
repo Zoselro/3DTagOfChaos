@@ -31,7 +31,6 @@ public static class NetTamperMenu
     [MenuItem(Root + "2 Write GameResult", true)]
     [MenuItem(Root + "3 Write RegionMove", true)]
     [MenuItem(Root + "4 Take master client", true)]
-    [MenuItem(Root + "5 Paint other cookie", true)]
     [MenuItem(Root + "7 Grab other cookie from afar", true)]
     [MenuItem(Root + "8 Monster - grab-kill other cookie from afar", true)]
     [MenuItem(Root + "9 Revive myself (clear my HitCount)", true)]

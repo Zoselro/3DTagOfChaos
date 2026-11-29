@@ -11,7 +11,7 @@ public abstract class ScreenSkin
     protected abstract IEnumerable<(string path, SkinRole role)> Rules();
     protected virtual IEnumerable<string> Excluded() { yield break; } // 이 이름 아래는 다른 ScreenSkin이 맡는다
 
-    // 템플릿 메서드: 구조 손보기 → 규칙대로 칠하기 → 자리 맞추기
+    // 템플릿 메서드: 구조 손보기 → 규칙대로 스킨 입히기 → 자리 맞추기
     public int Apply(Transform root, WoodSkinSO skin)
     {
         BeforePaint(root, skin);
@@ -95,6 +95,7 @@ public sealed class SettingsMenuSkin : ScreenSkin
         ("KeyButton", new FieldRole()),
         ("AimModeButton", new FieldRole()),
         ("*Dropdown", new FieldRole()),
+        ("*Dropdown/Template", new DropdownListRole()), // 14부 D1
         ("ScrollbarVertical", new ScrollbarRole()),
         ("type:Slider", new SliderRole()),
     };
@@ -109,6 +110,37 @@ public sealed class SettingsMenuSkin : ScreenSkin
             var rt = (RectTransform)t;
             if (rt.rect.width < RefreshWidth) rt.offsetMax = new Vector2(rt.offsetMin.x + RefreshWidth, rt.offsetMax.y); // 왼쪽 끝은 그대로(드롭다운과 안 겹치게)
         }
+        foreach (Transform box in Find(root, "SettingsMenu/Box", new HashSet<string>())) FontCredit(box, skin);
+    }
+
+    // Request1127 14부 Q14: 글꼴 저작권 표기(SIL OFL 1.1). 라이선스 원문은 빌드 폴더의 ThirdPartyNotices.txt(ThirdPartyNoticesRule).
+    public const string FontCreditName = "FontCredit";
+    public const string FontCreditText = "글꼴: Noto Sans KR (SIL OFL 1.1)";
+
+    private static void FontCredit(Transform box, WoodSkinSO skin)
+    {
+        Transform t = box.Find(FontCreditName);
+        if (t == null)
+        {
+            var go = new GameObject(FontCreditName, typeof(RectTransform), typeof(TextMeshProUGUI));
+            t = go.transform;
+            t.SetParent(box, false);
+        }
+        var rt = (RectTransform)t;
+        rt.anchorMin = rt.anchorMax = rt.pivot = Vector2.zero;   // 왼쪽 아래(닫기 버튼은 가운데 아래)
+        // rt.anchoredPosition = new Vector2(64f, 30f);
+        // rt.sizeDelta = new Vector2(420f, 28f);
+        rt.anchoredPosition = new Vector2(84f, 46f);   // 틀 왼쪽 아래 장식(보석) 위로, 닫기 버튼(가운데 아래)과 떨어지게
+        rt.sizeDelta = new Vector2(360f, 26f);
+        var text = t.GetComponent<TextMeshProUGUI>();
+        text.text = FontCreditText;
+        if (skin.font != null) text.font = skin.font;
+        text.fontSize = 16f;
+        text.enableAutoSizing = false;
+        text.color = new Color(skin.cream.r, skin.cream.g, skin.cream.b, 0.55f);
+        text.alignment = TextAlignmentOptions.BottomLeft;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.raycastTarget = false;
     }
 }
 
@@ -132,7 +164,21 @@ public sealed class EscMenuSkin : ScreenSkin
         ("Decrease", new ArrowRole(false)),
         ("Increase", new ArrowRole(true)),
         ("type:TMP_InputField", new FieldRole()),
+        ("Row_Region/Value", new FieldRole()), // 14부 D3: 흰 상자 → 양피지 칸
     };
+
+    // 14부 D3: 방 설정 줄(인원·스파이 수·지역)이 작은 틀 테두리(약 32px)에 붙지 않게
+    public const float RoomRowsInset = 44f;
+
+    protected override void AfterPaint(Transform root, WoodSkinSO skin)
+    {
+        foreach (Transform rows in Find(root, "RoomSettingsPanel/Box/Rows", new HashSet<string>()))
+        {
+            var rt = (RectTransform)rows;
+            rt.offsetMin = new Vector2(RoomRowsInset, rt.offsetMin.y);
+            rt.offsetMax = new Vector2(-RoomRowsInset, rt.offsetMax.y);
+        }
+    }
 }
 
 // 첫 로비 ESC 메뉴 + 종료 확인
@@ -268,4 +314,68 @@ public sealed class SkinSelectSkin : ScreenSkin
         // ("SkinSelectPanel/*", new ButtonRole(small: true)),
         ("SkinSelectPanel/*", new ButtonRole(small: true, wrap: true)),
     };
+}
+
+// Request1127 14부 D2: 게임 안 채팅 칸(GameSceneCore) — 나무 칸 바탕(반투명, 쉬면 흐려지는 것은 ChatIdleFade 그대로) + 양피지 입력칸.
+// 글 줄 색(입장 알림 초록 등)은 코드가 정하므로 건드리지 않는다.
+public sealed class HudChatSkin : ScreenSkin
+{
+    public const string Placeholder = "채팅 입력…";
+
+    public override string Name => "HudChat";
+    protected override IEnumerable<string> Excluded() { yield return "EscMenu"; yield return "SettingsMenu"; }
+    protected override IEnumerable<(string, SkinRole)> Rules() => new (string, SkinRole)[]
+    {
+        ("PanelLogMsg", new TranslucentPanelRole(0.8f)),
+        ("PanelLogMsg/Scrollbar Vertical", new ScrollbarRole()),
+        ("InputFieldChat", new ChatFieldRole(Placeholder)),
+    };
+
+    // 글 줄이 나무 틀 테두리(약 12px) 안에서 시작하도록 글 목록(Content)의 안쪽 여백을 준다.
+    // (보기 칸을 직접 옮기면 채팅 글 칸 너비가 0이 됐다 — 스크롤·보기 칸 설정은 예전 그대로 두고 되돌린다)
+    public static readonly RectOffset ChatPadding = new RectOffset(14, 10, 8, 10);
+
+    protected override void AfterPaint(Transform root, WoodSkinSO skin)
+    {
+        foreach (Transform panel in Find(root, "PanelLogMsg", new HashSet<string>()))
+        {
+            var scroll = panel.GetComponent<UnityEngine.UI.ScrollRect>();
+            if (scroll == null || scroll.viewport == null) continue;
+            scroll.verticalScrollbarVisibility = UnityEngine.UI.ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+            RectTransform v = scroll.viewport;
+            v.anchorMin = v.anchorMax = Vector2.zero; v.pivot = new Vector2(0f, 1f);
+            v.offsetMin = v.offsetMax = Vector2.zero;
+            if (scroll.verticalScrollbar != null)
+            {
+                var bar = (RectTransform)scroll.verticalScrollbar.transform;
+                bar.anchorMin = new Vector2(1f, 0f); bar.anchorMax = Vector2.one; bar.pivot = Vector2.one;
+                bar.offsetMin = new Vector2(-20f, 17f);
+                bar.offsetMax = Vector2.zero;
+            }
+            var list = scroll.content != null ? scroll.content.GetComponent<UnityEngine.UI.VerticalLayoutGroup>() : null;
+            if (list != null) list.padding = new RectOffset(ChatPadding.left, ChatPadding.right, ChatPadding.top, ChatPadding.bottom);
+        }
+    }
+    // 첫 시도(14부, 되돌림):
+    // // 글 줄이 나무 틀 테두리(약 12px) 안에서 시작하도록 — 대기실 목록과 같은 이유로 스크롤이 보기 칸을 덮어쓰지 않게 한다
+    // protected override void AfterPaint(Transform root, WoodSkinSO skin)
+    // {
+    //     foreach (Transform panel in Find(root, "PanelLogMsg", new HashSet<string>()))
+    //     {
+    //         var scroll = panel.GetComponent<UnityEngine.UI.ScrollRect>();
+    //         if (scroll == null || scroll.viewport == null) continue;
+    //         scroll.verticalScrollbarVisibility = UnityEngine.UI.ScrollRect.ScrollbarVisibility.AutoHide;
+    //         RectTransform v = scroll.viewport;
+    //         v.anchorMin = Vector2.zero; v.anchorMax = Vector2.one; v.pivot = new Vector2(0f, 1f);
+    //         v.offsetMin = new Vector2(14f, 10f);
+    //         v.offsetMax = new Vector2(-28f, -10f);
+    //         if (scroll.verticalScrollbar != null)
+    //         {
+    //             var bar = (RectTransform)scroll.verticalScrollbar.transform;
+    //             bar.anchorMin = new Vector2(1f, 0f); bar.anchorMax = Vector2.one; bar.pivot = Vector2.one;
+    //             bar.offsetMin = new Vector2(-28f, 10f);
+    //             bar.offsetMax = new Vector2(-8f, -10f);
+    //         }
+    //     }
+    // }
 }

@@ -78,6 +78,7 @@ public class WitchRevealCamera : MonoBehaviour
     public const float GiantCircleBack = 20f, GiantCircleUp = 4f;     // 마법진 가운데에서 앞으로, 가운데보다 위로(앞의 낮은 담·울타리 너머로 — 살짝 내려다봄 11°)
     public const float GiantRevealBack = 22f, GiantRevealEye = 3f;    // 다 나온 자리(나오는 곳)에서 앞으로, 땅에서 눈높이
     public const float GiantMoveSeconds = 1f;
+    public const float GiantRoarPushIn = 0.18f; // 14부: 포효 동안 괴물 쪽으로 다가가는 정도(거리 비율, 가운데에서 가장 가까움)
 
     public static Vector3 GiantPortalCenter(Vector3 spawn, float yaw) =>
         PortalPassage.ExitPortal(spawn, yaw) + Vector3.up * PortalPassage.CenterHeight;
@@ -272,6 +273,17 @@ public class WitchRevealCamera : MonoBehaviour
                 GiantRevealPose(giant.Spawn, giant.SpawnYaw, k, out Vector3 revealPos, out Quaternion revealRot);
                 float m = Smooth(since - GiantRules.CircleSeconds, GiantMoveSeconds);
                 pos = Vector3.Lerp(circlePos, revealPos, m); rot = Quaternion.Slerp(circleRot, revealRot, m);
+                break;
+            }
+            case WitchShot.GiantRoar:
+            {
+                // 다 나온 자리(GiantRevealPose k=1)에서 시작해 포효 동안 괴물 쪽으로 살짝 다가갔다가 같은 자리로 돌아온다 → 복귀(Return)가 끊기지 않는다
+                GiantState.TryGetCurrent(out GiantState giant);
+                GiantRevealPose(giant.Spawn, giant.SpawnYaw, 1f, out Vector3 roarPos, out Quaternion roarRot);
+                float u = Mathf.Clamp01((float)((now - GiantRules.RoarStart(appearAt)) / GiantRules.RoarSeconds));
+                Vector3 headPos = giant.Spawn + Vector3.up * (GiantRules.Height * 0.55f);
+                pos = Vector3.Lerp(roarPos, headPos, GiantRoarPushIn * Mathf.Sin(Mathf.PI * u));
+                rot = roarRot;
                 break;
             }
             case WitchShot.Return:

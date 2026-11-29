@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // UI 요소가 화면 밖으로 밀려난 배치를 찾아내는 읽기 전용 검사 도구(CLAUDE.md: 에디터 → Assets/Editor/).
-// 늘어나는 앵커(stretch)인데 anchoredPosition이 크게 어긋난 요소 때문에 결과 화면·괴물 공지·색칠 패널의
+// 늘어나는 앵커(stretch)인데 anchoredPosition이 크게 어긋난 요소 때문에 결과 화면·괴물 공지 등의
 // 남은 시간/버튼이 연달아 보이지 않았다(Bug-fix-plan.md §25 S11, §25 P6, §28.2) — 같은 유형의 재발을 막는다.
 // 자동 수정은 하지 않고 목록만 Console에 출력한다.
 public static class UILayoutValidator

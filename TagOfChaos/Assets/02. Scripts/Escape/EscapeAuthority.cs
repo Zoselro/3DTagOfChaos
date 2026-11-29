@@ -1320,7 +1320,7 @@ public sealed class EscapeAuthority : IChestRoom
         witchTimerRequested = true;
         double now = Net.Clock.Time;
         double appearAt = WitchTimeline.RocketAppearAt(now);
-        // 거대 괴물(§64): 이때 한 번 정한다(오프라인 개발 방은 OfflineModeBootstrap 체크박스, 그 밖에는 30 %). 나오면 시작 연출이 5초 길다.
+        // 거대 괴물(§64): 이때 한 번 정한다(오프라인 개발 방은 OfflineModeBootstrap 체크박스, 그 밖에는 GiantSettings 확률 — 지금 100 %). 나오면 시작 연출이 GiantRules.IntroSeconds(마법진 3 + 걸어 나옴 2 + 포효 5.4초)만큼 길다.
         var rng = new System.Random(unchecked((int)(now * 1000)));
         GiantState giantState = default;
         bool giant = GiantBrain.RollSpawn(rng) && GiantBrain.TryPickSpawn(manager, rng, out giantState);

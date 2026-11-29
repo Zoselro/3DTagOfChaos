@@ -3,7 +3,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // 버튼 하나의 호버·클릭 소리(SoundPlan.md S2). 에디터 도구(Tools/TagOfChaos/Audio/Attach UI Sounds)가 빌드 씬·UI 프리팹의
-// 모든 Button에 붙이고 버튼 용도에 맞는 클릭 소리(확인·취소·시작·색 고르기 …)를 넣는다. 붙지 않은 버튼은 AudioTests가 잡는다.
+// 모든 Button에 붙이고 버튼 용도에 맞는 클릭 소리(확인·취소·시작 …)를 넣는다. 붙지 않은 버튼은 AudioTests가 잡는다.
 // 클릭 소리는 버튼의 원래 동작과 별개로 onClick에 더한다 — 씬을 넘기는 버튼이어도 소리는 AudioRuntime(DDOL)에서 끝까지 난다.
 [RequireComponent(typeof(Button))]
 public class UiSound : MonoBehaviour, IPointerEnterHandler

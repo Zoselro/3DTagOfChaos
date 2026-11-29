@@ -4,7 +4,7 @@ using UnityEngine;
 using TagOfChaos.Networking;
 using System.Collections.Generic;
 
-// 맵 진입 시 마스터가 준비 시간(Request1009Plan.md §25.5 C — 예전 60초 색칠 자리)을 시작한다. 맵 씬에 1개 배치.
+// 맵 진입 시 마스터가 준비 시간(Request1009Plan.md §25.5 C)을 시작한다. 맵 씬에 1개 배치.
 // 정상 흐름에서는 GameLobbyController가 시작 버튼 시점에 PrepareEndTime을 이미 기록하므로
 // (괴물이 대기실에서 같은 종료 시각으로 카운트다운해야 하기 때문, Bug-fix-plan.md §23.3.4-②) 여기서는
 // 아무 일도 하지 않는다 — 대기실을 거치지 않는 경로(테스트 씬 등)를 위한 대비책으로만 남긴다.

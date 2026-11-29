@@ -113,7 +113,7 @@ public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
 
     public static bool IsActive => Instance != null && Instance.isActiveAndEnabled;
 
-    // 색칠(변장) 단계가 없어져(§25.5 C) 판이 시작되면 바로 상자·도구·수리를 쓸 수 있다. 결과가 나온 뒤에는 막는다.
+    // 판이 시작되면 바로 상자·도구·수리를 쓸 수 있다(§25.5 C). 결과가 나온 뒤에는 막는다.
     public static bool ActionsAllowed => GamePhaseState.Current != GamePhase.Result;
 
     // 상자는 준비 시간이 끝나(술래문이 열려) 사냥이 시작되면 보인다(§26 H3 — 준비 시간에는 숨기고 열 수 없다).

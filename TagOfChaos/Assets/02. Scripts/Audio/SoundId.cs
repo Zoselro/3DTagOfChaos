@@ -1,6 +1,6 @@
 // 효과음 ID(SoundPlan.md §3.2). 값은 SO에 숫자로 저장되므로 묶음마다 백 단위 구간을 두고, 새 소리는 구간 끝에 덧붙인다
 // (기존 값을 바꾸거나 중간에 끼우지 않는다). 새 소리 = 항목 추가 + Tools/TagOfChaos/Audio/Build Catalogs(파일 이름 = ID).
-// 은퇴한 번호(다시 쓰지 않는다 — 옛 저장값과 섞이지 않게, Request1009Plan.md §47 CL2): 111(UiSlotSelect), 114(UiChat), 300(PaintStroke), 301(PaintPickColor), 302(PaintSlotRegistered), 303(PaintErase), 305(PaintForceFill), 403(MonsterDeparted), 506(BoardHop), 507(BoardSuck), 700(CakeRumble), 702(CakeBurst), 703(CakeRocketRise), 704(CakeIgnite), 705(CakeLaunch), 710(CoasterBulbOn), 711(CoasterSparks), 713(CoasterLapBar), 714(CoasterDepart), 720(OvenGears), 721(OvenPiston), 722(OvenDoorRoll), 723(OvenFlash), 724(OvenBroken), 730(TrainPuff), 731(TrainWhistle), 732(TrainChug), 733(TrainTunnel), 740(AltarHum), 741(AltarGlow), 744(PortalClose), 745(LanternFlicker).
+// 은퇴한 번호(다시 쓰지 않는다 — 옛 저장값과 섞이지 않게, Request1009Plan.md §47 CL2): 111(UiSlotSelect), 114(UiChat), 300, 301, 302, 303, 305, 403(MonsterDeparted), 506(BoardHop), 507(BoardSuck), 700(CakeRumble), 702(CakeBurst), 703(CakeRocketRise), 704(CakeIgnite), 705(CakeLaunch), 710(CoasterBulbOn), 711(CoasterSparks), 713(CoasterLapBar), 714(CoasterDepart), 720(OvenGears), 721(OvenPiston), 722(OvenDoorRoll), 723(OvenFlash), 724(OvenBroken), 730(TrainPuff), 731(TrainWhistle), 732(TrainChug), 733(TrainTunnel), 740(AltarHum), 741(AltarGlow), 744(PortalClose), 745(LanternFlicker).
 public enum SoundId
 {
     None = 0,
@@ -43,6 +43,7 @@ public enum SoundId
     CookieBreath = 218, // 스태미나가 바닥났을 때 숨차는 소리(Request1009Plan.md §46.3)
     Cough = 219,        // 수색 폭탄 연기에 걸린 사람의 콜록콜록(§68 GP5)
     GiantStep = 220,    // 거대 괴물(마녀가 소환한 괴물) 발걸음 — 술래 MonsterStep과 분리(Plan.md/SfxReplacePlan.md)
+    GiantRoar = 227,    // Request1127 14부 Q5~Q7: 거대 괴물이 마법진에서 나온 뒤 포효(5.4초, 모두에게 같은 크기 2D)
     GiantAttack = 221,  // 거대 괴물 밟기: 공격 소리 + 발이 닿는 순간의 쿵(SfxReplacePlan.md Q1 ②)
     CoughCookie = 222,    // §109 C1 캐릭터별 기침(수색 폭탄) — 기본 쿠키
     CoughMacaron = 223,   // 마카롱 할아버지
@@ -50,8 +51,8 @@ public enum SoundId
     CoughAde = 225,       // 에이드 공주
     CoughBungeo = 226,    // 붕어빵 소년
 
-    // 색칠(2D, 본인)
-    PaintReset = 304,
+    // UI(2D, 본인)
+    UiReset = 304,
 
     // 대기실
     CauldronBubble = 400,
@@ -146,12 +147,12 @@ public enum MusicId
     GameLobby = 2,
     MonsterWait = 3,
     Result = 4,          // 판이 끝난 뒤 결과 화면(징글 뒤, Request1009Plan.md §20.1 Result_A)
-    CandyForestPaint = 10,
-    GingerbreadPaint = 12,
-    FactoryPaint = 14,
-    CarnivalPaint = 16,
-    BakeryPaint = 18,
-    BakeryHellRock = 21,  // §99.3 HeavenOfBakery가 완전한 지옥이 되면(BakeryPaint 락 리메이크 D, 작게) — 19·20은 다시 쓰지 않는 번호
+    CandyForestPrepare = 10,
+    GingerbreadPrepare = 12,
+    FactoryPrepare = 14,
+    CarnivalPrepare = 16,
+    BakeryPrepare = 18,
+    BakeryHellRock = 21,  // §99.3 HeavenOfBakery가 완전한 지옥이 되면(BakeryPrepare 락 리메이크 D, 작게) — 19·20은 다시 쓰지 않는 번호
 
     // 스팅어(한 번, 배경음을 잠시 낮춘다)
     StMonsterReveal = 100,

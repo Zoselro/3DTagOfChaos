@@ -17,6 +17,10 @@ public class NetJumpProbe : MonoBehaviour
     private readonly Dictionary<Transform, Vector3> last = new Dictionary<Transform, Vector3>();
     private readonly Dictionary<Transform, float> firstSeen = new Dictionary<Transform, float>();
     private const float SpawnGrace = 2f; // 막 생긴 캐릭터는 첫 위치 패킷이 와서 생성 자리 → 실제 자리로 옮겨지므로 세지 않는다(대기실 입장 때 80 m대 오탐)
+    // Request1127 14부 C1: 장면을 불러온 뒤 다른 사람이 늦게 들어와 제자리로 옮겨지는 것(로그의 쿠키 40~230 m)도 세지 않는다 —
+    // 모두 맵에 들어오기까지 로그상 최대 약 5초(LoadTiming "players in the map").
+    public const float LoadGrace = 8f;
+    private float sceneLoadedAt = -100f;
     private readonly List<Transform> drop = new List<Transform>();
     private DecoyView[] decoys = new DecoyView[0];
     private float nextDecoyRefresh;
@@ -30,6 +34,8 @@ public class NetJumpProbe : MonoBehaviour
         var go = new GameObject(nameof(NetJumpProbe));
         DontDestroyOnLoad(go);
         instance = go.AddComponent<NetJumpProbe>();
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, __) => { if (instance != null) instance.sceneLoadedAt = Time.unscaledTime; };
+        instance.sceneLoadedAt = Time.unscaledTime;
     }
 
     private void Update()
@@ -64,6 +70,8 @@ public class NetJumpProbe : MonoBehaviour
             IGameCharacter c = all[i];
             if (c == null || c.View == null || c.View.IsMine || !CharacterRegistry.IsAlive(c)) continue;
             if (EscapeManager.IsRidingVehicle(c.View.OwnerActorNr)) { last[c.gameObject.transform] = c.gameObject.transform.position; continue; } // §89.24 대포 비행(초속 50 m 안팎)은 순간이동이 아니다
+            // 14부 C1: 술래 순간이동 지도(건물 벽장으로 이동, 로그의 100~375 m)는 규칙대로 옮겨지는 것이다
+            if (c.Role == CharacterRole.Monster && EscapeManager.Instance != null && MonsterWarpRules.Warping(EscapeManager.Instance.State, c.View.OwnerActorNr, Net.Clock.Time)) { last[c.gameObject.transform] = c.gameObject.transform.position; continue; }
             Check(c.gameObject.transform, c, null); // 문자열은 경고할 때만 만든다(research.md V-03)
         }
         if (Time.unscaledTime >= nextDecoyRefresh)
@@ -95,7 +103,8 @@ public class NetJumpProbe : MonoBehaviour
     private void Check(Transform t, IGameCharacter character, DecoyView decoy)
     {
         if (!firstSeen.TryGetValue(t, out float born)) firstSeen[t] = born = Time.unscaledTime;
-        if (last.TryGetValue(t, out Vector3 p) && Time.unscaledTime - born >= SpawnGrace)
+        // if (last.TryGetValue(t, out Vector3 p) && Time.unscaledTime - born >= SpawnGrace)
+        if (last.TryGetValue(t, out Vector3 p) && Time.unscaledTime - born >= SpawnGrace && Time.unscaledTime - sceneLoadedAt >= LoadGrace)
         {
             float moved = Vector3.Distance(p, t.position);
             if (moved > JumpMeters + MaxLegitSpeed * Time.unscaledDeltaTime)

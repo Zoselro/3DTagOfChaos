@@ -39,7 +39,7 @@ public class GameSettingsSO : ScriptableObject
     [SerializeField, Min(0f)] private float stealNoticeDelaySeconds = 5f;
     public float StealNoticeDelaySeconds => stealNoticeDelaySeconds;
 
-    [Header("Prepare (Request1009Plan.md §25.5 C — 색칠 대신 준비 시간)")]
+    [Header("Prepare (Request1009Plan.md §25.5 C — 준비 시간)")]
     [Tooltip("맵에 들어온 뒤 괴물이 술래방에 갇혀 있는 시간(초). 술래문이 이 시간 뒤 열린다.")]
     [SerializeField, Min(0f)] private float prepareSeconds = 15f;
     [Tooltip("시작 버튼 시점부터 준비 끝 시각을 계산할 때 더하는 여유(모두의 맵 로딩 시간 보정).")]

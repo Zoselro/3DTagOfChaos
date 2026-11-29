@@ -3,8 +3,7 @@ using Photon.Pun;
 using UnityEngine;
 using TagOfChaos.Networking;
 
-// 오프라인 개발 부트스트랩. 구 4라운드 색상 미니게임(ColorSelectionManager)이 GameRule.md v3.6로
-// 완전히 대체되면서 자동 시작 기능은 일단 방 생성까지만 남겨뒀다 — 새 게임 룰(가마솥→색칠→GrabKill)
+// 오프라인 개발 부트스트랩. 자동 시작 기능은 일단 방 생성까지만 남겨뒀다 — 게임 룰(가마솥→준비→추격)
 // 자동 시작은 §14.3 범위 밖의 별도 결정 사항.
 public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
 {
@@ -14,7 +13,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
     [Tooltip("혼자 테스트할 때 스파이로 시작한다(방에 들어가면 자기를 스파이 목록에 넣고 탈출 배치를 다시 짠다 — 스파이 상자·로켓 칸이 생긴다).")]
     [SerializeField] private bool spawnAsSpy = false;
     [Header("Giant monster test (Request1009Plan.md §64)")]
-    [Tooltip("On: the giant monster always appears when the witch timer starts. Off: it never appears (offline room only — online uses the 30% roll).")]
+    [Tooltip("On: the giant monster always appears when the witch timer starts. Off: it never appears (offline room only — online uses GiantSettings.spawnChance, now 100%).")]
     [SerializeField] private bool spawnGiant = true;
     [Tooltip("Witch time (time attack) in seconds for the offline room. The giant's speed steps up every (this / 10) seconds.")]
     [SerializeField, Min(10)] private int witchTimeSeconds = 60;

@@ -1,14 +1,14 @@
 // using Photon.Pun; // §115 S7
 using TagOfChaos.Networking;
 
-// 한 판의 진행 단계(research.md §12 E2). 단계는 여전히 Room Props 조합(PaintPhaseEndTime·MonsterJoined·GameResult)으로
+// 한 판의 진행 단계(research.md §12 E2). 단계는 여전히 Room Props 조합(PrepareEndTime·GameResult 등)으로
 // 동기화되지만(네트워크 프로토콜 불변), 그 조합을 "지금 어느 단계인가"로 해석하는 곳을 여기 한 곳으로 모았다 —
-// 예전에는 색칠 UI·붓 커서·캔버스·카운트다운·승패 판정이 같은 조건을 각자 다시 썼다. 새 단계를 넣을 때는
+// 예전에는 여러 UI·카운트다운·승패 판정이 같은 조건을 각자 다시 썼다. 새 단계를 넣을 때는
 // GamePhase 항목과 Evaluate의 조건부터 추가한다.
 public enum GamePhase
 {
     Lobby,      // 판 시작 전(대기실)
-    Prepare,    // 맵에 들어온 직후 — 괴물은 술래방에 갇혀 있다(Request1009Plan.md §25.5 C, 예전 색칠 단계 자리)
+    Prepare,    // 맵에 들어온 직후 — 괴물은 술래방에 갇혀 있다(Request1009Plan.md §25.5 C)
     Hunt,       // 술래문이 열린 뒤 — 게임 제한시간은 없다
     TimeAttack, // 첫 탈출 뒤 마녀 타이머(§25.5 G)
     Result,          // 승패 판정 완료

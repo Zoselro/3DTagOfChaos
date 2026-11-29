@@ -40,8 +40,13 @@ public class GiantPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunC
 
     private PlayableGraph graph;
     private AnimationMixerPlayable mixer;
-    private AnimationClipPlayable idlePlayable, walkPlayable, stompPlayable;
-    private float idleTime, walkTime, wIdle = 1f, wWalk, wStomp;
+    // private AnimationClipPlayable idlePlayable, walkPlayable, stompPlayable;
+    // private float idleTime, walkTime, wIdle = 1f, wWalk, wStomp;
+    private AnimationClipPlayable idlePlayable, walkPlayable, stompPlayable, roarPlayable;
+    private float idleTime, walkTime, wIdle = 1f, wWalk, wStomp, wRoar;
+    private double roarStart;                              // 14부: 이번 등장의 포효 시작(공통 시계)
+    private readonly GiantRoarCue roarCue = new GiantRoarCue();
+    private const float RoarShakeNear = 0.3f, RoarShakeRange = 90f, RoarShakeSeconds = 2.8f;
 
     private MixedSummonPortal introPortal, warpFromPortal, warpToPortal;
     private GiantState state;
@@ -107,6 +112,7 @@ public class GiantPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunC
         double walkStart = WitchTimeline.WalkStart(appearAt);
         double walkEnd = WitchTimeline.WalkEnd(appearAt);
         UpdateIntroPortal(now, appearAt);
+        roarStart = GiantRules.RoarStart(appearAt);
         UpdateWarpPortals(now);
 
         // 보이는 정도: 마법진을 지나 나옴 → (마녀 도착) 사라짐
@@ -125,6 +131,7 @@ public class GiantPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunC
         skin.Apply(1f - vanish, passage.Active, passage.Plane);
 
         Animate(now, pose);
+        Roar(now);
         double stompT = state.StompAt > 0 ? now - state.StompAt : -1;
         stepping = pose.Speed > 0f && !(stompT >= 0 && stompT < GiantRules.StompSeconds); // 밟기 중에는 발소리 없음(마법진을 지나며 걷는 동안은 남)
         if (pose.Speed > 0f) Footsteps(pose);
@@ -139,7 +146,14 @@ public class GiantPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunC
         double stompT = state.StompAt > 0 ? now - state.StompAt : -1;
         bool stomping = stompT >= 0 && stompT < GiantRules.StompSeconds;
         bool walking = !stomping && pose.Speed > 0f;
-        if (stomping)
+        double roarT = roarPlayable.IsValid() ? now - roarStart : -1;
+        bool roaring = !stomping && !walking && roarT >= 0 && roarT < GiantRules.RoarSeconds;
+        if (roaring)
+        {
+            wRoar = 1f; wStomp = 0f; wWalk = 0f; wIdle = 0f; // 포효는 처음과 끝이 Idle 자세라 섞지 않아도 이어진다
+            roarPlayable.SetTime(roarT);
+        }
+        else if (stomping)
         {
             wStomp = 1f; wWalk = 0f; wIdle = 0f; // 빠른 내리찍기 — 섞지 않고 바로
             stompPlayable.SetTime(stompT);
@@ -148,7 +162,9 @@ public class GiantPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunC
         {
             wStomp = Mathf.MoveTowards(wStomp, 0f, WeightSpeed * 2f * dt);
             wWalk = Mathf.MoveTowards(wWalk, walking ? 1f : 0f, WeightSpeed * dt);
-            wIdle = Mathf.Max(0f, 1f - wWalk - wStomp);
+            wRoar = Mathf.MoveTowards(wRoar, 0f, WeightSpeed * dt);
+            // wIdle = Mathf.Max(0f, 1f - wWalk - wStomp);
+            wIdle = Mathf.Max(0f, 1f - wWalk - wStomp - wRoar);
         }
         if (walking) walkTime += dt * GiantRules.WalkAnimRate(pose.Speed);
         idleTime += dt;
@@ -157,6 +173,7 @@ public class GiantPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunC
         mixer.SetInputWeight(0, wIdle);
         mixer.SetInputWeight(1, wWalk);
         mixer.SetInputWeight(2, wStomp);
+        if (roarPlayable.IsValid()) mixer.SetInputWeight(3, wRoar);
     }
 
     private static double Wrap(float t, AnimationClip clip) => clip != null && clip.length > 0f ? t % clip.length : 0;
@@ -217,6 +234,15 @@ public class GiantPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunC
         if (cam == null) return;
         float k = 1f - Mathf.Clamp01(Vector3.Distance(cam.transform.position, at) / range);
         if (k > 0f) CameraShake.Add(near * k, seconds);
+    }
+
+    // 14부 Q6·Q7: 포효가 시작되는 순간 한 번 — 소리(2D, 모두 같은 크기)와 화면 흔들림. 위치·시각은 공통 시계로 각자 계산하므로
+    // 네트워크로 보내는 것이 없다(Photon·Steam 어느 쪽이든 같다).
+    private void Roar(double now)
+    {
+        if (!roarCue.Tick(now, roarStart)) return;
+        GameAudio.Play(SoundId.GiantRoar);
+        Shake(HeadPosition, RoarShakeNear, RoarShakeRange, RoarShakeSeconds);
     }
 
     // ---------------- 마법진(§113 세운 마법진) ----------------
@@ -314,10 +340,12 @@ public class GiantPresenter : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunC
         animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         graph = PlayableGraph.Create("Giant");
         graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-        mixer = AnimationMixerPlayable.Create(graph, 3);
+        // mixer = AnimationMixerPlayable.Create(graph, 3);
+        mixer = AnimationMixerPlayable.Create(graph, 4);
         idlePlayable = Clip(settings.IdleClip, 0);
         walkPlayable = Clip(settings.WalkClip, 1);
         stompPlayable = Clip(settings.StompClip, 2);
+        if (settings.RoarClip != null) roarPlayable = Clip(settings.RoarClip, 3); // 없으면 포효 없이 Idle(예전과 같음)
         mixer.SetInputWeight(0, 1f);
         AnimationPlayableOutput.Create(graph, "Giant", animator).SetSourcePlayable(mixer);
         graph.Play();
