@@ -4431,3 +4431,308 @@ private void SetHeadline(ResultHeadlineKind kind, int escaped)
   - `Lobby/UiScrollTuning.cs`: `public const float Chat = RoomList;` (값 한 곳에서 관리, 로비 목록을 바꾸면 채팅도 같이)
   - `GameManager.Awake`: 채팅 칸을 찾은 자리에서 `ScrollSensitivityApplier.Apply(scroll, new FixedScrollSpeed(UiScrollTuning.Chat))` — 대기실·맵 모두(같은 코드).
 - **검증**: 컴파일 0. 시험 `ChatScroll_SameSpeedAsLobbyRoomList` 추가, `Request1127Part12Tests`·`Part11Tests` 11/11. Play Mode(대기실, 채팅 40줄): 휠 한 칸에 **30px**(예전 1px) — 첫 로비 방 목록과 같다. Console 오류·경고 0.
+
+
+---
+
+# 13부 — UI 점검 4단계: 나무 틀 디자인 통일 (2026-11-29)
+
+## 109. 범위
+
+- 첫 로비(LobbyScene)의 나무 틀·보라 보석 모양을 아래 화면에도 입힌다.
+  - **A** 설정 창(`SettingsMenu.prefab` — 첫 로비·대기실·맵이 함께 쓴다)
+  - **B** 메뉴 창(ESC — 대기실·맵 `EscMenu`, 첫 로비 `LobbyEscMenu`)
+  - **C** 확인 창(`ConfirmDialog` — "로비로 나갈까요?", 첫 로비 "게임을 종료할까요?", 설정 "기본값으로 되돌릴까요?")
+  - **D** 대기실 화면(`GameLobbyPanel.prefab`·`PlayerListItem.prefab`·캐릭터 버튼·방 설정 창·녹음기 "들어보기" 버튼)
+- 창이 열리면 뒤를 어둡게(같은 세기).
+- **범위 밖**: 게임 안 HUD(아이템 칸·스킬 칸·재료 목록·알림) — 3D 화면 위 작은 표시라 지금처럼 단순하게 둔다. 채팅 칸은 읽기 쉽게 어두운 반투명 그대로.
+
+## 110. 코드·에셋 추적 (실제)
+
+| 항목 | 지금 | 근거 |
+|---|---|---|
+| 그림 세트 | `Assets/08. Resources/LobbyUI` — `Frame_Main`(9분할 130) · `Frame_List`(100) · `Btn_Wood`(152/64/180/64) · `Btn_Primary`(보라, 150/70/180/70) · `Field`(80/50) · `Btn_ArrowL/R` · `ScrollTrack`·`ScrollHandle` · `Bar` · `Row_Room` · `Divider` | 첫 로비가 쓰는 그림 |
+| 기존 도구 | `Editor/UI/LobbySkinInstaller.cs` — 첫 로비에만 그림·글꼴(`NotoSansKR SDF`)·색(크림 `Cream`, 진한 갈색 `Ink`, 보라 `Purple`)·효과(`UiHoverGlow` 등)를 입힌다. 버튼 눌림 색(`Tint`)도 여기 | 메뉴 Tools/TagOfChaos/UI/Apply Lobby Skin |
+| 설정 창 | `Box` 회색 `#1A1A1A`, 탭·버튼 흰 단색, 키 칸 흰 상자, 뒤 어둡게 `#00000099` | `SettingsMenu.prefab` |
+| 설정 탭 색 | **코드가 색을 바꾼다** — `SettingsMenu.cs:68`(`tabSelected`/`tabNormal` 색), `KeyBindingsPage.cs:84`(`TabOn`/`TabOff` 상수) | 그림을 입히면 색만으로는 "고른 탭"이 잘 안 보인다 |
+| 메뉴 창(ESC) | `EscMenu/Panel`(뒤 `#0000008C`) → `Box` 440×340 회색 + 흰 버튼 3개 | `GameSceneCore.prefab`·`GameLobbyScene` |
+| 확인 창 | `ConfirmDialog` 500×250 회색 + 흰 버튼 2개(예/아니요) | 같은 곳 + `LobbyScene` |
+| 대기실 창 | `GameLobbyPanel` 검은 반투명 `#0D0D0DD9`, 목록 칸 흰 반투명, 시작 버튼 회색 | `GameLobbyPanel.prefab` |
+| 참가자 한 줄 | `PlayerListItem` 회색 `#262626B2`, 강퇴 버튼 빨강 | `PlayerListItem.prefab` |
+| 캐릭터 버튼 | 단색 파스텔 네모, **내가 고른 캐릭터 표시가 없다**(남이 고른 것만 흐림, `PlayerSkinSelector.RefreshTaken`) | `GameLobbyScene` `SkinSelectPanel`, 버튼은 첫 버튼을 복제(`UiListBuilder.Sync`) |
+| 녹음기 버튼 | 코드로 만든 보라 단색 상자(`VoiceRecorderPanel.NewButton`) | 코드 — 그림 파일을 코드에서 쓰려면 Resources 경로가 필요 |
+
+## 111. 설계 — 객체지향 4특성 · 스위치 고려
+
+```
+WoodSkinSO (Resources/UI/WoodSkin)       — 그림·색·글꼴·배율 한 곳 (실행 중·편집기 둘 다 읽음)
+SkinRole (abstract, 편집기)               — "이 오브젝트를 무엇으로 칠할까"
+ ├ PanelRole / SubPanelRole              — Frame_Main / Frame_List
+ ├ ButtonRole(primary)                   — Btn_Wood / Btn_Primary + 크림 굵은 글자 + 눌림 색 + 빛
+ ├ FieldRole                             — Field(키 칸·드롭다운) + 진한 갈색 글자
+ ├ TitleRole / LabelRole                 — 크림 글자(제목은 굵게 + 외곽선)
+ ├ BackdropRole                          — 뒤 어둡게(같은 세기)
+ └ ScrollbarRole / SliderRole            — ScrollTrack·ScrollHandle / 보라 채움·크림 손잡이
+ScreenSkin (abstract, 편집기)            — 화면마다 "어느 오브젝트 = 어느 역할" 표
+ ├ SettingsMenuSkin · EscMenuSkin · LobbyEscMenuSkin · ConfirmDialogSkin
+ └ GameLobbyPanelSkin · PlayerListItemSkin · SkinSelectSkin · RoomSettingsSkin
+WoodSkinInstaller (편집기 메뉴)           — 모든 ScreenSkin을 프리팹·장면에 적용(백업·여러 번 실행해도 같은 결과)
+TabStyle (실행 중, 직렬화 값)             — 고른 탭/안 고른 탭의 그림+색. SettingsMenu·KeyBindingsPage·캐릭터 버튼이 같이 쓴다
+```
+
+| 특성 | 적용 |
+|---|---|
+| 캡슐화 | 그림·색·글꼴은 `WoodSkinSO` 한 곳. 탭 모양 바꾸기는 `TabStyle.Apply` 안에만(바깥은 "고름/안 고름"만 알림) |
+| 추상화 | 설치 도구는 `ScreenSkin`·`SkinRole`만 안다. 설정 창 코드는 색 대신 `TabStyle`만 안다 |
+| 상속 | `SkinRole` → 역할별 클래스(공통: 그림 넣기·9분할·배율), `ScreenSkin` → 화면별 표 |
+| 다형성 | 같은 `Paint(target, skin)`가 역할마다 다르게 칠한다. 화면이 늘면 `ScreenSkin` 하나만 더한다 |
+
+- **편집기에서 미리 칠한다(데이터)**: 실행 중 비용이 없다. 실행 중에 바뀌는 것은 탭 그림 바꾸기(누를 때 한 번)뿐.
+- **기존 첫 로비(`LobbySkinInstaller`)는 건드리지 않는다**: 같은 그림·색 값을 `WoodSkinSO` 기본값으로 둬서 모양이 같다.
+- **스위치(Photon ↔ Steam)**: 화면 모양만 바뀐다. 네트워크 키·메시지는 그대로다. 캐릭터 버튼의 "내가 고름" 표시는 이미 동기화되는 `SkinIndex`만 읽는다(도착 순서와 상관없이 매번 지금 값으로).
+- **문구는 바꾸지 않는다**(11부 그대로). 코드 기본값은 영어.
+
+## 112. 코드 스니펫
+
+### 112.1 `UI/Skin/WoodSkinSO.cs` (새)
+```csharp
+[CreateAssetMenu(menuName = "TagOfChaos/UI/Wood Skin")]
+public class WoodSkinSO : ScriptableObject
+{
+    public const string ResourcePath = "UI/WoodSkin";
+    public Sprite panel, subPanel, button, primaryButton, field, arrowLeft, arrowRight, scrollTrack, scrollHandle, row;
+    public TMP_FontAsset font;                                   // NotoSansKR SDF
+    public Color cream = new Color(1f, 0.92f, 0.76f), ink = new Color(0.26f, 0.15f, 0.07f), inkFaint = new Color(0.26f, 0.15f, 0.07f, 0.55f);
+    public Color purple = new Color(0.72f, 0.32f, 1f, 0.9f), backdrop = new Color(0f, 0f, 0f, 0.55f);
+    public float panelPpu = 2f, buttonPpu = 2.6f, smallPpu = 3f;   // 그림은 화면 크기의 2배로 오려졌다(LobbySkinInstaller와 같은 값)
+
+    private static WoodSkinSO current;
+    public static WoodSkinSO Current => current != null ? current : current = Resources.Load<WoodSkinSO>(ResourcePath);
+}
+```
+
+### 112.2 `UI/Skin/TabStyle.cs` (새, 실행 중)
+```csharp
+// Selected / normal look of a tab-like button (sprite + tint). Replaces the raw colour swaps in SettingsMenu / KeyBindingsPage.
+[System.Serializable]
+public struct TabStyle
+{
+    public Sprite selectedSprite, normalSprite;
+    public Color selectedColor, normalColor;
+
+    public void Apply(Graphic target, bool selected)
+    {
+        if (target == null) return;
+        if (target is Image img)
+        {
+            Sprite s = selected ? selectedSprite : normalSprite;
+            if (s != null && img.sprite != s) img.sprite = s;
+        }
+        target.color = selected ? selectedColor : normalColor;
+    }
+
+    public static TabStyle FromSkin(WoodSkinSO skin) => skin == null ? Plain : new TabStyle
+    { selectedSprite = skin.primaryButton, normalSprite = skin.button, selectedColor = Color.white, normalColor = new Color(0.85f, 0.8f, 0.75f) };
+
+    public static readonly TabStyle Plain = new TabStyle { selectedColor = new Color(1f, 0.85f, 0.45f), normalColor = new Color(0.75f, 0.75f, 0.75f) };
+}
+
+// SettingsMenu.cs:68
+// tabs[i].button.targetGraphic.color = i == current ? tabSelected : tabNormal;
+tabStyle.Apply(tabs[i].button.targetGraphic, i == current);   // [SerializeField] TabStyle tabStyle (값은 설치 도구가 채움)
+// KeyBindingsPage.cs:84 도 같은 방식(TabOn/TabOff 상수 → TabStyle)
+```
+
+### 112.3 `Editor/UI/WoodSkin/SkinRole.cs` (새 — 상속·다형성)
+```csharp
+public abstract class SkinRole
+{
+    public abstract void Paint(Transform target, WoodSkinSO skin);
+
+    protected static Image Sprite(Transform t, Sprite s, float ppu)
+    {
+        Image img = t.GetComponent<Image>();
+        if (img == null || s == null) return img;
+        img.sprite = s; img.color = Color.white; img.fillCenter = true;
+        img.type = s.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+        img.pixelsPerUnitMultiplier = ppu;
+        return img;
+    }
+
+    protected static void Text(TMP_Text t, WoodSkinSO skin, Color color, bool bold, float outline)
+    {
+        if (t == null) return;
+        if (skin.font != null) t.font = skin.font;
+        t.color = color; t.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+        t.outlineWidth = outline; t.outlineColor = new Color32(40, 18, 10, 255);
+    }
+}
+
+public sealed class PanelRole : SkinRole
+{
+    private readonly bool sub;
+    public PanelRole(bool sub = false) { this.sub = sub; }
+    public override void Paint(Transform t, WoodSkinSO s) => Sprite(t, sub ? s.subPanel : s.panel, s.panelPpu);
+}
+
+public sealed class ButtonRole : SkinRole
+{
+    private readonly bool primary;
+    public ButtonRole(bool primary = false) { this.primary = primary; }
+    public override void Paint(Transform t, WoodSkinSO s)
+    {
+        Sprite(t, primary ? s.primaryButton : s.button, s.buttonPpu);
+        Button b = t.GetComponent<Button>();
+        if (b != null) Tint(b);                                     // LobbySkinInstaller.Tint와 같은 눌림·비활성 색
+        foreach (TMP_Text x in t.GetComponentsInChildren<TMP_Text>(true)) Text(x, s, s.cream, true, 0.18f);
+        Ensure<UiHoverGlow>(t.gameObject).Configure(s.purple, primary ? 22f : 16f, false, 0f);
+    }
+}
+// FieldRole · TitleRole · LabelRole · BackdropRole · ScrollbarRole · SliderRole 도 같은 모양
+```
+
+### 112.4 `Editor/UI/WoodSkin/ScreenSkin.cs` (새) + 화면별 표
+```csharp
+public abstract class ScreenSkin
+{
+    public abstract string Name { get; }
+    // (찾을 이름, 역할). 이름은 실제 프리팹·장면 오브젝트 이름(§110).
+    protected abstract IEnumerable<(string path, SkinRole role)> Rules();
+
+    public int Apply(Transform root, WoodSkinSO skin)
+    {
+        int n = 0;
+        foreach (var (path, role) in Rules())
+            foreach (Transform t in Find(root, path)) { role.Paint(t, skin); n++; }
+        return n;
+    }
+}
+
+public sealed class SettingsMenuSkin : ScreenSkin
+{
+    public override string Name => "SettingsMenu";
+    protected override IEnumerable<(string, SkinRole)> Rules() => new (string, SkinRole)[]
+    {
+        ("SettingsMenu", new BackdropRole()), ("Box", new PanelRole()), ("Title", new TitleRole()),
+        ("Tab_*", new ButtonRole()), ("BackButton", new ButtonRole()), ("ResetButton", new ButtonRole()),
+        ("KeyButton", new FieldRole()), ("*Dropdown", new FieldRole()), ("AimModeButton", new FieldRole()),
+        ("Label", new LabelRole()), ("ScrollbarVertical", new ScrollbarRole()), ("Slider", new SliderRole()),
+        ("ResetConfirm/Box", new PanelRole(sub: true)), ("YesButton", new ButtonRole(primary: true)),
+    };
+}
+// EscMenuSkin: Panel = Backdrop, Box = Panel, Title, ResumeButton = Primary, Options/Exit = Button
+// ConfirmDialogSkin: 뿌리 = SubPanel, MessageText = Label(크게), YesButton = Primary, NoButton = Button (+ 뒤 어둡게 오브젝트 추가)
+// GameLobbyPanelSkin: 뿌리 = Panel, PlayerListScrollView = SubPanel, StatusText = Title, StartGameButton = Primary, 스크롤 = Scrollbar
+// PlayerListItemSkin: 뿌리 = Row(Row_Room), 이름 = 크림, KickButton = Button(작게)
+// SkinSelectSkin: 캐릭터 버튼 = Button + TabStyle(내가 고른 것 = 보라)
+// RoomSettingsSkin: 창 = Panel, 값 칸 = Field, 화살표 = Btn_ArrowL/R
+```
+
+### 112.5 캐릭터 버튼 "내가 고름" 표시 (`PlayerSkinSelector`)
+```csharp
+[SerializeField] private TabStyle buttonStyle;   // 설치 도구가 WoodSkin에서 채움(보라 = 내 캐릭터, 나무 = 나머지)
+
+private void RefreshTaken()
+{
+    if (buttons == null) return;
+    int mine = PlayerSkinApplier.CharacterIndexOf(NetPlayer.Local);
+    for (int i = 0; i < buttons.Count; i++)
+    {
+        buttons[i].interactable = !IsTakenByOther(i);
+        buttonStyle.Apply(buttons[i].targetGraphic, i == mine);   // 다른 사람이 고른 것은 interactable=false라 흐리게(눌림 색 규칙)
+    }
+}
+// 내 SkinIndex가 바뀔 때도 RefreshTaken이 불린다(OnPlayerStateChanged — 지금 코드 그대로)
+```
+
+### 112.6 녹음기 "들어보기" 버튼 (`VoiceRecorderPanel.NewButton`)
+```csharp
+// buttonGo.GetComponent<Image>().color = new Color(0.15f, 0.1f, 0.2f, 0.85f);
+Image bg = buttonGo.GetComponent<Image>();
+WoodSkinSO skin = WoodSkinSO.Current;
+if (skin != null && skin.button != null) { bg.sprite = skin.button; bg.type = Image.Type.Sliced; bg.pixelsPerUnitMultiplier = skin.buttonPpu; bg.color = Color.white; }
+else bg.color = new Color(0.15f, 0.1f, 0.2f, 0.85f);   // 스킨이 없으면 예전 모양
+```
+
+## 113. 단계
+
+| 단계 | 내용 |
+|---|---|
+| W0 | 백업 `Temp/r1127_backup/part13/`(프리팹 5, 장면 3, 코드 4) |
+| W1 | `WoodSkinSO` + `Resources/UI/WoodSkin.asset`(그림·글꼴 연결), `TabStyle` |
+| W2 | `SkinRole`·역할 클래스, `ScreenSkin`·화면별 표, `WoodSkinInstaller`(메뉴 Tools/TagOfChaos/UI/Apply Wood Skin) |
+| W3 | 코드: `SettingsMenu`·`KeyBindingsPage` 탭 → `TabStyle`, `PlayerSkinSelector` 내 캐릭터 표시, `VoiceRecorderPanel` 버튼(예전 줄 주석) |
+| W4 | 설치 도구 실행: A 설정 창 · B 메뉴 창 · C 확인 창 · D 대기실 |
+| W5 | 컴파일·Console, EditMode, Play Mode(화면별 사진 + 겹침·넘침 자동 검사) |
+| W6 | 진행 기록 |
+
+## 114. 시험
+
+### EditMode — `Request1127Part13Tests.cs` (새)
+1. `WoodSkinSO`가 Resources에서 읽히고 그림 10개·글꼴이 모두 연결됨.
+2. `TabStyle.Apply`: 고름 → 보라 그림 + 흰색, 안 고름 → 나무 그림 + 흐린 색. 그림이 없으면(Plain) 색만 바꿈(예전과 같음).
+3. 설치 결과: 설정 창 `Box`·메뉴 창 `Box`·확인 창·대기실 창이 나무 틀 그림, 버튼이 나무/보라 그림, 뒤 어둡게 색이 모두 같음.
+4. 설치 도구를 두 번 실행해도 결과가 같음(바뀐 수 0).
+5. 글자 넘침: 칠한 화면의 버튼·제목 글자가 칸을 넘지 않음(`isTextOverflowing`).
+
+### Play Mode (Photon 오프라인)
+- 첫 로비: 설정 창(조작키·출력·입력 탭 바꾸며), 종료 확인 창.
+- 대기실: 화면 전체, 캐릭터를 바꿔 보며 내 캐릭터 보라 표시, ESC 메뉴, 나가기 확인 창, 방 설정 창.
+- 맵: ESC 메뉴 → 설정 창.
+- 사진 + 겹침·넘침 자동 검사, Console 오류·경고 없음.
+
+## 115. 위험과 대처
+
+| 위험 | 대처 |
+|---|---|
+| 그림 테두리 때문에 안쪽 글자 자리가 좁아짐 | 버튼 배율(2.6)·글자 자동 크기(14~원래 크기). 넘침 자동 검사로 확인 |
+| 탭 색을 코드가 덮어씀 | `TabStyle`로 바꿈(그림+색). 스킨이 없으면 예전 색 그대로 |
+| 첫 로비 모양이 바뀜 | `LobbySkinInstaller`·LobbyPanel은 건드리지 않음(설정 창·종료 확인만 새로 칠함) |
+| 프리팹 덮어쓰기(맵 장면의 GameSceneCore) | 맵 장면이 이 프리팹 값을 덮어쓰지 않는지(11·12부에서 확인됨) 다시 확인 |
+| 되돌리기 | 설치 전 백업, 프리팹·장면은 사용자가 git으로 관리 |
+
+## 116. 확인 질문
+
+- **Q1. 캐릭터 버튼**: 나무 버튼 + 크림 글자로 바꾸고, **내가 고른 캐릭터는 보라 버튼**으로 표시(지금은 표시가 없음). 다른 사람이 고른 것은 지금처럼 흐리게. 괜찮을까요? (지금 파스텔 색을 남기고 싶으면 말씀해 주세요)
+- **Q2. 뒤 어둡게**: 설정 창·메뉴 창·확인 창 모두 같은 세기(55%)로 할까요?
+- **Q3. 범위**: 게임 안 HUD(아이템 칸·스킬 칸·재료 목록)와 채팅 칸은 이번에 바꾸지 않아요. 괜찮을까요?
+
+## 117. 상태
+- ~~계획 작성 완료, **사용자 승인 대기**.~~
+- 승인됨(§118) → 완료(§119).
+
+## 118. 사용자 답변 반영 (2026-11-29) — 승인
+
+- **Q1 보여줘**: 캐릭터 버튼은 나무 버튼 + 크림 글자, **내가 고른 캐릭터는 보라 버튼**. 다른 사람이 고른 것은 지금처럼 흐리게.
+- **Q2 응**: 설정 창·메뉴 창·확인 창 모두 뒤 어둡게 55%.
+- **Q3 응**: 게임 안 HUD(아이템 칸·스킬 칸·재료 목록)와 채팅 칸은 그대로.
+
+## 119. 진행 기록 (2026-11-29)
+
+| 단계 | 상태 | 내용 |
+|---|---|---|
+| W0 | ✅ | 백업 `Temp/r1127_backup/part13/` |
+| W1 | ✅ | `WoodSkinSO`(새) + `Resources/UI/WoodSkin.asset`(그림 11·NotoSansKR 글꼴), `TabStyle`(새) |
+| W2 | ✅ | `SkinRole` + 역할 13개(뒤 어둡게·틀·버튼·값 칸·제목·글자·스크롤·슬라이더·줄·띠·화살표·음량 막대), `ScreenSkin` + 화면별 표 7개, `WoodSkinInstaller`(메뉴 Tools/TagOfChaos/UI/Apply Wood Skin) |
+| W3 | ✅ | `SettingsMenu`·`KeyBindingsPage` 탭 → `TabStyle` · `PlayerSkinSelector` 내 캐릭터 보라 + 긴 이름 `WordKeep` · `VoiceRecorderPanel` "들어보기" 나무 버튼(예전 줄 주석) |
+| W4 | ✅ | 설치 실행: 설정 창 60 · 확인 창 5 · 대기실 창 5 · 참가자 줄 2 · GameSceneCore 75 · LobbyScene 66 · GameLobbyScene 100곳. 두 번 실행해도 파일이 그대로(같은 해시) |
+| W5 | ✅ | 아래 |
+| W6 | ✅ | 이 기록 |
+
+### Play Mode에서 찾아 고친 것
+- **창 제목이 나무 틀 위 장식에 닿음**: `TitleRole`이 위 테두리 두께의 55%(최소 30)만큼 내리고, 글자 크기를 34 이하 자동으로 맞춘다(큰 설정 창 −36, 작은 메뉴 창 −30).
+- **버튼 글자가 양 끝 장식(보석)에 겹침**: `ButtonRole`이 버튼을 꽉 채운 글자칸에 끝 장식의 60%만큼 안쪽 여백을 준다.
+- **캐릭터 이름이 장식에 닿거나 너무 작음**("마카롱 할아버지" 165px > 버튼 144): `WordKeep`(새, 실행 중)이 단어를 `<nobr>`로 감싸 **띄어쓰기에서만 두 줄**로 바뀐다(12부에서 한 줄로 했던 이유인 "글자 사이 끊김"이 없어짐). 캐릭터 버튼만 두 줄 허용.
+- **대기실 참가자 목록이 안쪽 칸 테두리에 붙음**: 스크롤의 "자동 숨김 + 보기 칸 늘리기"가 실행 중 보기 칸 크기를 덮어쓰고 있었다 → 자동 숨김으로 바꾸고 보기 칸을 칸 전체 기준으로 24 안쪽에, 세로 막대는 오른쪽 테두리 안에, 가로 막대는 끔.
+- **참가자 이름이 오른쪽 장식에 겹침**: 이름을 왼쪽 정렬(첫 로비 방 목록과 같음) + 왼쪽 장식만큼 여백 + 말줄임.
+- **설정 > 출력/입력 장치**: 새로 고침 버튼 2개가 흰 상자 → 나무 버튼(출력 쪽 100 → 160, 왼쪽 끝 고정), 드롭다운 첫 글자가 왼쪽 장식에 묻힘 → 여백 17, 흰 글자 4개 → 크림, 마이크 음량 막대 회색·초록 → 크림 바탕·보라 채움.
+
+### 검증
+- 컴파일 오류 0, Console 오류·경고 0(Play Mode 동안).
+- EditMode `Request1127Part13Tests` 5/5 · 관련(10·11·12부·109·110·9부·1029·Rule) 모두 통과 · **전체 842개 중 실패 3개는 예전부터 있던 것**(MinPlayers 4 대 2, 1107 30%, 1122 음악 길이).
+- Play Mode(Photon 오프라인 1920×1080): 첫 로비 설정 창(탭 3개 그림 바뀜)·메뉴·종료 확인, 대기실 화면·내 캐릭터 보라·ESC 메뉴·설정 창·나가기 확인, 맵 ESC 메뉴·설정 창·나가기 확인 — 사진 확인, 글자 넘침 자동 검사 0. 뒤 어둡게 밝기 0.179 → 0.116(실제로 어두워짐).
+- 겹침 검사에 남은 것은 창이 로비 위에 뜬 경우(의도된 겹침)뿐.
+
+### 남은 것
+- 방 설정 창(`RoomSettingsPanel`)은 대기실에서 방장 메뉴로만 열려 이번 Play Mode에서는 열지 못함 — 프리팹 값(틀·버튼·화살표·입력칸)은 설치 결과와 테스트로 확인.
+- 드롭다운을 펼쳤을 때 목록(흰 바탕)은 그대로(이번 범위 밖, 원하면 다음에).

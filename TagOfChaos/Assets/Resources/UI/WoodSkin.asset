@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b594e08a5b7c84647b84b578bac9dc93, type: 3}
+  m_Name: WoodSkin
+  m_EditorClassIdentifier: 
+  panel: {fileID: 21300000, guid: f0c68c96be8a1ce4f934e06c00e0edd5, type: 3}
+  subPanel: {fileID: 21300000, guid: d805c2af430776a4ebeb419dfd8f01f6, type: 3}
+  button: {fileID: 21300000, guid: d98ab918d3bd2c749a8031642c55f18b, type: 3}
+  primaryButton: {fileID: 21300000, guid: 423a110397f0c0349a7d3f786dceac39, type: 3}
+  field: {fileID: 21300000, guid: 6732b69bf5b93524abf9b56d059f0a95, type: 3}
+  arrowLeft: {fileID: 21300000, guid: ea8192821e9750349acd9c81bddd02b5, type: 3}
+  arrowRight: {fileID: 21300000, guid: c4e124b6bcc131d45b65857c564b4eff, type: 3}
+  scrollTrack: {fileID: 21300000, guid: 566b2051041e64c4b9348006389d9431, type: 3}
+  scrollHandle: {fileID: 21300000, guid: 9b831b3a600209047acf9e0126b4e94e, type: 3}
+  row: {fileID: 21300000, guid: bd18a57a9bacdd84eb3b58d46d7e24f9, type: 3}
+  bar: {fileID: 21300000, guid: 5f6f4edc5f8889c45be79182e2bd3d0d, type: 3}
+  font: {fileID: 11400000, guid: a04b00bb5ee22f5468123589eee7aca2, type: 2}
+  cream: {r: 1, g: 0.92, b: 0.76, a: 1}
+  ink: {r: 0.26, g: 0.15, b: 0.07, a: 1}
+  inkFaint: {r: 0.26, g: 0.15, b: 0.07, a: 0.55}
+  purple: {r: 0.72, g: 0.32, b: 1, a: 0.9}
+  backdrop: {r: 0, g: 0, b: 0, a: 0.55}
+  tabNormal: {r: 0.82, g: 0.76, b: 0.7, a: 1}
+  panelPpu: 2
+  smallPanelPpu: 4
+  buttonPpu: 2.6
+  smallButtonPpu: 3.6
+  fieldPpu: 3

@@ -21,6 +21,7 @@ public class SettingsMenu : MonoBehaviour
     [SerializeField] private bool closeOnEscape;
 
     private int current;
+    private TabStyle Style => TabStyle.For(WoodSkinSO.Current, tabSelected, tabNormal);
 
     public event Action Closed;
     public bool IsOpen => gameObject.activeSelf;
@@ -65,7 +66,8 @@ public class SettingsMenu : MonoBehaviour
         for (int i = 0; i < tabs.Length; i++)
         {
             if (tabs[i].page != null && tabs[i].page.activeSelf != (i == current)) tabs[i].page.SetActive(i == current);
-            if (tabs[i].button != null && tabs[i].button.targetGraphic != null) tabs[i].button.targetGraphic.color = i == current ? tabSelected : tabNormal;
+            // if (tabs[i].button != null && tabs[i].button.targetGraphic != null) tabs[i].button.targetGraphic.color = i == current ? tabSelected : tabNormal;
+            if (tabs[i].button != null) Style.Apply(tabs[i].button.targetGraphic, i == current); // Request1127 13부: 나무 스킨(그림 + 색), 없으면 예전 색
         }
     }
 }

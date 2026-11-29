@@ -81,7 +81,8 @@ public class KeyBindingsPage : MonoBehaviour
     {
         foreach (var t in tabs)
         {
-            if (t.Button.targetGraphic != null) t.Button.targetGraphic.color = t.Category == currentTab ? TabOn : TabOff;
+            // if (t.Button.targetGraphic != null) t.Button.targetGraphic.color = t.Category == currentTab ? TabOn : TabOff;
+            TabStyle.For(WoodSkinSO.Current, TabOn, TabOff).Apply(t.Button.targetGraphic, t.Category == currentTab); // Request1127 13부
             if (t.Label == null) continue;
             bool conflict = false;
             foreach (KeyAction a in KeyLayout.Of(t.Category)) if (KeyBindings.HasConflict(a)) { conflict = true; break; }

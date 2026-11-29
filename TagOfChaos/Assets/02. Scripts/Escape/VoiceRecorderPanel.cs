@@ -135,7 +135,11 @@ public class VoiceRecorderPanel : MonoBehaviour
         rt.pivot = Vector2.zero;
         rt.anchoredPosition = pos;
         rt.sizeDelta = size;
-        buttonGo.GetComponent<Image>().color = new Color(0.15f, 0.1f, 0.2f, 0.85f);
+        // buttonGo.GetComponent<Image>().color = new Color(0.15f, 0.1f, 0.2f, 0.85f);
+        Image bg = buttonGo.GetComponent<Image>();
+        WoodSkinSO skin = WoodSkinSO.Current; // Request1127 13부: 대기실 나무 버튼(없으면 예전 보라 상자)
+        if (skin != null && skin.button != null) { bg.sprite = skin.button; bg.type = Image.Type.Sliced; bg.pixelsPerUnitMultiplier = skin.smallButtonPpu; bg.color = Color.white; }
+        else bg.color = new Color(0.15f, 0.1f, 0.2f, 0.85f);
         var button = buttonGo.GetComponent<Button>();
         button.onClick.AddListener(onClick);
 

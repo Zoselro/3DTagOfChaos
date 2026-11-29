@@ -37,7 +37,8 @@ public class PlayerSkinSelector : NetBehaviour /* §115 S7: 예전 MonoBehaviour
             button.navigation = new Navigation { mode = Navigation.Mode.None }; // 방향키(WASD)로 선택이 옮겨 가지 않게(§69 A5)
 
             var label = button.GetComponentInChildren<TMP_Text>(true);
-            if (label != null) label.text = catalog.GetLabel(i);
+            // if (label != null) label.text = catalog.GetLabel(i);
+            if (label != null) label.text = WordKeep.Apply(catalog.GetLabel(i)); // 긴 이름은 띄어쓰기에서만 두 줄로(13부)
         }
     }
 
@@ -67,11 +68,25 @@ public class PlayerSkinSelector : NetBehaviour /* §115 S7: 예전 MonoBehaviour
     public override void OnJoinedRoom() => RefreshTaken();
 
     // 다른 사람이 고른 캐릭터는 누를 수 없다(내가 고른 것은 그대로 눌린 상태로 둔다).
+    // Request1127 13부: 내가 고른 캐릭터는 보라 버튼으로 보인다(나무 스킨 TabStyle). 이미 동기화되는 SkinIndex만 읽는다 — Photon·Steam 같음.
     private void RefreshTaken()
     {
         if (buttons == null) return;
-        for (int i = 0; i < buttons.Count; i++) buttons[i].interactable = !IsTakenByOther(i);
+        // for (int i = 0; i < buttons.Count; i++) buttons[i].interactable = !IsTakenByOther(i);
+        int mine = MySelection();
+        TabStyle style = TabStyle.For(WoodSkinSO.Current, Color.white, Color.white);
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            buttons[i].interactable = !IsTakenByOther(i);
+            style.Apply(buttons[i].targetGraphic, i == mine);
+        }
     }
+
+    // 내가 고른 캐릭터 번호(방 밖이거나 아직 안 골랐으면 -1)
+    public static int MySelection() =>
+        RoomState.IsInRoom() && NetPlayer.Local != null && RoomState.TryGetPlayerInt(NetPlayer.Local, NetKeys.SkinIndex, out int s) ? s : -1;
+
+    public int SelectedForTest { get { for (int i = 0; buttons != null && i < buttons.Count; i++) if (buttons[i].targetGraphic is Image img && img.sprite != null && WoodSkinSO.Current != null && img.sprite == WoodSkinSO.Current.primaryButton) return i; return -1; } }
 
     public static bool IsTakenByOther(int index)
     {
