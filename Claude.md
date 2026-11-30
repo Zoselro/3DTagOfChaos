@@ -1,3 +1,12 @@
+## 프로젝트 루트 규칙
+
+- GitHub 저장소의 최상위 폴더를 전체 프로젝트 루트로 간주한다.
+- Unity 프로젝트는 TagOfChaos/ 내부에 존재한다.
+- FBX, 게임 규칙, 기획 문서, 작업 목록 등은 저장소 루트의 관련 폴더에서 관리한다.
+- Unity 관련 코드를 수정할 때는 TagOfChaos/ 내부를 기준으로 작업한다.
+- 리소스 및 기획 자료를 확인할 때는 저장소 루트 전체를 탐색한다.
+- Unity 프로젝트 루트와 GitHub 저장소 루트를 혼동하지 않는다.
+
 ## 폴더 규칙
 
 | 분류 | 경로 |
@@ -26,23 +35,3 @@
 6. 상태를 통째로 자주 보내지 않는다 — "바뀐 것만 보내는 알림 + 필요할 때 전체 스냅숏"으로 나눈다.
 7. 새 기능마다 늦게 들어온 사람이 상태를 받는 방법과 방장이 바뀔 때 이어받는 방법을 계획에 적는다.
 - 공용 시계·방장 여부는 새 코드에서 `NetAuthority`(`Core/NetAuthority.cs`)를 거친다.
-
-## 주요 시스템
-
-전체 구조와 현재 문제 목록은 `Plan.md/research.md`가 기준이다.
-
-| 시스템 | 위치 | 문서 |
-|---|---|---|
-| 공통(설정 SO·입력·방 상태·단계) | `Scripts/Core/` | `Plan.md/research.md` |
-| 로비·대기방(방 목록·시작 권한·스킨) | `Scripts/Lobby/` | `Plan.md/RoomItemPlan.md`, `Plan.md/GameLobbyScene.md` |
-| 게임 진행(스폰·ESC 메뉴·방 설정·나가기) | `Scripts/GameManager/` | `Plan.md/GameManager.md`, `Plan.md/GameRule.md` |
-| 괴물·괴물 배정·가마솥·잡기 | `Scripts/Monster/` | `Plan.md/GameRule.md`, `Plan.md/Monster-Rerig-Plan.md`, `Plan.md/Cauldron.md` |
-| 쿠키 이동·잡기·동기화 | `Scripts/Unit/` | `Plan.md/PlayerControllPlan.md` |
-| 색칠(팔레트·붓·몸 색칠) | `Scripts/ColorTag/` | `Plan.md/GameScenePlan.md` |
-| 탈출 모드(상자·장치·로켓·마녀) | `Scripts/Escape/` | `Plan.md/EscapePlan.md`, `Plan.md/EscapeVisualPlan.md` |
-| 상호작용(후보 선택·안내 문구) | `Scripts/Interaction/` | `Plan.md/EscapePlan.md` |
-| 카메라(3인칭·괴물 1인칭·흔들림) | `Scripts/Camera/`, `Scripts/Core/CameraShake.cs` | `Plan.md/research.md` |
-| 환경(문·가마솥 연출) | `Scripts/Environment/` | `Plan.md/GameScenePlan.md` |
-| 맵 도구(축소·통과성 검사·시험 주행) | `Editor/Maps/` | `Plan.md/MapReplacePlan.md` |
-| 사운드(예정) | `Scripts/Audio/` | `Plan.md/SoundPlan.md` |
-| 개발 도구(빌드 씬에 넣지 않음 — `BuildSceneTests`) | `Scripts/Dev/`, `Editor/` | `Plan.md/research.md` |

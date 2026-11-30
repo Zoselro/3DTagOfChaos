@@ -1,0 +1,4 @@
+newmtl M_HQ_Almond
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Almond_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Almond_Normal.png

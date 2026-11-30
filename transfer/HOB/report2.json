@@ -1,0 +1,728 @@
+[
+ {
+  "name": "HOB_Plateau_Almond",
+  "cat": "지형",
+  "size": [
+   64.83,
+   65.04,
+   13.46
+  ],
+  "tris": 3852,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_RockDark",
+   "HOB_Grass",
+   "HOB_Rock",
+   "HOB_Moss"
+  ]
+ },
+ {
+  "name": "HOB_Plateau_Choco",
+  "cat": "지형",
+  "size": [
+   68.27,
+   69.93,
+   16.46
+  ],
+  "tris": 3924,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_RockDark",
+   "HOB_Grass",
+   "HOB_Rock",
+   "HOB_Moss"
+  ]
+ },
+ {
+  "name": "HOB_Plateau_Flour",
+  "cat": "지형",
+  "size": [
+   63.59,
+   66.37,
+   10.47
+  ],
+  "tris": 3832,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_RockDark",
+   "HOB_Grass",
+   "HOB_Rock",
+   "HOB_Moss"
+  ]
+ },
+ {
+  "name": "HOB_CliffWall_10m",
+  "cat": "지형",
+  "size": [
+   11.34,
+   5.48,
+   7.09
+  ],
+  "tris": 548,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_RockDark",
+   "HOB_Grass",
+   "HOB_Rock",
+   "HOB_Moss"
+  ]
+ },
+ {
+  "name": "HOB_WaterfallCliff",
+  "cat": "지형",
+  "size": [
+   13.95,
+   10.0,
+   9.21
+  ],
+  "tris": 1464,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_RockDark",
+   "HOB_Grass",
+   "HOB_Rock",
+   "HOB_Moss",
+   "HOB_Water",
+   "HOB_StoneGrey",
+   "HOB_White"
+  ]
+ },
+ {
+  "name": "HOB_Cloud_L",
+  "cat": "지형",
+  "size": [
+   8.39,
+   5.51,
+   3.35
+  ],
+  "tris": 720,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_White",
+   "HOB_CloudPink"
+  ]
+ },
+ {
+  "name": "HOB_Cloud_S",
+  "cat": "지형",
+  "size": [
+   4.62,
+   2.35,
+   1.42
+  ],
+  "tris": 720,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_White",
+   "HOB_CloudPink"
+  ]
+ },
+ {
+  "name": "HOB_RockBush",
+  "cat": "지형",
+  "size": [
+   3.06,
+   2.14,
+   1.67
+  ],
+  "tris": 420,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Rock",
+   "HOB_RockDark",
+   "HOB_Leaf",
+   "HOB_LeafDark"
+  ]
+ },
+ {
+  "name": "HOB_RockMushroom",
+  "cat": "지형",
+  "size": [
+   2.74,
+   2.19,
+   2.25
+  ],
+  "tris": 872,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Rock",
+   "HOB_White",
+   "HOB_Mushroom"
+  ]
+ },
+ {
+  "name": "HOB_Bld_AlmondFactory",
+  "cat": "재료 건물",
+  "size": [
+   12.0,
+   10.0,
+   16.86
+  ],
+  "tris": 5442,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_PinkStone",
+   "HOB_Cream",
+   "HOB_Gold",
+   "HOB_Wood",
+   "HOB_Almond",
+   "HOB_PinkWall",
+   "HOB_Banner",
+   "HOB_Berry",
+   "HOB_RedTile",
+   "HOB_Window",
+   "HOB_Iron",
+   "HOB_DarkWood"
+  ]
+ },
+ {
+  "name": "HOB_Bld_FlourMill",
+  "cat": "재료 건물",
+  "size": [
+   10.4,
+   10.41,
+   11.6
+  ],
+  "tris": 3672,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_PinkStone",
+   "HOB_Cream",
+   "HOB_Gold",
+   "HOB_RoofPink",
+   "HOB_Wood",
+   "HOB_Window",
+   "HOB_Sack",
+   "HOB_Banner"
+  ]
+ },
+ {
+  "name": "HOB_Bld_FlourMill_Blades",
+  "cat": "재료 건물",
+  "size": [
+   9.68,
+   0.9,
+   9.68
+  ],
+  "tris": 476,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Gold",
+   "HOB_Wood",
+   "HOB_Canvas"
+  ]
+ },
+ {
+  "name": "HOB_Bld_CakeShop",
+  "cat": "재료 건물",
+  "size": [
+   11.0,
+   9.41,
+   8.66
+  ],
+  "tris": 3944,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_PinkStone",
+   "HOB_PinkWall",
+   "HOB_Cream",
+   "HOB_White",
+   "HOB_Frosting",
+   "HOB_Berry",
+   "HOB_Leaf",
+   "HOB_Stripe",
+   "HOB_Window",
+   "HOB_Gold",
+   "HOB_Cup",
+   "HOB_Cherry"
+  ]
+ },
+ {
+  "name": "HOB_Bld_ChocoHouse",
+  "cat": "재료 건물",
+  "size": [
+   10.0,
+   10.0,
+   8.1
+  ],
+  "tris": 4844,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_PinkStone",
+   "HOB_Choco",
+   "HOB_Cream",
+   "HOB_Icing",
+   "HOB_ChocoDark",
+   "HOB_Window"
+  ]
+ },
+ {
+  "name": "HOB_ChocoFountain",
+  "cat": "광장",
+  "size": [
+   10.0,
+   10.0,
+   6.06
+  ],
+  "tris": 7698,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_ChocoDark",
+   "HOB_ChocoFlow",
+   "HOB_Gold",
+   "HOB_Cream"
+  ]
+ },
+ {
+  "name": "HOB_ExitPortal",
+  "cat": "탈출구",
+  "size": [
+   7.0,
+   4.0,
+   8.07
+  ],
+  "tris": 2382,
+  "zfight": 0,
+  "buried": 28,
+  "ex": [],
+  "mats": [
+   "HOB_PinkStone",
+   "HOB_Cream",
+   "HOB_Gold",
+   "HOB_Banner",
+   "HOB_Berry",
+   "HOB_Portal"
+  ]
+ },
+ {
+  "name": "HOB_AlmondTree",
+  "cat": "소품",
+  "size": [
+   2.92,
+   2.8,
+   3.94
+  ],
+  "tris": 2132,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Wood",
+   "HOB_Leaf",
+   "HOB_LeafDark",
+   "HOB_Almond"
+  ]
+ },
+ {
+  "name": "HOB_WheatPatch_3m",
+  "cat": "소품",
+  "size": [
+   3.06,
+   3.04,
+   1.63
+  ],
+  "tris": 13836,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Soil",
+   "HOB_WheatStem",
+   "HOB_WheatGold"
+  ]
+ },
+ {
+  "name": "HOB_CrownFence_2m",
+  "cat": "소품",
+  "size": [
+   2.28,
+   0.27,
+   1.36
+  ],
+  "tris": 1436,
+  "zfight": 0,
+  "buried": 4,
+  "ex": [],
+  "mats": [
+   "HOB_Cream",
+   "HOB_Gold",
+   "HOB_Banner",
+   "HOB_Berry"
+  ]
+ },
+ {
+  "name": "HOB_ChocolateBar",
+  "cat": "소품",
+  "size": [
+   2.02,
+   1.08,
+   0.39
+  ],
+  "tris": 1134,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_ChocoDark",
+   "HOB_Choco",
+   "HOB_Banner",
+   "HOB_Gold",
+   "HOB_Berry"
+  ]
+ },
+ {
+  "name": "HOB_Truffles",
+  "cat": "소품",
+  "size": [
+   2.1,
+   2.1,
+   0.68
+  ],
+  "tris": 1068,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Cream",
+   "HOB_Choco",
+   "HOB_Icing",
+   "HOB_Berry",
+   "HOB_ChocoDark"
+  ]
+ },
+ {
+  "name": "HOB_StrawberryChocoCake",
+  "cat": "소품",
+  "size": [
+   2.2,
+   2.2,
+   1.12
+  ],
+  "tris": 2000,
+  "zfight": 0,
+  "buried": 32,
+  "ex": [],
+  "mats": [
+   "HOB_Gold",
+   "HOB_Choco",
+   "HOB_ChocoDark",
+   "HOB_Berry",
+   "HOB_Leaf"
+  ]
+ },
+ {
+  "name": "HOB_CandyCanes",
+  "cat": "소품",
+  "size": [
+   1.73,
+   1.47,
+   2.48
+  ],
+  "tris": 2616,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_White",
+   "HOB_Stripe"
+  ]
+ },
+ {
+  "name": "HOB_CandyCane_S",
+  "cat": "소품",
+  "size": [
+   0.62,
+   0.12,
+   1.51
+  ],
+  "tris": 616,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_White",
+   "HOB_Stripe"
+  ]
+ },
+ {
+  "name": "HOB_Signpost",
+  "cat": "소품",
+  "size": [
+   2.4,
+   1.38,
+   2.79
+  ],
+  "tris": 694,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Wood",
+   "HOB_Gold",
+   "HOB_Banner",
+   "HOB_Berry",
+   "HOB_Cream",
+   "HOB_PinkStone"
+  ]
+ },
+ {
+  "name": "HOB_BannerLamp",
+  "cat": "소품",
+  "size": [
+   1.52,
+   0.64,
+   4.33
+  ],
+  "tris": 560,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Gold",
+   "HOB_Glow",
+   "HOB_Banner"
+  ]
+ },
+ {
+  "name": "HOB_CandyArch",
+  "cat": "소품",
+  "size": [
+   4.9,
+   0.9,
+   4.93
+  ],
+  "tris": 1906,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_White",
+   "HOB_Stripe",
+   "HOB_Gold",
+   "HOB_Cream",
+   "HOB_Banner",
+   "HOB_Berry"
+  ]
+ },
+ {
+  "name": "HOB_WoodFootbridge",
+  "cat": "소품",
+  "size": [
+   6.19,
+   2.07,
+   1.65
+  ],
+  "tris": 3788,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Wood",
+   "HOB_DarkWood",
+   "HOB_Gold",
+   "HOB_Banner",
+   "HOB_Berry"
+  ]
+ },
+ {
+  "name": "HOB_CrownBanner",
+  "cat": "소품",
+  "size": [
+   1.3,
+   0.6,
+   3.8
+  ],
+  "tris": 276,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Gold",
+   "HOB_Banner"
+  ]
+ },
+ {
+  "name": "HOB_Crate",
+  "cat": "소품",
+  "size": [
+   1.14,
+   1.12,
+   1.02
+  ],
+  "tris": 180,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Wood",
+   "HOB_DarkWood"
+  ]
+ },
+ {
+  "name": "HOB_TreasureChest",
+  "cat": "소품",
+  "size": [
+   1.2,
+   0.93,
+   1.06
+  ],
+  "tris": 736,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_ChestRed",
+   "HOB_Gold",
+   "HOB_Berry"
+  ]
+ },
+ {
+  "name": "HOB_Sack",
+  "cat": "소품",
+  "size": [
+   1.25,
+   1.31,
+   1.04
+  ],
+  "tris": 340,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Sack",
+   "HOB_Banner",
+   "HOB_Gold",
+   "HOB_White"
+  ]
+ },
+ {
+  "name": "HOB_CrownStonePillar",
+  "cat": "소품",
+  "size": [
+   0.9,
+   0.9,
+   3.05
+  ],
+  "tris": 774,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_PinkStone",
+   "HOB_Cream",
+   "HOB_Gold",
+   "HOB_Banner",
+   "HOB_Berry"
+  ]
+ },
+ {
+  "name": "HOB_ChocoPillar",
+  "cat": "소품",
+  "size": [
+   1.04,
+   1.04,
+   3.47
+  ],
+  "tris": 716,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_ChocoDark",
+   "HOB_Choco",
+   "HOB_Icing",
+   "HOB_Berry"
+  ]
+ },
+ {
+  "name": "HOB_FlowerBush",
+  "cat": "소품",
+  "size": [
+   1.58,
+   1.62,
+   1.19
+  ],
+  "tris": 1120,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_LeafDark",
+   "HOB_Leaf",
+   "HOB_FlowerY",
+   "HOB_Flower"
+  ]
+ },
+ {
+  "name": "HOB_StrawberryCupcake",
+  "cat": "소품",
+  "size": [
+   1.32,
+   1.32,
+   1.47
+  ],
+  "tris": 2844,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_Cup",
+   "HOB_Cream",
+   "HOB_Frosting",
+   "HOB_Berry",
+   "HOB_Leaf",
+   "HOB_White"
+  ]
+ },
+ {
+  "name": "HOB_TaggerGazebo",
+  "cat": "술래방",
+  "size": [
+   13.8,
+   13.8,
+   10.8
+  ],
+  "tris": 9666,
+  "zfight": 0,
+  "buried": 0,
+  "ex": [],
+  "mats": [
+   "HOB_StoneGrey",
+   "HOB_PinkStone",
+   "HOB_Purple",
+   "HOB_PurpleGlow",
+   "HOB_Iron",
+   "HOB_Gold"
+  ]
+ }
+]

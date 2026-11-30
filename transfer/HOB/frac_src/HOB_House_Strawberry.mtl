@@ -1,0 +1,44 @@
+newmtl M_HQ_PinkStone
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_PinkStone_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_PinkStone_Normal.png
+newmtl M_HQ_Berry
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Berry_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Berry_Normal.png
+newmtl M_HQ_Cream
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Cream_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Cream_Normal.png
+newmtl M_HQ_Leaf
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Leaf_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Leaf_Normal.png
+newmtl M_HQ_Stem
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Stem_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Stem_Normal.png
+newmtl M_HQ_Pane
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Pane_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Pane_Normal.png
+newmtl M_HQ_Gold
+Kd 1.15 1 0.8
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Gold_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Gold_Normal.png
+newmtl M_HQ_Glaze
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Glaze_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Glaze_Normal.png
+newmtl M_HQ_Foliage
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Foliage_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Foliage_Normal.png
+newmtl M_HQ_Frosting
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Frosting_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Frosting_Normal.png
+newmtl M_HQ_Seed
+Kd 1 1 1
+map_Kd F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Seed_Albedo.png
+map_Bump F:\3DTagOfChaos\TagOfChaos\Assets\09. Environment\HeavenOfBakery\HQ\Tiles\HQ_Seed_Normal.png
