@@ -1,7 +1,7 @@
 # Blender
 ## Unity MCP
 
-Unity MCP 주소는 `.mcp.json`에 있습니다. 주소가 바뀌어 세션의 MCP 연결이 끊기면 `tools/mcp.py`로 바로 사용할 수 있습니다. 사용법은 `CLAUDE.md`를 보세요.
+Unity MCP 주소는 `.mcp.json`에 있습니다. 주소가 바뀌어 세션의 MCP 연결이 끊기면 `tools/mcp.py`로 바로 사용할 수 있습니다. 사용법은 `.claude\rules\01_Unity_Blender_MCP.md`를 보세요.
 
 # Plan.md 안내
 
