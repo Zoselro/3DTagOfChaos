@@ -2,11 +2,7 @@
   "mcpServers": {
     "unityMCP": {
       "type": "http",
-      "url": "https://match-zones-provision-bradley.trycloudflare.com/mcp"
-    },
-    "blender": {
-      "type": "http",
-      "url": "https://shirts-worm-defeat-seats.trycloudflare.com/mcp"
+      "url": "https://parts-choose-subsequent-wider.trycloudflare.com/mcp"
     }
   }
 }
