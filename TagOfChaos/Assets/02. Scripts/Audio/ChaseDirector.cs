@@ -83,7 +83,7 @@ public class ChaseDirector
             LocalIsMonster = RoomState.IsLocalMonster(),
             LocalHasCookie = hasCookie,
             LocalBroken = local != null && RoomState.IsBroken(local),
-            LocalLeftMap = local != null && EscapeManager.HasLeftMap(local.ActorNumber),
+            LocalLeftMap = local != null && EscapeSessions.Current.HasLeftMap(local.ActorNumber),
         };
     }
 

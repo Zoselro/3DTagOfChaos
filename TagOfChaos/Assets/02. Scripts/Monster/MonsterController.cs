@@ -223,7 +223,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
         stun = gameObject.AddComponent<StunReceiver>();
         stun.Init(5.2f);
         gameObject.AddComponent<MonsterAudio>().Init(this); // 괴물 소리(SoundPlan.md S4)
-        if (EscapeManager.IsActive) gameObject.AddComponent<MonsterEscapeState>().Init(this);
+        if (EscapeSessions.Current.IsActive) gameObject.AddComponent<MonsterEscapeState>().Init(this);
         gameObject.AddComponent<BazookaSkill>().Init(this);   // §90 B3 바주카포(탈출 모드 사냥 시간에만 쓴다)
         if (!pv.IsMine) return;
 

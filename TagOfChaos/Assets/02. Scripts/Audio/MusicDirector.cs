@@ -68,12 +68,12 @@ public class MusicDirector
     private static bool AreMonstersKnown() =>
         RoomState.IsInRoom() && RoomState.TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters) && monsters.Length > 0;
 
-    // 내 결과로 징글을 고른다. 탈출 판정은 결과 화면과 같은 기준(EscapeManager.HasEscaped — 방장이 쓴 탈출 상태, F-07).
+    // 내 결과로 징글을 고른다. 탈출 판정은 결과 화면과 같은 기준(EscapeSessions.Current.HasEscaped — 방장이 쓴 탈출 상태, F-07).
     private static MusicId Jingle(GameResult result)
     {
         NetPlayer local = NetPlayer.Local;
         bool localIsMonster = RoomState.IsLocalMonster();
-        bool survivedOrEscaped = result == GameResult.EscapeEnded ? local != null && EscapeManager.HasEscaped(local.ActorNumber) : !RoomState.IsBroken(local);
+        bool survivedOrEscaped = result == GameResult.EscapeEnded ? local != null && EscapeSessions.Current.HasEscaped(local.ActorNumber) : !RoomState.IsBroken(local);
         bool anyCookieEscaped = false; // 스파이의 로켓 탈출은 세지 않는다(결과 화면의 괴물 승리 기준과 같게)
         if (result == GameResult.EscapeEnded)
         {
@@ -81,7 +81,7 @@ public class MusicDirector
             foreach (NetPlayer p in RoomState.Players)
             {
                 if (RoomState.IsMonster(p.ActorNumber) || (spies != null && System.Array.IndexOf(spies, p.ActorNumber) >= 0)) continue;
-                if (EscapeManager.HasEscaped(p.ActorNumber)) { anyCookieEscaped = true; break; }
+                if (EscapeSessions.Current.HasEscaped(p.ActorNumber)) { anyCookieEscaped = true; break; }
             }
         }
         return MusicRules.JingleFor(result, localIsMonster, survivedOrEscaped, anyCookieEscaped);

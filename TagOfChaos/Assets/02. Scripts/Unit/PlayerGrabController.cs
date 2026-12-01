@@ -40,7 +40,7 @@ public class PlayerGrabController : MonoBehaviour
         if (HasCarryReference && (!carriedPlayer || RoomState.IsBroken(carriedPlayer.View.Owner)))
             Release();
         // 탈것에 타거나 탈출하면(몸이 숨겨진다) 들고 있던 쿠키를 그 자리에 내려놓는다 — 들린 채로 남아 아무것도 못 하게 되지 않게
-        if (HasCarryReference && pv.Owner != null && EscapeManager.HasLeftMap(pv.Owner.ActorNumber))
+        if (HasCarryReference && pv.Owner != null && EscapeSessions.Current.HasLeftMap(pv.Owner.ActorNumber))
             Release();
 
         if (!PlayerInput.GrabPressed) return;
@@ -67,7 +67,7 @@ public class PlayerGrabController : MonoBehaviour
             if (target.IsBroken) continue; // 맵에서만 파괴로 본다(대기실의 이전 판 값 무시)
             // 이미 누군가에게 들렸거나 누군가를 들고 있는 쿠키, 탈것에 탄 쿠키는 들 수 없다(F-01 — 두 명이 같은 쿠키를 들거나 연쇄로 드는 것 방지).
             // 받는 쪽도 같은 규칙으로 거절한다(HideOrSeekPlayer.OnGrabbedByOwner) — 동시에 들려는 경합은 그쪽에서 정리된다.
-            if (target.CurrentCarrierViewId >= 0 || target.IsCarryingSomeone || EscapeManager.HasLeftMap(targetPv.Owner.ActorNumber)) continue;
+            if (target.CurrentCarrierViewId >= 0 || target.IsCarryingSomeone || EscapeSessions.Current.HasLeftMap(targetPv.Owner.ActorNumber)) continue;
 
             NetRpc.ToPlayer(targetPv.Owner, targetPv.ViewID, HideOrSeekPlayer.OpOnGrabbedByOwner, pv.ViewID); // §115 S4a
             carriedPlayer = target;

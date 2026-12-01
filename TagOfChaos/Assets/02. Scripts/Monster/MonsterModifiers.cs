@@ -38,7 +38,7 @@ public static class MonsterModifiers
 {
     private static readonly IMonsterModifier[] All = { new AimSlowModifier(), new GumSlowModifier(), new LastIngredientRage() };
 
-    private static IEscapeStateView CurrentState => EscapeManager.Instance != null ? EscapeManager.Instance.State : null;
+    private static IEscapeStateView CurrentState => EscapeSessions.Current.State;
 
     public static float Speed(MonsterController m) => Speed(m, CurrentState, Net.Clock.Time);
     public static float Speed(MonsterController m, IEscapeStateView s, double now)

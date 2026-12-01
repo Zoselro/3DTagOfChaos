@@ -34,7 +34,7 @@ public class PlayerBillBoard : MonoBehaviour
     // 판 중 괴물 화면에는 쿠키·스파이 이름표가 보이지 않는다(괴물끼리는 보인다, §26 H6). 대기실에서는 모두 보인다.
     private bool ShouldShow()
     {
-        if (!EscapeManager.IsActive || !RoomState.IsLocalMonster()) return true;
+        if (!EscapeSessions.Current.IsActive || !RoomState.IsLocalMonster()) return true;
         return pv != null && pv.Owner != null && RoomState.IsMonster(pv.Owner.ActorNumber);
     }
 }

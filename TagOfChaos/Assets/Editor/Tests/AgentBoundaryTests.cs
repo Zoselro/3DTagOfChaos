@@ -188,6 +188,54 @@ public class AgentBoundaryTests
         Assert.IsEmpty(offenders, "EscapeState lists written outside EscapeStateWriter: " + string.Join(", ", offenders));
     }
 
+    // 4단계(AgentPlan.md 4.4): 탈출 모드 밖은 EscapeSessions.Current(IEscapeSession)로만 판에 묻는다.
+    // EscapeManager.Instance는 조립 자리(탈출 컴포넌트 붙이기·NavMesh 굽기)와 개발 도구만 쓴다.
+    private static readonly HashSet<string> EscapeInstanceAssemblers = new HashSet<string>
+    {
+        "/Unit/HideOrSeekPlayer.cs",
+        "/Environment/RuntimeNavMeshBaker.cs",
+        "/Dev/OfflineModeBootstrap.cs",
+        "/Dev/NetJumpProbe.cs",
+    };
+
+    [Test]
+    public void OutsideEscape_UsesEscapeSessionNotManagerInstance()
+    {
+        string root = Path.Combine(Application.dataPath, "02. Scripts");
+        var offenders = new List<string>();
+        foreach (string file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
+        {
+            string rel = file.Replace('\\', '/').Substring(root.Length);
+            if (rel.StartsWith("/Escape/") || EscapeInstanceAssemblers.Contains(rel)) continue;
+            string[] lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].TrimStart();
+                if (line.StartsWith("//")) continue;
+                if (line.Contains("EscapeManager.Instance")) offenders.Add(rel + ":" + (i + 1));
+            }
+        }
+        Assert.IsEmpty(offenders, "EscapeManager.Instance used outside Escape (use EscapeSessions.Current): " + string.Join(", ", offenders));
+    }
+
+    [Test]
+    public void EscapeSessions_WithoutMatch_IsInertNullSession()
+    {
+        IEscapeSession none = EscapeSessions.Current;
+        if (EscapeManager.Instance != null) Assert.Ignore("an EscapeManager is alive in this editor scene");
+        Assert.IsFalse(none.IsActive);
+        Assert.IsNull(none.State);
+        Assert.IsFalse(none.HasLeftMap(1));
+        Assert.IsFalse(none.HasEscaped(1));
+        Assert.IsFalse(none.IsRidingVehicle(1));
+        Assert.IsFalse(none.IsVehicleProtected(1));
+        Assert.IsFalse(none.IsDeparting(0));
+        Assert.IsNull(none.FirstEscapeFocus);
+        Assert.IsNull(none.RocketTransform);
+        Assert.AreEqual(EscapeManager.ActionsAllowed, none.ActionsAllowed);
+        none.Request(EscapeOp.FellFromSky);   // no throw
+    }
+
     // 같은 Op 두 번 등록 시험용 빈 처리기.
     private sealed class DuplicateProbe : IEscapeRequestHandler
     {

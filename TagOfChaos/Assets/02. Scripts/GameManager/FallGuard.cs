@@ -18,10 +18,11 @@ public class FallGuard : MonoBehaviour
     private bool ShouldBreakInsteadOfRespawn(IRespawnable target)
     {
         if (!(target is HideOrSeekPlayer cookie) || cookie.IsBroken) return false;
-        EscapeManager m = EscapeManager.Instance;
-        if (!EscapeManager.IsActive || m == null || m.State == null || !SkyFallRules.MapHasSkyFall(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)) return false;
+        IEscapeSession escape = EscapeSessions.Current;
+        IEscapeStateView state = escape.State;
+        if (!escape.IsActive || state == null || !SkyFallRules.MapHasSkyFall(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)) return false;
         int actor = NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
-        return !RoomState.IsMonster(actor) && !m.State.HasLeftMap(actor) && m.State.GlideIndex(actor) < 0;
+        return !RoomState.IsMonster(actor) && !state.HasLeftMap(actor) && state.GlideIndex(actor) < 0;
     }
 
     private void Awake()
@@ -62,7 +63,7 @@ public class FallGuard : MonoBehaviour
         // 방장이 끝내 확정하지 않으면(예: 판 밖·이미 나감) 잠시 뒤 예전처럼 되돌린다.
         if (guard != null && guard.ShouldBreakInsteadOfRespawn(target))
         {
-            if (guard.fellAt < 0f) { guard.fellAt = Time.time; guard.holdAt = component.transform.position; EscapeManager.Instance.Request(EscapeOp.FellFromSky); }
+            if (guard.fellAt < 0f) { guard.fellAt = Time.time; guard.holdAt = component.transform.position; EscapeSessions.Current.Request(EscapeOp.FellFromSky); }
             if (Time.time - guard.fellAt < FellConfirmSeconds) { target.HoldForFallBreak(guard.holdAt); return; }   // §99.2 순간이동되던 높이에서 멈춰 부서짐을 기다린다
         }
         if (guard != null) guard.fellAt = -1f;

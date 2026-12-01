@@ -26,7 +26,7 @@ public class GameRuleController : NetBehaviour /* §115 S7: 예전 MonoBehaviour
         if (!Net.Session.IsHost || resultRequested) return;
         if (!RoomState.TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters)) return;
         GamePhase phase = GamePhaseState.Current;
-        if (EscapeManager.IsActive)
+        if (EscapeSessions.Current.IsActive)
         {
             if (phase == GamePhase.Prepare || phase == GamePhase.Hunt || phase == GamePhase.TimeAttack) UpdateEscape(monsters, phase == GamePhase.TimeAttack);
             return;
@@ -39,7 +39,8 @@ public class GameRuleController : NetBehaviour /* §115 S7: 예전 MonoBehaviour
     // 탈출 모드 판정(EscapePlan.md §1.2). 규칙은 EscapeRules(순수 계산)에 있다.
     private void UpdateEscape(int[] monsters, bool timeAttack)
     {
-        IEscapeStateView state = EscapeManager.Instance.State;
+        IEscapeSession escape = EscapeSessions.Current;
+        IEscapeStateView state = escape.State;
         escapePlayers.Clear();
         foreach (NetPlayer p in RoomState.Players)
         {
@@ -75,9 +76,9 @@ public class GameRuleController : NetBehaviour /* §115 S7: 예전 MonoBehaviour
         // 안전 상한(§25.3 Q4): 아무도 탈출하지 못한 채 오래 지나면 마녀 타이머를 강제로 시작한다(맵 가운데를 앞 샷으로)
         if (!timeAttack && RoomState.TryGetDouble(NetKeys.PrepareEndTime, out double prepareEnd)
             && EscapeRules.ShouldForceWitchTimer(Net.Clock.Time, prepareEnd, GameSettings.Current.SafetyCapSeconds, false))
-            EscapeManager.Instance.StartWitchTimer(Vector3.zero);
+            escape.StartWitchTimer(Vector3.zero);
 
-        switch (EscapeRules.Evaluate(escapePlayers, timeAttack, Net.Clock.Time, timeAttackEnd, sinceStrike, EscapeManager.Instance.IsDeparting(Net.Clock.Time)))
+        switch (EscapeRules.Evaluate(escapePlayers, timeAttack, Net.Clock.Time, timeAttackEnd, sinceStrike, escape.IsDeparting(Net.Clock.Time)))
         {
             case EscapeRules.Decision.StrikeWitch:
                 if (!witchRequested)
