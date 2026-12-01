@@ -8,7 +8,7 @@ public sealed class RecorderBehavior : ToolBehavior
     public override bool AimsOwnDecoy => true;
     public override SoundId UseSound => SoundId.UiConfirm;
 
-    public override void BeginUse(ToolUser user, int slot, ItemSO item) => user.UseRecorder(slot);
+    public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.UseRecorder(slot);
 
     // 좌클릭으로 고른 내 AI(Targets[0] = AI 번호, §69 B3 — 사용자: 내 AI만)
     public override bool TryUse(IEscapeHost host, in EscapeRequest request, ToolSO tool, out int[] targets)
@@ -23,7 +23,7 @@ public sealed class RecorderBehavior : ToolBehavior
 
     private static bool Attach(IEscapeHost host, int actor, int decoyId)
     {
-        EscapeState state = host.State;
+        IEscapeStateView state = host.View;
         NetPlayer owner = host.FindPlayer(actor);
         if (owner == null || !RoomState.TryGetPlayerBool(owner, NetKeys.HasVoice, out bool hasVoice) || !hasVoice) return false; // 녹음하지 않은 사람은 쓸 수 없다(§26 Q11)
         int pick = state.DecoyIndex(decoyId);
@@ -34,7 +34,7 @@ public sealed class RecorderBehavior : ToolBehavior
         EscapeState.Decoy d = state.Decoys[pick];
         d.VoiceAt = Net.Clock.Time;
         d.Seed = host.NextRandom();
-        state.Decoys[pick] = d;
+        host.Writer.SetDecoy(pick, d);
         return true;
     }
 }

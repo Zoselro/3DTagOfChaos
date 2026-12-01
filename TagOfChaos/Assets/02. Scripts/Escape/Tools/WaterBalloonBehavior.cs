@@ -10,7 +10,7 @@ public sealed class WaterBalloonBehavior : ToolBehavior
     public override bool TrapsInBubble => true;
     public override bool UsesAimView => true;
 
-    public override void BeginUse(ToolUser user, int slot, ItemSO item) => user.ThrowHeld(slot, item);
+    public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.ThrowHeld(slot, item);
 
     public override int[] JudgeLanding(IProjectileLanding landing) => landing.BalloonTargets();   // §104 직접 맞은 사람 + 터진 자리 5 m 안 모두
 

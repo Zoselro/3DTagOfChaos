@@ -5,7 +5,7 @@ public sealed class GumTrapBehavior : ToolBehavior
     public override bool IsThrown => true;
     public override bool UsesAimView => true;
 
-    public override void BeginUse(ToolUser user, int slot, ItemSO item) => user.ThrowHeld(slot, item);
+    public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.ThrowHeld(slot, item);
 
     public override int[] JudgeLanding(IProjectileLanding landing)
     {

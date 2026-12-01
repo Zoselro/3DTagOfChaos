@@ -47,8 +47,8 @@ public interface IToolBehavior
     bool RefundsToolCooldown { get; }  // 방장이 던지기를 거절하면 ToolUser 쿨타임을 돌려준다(수색 폭탄은 NoiseBombPresenter가 따로)
     SoundId UseSound { get; }          // 쓰는 순간의 소리(예전 ToolUser.UseSound)
 
-    void PressUseKey(PlayerInventory inventory);         // 아이템 사용 키(예전 PlayerInventory의 HeliHat·Paraglider 갈래)
-    void BeginUse(ToolUser user, int slot, ItemSO item); // 왼쪽 클릭으로 쓰기(예전 ToolUser.Use의 switch)
+    void PressUseKey(IToolKeyContext inventory);         // 아이템 사용 키(예전 PlayerInventory의 HeliHat·Paraglider 갈래)
+    void BeginUse(IToolUseContext user, int slot, ItemSO item); // 왼쪽 클릭으로 쓰기(예전 ToolUser.Use의 switch)
 
     // ---- 방장 ----
     // 쓰기 요청을 받아 맞은 대상을 정한다(예전 ToolUseHandler.Apply의 switch). false면 요청을 거절한다.
@@ -63,4 +63,26 @@ public interface IToolBehavior
     void DressFlyingModel(Transform root, Transform model, bool itemModel, float modelScale); // 날아가는 모델 꾸미기
     bool FacesVelocity { get; }                          // 날아가는 모델이 나는 방향을 본다: 바주카 로켓
     void PlayRemoteThrow(Transform thrower, Vector3 origin); // 다른 사람이 던진 순간의 추가 연출(바주카 발사 동작)
+}
+
+// 도구별 동작(IToolBehavior.BeginUse)이 쓰는 사람 화면에서 고를 수 있는 쓰기 동작. ToolUser가 명시적으로 구현하므로
+// ToolUser 참조로는 부를 수 없고, 이 좁은 창구를 받은 전략만 부른다(예전 ToolUser의 internal 메서드들).
+public interface IToolUseContext
+{
+    void SwingHammer(int slot, ToolSO tool);     // 뿅망치: 내려찍으며 머리가 지난 길을 훑는다
+    void ThrowHeld(int slot, ItemSO item);       // 물풍선·섬광탄·껌 수류탄
+    void FireStunGun(int slot, ToolSO tool);     // 조준한 방향 첫 대상
+    void UseRecorder(int slot);                  // 조준한 내 AI에 녹음기
+    void UseOnSelf(int slot);                    // 나에게(스케이트)
+    void SummonCarriage(int slot);               // 호박 마차 소환
+    void SummonCannon(int slot);                 // 콜라 대포 설치
+    void UseAtPoint(int slot, ToolSO tool);      // 기본: 앞쪽 사거리 안 땅에 떨어진 자리 둘레
+}
+
+// 도구별 동작(IToolBehavior.PressUseKey)이 아이템 사용 키에서 고를 수 있는 동작. PlayerInventory가 명시적으로 구현한다.
+public interface IToolKeyContext
+{
+    void UseHeldTool();     // 클릭 도구(기본)
+    void RequestHatFly();   // 헬리콥터 모자
+    void OpenGlider();      // 패러글라이더
 }

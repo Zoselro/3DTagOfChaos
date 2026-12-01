@@ -13,13 +13,13 @@ public sealed class HatEscapeHandler : EscapeRequestHandler
     protected override bool Apply(in EscapeRequest request)
     {
         int actor = request.Sender;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int f = state.FlightIndex(actor);
         if (f < 0) return false;
         if (Net.Clock.Time - state.Flights[f].StartAt < EscapeAuthority.HatRiseSeconds - 1f) return false;
         if (Host.TryLastPosition(actor, out Vector3 at) && !Host.World.IsOutsideMap(at, HatFlight.EscapeMargin * 0.5f)) return false;
-        state.Flights.RemoveAt(f);
-        state.Escaped.Add(actor);
+        Writer.RemoveFlightAt(f);
+        Writer.AddEscaped(actor);
         // 들고 있던 것은 맵 밖(40 m 위)이 아니라 이륙한 자리에 둔다(§26 A). 예전 DropAll(trusted: true) = DropSites.Fixed
         Vector3 dropAt = Host.TryTakeoff(actor, out Vector3 takeoff) ? takeoff : Host.World.FallbackDropPoint(Host.NextRandom());
         Host.Dropper.DropAll(actor, DropSites.Fixed(dropAt));

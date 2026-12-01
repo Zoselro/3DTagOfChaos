@@ -28,7 +28,7 @@ public class ColaCannonPresenter : MonoBehaviour
 
     private void Sync()
     {
-        EscapeState s = manager.State;
+        IEscapeStateView s = manager.State;
         stale.Clear();
         foreach (var kv in views)
             if (s == null || s.CannonIndex(kv.Key) < 0) stale.Add(kv.Key);
@@ -38,8 +38,9 @@ public class ColaCannonPresenter : MonoBehaviour
             views.Remove(id);
         }
         if (s == null || prefab == null) return;
-        foreach (EscapeState.Cannon c in s.Cannons)
+        for (int cIndex = 0; cIndex < s.Cannons.Count; cIndex++)
         {
+            EscapeState.Cannon c = s.Cannons[cIndex];
             if (c.IsSky) continue; // §89.24 하늘 대포 탑승 기록 — 씬에 박힌 대포(SkyCannonView)가 그린다
             if (views.TryGetValue(c.Id, out ColaCannonView view) && view != null) { view.Apply(c); continue; }
             var go = Instantiate(prefab, c.Pos, ColaCannonRules.Rotation(c.Yaw));

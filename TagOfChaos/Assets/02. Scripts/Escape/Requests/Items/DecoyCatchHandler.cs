@@ -16,7 +16,7 @@ public sealed class DecoyCatchHandler : EscapeRequestHandler
         int id = request.A;
         Vector3 seen = request.Pos;
         int seenStamp = request.B;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int i = state.DecoyIndex(id);
         bool testSameActor = GrabKillAuthority.DebugJudgeSameActor && !RoomState.IsMonster(actor); // 재현 도구(§70.2.6): 위치 판정만 로그로
         if (i < 0 || (!RoomState.IsMonster(actor) && !testSameActor)) return false;
@@ -45,7 +45,7 @@ public sealed class DecoyCatchHandler : EscapeRequestHandler
         d.Yaw = pose.Yaw;
         d.CaughtBy = actor;
         d.CaughtAt = now;
-        state.Decoys[i] = d;
+        Writer.SetDecoy(i, d);
         return true;
     }
 

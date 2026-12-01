@@ -29,10 +29,10 @@ public abstract class ToolBehavior : IToolBehavior
     // 맞은 사람이 손에 든 것 하나를 떨어뜨린다(D20). 바주카 폭발 둘레 기절은 떨어뜨리지 않는다.
     protected virtual bool DropsHeldOnHit => true;
 
-    public virtual void PressUseKey(PlayerInventory inventory) => inventory.UseHeldTool();
+    public virtual void PressUseKey(IToolKeyContext inventory) => inventory.UseHeldTool();
 
     // 기본: 앞쪽 사거리 안 땅에 떨어진 자리 둘레(예전 ToolUser.Use의 default 갈래)
-    public virtual void BeginUse(ToolUser user, int slot, ItemSO item) => user.UseAtPoint(slot, item.Tool);
+    public virtual void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.UseAtPoint(slot, item.Tool);
 
     public virtual bool TryUse(IEscapeHost host, in EscapeRequest request, ToolSO tool, out int[] targets)
     {

@@ -11,7 +11,7 @@ using System.Collections.Generic;
 // - G키: 손에 든 아이템을 떨어뜨린다. 손에 든 것이 없어지면 다음 번호 칸부터 찾아 바로 든다.
 // - 마우스 왼쪽: 손에 든 도구를 쓴다(ToolUser).
 // 쿠키 캐릭터(HideOrSeekPlayer, 본인)가 탈출 모드 맵에서 붙인다.
-public class PlayerInventory : MonoBehaviour
+public class PlayerInventory : MonoBehaviour, IToolKeyContext
 {
     public const int SlotCount = EscapeAuthority.InventorySlots;
 
@@ -116,10 +116,10 @@ public class PlayerInventory : MonoBehaviour
     }
 
     // 클릭 도구(IToolBehavior.PressUseKey 기본)
-    internal void UseHeldTool() => toolUser.Use(Selected, HeldItem);
+    void IToolKeyContext.UseHeldTool() => toolUser.Use(Selected, HeldItem);
 
     // 헬리콥터 모자도 아이템 사용 키로 쓴다(Request1009Plan.md §82 H1 — 예전에는 E). 판정은 방장(HatFly 요청)
-    internal void RequestHatFly()
+    void IToolKeyContext.RequestHatFly()
     {
         // §110 H 다른 사람을 든 채로는 쓸 수 없다 — 본인 화면에서 먼저 막고 안내(방장도 같은 규칙으로 거절)
         if (HatFlyRules.Allow(owner, out _)) manager.Request(EscapeOp.HatFly, Selected);
@@ -128,7 +128,7 @@ public class PlayerInventory : MonoBehaviour
 
     // §90 P5 패러글라이더: 공중(발밑 1.5 m 안에 땅이 없음)에서만 편다. 땅에서 누르면 안내만.
     public const float GliderMinAir = 1.5f;
-    internal void OpenGlider()
+    void IToolKeyContext.OpenGlider()
     {
         bool air = !Physics.Raycast(owner.transform.position + Vector3.up * 0.2f, Vector3.down, GliderMinAir + 0.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         if (!air) { EscapeHud.Toast(EscapeTextsSO.Current.gliderNeedsAir); UiSoundCues.Error(); return; }

@@ -43,16 +43,20 @@ public static class SkyCannonRules
     public static double ReleaseAt(EscapeState.Cannon c) => c.BoardAt + ColaCannonRules.LandAt(c.Flight) + Cooldown;
 
     // 같은 대포가 비행 중이거나 착지 뒤 Cooldown 안이면 바쁘다.
-    public static bool Busy(EscapeState s, int index, double now)
+    public static bool Busy(IEscapeStateView s, int index, double now)
     {
         if (s == null) return false;
-        foreach (EscapeState.Cannon c in s.Cannons)
+        var cannons = s.Cannons;
+        for (int i = 0; i < cannons.Count; i++)
+        {
+            EscapeState.Cannon c = cannons[i];
             if (c.IsSky && c.SkyIndex == index && c.Boarded && now < ReleaseAt(c)) return true;
+        }
         return false;
     }
 
     // 이 대포의 지금 탑승 기록(없으면 false). 바쁜 동안 하나뿐이다.
-    public static bool TryActive(EscapeState s, int index, double now, out EscapeState.Cannon ride)
+    public static bool TryActive(IEscapeStateView s, int index, double now, out EscapeState.Cannon ride)
     {
         ride = default;
         if (s == null) return false;

@@ -14,7 +14,7 @@ public sealed class CarriageBoardHandler : EscapeRequestHandler
     {
         int actor = request.Sender;
         int id = request.A;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int i = state.CarriageIndex(id);
         if (i < 0) return false;
         EscapeState.Carriage c = state.Carriages[i];
@@ -34,7 +34,7 @@ public sealed class CarriageBoardHandler : EscapeRequestHandler
         }
         c.BoardAt = now;
         c.Dest = dest;
-        state.Carriages[i] = c;
+        Writer.SetCarriage(i, c);
         Host.ExemptMoveUntil(actor, Time.realtimeSinceStartup + PumpkinCarriageRules.TeleportAt + 3f); // 들어감·순간이동은 이동 검사에서 뺀다
         Debug.Log($"[EscapeAuthority] Actor {actor} boarded pumpkin carriage {id} -> {dest}.");
         return true;

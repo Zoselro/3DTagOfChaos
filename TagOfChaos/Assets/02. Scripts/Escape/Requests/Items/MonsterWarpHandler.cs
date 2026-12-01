@@ -16,11 +16,11 @@ public sealed class MonsterWarpHandler : EscapeRequestHandler, IPlayerScoped
     {
         int actor = request.Sender;
         int building = request.A;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         float ready = warpReadyAt.TryGetValue(actor, out float r) ? r - EscapeAuthority.CooldownSlack : 0f;
         if (!MonsterWarpRules.Allows(state, actor, building, RoomState.IsMonster(actor), MonsterElevator.PhaseAllows(GamePhaseState.Current), Time.time, ready)) return false;
-        warpReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown, state);   // §99.5
-        state.Warps.Add(new EscapeState.Warp { Actor = actor, Building = (byte)building, At = Net.Clock.Time + MonsterWarpRules.Lead });
+        warpReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown, Host.State);   // §99.5
+        Writer.AddWarp(new EscapeState.Warp { Actor = actor, Building = (byte)building, At = Net.Clock.Time + MonsterWarpRules.Lead });
         Debug.Log($"[EscapeAuthority] Monster {actor} warps to building {building}.");
         return true;
     }

@@ -16,7 +16,7 @@ public sealed class CageMashHandler : EscapeRequestHandler, IPlayerScoped
     protected override bool Apply(in EscapeRequest request)
     {
         int actor = request.Sender;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int i = state.BombIndex(request.A);
         if (i < 0 || !state.Bombs[i].Caged || RoomState.IsMonster(actor)) return false;
         if (!Host.TryLastPosition(actor, out Vector3 at)) return false;
@@ -27,7 +27,7 @@ public sealed class CageMashHandler : EscapeRequestHandler, IPlayerScoped
         bomb.Mash++;
         bool broken = SirenCage.ShouldRelease(bomb.Mash, bomb.CagedAt, Net.Clock.Time);
         if (broken) { bomb.Spent = true; bomb.SpentAt = Net.Clock.Time; }
-        state.Bombs[i] = bomb;
+        Writer.SetBomb(i, bomb);
         return broken || bomb.Mash % 3 == 0; // 게이지는 3번마다 보낸다(상태 전송 줄이기)
     }
 

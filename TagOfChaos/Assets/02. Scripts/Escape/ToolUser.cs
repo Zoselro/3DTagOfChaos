@@ -12,7 +12,7 @@ using TagOfChaos.Networking;
 //   벽·바닥에 먼저 닿으면 그냥 터지며, 섬광탄은 튕기고 구르다 첫 충돌 2초 뒤 터진다. 들고 있는 동안 조준점과 점선 궤적이 보인다.
 // - 권투 글러브(§68 GP3, §75 C1): 양손에 끼고 오른손 → 왼손 번갈아 친다. 뻗는 주먹이 지나간 길에 처음 닿은 쿠키 한 명(술래 제외).
 // 괴물은 충돌 캡슐(반지름 약 0.31 m)이 몸 겉모습보다 훨씬 작으므로, 몸 크기의 트리거(잡기 범위 구)도 맞힘 판정에 넣는다.
-public class ToolUser : MonoBehaviour
+public class ToolUser : MonoBehaviour, IToolUseContext
 {
     private PlayerInventory inventory;
     private EscapeManager manager;
@@ -128,7 +128,7 @@ public class ToolUser : MonoBehaviour
 
     private DecoyView PickOwnDecoy(Camera cam)
     {
-        EscapeState s = manager != null ? manager.State : null;
+        IEscapeStateView s = manager != null ? manager.State : null;
         if (s == null || cam == null || NetPlayer.Local == null) return null;
         int me = Net.Session.LocalSlot();
         Vector3 eye = cam.transform.position, fwd = cam.transform.forward;
@@ -190,7 +190,7 @@ public class ToolUser : MonoBehaviour
     private Vector3 UseAim(Camera cam) => cam != null ? cam.transform.forward : transform.forward;
 
     // 뿅망치: 보는 쪽으로 돌아서며 내려찍고, 망치 머리가 지나간 길을 훑어 대상을 고른다(§75 A3·A4)
-    internal void SwingHammer(int slot, ToolSO tool)
+    void IToolUseContext.SwingHammer(int slot, ToolSO tool)
     {
         Vector3 aim = UseAim(Camera.main);
         if (Cookie != null) Cookie.FaceAim(aim, PlayerActionPose.SwingSeconds);
@@ -200,7 +200,7 @@ public class ToolUser : MonoBehaviour
     }
 
     // 물풍선·섬광탄·껌 수류탄(§90 G6 — 물풍선과 같은 손 동작·조준)
-    internal void ThrowHeld(int slot, ItemSO item)
+    void IToolUseContext.ThrowHeld(int slot, ItemSO item)
     {
         if (item.Tool.Projectile == null) { readyAt = 0f; return; }
         Vector3 aim = UseAim(Camera.main);
@@ -210,7 +210,7 @@ public class ToolUser : MonoBehaviour
         StartCoroutine(ReleaseThrow(slot, item)); // 대상은 날아가 닿을 때 방장이 정한다(§70.3)
     }
 
-    internal void FireStunGun(int slot, ToolSO tool)
+    void IToolUseContext.FireStunGun(int slot, ToolSO tool)
     {
         Vector3 origin = UseOrigin;
         Camera cam = Camera.main;
@@ -241,7 +241,7 @@ public class ToolUser : MonoBehaviour
         SendUse(slot, point, targets);
     }
 
-    internal void UseRecorder(int slot)
+    void IToolUseContext.UseRecorder(int slot)
     {
         // 녹음한 목소리가 없으면 쓸 수 없다(§26 H7 — 방장도 HasVoice로 다시 확인한다)
         if (!VoiceStore.HasLocal) { EscapeHud.Toast(EscapeTextsSO.Current.noRecording); UiSoundCues.Error(); readyAt = 0f; return; }
@@ -253,9 +253,9 @@ public class ToolUser : MonoBehaviour
     }
 
     // 나에게 쓰는 아이템 — 대상은 방장이 정한다(§25.5 I)
-    internal void UseOnSelf(int slot) => SendUse(slot, transform.position, new List<int>());
+    void IToolUseContext.UseOnSelf(int slot) => SendUse(slot, transform.position, new List<int>());
 
-    internal void SummonCarriage(int slot)
+    void IToolUseContext.SummonCarriage(int slot)
     {
         // 호박 마차 소환(§68.7): 보는 쪽 앞 빈 바닥(막히면 옆·뒤)에 문이 나를 보게 — 방장은 자리만 다시 확인한다.
         // 순간이동할 곳은 탄 뒤 방장이 정한다(맵 안 무작위, §25.3 Q7 그대로).
@@ -269,7 +269,7 @@ public class ToolUser : MonoBehaviour
         manager.Request(EscapeOp.ToolUse, slot, Mathf.RoundToInt(yaw), point, new int[0]);
     }
 
-    internal void SummonCannon(int slot)
+    void IToolUseContext.SummonCannon(int slot)
     {
         // 콜라 대포 설치(§68.9): 보는 쪽 앞 빈 바닥에 뒤 계단이 나를 보게. 날아갈 곳은 E로 탈 때 그 방향으로 방장이 정한다.
         if (!ColaCannonPresenter.TryFindSummonSpot(manager, transform.position, UseAim(Camera.main), out Vector3 point, out float yaw))
@@ -283,7 +283,7 @@ public class ToolUser : MonoBehaviour
     }
 
     // 기본: 앞쪽 사거리 안 땅에 떨어진 자리 둘레
-    internal void UseAtPoint(int slot, ToolSO tool)
+    void IToolUseContext.UseAtPoint(int slot, ToolSO tool)
     {
         Vector3 origin = UseOrigin;
         Camera cam = Camera.main;

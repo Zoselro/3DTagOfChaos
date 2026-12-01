@@ -22,7 +22,7 @@ public sealed class ThrowHandler : EscapeRequestHandler, IPlayerScoped, IApprove
     {
         ProjectileSystem projectiles = ProjectileSystem.Instance;
         if (projectiles == null) return false;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int actor = request.Sender;
         ItemSO def;
         int item = -1;
@@ -33,7 +33,7 @@ public sealed class ThrowHandler : EscapeRequestHandler, IPlayerScoped, IApprove
             def = bazooka ? catalog.Bazooka : catalog.SearchBomb;
             if (def == null || !def.IsTool || !RoomState.IsMonster(actor)) return RejectThrow(request, ThrowReject.NotAllowed);
             Dictionary<int, float> readyMap = bazooka ? bazookaReadyAt : searchReadyAt;
-            float cooldown = bazooka ? MonsterModifiers.Cooldown(BazookaRules.Cooldown, state) : EscapeAuthority.SearchCooldown;
+            float cooldown = bazooka ? MonsterModifiers.Cooldown(BazookaRules.Cooldown, Host.State) : EscapeAuthority.SearchCooldown;
             if (ItemRequestRules.ThrowTooSoon(bazooka ? bazookaInterval : searchInterval, readyMap, request, cooldown)) return RejectThrow(request, ThrowReject.Cooldown);
             if (bazooka && !MonsterElevator.PhaseAllows(GamePhaseState.Current)) return RejectThrow(request, ThrowReject.NotAllowed);
         }
@@ -67,12 +67,12 @@ public sealed class ThrowHandler : EscapeRequestHandler, IPlayerScoped, IApprove
             EscapeState.Item it = state.Items[item];
             it.Charges--;
             if (it.Charges <= 0) it.Loc = ItemLocation.Gone;
-            state.Items[item] = it;
+            Writer.SetItem(item, it);
         }
         else
         {
             if (request.Stamp != 0) (bazooka ? bazookaInterval : searchInterval).Record(actor, ItemRequestRules.ThrowStamp(request));
-            if (bazooka) bazookaReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, state);   // §99.5
+            if (bazooka) bazookaReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, Host.State);   // §99.5
             else searchReadyAt[actor] = Time.time + EscapeAuthority.SearchCooldown;
         }
 

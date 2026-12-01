@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using TagOfChaos.Networking;
 
@@ -7,7 +8,7 @@ public sealed class PumpkinBehavior : ToolBehavior
     public override ToolKind Kind => ToolKind.Pumpkin;
     public override SoundId UseSound => SoundId.PortalOpen;
 
-    public override void BeginUse(ToolUser user, int slot, ItemSO item) => user.SummonCarriage(slot);
+    public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.SummonCarriage(slot);
 
     // 쓴 사람 앞 자리(Pos)에 Yaw(B) 방향으로. 순간이동은 E로 탄 뒤(CarriageBoard)
     public override bool TryUse(IEscapeHost host, in EscapeRequest request, ToolSO tool, out int[] targets)
@@ -15,8 +16,8 @@ public sealed class PumpkinBehavior : ToolBehavior
         targets = null;
         int actor = request.Sender;
         if (!CanSummon(host, actor, request.Pos)) return false;
-        EscapeState state = host.State;
-        state.Carriages.Add(new EscapeState.Carriage { Id = state.NextId++, Owner = actor, Pos = request.Pos, Yaw = request.B, SummonedAt = Net.Clock.Time });
+        EscapeStateWriter writer = host.Writer;
+        writer.AddCarriage(new EscapeState.Carriage { Id = writer.TakeId(), Owner = actor, Pos = request.Pos, Yaw = request.B, SummonedAt = Net.Clock.Time });
         targets = new int[0];
         return true;
     }
@@ -27,7 +28,8 @@ public sealed class PumpkinBehavior : ToolBehavior
     private static bool CanSummon(IEscapeHost host, int actor, Vector3 pos)
     {
         if (!host.IsActiveEscaper(actor) || RoomState.IsMonster(actor)) return false;
-        foreach (EscapeState.Carriage c in host.State.Carriages) if (c.Owner == actor) return false;
+        IReadOnlyList<EscapeState.Carriage> carriages = host.View.Carriages;
+        for (int i = 0; i < carriages.Count; i++) if (carriages[i].Owner == actor) return false;
         return host.IsNear(actor, pos, PumpkinCarriageRules.SummonReach) && host.World.IsValidTeleport(pos);
     }
 }

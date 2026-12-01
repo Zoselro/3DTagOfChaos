@@ -13,7 +13,7 @@ public sealed class PickUpHandler : EscapeRequestHandler
     {
         int actor = request.Sender;
         int item = request.A;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         if (item < 0 || item >= state.Items.Count) return false;
         EscapeState.Item it = state.Items[item];
         if (it.Loc != ItemLocation.Ground || !Host.IsNear(actor, it.Pos, EscapeAuthority.PickUpReach) || state.FlightIndex(actor) >= 0) return false;

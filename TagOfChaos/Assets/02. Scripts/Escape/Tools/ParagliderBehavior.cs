@@ -5,5 +5,5 @@ public sealed class ParagliderBehavior : ToolBehavior
     public override bool UsedByClick => false;
     public override bool SavesFromFall => true;
 
-    public override void PressUseKey(PlayerInventory inventory) => inventory.OpenGlider();
+    public override void PressUseKey(IToolKeyContext inventory) => inventory.OpenGlider();
 }
