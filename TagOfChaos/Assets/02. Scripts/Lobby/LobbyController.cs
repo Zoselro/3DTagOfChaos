@@ -66,6 +66,7 @@ public class LobbyController : MonoBehaviour, IRegionListener
     private bool pendingJoinOrCreate; // true = 지역 옮기기(같은 이름의 방에 들어가거나 먼저 도착했으면 만든다)
 
     private static IRegionService Regions => RegionServices.Current;
+    private IRegionService listeningRegions; // OnEnable에서 알림을 받으려고 붙은 지역 접속 구현
     private static string CurrentRegion => RegionCodes.Current;
 
     // §115 S3: 지역 고르기·옮기기는 Photon만 가진 기능이다(Steam은 Valve 중계가 길을 고른다)
@@ -76,7 +77,8 @@ public class LobbyController : MonoBehaviour, IRegionListener
     // 지역 접속 알림(예전 PUN 콜백 OnConnectedToMaster·OnDisconnected·OnJoinedLobby·OnLeftLobby)도 켜져 있는 동안만 받는다
     private void OnEnable()
     {
-        Regions.AddListener(this);
+        listeningRegions = Regions;
+        listeningRegions.AddListener(this);
         Net.Lobby.RoomListUpdated += OnRoomList;
         Net.Lobby.Joined += OnLobbyJoined;
         Net.Lobby.JoinFailed += OnLobbyFailed;
@@ -84,7 +86,8 @@ public class LobbyController : MonoBehaviour, IRegionListener
 
     private void OnDisable()
     {
-        Regions.RemoveListener(this);
+        listeningRegions?.RemoveListener(this); // 켤 때 붙은 그 서비스에서 뗀다(그 사이 등록이 바뀌어도 남지 않게)
+        listeningRegions = null;
         Net.Lobby.RoomListUpdated -= OnRoomList;
         Net.Lobby.Joined -= OnLobbyJoined;
         Net.Lobby.JoinFailed -= OnLobbyFailed;
