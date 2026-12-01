@@ -8,12 +8,13 @@ public static class DecoyHit
     public static int DecoyId(int target) => -target;
 
     // public static bool CanHit(ToolKind kind) => kind == ToolKind.StunGun || kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang;
-    public static bool CanHit(ToolKind kind) => kind == ToolKind.StunGun || kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang || kind == ToolKind.Bazooka;   // §90 B3 폭발 둘레 기절
+    // public static bool CanHit(ToolKind kind) => kind == ToolKind.StunGun || kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang || kind == ToolKind.Bazooka;   // §90 B3 폭발 둘레 기절
+    public static bool CanHit(ToolKind kind) => ToolBehaviors.Default.For(kind).CanHitDecoy;   // 도구별 동작(Escape/Tools/)
 
     // 방장 두뇌가 AI를 세워 두는 시간: 물풍선은 갇힘 + 떨어짐(StunReceiver.FallStunSeconds), 나머지는 쿠키 기절 시간.
     public static float HoldSeconds(ToolSO tool)
     {
         if (tool == null) return 0f;
-        return tool.Kind == ToolKind.WaterBalloon ? tool.StunSecondsCookie + StunReceiver.FallStunSeconds : tool.StunSecondsCookie;
+        return tool.Behavior.TrapsInBubble ? tool.StunSecondsCookie + StunReceiver.FallStunSeconds : tool.StunSecondsCookie;
     }
 }

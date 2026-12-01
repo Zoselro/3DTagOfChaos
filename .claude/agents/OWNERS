@@ -58,6 +58,7 @@ Editor/Monster/**                                 monster-specialist
 # ---- escape mode: items, tools, throws, traps, vehicles, skills, AI (each with its own view/fx) ----
 02. Scripts/Escape/BulbGlowFx.cs                  escape-core
 02. Scripts/Escape/Projectile/**                  escape-items
+02. Scripts/Escape/Tools/**                       escape-items
 02. Scripts/Escape/DecoyAI/**                     escape-items
 02. Scripts/Escape/Decoy*.cs                      escape-items
 02. Scripts/Escape/CoughVoice.cs                  escape-items
