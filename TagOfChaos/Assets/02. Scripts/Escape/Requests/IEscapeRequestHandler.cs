@@ -22,6 +22,7 @@ public abstract class EscapeRequestHandler : IEscapeRequestHandler
     protected EscapeRequestHandler(IEscapeHost host) { Host = host; }
 
     protected IEscapeHost Host { get; }
+    protected EscapeStateWriter Writer => Host.Writer;   // 상태 쓰기 창구(AgentPlan.md 4.3)
 
     public abstract EscapeOp Op { get; }
     public virtual bool NeedsTrustedPosition => true;

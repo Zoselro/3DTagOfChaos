@@ -26,7 +26,7 @@ public sealed class DismantleBeginHandler : EscapeRequestHandler
     // 해체 자격(DismantleBegin·Dismantle가 같은 판정을 쓴다): 스파이, 재료가 든 가동 건물, 탈출구가 아직 닫힘, 두 손이 비어 있음, 해체 도구, 수리 자리 근처.
     internal static bool CanDismantle(EscapeAuthority authority, IEscapeHost host, int actor, int b)
     {
-        EscapeState state = host.State;
+        IEscapeStateView state = host.View;
         if (!RoomState.IsSpy(actor) || !host.IsActiveEscaper(actor) || b < 0 || b >= state.Buildings.Count) return false;
         EscapeState.Building building = state.Buildings[b];
         if (!building.Active || building.ItemIndex < 0 || state.AnyExitOpen) return false; // 탈출구가 열린 뒤에는 뺄 수 없다

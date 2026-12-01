@@ -179,7 +179,7 @@ public class WitchFinaleStage : MonoBehaviour
         root = new GameObject("FinaleStage").transform;
         root.SetParent(transform, false);
 
-        EscapeState state = EscapeManager.Instance != null ? EscapeManager.Instance.State : null;
+        IEscapeStateView state = EscapeManager.Instance != null ? EscapeManager.Instance.State : null;
         var characters = new List<IGameCharacter>();
         var people = new List<(int, bool, bool, bool)>();
         foreach (IGameCharacter c in CharacterRegistry.All)

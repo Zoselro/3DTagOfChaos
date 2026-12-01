@@ -10,7 +10,7 @@ public sealed class RainbowOpenHandler : EscapeRequestHandler
 
     protected override bool Validate(in EscapeRequest request)
     {
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int actor = request.Sender;
         if (state.Rainbow != RainbowState.Closed || !Host.IsActiveEscaper(actor) || state.FlightIndex(actor) >= 0) return false;
         return Host.IsNear(actor, authority.Manager.RainbowPosition(state.RainbowAnchor), EscapeAuthority.InteractReach) && Host.Catalog.HeliHat != null;
@@ -18,12 +18,12 @@ public sealed class RainbowOpenHandler : EscapeRequestHandler
 
     protected override bool Apply(in EscapeRequest request)
     {
-        EscapeState state = Host.State;
-        state.Rainbow = RainbowState.Opened;
+        IEscapeStateView state = Host.View;
+        Writer.SetRainbow(RainbowState.Opened);
         var hat = authority.NewItem(Host.Catalog.HeliHat);
         hat.Loc = ItemLocation.Ground;
         hat.Pos = authority.Manager.RainbowPosition(state.RainbowAnchor);
-        state.Items.Add(hat);
+        Writer.AddItem(hat);
         Host.Give(request.Sender, state.Items.Count - 1, hat.Pos);
         return true;
     }

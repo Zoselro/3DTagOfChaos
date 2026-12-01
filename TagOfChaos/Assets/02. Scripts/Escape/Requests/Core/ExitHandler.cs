@@ -16,7 +16,7 @@ public sealed class ExitHandler : EscapeRequestHandler
     {
         int actor = request.Sender, exit = request.A;
         if (RoomState.IsSpy(actor) || RoomState.IsMonster(actor) || !Host.IsActiveEscaper(actor)) return false;
-        if (!Host.State.ExitOpen(exit) || exit >= authority.Manager.ExitCount) return false;
+        if (!Host.View.ExitOpen(exit) || exit >= authority.Manager.ExitCount) return false;
         return Host.IsNear(actor, authority.Manager.ExitPosition(exit), ExitReach);
     }
 
@@ -25,7 +25,7 @@ public sealed class ExitHandler : EscapeRequestHandler
         int actor = request.Sender, exit = request.A;
         Vector3 at = authority.Manager.ExitPosition(exit);
         authority.ReturnHeldToChests(actor);   // §110 R 탈출하면 든 것은 바로 상자로
-        Host.State.Escaped.Add(actor);
+        Writer.AddEscaped(actor);
         Debug.Log($"[EscapeAuthority] Actor {actor} escaped through exit {exit}.");
         Host.StartWitchTimerIfOthersLeft(at);
         return true;

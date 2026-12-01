@@ -20,7 +20,7 @@ public sealed class RepairStopHandler : EscapeRequestHandler
 
     protected override bool Validate(in EscapeRequest request)
     {
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int b = request.A;
         if (b < 0 || b >= state.Buildings.Count) return false;
         EscapeState.Building building = state.Buildings[b];
@@ -30,7 +30,7 @@ public sealed class RepairStopHandler : EscapeRequestHandler
     protected override bool Apply(in EscapeRequest request)
     {
         int actor = request.Sender, b = request.A;
-        EscapeState.Building building = Host.State.Buildings[b];
+        EscapeState.Building building = Host.View.Buildings[b];
         double now = Net.Clock.Time;
         float progress = building.ProgressAtTime(now);
         // 누르는 사람 화면에서 다 찼다(finish) — 방장 계산이 왕복 지연만큼 늦을 수 있어 여유를 둔다. 떼기만 했으면 지금 값에서 멈춘다.

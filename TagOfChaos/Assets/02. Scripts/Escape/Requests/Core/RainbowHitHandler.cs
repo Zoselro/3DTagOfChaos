@@ -15,16 +15,16 @@ public sealed class RainbowHitHandler : EscapeRequestHandler
 
     protected override bool Apply(in EscapeRequest request)
     {
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int actor = request.Sender;
         double now = Net.Clock.Time;
         if (!EscapeAuthority.RainbowHitAccepted(state.Rainbow, RoomState.IsMonster(actor), Host.IsNear(actor, authority.Manager.RainbowPosition(state.RainbowAnchor), EscapeAuthority.InteractReach), now, readyAt)) return false;
         readyAt = now + EscapeAuthority.RainbowHitInterval;
-        state.RainbowHits++;
+        Writer.AddRainbowHit();
         Debug.Log($"[EscapeAuthority] Rainbow chest hit {state.RainbowHits}/{EscapeAuthority.RainbowHitsToBreak} by actor {actor}.");
         if (state.RainbowHits >= EscapeAuthority.RainbowHitsToBreak)
         {
-            state.Rainbow = RainbowState.Broken;
+            Writer.SetRainbow(RainbowState.Broken);
             authority.Notice(EscapeNoticeKind.RainbowBroken, null);
         }
         return true;
