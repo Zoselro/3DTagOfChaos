@@ -39,7 +39,7 @@ public class GameRuleController : NetBehaviour /* §115 S7: 예전 MonoBehaviour
     // 탈출 모드 판정(EscapePlan.md §1.2). 규칙은 EscapeRules(순수 계산)에 있다.
     private void UpdateEscape(int[] monsters, bool timeAttack)
     {
-        EscapeState state = EscapeManager.Instance.State;
+        IEscapeStateView state = EscapeManager.Instance.State;
         escapePlayers.Clear();
         foreach (NetPlayer p in RoomState.Players)
         {
@@ -93,7 +93,7 @@ public class GameRuleController : NetBehaviour /* §115 S7: 예전 MonoBehaviour
     }
 
     // 마녀에게 죽는 사람: 괴물은 모두, 쿠키·스파이는 탈출하지 않았고 살아 있으며 이번 내리침에 죽는 쪽(처단이면 스파이만, WitchTimeline).
-    private static void WriteWitchDeaths(EscapeState state, int[] monsters)
+    private static void WriteWitchDeaths(IEscapeStateView state, int[] monsters)
     {
         foreach (NetPlayer p in RoomState.Players)
         {

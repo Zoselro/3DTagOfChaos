@@ -156,7 +156,7 @@ public class ResultScreenController : NetBehaviour /* §115 S7: 예전 MonoBehav
         CanvasGroupVisibility.Set(rootGroup, true);
         RoomState.TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters);
         RoomState.TryGetIntArray(NetKeys.RevealedSpies, out int[] spies);
-        EscapeState state = EscapeManager.Instance != null ? EscapeManager.Instance.State : null;
+        IEscapeStateView state = EscapeManager.Instance != null ? EscapeManager.Instance.State : null;
 
         int cookieCount = 0, escapedCookies = 0, totalCatches = 0;
         var jarEntries = new System.Collections.Generic.List<MonsterJarTrophy.Entry>();
