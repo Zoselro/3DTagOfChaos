@@ -47,7 +47,8 @@ public class SfxReplace1123Tests
         StringAssert.Contains("SoundId.GiantAttack", giant);
         StringAssert.DoesNotContain("SoundId.MonsterStep", giant);
         StringAssert.DoesNotContain("SoundId.WitchStep", giant);
-        StringAssert.Contains("SoundId.GumBurst", Src("Escape/ToolHitReceiver.cs"));
+        // StringAssert.Contains("SoundId.GumBurst", Src("Escape/ToolHitReceiver.cs"));
+        StringAssert.Contains("SoundId.GumBurst", Src("Escape/Tools/GumTrapBehavior.cs"));   // AgentPlan.md 4.2: gum hit effect moved to its tool behavior
         StringAssert.Contains("SoundId.GumSplat", Src("Unit/CookieLifeStatePresenter.cs"), "slime splat keeps its sound (Q4)");
         StringAssert.Contains("SoundId.HeliHatRotor", Src("Escape/HatFlight.cs"));
     }

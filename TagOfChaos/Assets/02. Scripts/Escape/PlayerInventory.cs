@@ -110,23 +110,25 @@ public class PlayerInventory : MonoBehaviour
         if (PlayerInput.DropPressed && heldItems[Selected] >= 0)
             manager.Request(EscapeOp.Drop, Selected, 0, owner.transform.position + owner.transform.forward * 0.8f);
 
+        // 헬리콥터 모자(§82 H1)·패러글라이더(§90 P5)·클릭 도구 — 무엇을 할지는 도구별 PressUseKey(Escape/Tools/)
         if (PlayerInput.UseToolPressed && EscapeManager.ActionsAllowed && !IsPointerOverUi() && HeldItem != null && HeldItem.IsTool)
-        {
-            // 헬리콥터 모자도 아이템 사용 키로 쓴다(Request1009Plan.md §82 H1 — 예전에는 E). 판정은 방장(EscapeAuthority HatFly)
-            if (HeldItem.Tool.Kind == ToolKind.HeliHat)
-            {
-                // §110 H 다른 사람을 든 채로는 쓸 수 없다 — 본인 화면에서 먼저 막고 안내(방장도 같은 규칙으로 거절)
-                if (HatFlyRules.Allow(owner, out _)) manager.Request(EscapeOp.HatFly, Selected);
-                else { ScreenToast.Show(EscapeTextsSO.Current.hatWhileCarrying, 2f); UiSoundCues.Error(); }
-            }
-            else if (HeldItem.Tool.Kind == ToolKind.Paraglider) OpenGlider();   // §90 P5
-            else toolUser.Use(Selected, HeldItem);
-        }
+            HeldItem.Tool.Behavior.PressUseKey(this);
+    }
+
+    // 클릭 도구(IToolBehavior.PressUseKey 기본)
+    internal void UseHeldTool() => toolUser.Use(Selected, HeldItem);
+
+    // 헬리콥터 모자도 아이템 사용 키로 쓴다(Request1009Plan.md §82 H1 — 예전에는 E). 판정은 방장(HatFly 요청)
+    internal void RequestHatFly()
+    {
+        // §110 H 다른 사람을 든 채로는 쓸 수 없다 — 본인 화면에서 먼저 막고 안내(방장도 같은 규칙으로 거절)
+        if (HatFlyRules.Allow(owner, out _)) manager.Request(EscapeOp.HatFly, Selected);
+        else { ScreenToast.Show(EscapeTextsSO.Current.hatWhileCarrying, 2f); UiSoundCues.Error(); }
     }
 
     // §90 P5 패러글라이더: 공중(발밑 1.5 m 안에 땅이 없음)에서만 편다. 땅에서 누르면 안내만.
     public const float GliderMinAir = 1.5f;
-    private void OpenGlider()
+    internal void OpenGlider()
     {
         bool air = !Physics.Raycast(owner.transform.position + Vector3.up * 0.2f, Vector3.down, GliderMinAir + 0.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         if (!air) { EscapeHud.Toast(EscapeTextsSO.Current.gliderNeedsAir); UiSoundCues.Error(); return; }

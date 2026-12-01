@@ -37,7 +37,8 @@ public class ToolUser : MonoBehaviour
 
     // 우클릭 1인칭 조준을 쓰는 도구(§76 요청 2).
     // public static bool IsAimTool(ToolKind kind) => kind == ToolKind.StunGun || kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang;
-    public static bool IsAimTool(ToolKind kind) => kind == ToolKind.StunGun || kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang || kind == ToolKind.GumTrap;
+    // public static bool IsAimTool(ToolKind kind) => kind == ToolKind.StunGun || kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang || kind == ToolKind.GumTrap;
+    public static bool IsAimTool(ToolKind kind) => ToolBehaviors.Default.For(kind).UsesAimView;   // 도구별 동작(Escape/Tools/)
 
     private AudioHandle aimHum;
     private PlayerActionPose pose;
@@ -59,7 +60,7 @@ public class ToolUser : MonoBehaviour
 
     private void OnThrowRejected(ItemSO item, ThrowReject why)
     {
-        if (inventory != null && PlayerInventory.Local == inventory && item != null && item.IsTool && item.Tool.Kind != ToolKind.SearchBomb) RefundCooldown();
+        if (inventory != null && PlayerInventory.Local == inventory && item != null && item.IsTool && item.Tool.Behavior.RefundsToolCooldown) RefundCooldown(); // 수색 폭탄은 NoiseBombPresenter가
     }
 
     private void Update()
@@ -68,14 +69,14 @@ public class ToolUser : MonoBehaviour
         ItemSO held = inventory.HeldItem;
         if (selfStun == null) selfStun = GetComponent<StunReceiver>();
         bool locked = selfStun != null && (selfStun.IsStunned || selfStun.IsJailed);
-        bool canAim = held != null && held.IsTool && IsAimTool(held.Tool.Kind)
+        bool canAim = held != null && held.IsTool && held.Tool.Behavior.UsesAimView
                       && !PlayerInput.IsGameplaySuppressed && EscapeManager.ActionsAllowed && !locked;
         // 우클릭 한 번 = 켜기/끄기(기본), 설정에서 "누르고 있는 동안"(§76 Q1). 칸을 바꾸거나 쓸 수 없게 되면 끈다.
         if (!canAim || held != aimItem) aimOn = false;
         aimItem = held;
         if (canAim) aimOn = AimModeSetting.Next(aimOn, AimModeSetting.HoldToAim, PlayerInput.CameraRotateHeld, PlayerInput.CameraRotatePressed);
         AimView = aimOn;
-        Aiming = aimOn && held.Tool.Kind == ToolKind.StunGun;
+        Aiming = aimOn && held.Tool.Behavior.FiresFromAim; // 스턴건
         if (pose == null) pose = GetComponent<PlayerActionPose>();
         if (pose != null) pose.SetAiming(aimOn); // 조준 자세(§45.4 AN0, §77 TP1): 스턴건 = 겨눔, 물풍선·섬광탄 = 던지기 준비
         Camera cam = Camera.main;
@@ -113,7 +114,7 @@ public class ToolUser : MonoBehaviour
 
     private void UpdateRecorderTarget(ItemSO held, Camera cam)
     {
-        bool recorder = held != null && held.IsTool && held.Tool.Kind == ToolKind.Recorder && !PlayerInput.IsGameplaySuppressed && EscapeManager.ActionsAllowed;
+        bool recorder = held != null && held.IsTool && held.Tool.Behavior.AimsOwnDecoy && !PlayerInput.IsGameplaySuppressed && EscapeManager.ActionsAllowed;
         recorderTarget = -1;
         DecoyView picked = recorder ? PickOwnDecoy(cam) : null;
         if (picked == null) { if (recorderMarker != null) recorderMarker.Hide(); return; }
@@ -156,22 +157,7 @@ public class ToolUser : MonoBehaviour
     }
 
     // 도구를 쓰는 순간의 소리(던지기·발사·휘두르기). ToolHitReceiver도 다른 사람 화면에서 같은 소리를 쓴다.
-    public static SoundId UseSound(ToolKind kind)
-    {
-        switch (kind)
-        {
-            case ToolKind.Hammer: return SoundId.HammerSwing;
-            // case ToolKind.BoxingGlove: return SoundId.CookieDodge; // 주먹 휘두르는 소리(임시) — §90 G6 폐기
-            case ToolKind.StunGun: return SoundId.StunFire;
-            case ToolKind.Skates: return SoundId.CookieDodge;   // 임시음(Request1009Plan.md §25.6 소리)
-            case ToolKind.Pumpkin: return SoundId.PortalOpen;
-            case ToolKind.ColaCannon: return SoundId.PortalOpen;
-            case ToolKind.Recorder: return SoundId.UiConfirm;
-            case ToolKind.NoiseBomb: return SoundId.UiToastAlert;
-            case ToolKind.Bazooka: return SoundId.BazookaFire;   // §90 B3
-            default: return SoundId.BalloonThrow;
-        }
-    }
+    public static SoundId UseSound(ToolKind kind) => ToolBehaviors.Default.For(kind).UseSound;   // 도구별 동작(Escape/Tools/)
 
     private void OnDestroy()
     {
@@ -190,129 +176,136 @@ public class ToolUser : MonoBehaviour
     {
         if (Time.time < readyAt || item == null || !item.IsTool || !item.Tool.UsedByClick) return;
         ToolSO tool = item.Tool;
-        if (tool.Kind == ToolKind.StunGun && !Aiming) return; // 스턴건은 우클릭으로 조준한 상태에서만 쏜다
+        IToolBehavior behavior = tool.Behavior;
+        if (behavior.FiresFromAim && !Aiming) return; // 스턴건은 우클릭으로 조준한 상태에서만 쏜다
         readyAt = Time.time + tool.CooldownSeconds;
-        GameAudio.Play(UseSound(tool.Kind)); // 쓴 사람은 누르는 순간 바로(2D). 다른 사람은 승인된 ToolHit에서 3D로 듣는다(S5)
+        GameAudio.Play(behavior.UseSound); // 쓴 사람은 누르는 순간 바로(2D). 다른 사람은 승인된 ToolHit에서 3D로 듣는다(S5)
+        behavior.BeginUse(this, slot, item); // 종류별 쓰기(예전 switch) — 도구별 동작이 아래 UseXxx 중 하나를 부른다
+    }
 
-        Vector3 origin = transform.position + Vector3.up * 1.1f;
+    // ---------------- 종류별 쓰기(IToolBehavior.BeginUse가 부른다) ----------------
+    // §90 G6 권투 글러브 폐기(상자에서 빠짐) — 주먹 원투(오른손부터 번갈아, Sweep(slot, tool, true, left))는 지웠다.
+
+    private Vector3 UseOrigin => transform.position + Vector3.up * 1.1f;
+    private Vector3 UseAim(Camera cam) => cam != null ? cam.transform.forward : transform.forward;
+
+    // 뿅망치: 보는 쪽으로 돌아서며 내려찍고, 망치 머리가 지나간 길을 훑어 대상을 고른다(§75 A3·A4)
+    internal void SwingHammer(int slot, ToolSO tool)
+    {
+        Vector3 aim = UseAim(Camera.main);
+        if (Cookie != null) Cookie.FaceAim(aim, PlayerActionPose.SwingSeconds);
+        if (pose == null) pose = GetComponent<PlayerActionPose>();
+        if (pose != null) pose.Play(PlayerActionPose.OneShot.Swing);
+        StartCoroutine(Sweep(slot, tool, false, false));
+    }
+
+    // 물풍선·섬광탄·껌 수류탄(§90 G6 — 물풍선과 같은 손 동작·조준)
+    internal void ThrowHeld(int slot, ItemSO item)
+    {
+        if (item.Tool.Projectile == null) { readyAt = 0f; return; }
+        Vector3 aim = UseAim(Camera.main);
+        if (Cookie != null) Cookie.FaceAim(aim, PlayerActionPose.ThrowSeconds); // 던지는 쪽으로 돌아선다(§75 B1)
+        if (pose == null) pose = GetComponent<PlayerActionPose>();
+        if (pose != null) pose.Play(PlayerActionPose.OneShot.Throw);
+        StartCoroutine(ReleaseThrow(slot, item)); // 대상은 날아가 닿을 때 방장이 정한다(§70.3)
+    }
+
+    internal void FireStunGun(int slot, ToolSO tool)
+    {
+        Vector3 origin = UseOrigin;
         Camera cam = Camera.main;
-        Vector3 aim = cam != null ? cam.transform.forward : transform.forward;
+        Vector3 aim = UseAim(cam);
         var targets = new List<int>();
-        Vector3 point;
-
-        switch (tool.Kind)
+        if (pose == null) pose = GetComponent<PlayerActionPose>();
+        if (pose != null) pose.Kick(); // 반동(§77 TP2) — 다른 화면은 ToolHit에서
+        Ray ray = cam != null ? cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)) : new Ray(origin, aim);
+        float camOffset = cam != null ? Vector3.Distance(cam.transform.position, origin) : 0f;
+        Vector3 point = ray.origin + ray.direction * (tool.Range + camOffset);
+        foreach (RaycastHit hit in SortedHits(ray, tool.HitRadius, tool.Range + camOffset))
         {
-            case ToolKind.Hammer:
-                // 보는 쪽으로 돌아서며 내려찍고, 망치 머리가 지나간 길을 훑어 대상을 고른다(§75 A3·A4)
-                if (Cookie != null) Cookie.FaceAim(aim, PlayerActionPose.SwingSeconds);
-                if (pose == null) pose = GetComponent<PlayerActionPose>();
-                if (pose != null) pose.Play(PlayerActionPose.OneShot.Swing);
-                StartCoroutine(Sweep(slot, tool, false, false));
-                return;
-            // §90 G6 권투 글러브 폐기(상자에서 빠짐) — 주먹 원투는 주석으로 남긴다
-            // case ToolKind.BoxingGlove:
-            // {
-            //     // 오른손부터, 이어 치면 왼손·오른손 번갈아(§75 C1). 어느 손인지는 요청 B 칸으로 다른 화면에 간다.
-            //     bool left = AimMotion.NextPunchIsLeft(lastPunchWasRight, Time.time - lastPunchAt);
-            //     lastPunchWasRight = !left;
-            //     lastPunchAt = Time.time;
-            //     if (Cookie != null) Cookie.FaceAim(aim, PlayerActionPose.PunchSeconds + 0.1f);
-            //     if (pose == null) pose = GetComponent<PlayerActionPose>();
-            //     if (pose != null) pose.Play(left ? PlayerActionPose.OneShot.PunchL : PlayerActionPose.OneShot.PunchR);
-            //     StartCoroutine(Sweep(slot, tool, true, left));
-            //     return;
-            // }
-            case ToolKind.Flashbang:
-            case ToolKind.WaterBalloon:
-            case ToolKind.GumTrap:   // §90 G6 껌 수류탄: 물풍선과 같은 손 동작·조준
-                if (tool.Projectile == null) { readyAt = 0f; return; }
-                if (Cookie != null) Cookie.FaceAim(aim, PlayerActionPose.ThrowSeconds); // 던지는 쪽으로 돌아선다(§75 B1)
-                if (pose == null) pose = GetComponent<PlayerActionPose>();
-                if (pose != null) pose.Play(PlayerActionPose.OneShot.Throw);
-                StartCoroutine(ReleaseThrow(slot, item)); // 대상은 날아가 닿을 때 방장이 정한다(§70.3)
-                return;
-            case ToolKind.StunGun:
+            IGameCharacter c = hit.collider.GetComponentInParent<IGameCharacter>();
+            if (c != null && c.gameObject == gameObject) continue; // 자기 몸은 지나친다
+            if (c == null && hit.collider.isTrigger) continue;      // 캐릭터가 아닌 트리거는 무시
+            point = hit.point;
+            DecoyView decoy = c == null ? hit.collider.GetComponentInParent<DecoyView>() : null;
+            if (decoy != null)
             {
-                if (pose == null) pose = GetComponent<PlayerActionPose>();
-                if (pose != null) pose.Kick(); // 반동(§77 TP2) — 다른 화면은 ToolHit에서
-                Ray ray = cam != null ? cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)) : new Ray(origin, aim);
-                float camOffset = cam != null ? Vector3.Distance(cam.transform.position, origin) : 0f;
-                point = ray.origin + ray.direction * (tool.Range + camOffset);
-                foreach (RaycastHit hit in SortedHits(ray, tool.HitRadius, tool.Range + camOffset))
-                {
-                    IGameCharacter c = hit.collider.GetComponentInParent<IGameCharacter>();
-                    if (c != null && c.gameObject == gameObject) continue; // 자기 몸은 지나친다
-                    if (c == null && hit.collider.isTrigger) continue;      // 캐릭터가 아닌 트리거는 무시
-                    point = hit.point;
-                    DecoyView decoy = c == null ? hit.collider.GetComponentInParent<DecoyView>() : null;
-                    if (decoy != null)
-                    {
-                        // AI도 맞는다(§76 A2) — 진짜 쿠키와 같은 사거리(몸 중심까지 수평 20 m)
-                        if (decoy.IsHittable && Flat(decoy.transform.position - transform.position) <= tool.Range) targets.Add(DecoyHit.ToTarget(decoy.Id));
-                        break;
-                    }
-                    // 전방 20 m 안에 있는 대상만(몸 겉면이 아니라 몸 중심까지의 수평 거리, §45.6) — 큰 괴물 몸 겉면이 먼저 닿아도 멀면 빗나간다
-                    if (c != null && c.View != null && Flat(c.gameObject.transform.position - transform.position) <= tool.Range) targets.Add(c.View.ViewID);
-                    break;                                                  // 처음 맞은 것(벽 포함)에서 멈춘다
-                }
+                // AI도 맞는다(§76 A2) — 진짜 쿠키와 같은 사거리(몸 중심까지 수평 20 m)
+                if (decoy.IsHittable && Flat(decoy.transform.position - transform.position) <= tool.Range) targets.Add(DecoyHit.ToTarget(decoy.Id));
                 break;
             }
-            case ToolKind.Recorder:
-                // 녹음한 목소리가 없으면 쓸 수 없다(§26 H7 — 방장도 HasVoice로 다시 확인한다)
-                if (!VoiceStore.HasLocal) { EscapeHud.Toast(EscapeTextsSO.Current.noRecording); UiSoundCues.Error(); readyAt = 0f; return; }
-                // 조준한 내 AI에 붙인다(§69 B3). 조준한 AI가 없으면 안내만.
-                if (recorderTarget < 0) { EscapeHud.Toast(EscapeTextsSO.Current.recorderAim); UiSoundCues.Error(); readyAt = 0f; return; }
-                point = transform.position;
-                targets.Add(recorderTarget);
-                break;
-            case ToolKind.Skates:
-                point = transform.position; // 나에게 쓰는 아이템 — 대상은 방장이 정한다(§25.5 I)
-                break;
-            case ToolKind.Pumpkin:
-            {
-                // 호박 마차 소환(§68.7): 보는 쪽 앞 빈 바닥(막히면 옆·뒤)에 문이 나를 보게 — 방장은 자리만 다시 확인한다.
-                // 순간이동할 곳은 탄 뒤 방장이 정한다(맵 안 무작위, §25.3 Q7 그대로).
-                if (!PumpkinCarriagePresenter.TryFindSummonSpot(manager, transform.position, aim, out point, out float yaw))
-                {
-                    EscapeHud.Toast(EscapeTextsSO.Current.carriageNoRoom);
-                    UiSoundCues.Error();
-                    readyAt = 0f;
-                    return;
-                }
-                manager.Request(EscapeOp.ToolUse, slot, Mathf.RoundToInt(yaw), point, new int[0]);
-                return;
-            }
-            case ToolKind.ColaCannon:
-            {
-                // 콜라 대포 설치(§68.9): 보는 쪽 앞 빈 바닥에 뒤 계단이 나를 보게. 날아갈 곳은 E로 탈 때 그 방향으로 방장이 정한다.
-                if (!ColaCannonPresenter.TryFindSummonSpot(manager, transform.position, aim, out point, out float yaw))
-                {
-                    EscapeHud.Toast(EscapeTextsSO.Current.cannonNoRoom);
-                    UiSoundCues.Error();
-                    readyAt = 0f;
-                    return;
-                }
-                manager.Request(EscapeOp.ToolUse, slot, Mathf.RoundToInt(yaw), point, new int[0]);
-                return;
-            }
-            default:
-            {
-                Ray ray = cam != null ? cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)) : new Ray(origin, aim);
-                float camOffset = cam != null ? Vector3.Distance(cam.transform.position, origin) : 0f;
-                point = Physics.Raycast(ray, out RaycastHit hit, tool.Range + camOffset, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    ? hit.point : ray.origin + ray.direction * (tool.Range + camOffset);
-                // 앞쪽 사거리(10 m) 안에서 땅에 떨어진다: 너무 멀면 당기고, 허공이면 그 아래 땅으로
-                Vector3 flat = point - origin;
-                flat.y = 0f;
-                if (flat.magnitude > tool.Range) point = new Vector3(origin.x, point.y, origin.z) + flat.normalized * tool.Range;
-                if (Physics.Raycast(point + Vector3.up * 2f, Vector3.down, out RaycastHit ground, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && ground.point.y < point.y + 0.1f)
-                    point = ground.point;
-                CollectInSphere(point, tool.HitRadius, targets, 8, tool.CanHitMonster);
-                break;
-            }
+            // 전방 20 m 안에 있는 대상만(몸 겉면이 아니라 몸 중심까지의 수평 거리, §45.6) — 큰 괴물 몸 겉면이 먼저 닿아도 멀면 빗나간다
+            if (c != null && c.View != null && Flat(c.gameObject.transform.position - transform.position) <= tool.Range) targets.Add(c.View.ViewID);
+            break;                                                  // 처음 맞은 것(벽 포함)에서 멈춘다
         }
+        SendUse(slot, point, targets);
+    }
 
+    internal void UseRecorder(int slot)
+    {
+        // 녹음한 목소리가 없으면 쓸 수 없다(§26 H7 — 방장도 HasVoice로 다시 확인한다)
+        if (!VoiceStore.HasLocal) { EscapeHud.Toast(EscapeTextsSO.Current.noRecording); UiSoundCues.Error(); readyAt = 0f; return; }
+        // 조준한 내 AI에 붙인다(§69 B3). 조준한 AI가 없으면 안내만.
+        if (recorderTarget < 0) { EscapeHud.Toast(EscapeTextsSO.Current.recorderAim); UiSoundCues.Error(); readyAt = 0f; return; }
+        var targets = new List<int>();
+        targets.Add(recorderTarget);
+        SendUse(slot, transform.position, targets);
+    }
+
+    // 나에게 쓰는 아이템 — 대상은 방장이 정한다(§25.5 I)
+    internal void UseOnSelf(int slot) => SendUse(slot, transform.position, new List<int>());
+
+    internal void SummonCarriage(int slot)
+    {
+        // 호박 마차 소환(§68.7): 보는 쪽 앞 빈 바닥(막히면 옆·뒤)에 문이 나를 보게 — 방장은 자리만 다시 확인한다.
+        // 순간이동할 곳은 탄 뒤 방장이 정한다(맵 안 무작위, §25.3 Q7 그대로).
+        if (!PumpkinCarriagePresenter.TryFindSummonSpot(manager, transform.position, UseAim(Camera.main), out Vector3 point, out float yaw))
+        {
+            EscapeHud.Toast(EscapeTextsSO.Current.carriageNoRoom);
+            UiSoundCues.Error();
+            readyAt = 0f;
+            return;
+        }
+        manager.Request(EscapeOp.ToolUse, slot, Mathf.RoundToInt(yaw), point, new int[0]);
+    }
+
+    internal void SummonCannon(int slot)
+    {
+        // 콜라 대포 설치(§68.9): 보는 쪽 앞 빈 바닥에 뒤 계단이 나를 보게. 날아갈 곳은 E로 탈 때 그 방향으로 방장이 정한다.
+        if (!ColaCannonPresenter.TryFindSummonSpot(manager, transform.position, UseAim(Camera.main), out Vector3 point, out float yaw))
+        {
+            EscapeHud.Toast(EscapeTextsSO.Current.cannonNoRoom);
+            UiSoundCues.Error();
+            readyAt = 0f;
+            return;
+        }
+        manager.Request(EscapeOp.ToolUse, slot, Mathf.RoundToInt(yaw), point, new int[0]);
+    }
+
+    // 기본: 앞쪽 사거리 안 땅에 떨어진 자리 둘레
+    internal void UseAtPoint(int slot, ToolSO tool)
+    {
+        Vector3 origin = UseOrigin;
+        Camera cam = Camera.main;
+        Vector3 aim = UseAim(cam);
+        var targets = new List<int>();
+        Ray ray = cam != null ? cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)) : new Ray(origin, aim);
+        float camOffset = cam != null ? Vector3.Distance(cam.transform.position, origin) : 0f;
+        Vector3 point = Physics.Raycast(ray, out RaycastHit hit, tool.Range + camOffset, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            ? hit.point : ray.origin + ray.direction * (tool.Range + camOffset);
+        // 앞쪽 사거리(10 m) 안에서 땅에 떨어진다: 너무 멀면 당기고, 허공이면 그 아래 땅으로
+        Vector3 flat = point - origin;
+        flat.y = 0f;
+        if (flat.magnitude > tool.Range) point = new Vector3(origin.x, point.y, origin.z) + flat.normalized * tool.Range;
+        if (Physics.Raycast(point + Vector3.up * 2f, Vector3.down, out RaycastHit ground, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            && ground.point.y < point.y + 0.1f)
+            point = ground.point;
+        CollectInSphere(point, tool.HitRadius, targets, 8, tool.CanHitMonster);
+        SendUse(slot, point, targets);
+    }
+
+    private void SendUse(int slot, Vector3 point, List<int> targets)
+    {
         int color = Random.Range(0, 10); // 물풍선 색(팔레트 번호, 받는 쪽에서 범위를 확인)
         manager.Request(EscapeOp.ToolUse, slot, color, point, targets.ToArray());
     }

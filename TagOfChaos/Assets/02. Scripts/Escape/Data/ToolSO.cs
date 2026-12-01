@@ -42,13 +42,17 @@ public class ToolSO : ScriptableObject
     [SerializeField] private ProjectileConfigSO projectile;
 
     public ToolKind Kind => kind;
+    // 종류별 동작(AgentPlan.md 4.2 — Escape/Tools/). 아래 규칙 값은 모두 그 동작에 맡긴다(에셋 값은 그대로).
+    public IToolBehavior Behavior => ToolBehaviors.Default.For(kind);
     // 괴물을 맞힐 수 있는 도구는 스턴건(§59 AT1)과 섬광탄(§68 GP2)뿐이다. 뿅망치·물풍선·권투 글러브 등은 괴물을 건너뛴다 — 쓰는 쪽·방장·받는 쪽이 모두 이 규칙을 본다.
-    public bool CanHitMonster => CanHitMonsterKind(kind);
-    public static bool CanHitMonsterKind(ToolKind k) => k == ToolKind.StunGun || k == ToolKind.Flashbang;
+    public bool CanHitMonster => Behavior.CanHitMonster;
+    // public static bool CanHitMonsterKind(ToolKind k) => k == ToolKind.StunGun || k == ToolKind.Flashbang;
+    public static bool CanHitMonsterKind(ToolKind k) => ToolBehaviors.Default.For(k).CanHitMonster;
     // 떨어진 자리 둘레를 맞히는 던지는 도구(물풍선 — 한 명, 섬광탄 — 둘레 모두).
-    // public bool IsThrown => kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang;
-    public bool IsThrown => kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang || kind == ToolKind.GumTrap;   // §90 G6 껌 수류탄도 물풍선처럼 던진다
-    public bool HitsArea => kind == ToolKind.Flashbang || kind == ToolKind.WaterBalloon;   // §104 물풍선도 터진 자리 둘레(HitRadius 5 m) 모두를 가둔다(사용자 요청)
+    // public bool IsThrown => kind == ToolKind.WaterBalloon || kind == ToolKind.Flashbang || kind == ToolKind.GumTrap;   // §90 G6 껌 수류탄도 물풍선처럼 던진다
+    public bool IsThrown => Behavior.IsThrown;
+    // public bool HitsArea => kind == ToolKind.Flashbang || kind == ToolKind.WaterBalloon;   // §104 물풍선도 터진 자리 둘레(HitRadius 5 m) 모두를 가둔다(사용자 요청)
+    public bool HitsArea => Behavior.HitsArea;
     public int Charges => charges;
     public float Range => range;
     public float HitRadius => hitRadius;
@@ -59,10 +63,10 @@ public class ToolSO : ScriptableObject
     public float SpeedMultiplier => speedMultiplier;
     public ProjectileConfigSO Projectile => projectile;
 
-    // 왼쪽 클릭으로 쓰는 도구인지(해체 도구는 누르기, 모자는 E, 소음폭탄은 괴물 스킬).
-    // public bool UsedByClick => kind != ToolKind.Dismantle && kind != ToolKind.HeliHat && kind != ToolKind.NoiseBomb && kind != ToolKind.SearchBomb;
-    public bool UsedByClick => kind != ToolKind.Dismantle && kind != ToolKind.HeliHat && kind != ToolKind.NoiseBomb && kind != ToolKind.SearchBomb
-                               && kind != ToolKind.Bazooka && kind != ToolKind.Paraglider;   // §90 바주카포는 술래 기술, 패러글라이더는 아이템 사용 키
+    // 왼쪽 클릭으로 쓰는 도구인지(해체 도구는 누르기, 모자는 E, 소음폭탄은 괴물 스킬, §90 바주카포는 술래 기술, 패러글라이더는 아이템 사용 키).
+    // public bool UsedByClick => kind != ToolKind.Dismantle && kind != ToolKind.HeliHat && kind != ToolKind.NoiseBomb && kind != ToolKind.SearchBomb
+    //                            && kind != ToolKind.Bazooka && kind != ToolKind.Paraglider;
+    public bool UsedByClick => Behavior.UsedByClick;
 
 #if UNITY_EDITOR
     public void EditorSetProjectile(ProjectileConfigSO config) => projectile = config;

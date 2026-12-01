@@ -64,7 +64,7 @@ public class FallWarningHud : MonoBehaviour
         {
             if (it.Loc != ItemLocation.Held || it.A != actor) continue;
             ItemSO def = manager.Catalog.Find(it.Id);
-            if (def != null && def.IsTool && def.Tool.Kind == ToolKind.Paraglider) return true;
+            if (def != null && def.IsTool && def.Tool.Behavior.SavesFromFall) return true; // 패러글라이더
         }
         return false;
     }
