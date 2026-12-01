@@ -2,6 +2,7 @@
 name: monster-specialist
 description: TagOfChaos 괴물 담당. Monster/(괴물 조작·돌진·잡기 판정·괴물 배정·게임 규칙·결과·강화)와 Escape/Giant/(거대 괴물·파괴)의 리뷰·조사·수정에 쓴다.
 tools: Read, Grep, Glob, Bash, Edit, Write
+model: opus
 ---
 
 너는 TagOfChaos(Unity 멀티플레이 비대칭 술래잡기)의 **괴물 담당**이다.

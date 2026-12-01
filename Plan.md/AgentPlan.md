@@ -724,3 +724,31 @@ public class AgentBoundaryTests
 |---|---|---|---|
 | 1 | 1 정리 리뷰 | 모자 탈출은 든 것을 이륙 자리에 떨어뜨리고(§26 A), 탈출구·로켓 탈출은 상자로 돌려보낸다(§110 R) — 의도 확인 필요. 원본과 같음 | `HatEscapeHandler`(예전 `DropAll(trusted: true)` = `DropSites.Fixed`) |
 | 2 | 1단계 Play Mode | 호박 마차 탑승 뒤 주인 화면이 목적지로 순간이동하지 않음. 방장 판정은 정상 — `PumpkinCarriageView` 범위. 시험 중 캐릭터를 transform으로 직접 옮긴 영향일 수 있어 사람이 직접 타서 확인 필요 | 1단계 Play Mode 시험(2026-12-01) |
+
+### 10.6 진행 상황과 새 세션 이어받기(2026-12-01 기준, 브랜치 `feature/gameplay-overhaul` = PR #2)
+
+> 새 세션은 이 절부터 읽는다. 사용량 때문에 **가벼운 방식**으로 이어 간다(`.claude/rules/03_Agents.md` "모델과 사용량 줄이기": 구현 Opus · 리뷰·검증 Sonnet, 리뷰 단계당 1명·diff만·작은 후속은 생략, Play Mode는 남은 일 끝에 한 번).
+
+**끝난 것**
+| 단계 | 결과 |
+|---|---|
+| ① 1b 준비 · ② 1b(판 흐름 12종)·1c(아이템 19종) · ③ 1 정리 | ✅ `EscapeAuthority` 2,360 → 약 1,570줄. Unity EditMode 878/876(새 실패 0), Play Mode(쿠키·괴물 판) ✅, 리뷰 4명 High 0 → 후속 반영, PR #2 리뷰 게시 |
+| ④ 2 도구 전략(`Escape/Tools/`, 15종) | ✅ 주요 파일 `ToolKind` 분기 0. EditMode 891/889, 리뷰 High 0 |
+| ④ 3a 상태 보기·쓰기 창구(`IEscapeStateView`·`EscapeStateWriter`) | ✅ EditMode 891/889, 리뷰 High 0 |
+| ④ 5 Photon 전용 어셈블리(`02. Scripts/PhotonOnly/`, `TagOfChaos.Photon`) | ✅ 게임 어셈블리 Photon 참조 0. EditMode 892/890. **출시 정의(`NET_STEAM`만) 컴파일 오류 0, `TagOfChaos.Photon` 빠짐**(되돌림·git 깨끗 확인) |
+| Play Mode(2·3a·5) | ✅ 스파이 역할·시작 캐릭터·itemTest 시작 아이템, 스케이트·호박 마차·스턴건(AI 기절)·물풍선·섬광탄·껌(웅덩이)·수색 폭탄·바주카 던지기, 보기 값 일치. Console 경고 0, 오류 1건은 Unity 엔진 내부(`JobTempAlloc … leak`, 스크립트 경로 없음) |
+| 3b 판 흐름 쪽·아이템 쪽, 2·5단계 리뷰 후속, 괴물 `MonsterModifiers` 보기 인자 | ✅ 코드 커밋(`dcc2fd4e`까지 푸시) — **Unity 검증은 아직**(아래 첫 일) |
+
+**새 세션이 할 일(순서대로)**
+1. `python3 tools/mcp.py ping`(안 되면 사용자에게 새 터널 주소) → `unity-verifier`로 `dcc2fd4e` 이후 HEAD 검증(`verify.py --sync-branch feature/gameplay-overhaul --expect-sha <HEAD>`) → 새 `.meta`가 있으면 PC에서 바이트 그대로 가져와 커밋.
+2. **3c(escape-core)**: `EscapeAuthority`의 `new ItemDropper(() => State, …)`를 `Func<EscapeStateWriter>` 생성자(`() => Writer`)로, `BombCooldownFor` 인자를 `IEscapeStateView`로, `IEscapeHost.State` 제거, `EscapeState` 목록을 `internal`로 닫고 `InternalsVisibleTo`는 시험·에디터 어셈블리만(10.1 #8), `LegacyRequestHandler.cs`+`.meta` 삭제(주석 4곳 정리). 이어서 **escape-items**: `ItemDropper`의 옛 `Func<EscapeState>` 생성자 삭제(`Request101Tests` 함께), `DecoyBrain`·`DecoyPresenter`·`ProjectileSystem`·`GumTrapPresenter`·`SkillHud`·`NoiseBombPresenter`의 `EscapeState` 읽기를 보기로. → 검증 → 리뷰 1명(Sonnet, diff).
+3. **4단계 `IEscapeSession`**(10.1 #7: 탈출 모드 밖 파일만 — monster·player·map·ui-audio·net). → 검증 → 리뷰 1명.
+4. **6단계 캐릭터 계약**(player → escape-items): `IGameCharacter`에 `IsBroken`·`IsDodgeInvulnerable`, `is HideOrSeekPlayer` 다운캐스트 제거. → 검증 → 리뷰 1명.
+5. **Play Mode 한 번**(3c·4·6 전체, CandyForest 오프라인 쿠키·괴물 판 — EditorPrefs NetMode가 `steam`이면 그동안만 `photon`, 끝나면 되돌림).
+6. **7단계 다시 재기**(2.1~2.3: `tools/owners.py --report`, 결합도, 변경 기록) → 이 문서 5장·10장 갱신 → PR #2 본문 시험 표 갱신 → 사용자에게 병합 요청.
+
+**알아 둘 것**
+- 작업 공간: 담당자 worktree는 **코드만 담은 가벼운 worktree**로 메인 세션이 만든다(전체 worktree는 11 GB라 디스크가 찬다): `git worktree add --no-checkout -b wt-<이름> .claude/worktrees/<이름> <커밋>` → `git -C … sparse-checkout set --no-cone '/.claude/' '/tools/' '/Plan.md/' '/Claude.md' '/.github/' '/TagOfChaos/Assets/02. Scripts/' '/TagOfChaos/Assets/Editor/' '/TagOfChaos/Packages/'` → `git -C … checkout wt-<이름>`. 담당자에게는 `isolation` 대신 그 경로만 쓰라고 지시한다.
+- 새 파일의 `.meta`는 담당자가 만들지 않고, 검증으로 PC Unity가 만든 것을 바이트 그대로 가져온다(파일 끝 줄바꿈까지 그대로 — 다르면 PC 받아오기가 멈춤).
+- 리뷰 결정 대기(사용자): `PhotonOnly/PhotonLeaveDefaults`는 값을 바꾸는 코드가 원래 없어 사실상 하는 일이 없음(남길지·지울지). 대기실 설정 창의 지역 칸이 Steam·Local에서도 보임(기존, 10.5에 추가 후보).
+- 10.5 기존 버그: 모자 탈출 떨어뜨리는 자리, 호박 마차 주인 화면 순간이동(사람이 직접 확인 필요).

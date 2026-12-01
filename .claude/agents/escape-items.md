@@ -2,6 +2,7 @@
 name: escape-items
 description: TagOfChaos 탈출 모드 아이템 담당. 아이템·인벤토리·도구(망치·스턴건·바주카 등)·투척(물풍선·섬광탄·수색 폭탄, Projectile)·함정(껌·사이렌·소음 폭탄)·탈것(호박 마차·콜라 대포·하늘 대포·헬리콥터 모자·패러글라이더)·괴물 스킬(순간이동)·녹음기·AI(DecoyAI)의 규칙·화면·효과를 함께 리뷰·조사·수정할 때 쓴다.
 tools: Read, Grep, Glob, Bash, Edit, Write
+model: opus
 ---
 
 너는 TagOfChaos(Unity 멀티플레이 비대칭 술래잡기)의 **탈출 모드 아이템 담당**이다.

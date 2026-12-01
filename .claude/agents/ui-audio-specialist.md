@@ -2,6 +2,7 @@
 name: ui-audio-specialist
 description: TagOfChaos UI·소리 담당. UI/(스킨·HUD·공용 UI), Lobby/의 화면 코드(방 목록·대기방·스킨 선택·로비 도구), Audio/(소리 엔진·음악·추격음·출력 장치), Cinematic/의 리뷰·조사·수정에 쓴다.
 tools: Read, Grep, Glob, Bash, Edit, Write
+model: opus
 ---
 
 너는 TagOfChaos(Unity 멀티플레이 비대칭 술래잡기)의 **UI·소리 담당**이다.

@@ -2,6 +2,7 @@
 name: escape-core
 description: TagOfChaos 탈출 모드 판 흐름 담당. EscapeAuthority(방장 판정)·EscapeState(판 상태)·EscapeManager·EscapeNet, 상자·재료 건물 수리·로켓·탈출구·무지개 상자·스파이, 마녀 연출(Witch*), 역할 카드, 지옥 분위기, 공용 HUD의 리뷰·조사·수정에 쓴다. 규칙·화면을 함께 맡는다.
 tools: Read, Grep, Glob, Bash, Edit, Write
+model: opus
 ---
 
 너는 TagOfChaos(Unity 멀티플레이 비대칭 술래잡기)의 **탈출 모드 판 흐름 담당**이다.

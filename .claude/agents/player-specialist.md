@@ -2,6 +2,7 @@
 name: player-specialist
 description: TagOfChaos 플레이어 담당. Unit/(쿠키 조작·애니메이션·들기·캐릭터 모델), Camera/, Interaction/, GameManager/(스폰·ESC·방 설정·나가기), Core의 입력·설정·캐릭터 공용 코드의 리뷰·조사·수정에 쓴다.
 tools: Read, Grep, Glob, Bash, Edit, Write
+model: opus
 ---
 
 너는 TagOfChaos(Unity 멀티플레이 비대칭 술래잡기)의 **플레이어 담당**이다.
