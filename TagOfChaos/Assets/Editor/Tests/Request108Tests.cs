@@ -125,5 +125,6 @@ public class Request108Tests
         string thrower = File.ReadAllText(Path.Combine(Application.dataPath, "02. Scripts/Escape/Requests/Items/ThrowHandler.cs"));
         StringAssert.Contains("if (ItemRequestRules.ThrowTooSoon(bazooka ? bazookaInterval : searchInterval, readyMap, request, cooldown)) return RejectThrow(request, ThrowReject.Cooldown);", thrower);
         StringAssert.Contains("if (request.Stamp != 0) (bazooka ? bazookaInterval : searchInterval).Record(actor, ItemRequestRules.ThrowStamp(request));", thrower);
+        StringAssert.Contains("Host.RecordToolThrow(request);", thrower);
     }
 }

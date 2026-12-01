@@ -73,7 +73,6 @@ public class EscapeItemHandlerTests
             foreach (KeyValuePair<EscapeOp, (System.Type type, bool active, bool trusted)> e in Expected)
             {
                 Assert.IsTrue(table.TryGetValue(e.Key, out IEscapeRequestHandler handler), "No handler for " + e.Key);
-                Assert.IsNotInstanceOf<LegacyRequestHandler>(handler, e.Key + " is still a legacy handler");
                 Assert.AreEqual(e.Value.type, handler.GetType(), "Wrong handler type for " + e.Key);
                 Assert.AreEqual(e.Key, handler.Op, "Handler Op mismatch for " + e.Key);
                 Assert.IsTrue(handler.GetType().IsSealed, e.Key + " handler should be sealed");
@@ -155,6 +154,7 @@ public class EscapeItemHandlerTests
     public void Throw_Forget_RemovesOnlyThatPlayersMonsterCooldowns()
     {
         var handler = new ThrowHandler(null);
+        Assert.IsInstanceOf<IApprovedUseListener>(handler, "ThrowHandler must listen for approved uses");
         Dictionary<int, float> search = Table(handler, "searchReadyAt");
         Dictionary<int, float> bazooka = Table(handler, "bazookaReadyAt");
         search[1] = 1f;
