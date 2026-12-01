@@ -159,6 +159,7 @@ public class AgentBoundaryTests
 
     // 지킴 시험(AgentPlan.md 10.6 #2, 3c): 게임 코드는 EscapeState 목록을 직접 바꾸지 않는다 — 쓰기는 EscapeStateWriter(EscapeStateView.cs)만,
     // 직렬화(Encode/Decode)는 EscapeState.cs만 한다. 목록은 internal이라 다른 어셈블리는 컴파일에서 막히고, 같은 어셈블리는 이 시험이 막는다.
+    // 한계(3c 리뷰): 줄 단위 글자 검사라 목록을 지역 변수에 꺼내 쓰거나(var l = s.Items; l.Add) 줄을 나눠 쓰면 못 잡는다 — 리뷰가 함께 본다.
     private static readonly Regex StateListWrite = new Regex(
         @"\.(Items|Chests|Buildings|RocketSlots|Escaped|Boarded|Flights|Bombs|Decoys|Carriages|Cannons|Warps|Puddles|Slows|Glides|SpyGifts)\s*" +
         @"(\.(Add|AddRange|Insert|InsertRange|Remove|RemoveAt|RemoveAll|RemoveRange|Clear|Sort|Reverse)\(|\[[^\]]*\]\s*(=[^=>]|\+\+|--|[-+*/|&]=))");
@@ -198,6 +199,10 @@ public class AgentBoundaryTests
         "/Dev/NetJumpProbe.cs",
     };
 
+    // 인스턴스와 IEscapeSession에 올린 정적 질의 모두(같은 것을 정적 창구로 우회하지 않게).
+    private static readonly Regex EscapeManagerDirect = new Regex(
+        @"\bEscapeManager\.(Instance|IsActive|ActionsAllowed|HasLeftMap|HasEscaped|IsRidingVehicle|IsVehicleProtected)\b");
+
     [Test]
     public void OutsideEscape_UsesEscapeSessionNotManagerInstance()
     {
@@ -212,7 +217,7 @@ public class AgentBoundaryTests
             {
                 string line = lines[i].TrimStart();
                 if (line.StartsWith("//")) continue;
-                if (line.Contains("EscapeManager.Instance")) offenders.Add(rel + ":" + (i + 1));
+                if (EscapeManagerDirect.IsMatch(line)) offenders.Add(rel + ":" + (i + 1));
             }
         }
         Assert.IsEmpty(offenders, "EscapeManager.Instance used outside Escape (use EscapeSessions.Current): " + string.Join(", ", offenders));
