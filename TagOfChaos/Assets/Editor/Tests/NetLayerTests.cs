@@ -954,6 +954,56 @@ public class NetMigrationGuardTests
         Assert.IsEmpty(problems, string.Join("\n", problems));
     }
 
+    // AgentPlan.md 4.5(5단계): Photon 전용 어셈블리가 등록하지 않은 빌드(출시 = Steam만)에서는 계약마다 빈 구현이 남아 조용해야 한다.
+    [Test]
+    public void PhotonOnlyContracts_WithoutRegistration_AreSilent()
+    {
+        IRegionService regions = RegionServices.Current;
+        IOfflineRoom offline = OfflineRooms.Current;
+        INetDiagnostics diagnostics = NetDiagnostics.Current;
+        try
+        {
+            RegionServices.Register(null);
+            OfflineRooms.Register(null);
+            NetDiagnostics.Register(null);
+
+            IRegionService r = RegionServices.Current;
+            Assert.IsNotNull(r);
+            Assert.IsFalse(r.Available, "no region select without the Photon assembly");
+            Assert.IsNull(r.ConnectedRegion);
+            Assert.IsFalse(r.Connected || r.Ready || r.InLobby);
+            r.Prepare("test");
+            r.Connect("asia");
+            r.JoinLobby();
+            r.LeaveLobby();
+            r.JoinOrCreate("room", 4, null);
+            r.Disconnect();
+            r.AddListener(null);
+            r.RemoveListener(null);
+            Assert.IsFalse(r.Connected);
+
+            IOfflineRoom o = OfflineRooms.Current;
+            Assert.IsNotNull(o);
+            o.Active = true;
+            Assert.IsFalse(o.Active, "offline mode cannot be turned on without the Photon assembly");
+            o.CreateRoom("room");
+
+            INetDiagnostics d = NetDiagnostics.Current;
+            Assert.IsNotNull(d);
+            d.SetSimulation(true, 200, 50, 10);
+            Assert.IsFalse(d.SimulationEnabled);
+            Assert.AreEqual(-1, d.PingMs);
+
+            LogAssert.NoUnexpectedReceived();
+        }
+        finally
+        {
+            RegionServices.Register(regions);
+            OfflineRooms.Register(offline);
+            NetDiagnostics.Register(diagnostics);
+        }
+    }
+
     [Test]
     public void NetRpcTargets_DispatchEveryOp()
     {
