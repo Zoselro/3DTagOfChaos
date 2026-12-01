@@ -1,0 +1,46 @@
+# Lightweight pull-request checks (no Unity). Unity compile and EditMode tests run
+# on the developer PC through Unity MCP (tools/verify.py) — see .claude/rules/02_GitWorkflow.md.
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The repository is several GB of assets: fetch commits and trees only (no file
+      # contents) and check out just the folders the checks read.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            tools
+            .github
+            TagOfChaos/Assets/02. Scripts
+            TagOfChaos/Assets/Editor/Tests
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Save pull-request body
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.md"
+
+      - name: Run checks
+        run: >
+          python3 tools/pr_checks.py
+          --base "origin/${{ github.event.pull_request.base.ref }}"
+          --body-file "$RUNNER_TEMP/pr_body.md"

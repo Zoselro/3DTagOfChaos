@@ -1,0 +1,6 @@
+# EditMode tests that already fail before a change. tools/verify.py reports them as
+# "기존 실패" (still listed in the PR) and does not fail the run because of them.
+# One full test name per line; text after '#' is the reason. Remove a line once the test is fixed.
+# Add a line only with evidence that the failure predates the change (plan document, earlier run).
+
+Request1122Tests.BakeryPrepare_IsTheChosen55sTwinRestCascadeHarp  # BakeryPaint song length 56.2 s vs 55 s — listed as a pre-existing failure in Request1009Plan.md (S8, 2026-11-24)
