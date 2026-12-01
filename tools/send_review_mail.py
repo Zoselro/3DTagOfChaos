@@ -94,7 +94,11 @@ def main():
     else:
         with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
             event = json.load(f)
-    if args.skip_claude_reviews and CLAUDE_MARKER in (event["review"].get("body") or ""):
+    # claude-review.yml posts as a bot and mails its own review; reviews posted from a Claude session
+    # carry the same marker but come from the owner's account, so they are still mailed here.
+    review = event["review"]
+    from_bot = (review.get("user") or {}).get("type") == "Bot"
+    if args.skip_claude_reviews and from_bot and CLAUDE_MARKER in (review.get("body") or ""):
         print("Review from claude-review.yml — mailed by that workflow, skipped here.")
         return 0
     comments = review_comments(repo, event["pull_request"]["number"], event["review"]["id"], token)
