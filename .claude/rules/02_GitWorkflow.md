@@ -10,6 +10,10 @@ PR 자동화는 세 층으로 이루어진다.
 
 Unity 컴파일과 시험은 Actions에서 돌리지 않는다(저장소가 수 GB이고 Unity 라이선스가 필요하다). 1층이 맡는다.
 
+코드 리뷰는 담당자(하위 에이전트)들이 나눠 하고(`03_Agents.md`), 한국어 PR 리뷰로 올라가면 `.github/workflows/review-mail.yml`(`tools/send_review_mail.py`)이 사용자 이메일로 보낸다.
+- 필요한 저장소 Secrets(GitHub → Settings → Secrets and variables → Actions): `MAIL_USERNAME`(보내는 메일 계정), `MAIL_APP_PASSWORD`(Gmail은 앱 비밀번호), 선택 `MAIL_TO`(받는 주소, 없으면 `MAIL_USERNAME`)·`MAIL_SMTP_HOST`·`MAIL_SMTP_PORT`(기본 Gmail 465).
+- 이메일 주소·비밀번호는 저장소 파일에 쓰지 않는다. Secrets가 없으면 메일 단계는 건너뛴다.
+
 ## 작업 완료 후 PR 생성
 
 모든 개발 작업이 완료되면 다음 절차를 수행한다.

@@ -10,6 +10,27 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|ReportFindings",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/korean-review.mjs\""
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "하위 에이전트(담당자)의 최종 보고와 코드 리뷰가 한국어로 작성됐는지 검사하라. 클래스·메서드·파일 이름, 코드, 명령, 로그 원문 같은 기술 식별자는 영어를 허용한다. 설명 문장이 한국어면 {\"ok\":true}를 반환하라. 설명 문장이 영어로 작성됐다면 {\"ok\":false,\"reason\":\"보고와 코드 리뷰를 한국어로 다시 작성하세요. 기술 식별자만 영어로 유지하세요.\"}를 반환하라."
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
