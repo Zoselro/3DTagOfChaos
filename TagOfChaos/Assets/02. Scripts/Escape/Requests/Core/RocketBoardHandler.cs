@@ -11,7 +11,7 @@ public sealed class RocketBoardHandler : EscapeRequestHandler
     protected override bool Validate(in EscapeRequest request)
     {
         int actor = request.Sender;
-        if (!RoomState.IsSpy(actor) || !Host.IsActiveEscaper(actor) || !Host.State.RocketComplete) return false;
+        if (!RoomState.IsSpy(actor) || !Host.IsActiveEscaper(actor) || !Host.View.RocketComplete) return false;
         return Host.IsNear(actor, authority.Manager.RocketPosition, EscapeAuthority.InteractReach) && !authority.HoldsTwoHanded(actor);
     }
 
@@ -19,7 +19,7 @@ public sealed class RocketBoardHandler : EscapeRequestHandler
     {
         int actor = request.Sender;
         authority.ReturnHeldToChests(actor);   // §110 R 로켓에 타면(탈출) 든 것은 바로 상자로
-        Host.State.Boarded.Add(actor);
+        Writer.AddBoarded(actor);
         authority.TryLaunchRocket();
         return true;
     }

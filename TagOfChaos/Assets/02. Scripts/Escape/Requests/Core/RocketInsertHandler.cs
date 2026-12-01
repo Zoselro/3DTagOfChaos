@@ -17,7 +17,7 @@ public sealed class RocketInsertHandler : EscapeRequestHandler
 
     protected override bool Apply(in EscapeRequest request)
     {
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int actor = request.Sender;
         int item = state.HeldItemAt(actor, request.A);
         if (item < 0) return false;
@@ -26,9 +26,9 @@ public sealed class RocketInsertHandler : EscapeRequestHandler
         if (catalog.RepairKit != null && it.Id == catalog.RepairKit.ItemId)
         {
             // 수리키트: 칸을 50%씩 채우고 없어진다(다시 생기지 않음, §26.3.3)
-            if (!EscapeState.ApplyRepairKit(state.RocketSlots, slot => SpyHoldsAny(actor, slot.Accepts))) return false;
+            if (!Writer.ApplyRepairKit(slot => SpyHoldsAny(actor, slot.Accepts))) return false;
             it.Loc = ItemLocation.Gone;
-            state.Items[item] = it;
+            Writer.SetItem(item, it);
             return true;
         }
         int rocketSlot = authority.FindRocketSlotFor(it.Id);
@@ -36,7 +36,7 @@ public sealed class RocketInsertHandler : EscapeRequestHandler
 
         EscapeState.Slot filled = state.RocketSlots[rocketSlot];
         filled.RocketFilled = true;
-        state.RocketSlots[rocketSlot] = filled;
+        Writer.SetRocketSlot(rocketSlot, filled);
 
         // 로켓에 넣은 재료는 다른 상자에 다시 생긴다(§25.3.1 R4 — 쿠키 재료가 모자라지 않게). 같은 지연 뒤 알린다.
         bool onGround = authority.RespawnInEmptyChest(item);
@@ -47,7 +47,7 @@ public sealed class RocketInsertHandler : EscapeRequestHandler
     private bool SpyHoldsAny(int actor, string[] ids)
     {
         if (ids == null) return false;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         for (int s = 0; s < EscapeAuthority.InventorySlots; s++)
         {
             int item = state.HeldItemAt(actor, s);

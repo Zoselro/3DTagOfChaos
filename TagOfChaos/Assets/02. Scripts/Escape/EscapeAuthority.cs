@@ -53,7 +53,23 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     private const float SuspectSeconds = 1f;          // 불가능한 이동을 본 뒤 그 사람의 위치가 중요한 요청을 거부하는 시간(S-15, §26 H2: 3초 → 1초)
     private const float PlausibleSpeedFactor = 1.5f;
 
-    public EscapeState State { get; private set; }
+    private EscapeState activeState;
+    private EscapeStateWriter activeWriter;
+
+    public EscapeState State
+    {
+        get => activeState;
+        private set
+        {
+            activeState = value;
+            activeWriter = value != null ? new EscapeStateWriter(value) : null;   // 상태가 바뀔 때(Initialize·Adopt)만 만든다
+        }
+    }
+
+    // 읽기 보기·쓰기 창구(AgentPlan.md 4.3). 같은 상태 객체를 가리킨다.
+    public IEscapeStateView View => activeState;
+    EscapeStateWriter IEscapeHost.Writer => activeWriter;
+    private EscapeStateWriter Writer => activeWriter;
 
     // 판 흐름 처리기(Requests/Core)가 빌려 쓰는 것(AgentPlan.md 10.2 ②). 같은 escape-core 소유라 internal로 연다.
     internal EscapeManager Manager => manager;
@@ -152,6 +168,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public void Initialize(int chestAnchorCount)
     {
         var s = new EscapeState();
+        var w = new EscapeStateWriter(s);   // 아직 공개하지 않은 새 상태에 쓴다(AgentPlan.md 4.3)
         int players = Net.Session.InRoom ? NetPlayer.Count : 1;
         int monsters = Mathf.Max(0, RoomState.PresentMonsterCount()); // §105 M4: 방에 있는 술래만(나간 번호를 세면 쿠키 수가 줄었다)
         int spies = RoomState.TryGetIntArray(NetKeys.SpyActorNumbers, out int[] spyActors) ? spyActors.Length : 0;
@@ -163,14 +180,14 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         if (!recipe.FixedBuildingOrder) Shuffle(materials); // 간판이 재료를 말하는 건물(놀이공원)은 순서 그대로(§36)
         // §99.5 필요 = 쿠키 + 1, 재료를 받는 건물 = 필요 + 1(앞에서부터 — 맵의 5번째 건물은 4명 판에서 쉰다)
         int buildingSlots = Mathf.Min(EscapeState.BuildingCount, Mathf.Min(materials.Count, manager.BuildingCount));   // 씬에 있는 건물만
-        s.RequiredBuildings = BuildingRules.Required(cookies, buildingSlots);
+        w.SetRequiredBuildings(BuildingRules.Required(cookies, buildingSlots));
         int activeCount = BuildingRules.ActiveCount(s.RequiredBuildings, buildingSlots);
         var active = new HashSet<int>();
         for (int i = 0; i < activeCount; i++) active.Add(i);
         for (int i = 0; i < buildingSlots; i++)
         {
             string id = i < materials.Count ? materials[i].ItemId : string.Empty;
-            s.Buildings.Add(new EscapeState.Building { MaterialId = id, Active = active.Contains(i) && id.Length > 0, ItemIndex = -1 });
+            w.AddBuilding(new EscapeState.Building { MaterialId = id, Active = active.Contains(i) && id.Length > 0, ItemIndex = -1 });
         }
 
         // 스파이 로켓(§26.3.3): 칸마다 맵별로 정한 재료(레시피 rocketSlots). 수리키트는 칸을 50%씩 채운다. 자리는 후보 중 무작위.
@@ -187,9 +204,9 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             if (options.Count == 0) continue;
             string pick = EscapeRules.PickRocketMaterial(options, takenRocket, activeIds, rng.Next());
             takenRocket.Add(pick);
-            s.RocketSlots.Add(new EscapeState.Slot { Label = string.Empty, Accepts = new[] { pick }, ItemIndex = -1, Anchor = s.RocketSlots.Count });
+            w.AddRocketSlot(new EscapeState.Slot { Label = string.Empty, Accepts = new[] { pick }, ItemIndex = -1, Anchor = s.RocketSlots.Count });
         }
-        s.RocketAnchor = manager.RocketAnchorCount > 0 ? rng.Next(manager.RocketAnchorCount) : -1;
+        w.SetRocketAnchor(manager.RocketAnchorCount > 0 ? rng.Next(manager.RocketAnchorCount) : -1);
 
         // §90 C8: 상자는 비어서 시작하고 여는 순간 내용을 정한다(ChestRules). 일반 = 쿠키 × 8, 스파이 = 스파이 × 8(하나에 하나씩).
         // 수리키트·해체 도구는 스파이 상자 차례로 옮겼고, 로켓 재료도 스파이 상자에서 필요한 만큼 나온다(§90.13 Q8·§90.14).
@@ -199,8 +216,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         List<int> anchors = ChestRules.RoundRobinAnchors(regions, rng);
         int spyChests = Mathf.Min(spies * ChestRules.SpyChestsPerSpy, anchors.Count);
         int normalChests = Mathf.Min(cookies * ChestRules.NormalChestsPerCookie, anchors.Count - spyChests);
-        for (int i = 0; i < normalChests; i++) s.Chests.Add(new EscapeState.Chest { Anchor = anchors[i], Spy = false });
-        for (int i = 0; i < spyChests; i++) s.Chests.Add(new EscapeState.Chest { Anchor = anchors[normalChests + i], Spy = true });
+        for (int i = 0; i < normalChests; i++) w.AddChest(new EscapeState.Chest { Anchor = anchors[i], Spy = false });
+        for (int i = 0; i < spyChests; i++) w.AddChest(new EscapeState.Chest { Anchor = anchors[normalChests + i], Spy = true });
 
         // AI: 쿠키·스파이 1인당 10마리를 맵에 흩어 놓는다(§25.5 L)
         foreach (NetPlayer p in RoomState.Players)
@@ -209,7 +226,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             for (int k = 0; k < DecoysPerPlayer; k++)
             {
                 if (!TryDecoySpot(out Vector3 at)) break;
-                s.Decoys.Add(new EscapeState.Decoy { Id = s.NextId++, Owner = p.ActorNumber, Pos = at, Yaw = (float)(rng.NextDouble() * 360.0) });
+                w.AddDecoy(new EscapeState.Decoy { Id = w.TakeId(), Owner = p.ActorNumber, Pos = at, Yaw = (float)(rng.NextDouble() * 360.0) });
             }
         }
 
@@ -403,9 +420,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
         if (State.RainbowAnchor < 0 && manager.RainbowAnchorCount > 0 && WitchTimerFlowing(now))
         {
-            State.RainbowAnchor = rng.Next(manager.RainbowAnchorCount);
-            State.Rainbow = RainbowState.Closed;
-            State.RainbowHits = 0;   // §110 W 새 상자는 금 없음
+            Writer.PlaceRainbow(rng.Next(manager.RainbowAnchorCount));   // 닫힘·§110 W 새 상자는 금 없음(맞은 횟수 0)
             Notice(EscapeNoticeKind.RainbowAppeared, null);
             changed = true;
         }
@@ -417,11 +432,11 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             {
                 bomb.Spent = true;
                 bomb.SpentAt = now;
-                State.Bombs[i] = bomb;
+                Writer.SetBomb(i, bomb);
                 changed = true;
                 continue;
             }
-            if (bomb.Spent && now >= bomb.SpentAt + BombCooldownNow) { State.Bombs.RemoveAt(i); changed = true; }
+            if (bomb.Spent && now >= bomb.SpentAt + BombCooldownNow) { Writer.RemoveBombAt(i); changed = true; }
         }
 
         // 호박 마차(§68.7): 타지 않고 IdleSeconds가 지났거나, 탄 뒤 도착이 끝났거나, 주인이 더는 뛰지 않으면 지운다
@@ -429,24 +444,24 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         {
             EscapeState.Carriage c = State.Carriages[i];
             bool done = c.Boarded ? now >= c.BoardAt + PumpkinCarriageRules.RemoveAt : now >= c.SummonedAt + PumpkinCarriageRules.IdleSeconds;
-            if (done || (!IsActiveEscaper(c.Owner) && !(c.Boarded && now < c.BoardAt + PumpkinCarriageRules.TeleportAt))) { State.Carriages.RemoveAt(i); changed = true; }
+            if (done || (!IsActiveEscaper(c.Owner) && !(c.Boarded && now < c.BoardAt + PumpkinCarriageRules.TeleportAt))) { Writer.RemoveCarriageAt(i); changed = true; }
         }
 
         // 콜라 대포(§68.9): 타지 않고 IdleSeconds가 지났거나, 착지가 끝났거나, 주인이 타기 전에 더는 뛰지 않으면 지운다
         for (int i = State.Cannons.Count - 1; i >= 0; i--)
         {
             EscapeState.Cannon c = State.Cannons[i];
-            if (c.IsSky) { if (now >= SkyCannonRules.ReleaseAt(c)) { State.Cannons.RemoveAt(i); changed = true; } continue; } // §89.24 하늘 대포: 착지 + 쿨다운 2초까지 남긴다(Busy)
+            if (c.IsSky) { if (now >= SkyCannonRules.ReleaseAt(c)) { Writer.RemoveCannonAt(i); changed = true; } continue; } // §89.24 하늘 대포: 착지 + 쿨다운 2초까지 남긴다(Busy)
             bool done = c.Boarded ? now >= c.BoardAt + ColaCannonRules.LandAt(c.Flight) + ColaCannonRules.LandGrace : now >= c.SummonedAt + ColaCannonRules.IdleSeconds;
-            if (done || (!IsActiveEscaper(c.Owner) && !(c.Boarded && now < c.BoardAt + ColaCannonRules.LandAt(c.Flight)))) { State.Cannons.RemoveAt(i); changed = true; }
+            if (done || (!IsActiveEscaper(c.Owner) && !(c.Boarded && now < c.BoardAt + ColaCannonRules.LandAt(c.Flight)))) { Writer.RemoveCannonAt(i); changed = true; }
         }
 
         changed |= TickGum(now);   // §90 G6
-        changed |= State.Warps.RemoveAll(w => now >= MonsterWarpRules.RemoveAt(w)) > 0;   // §90 T2
+        changed |= Writer.RemoveAllWarps(w => now >= MonsterWarpRules.RemoveAt(w)) > 0;   // §90 T2
 
         // 괴물에게 잡힌 AI: 잡는 동작이 끝나면 지운다(§26 R10)
         for (int i = State.Decoys.Count - 1; i >= 0; i--)
-            if (State.Decoys[i].Caught && now >= State.Decoys[i].CaughtAt + DecoyCatchSeconds) { State.Decoys.RemoveAt(i); changed = true; }
+            if (State.Decoys[i].Caught && now >= State.Decoys[i].CaughtAt + DecoyCatchSeconds) { Writer.RemoveDecoyAt(i); changed = true; }
 
         if (Time.realtimeSinceStartup >= nextMaterialCheck)
         {
@@ -509,7 +524,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     {
         ItemSO def = catalog.Find(itemId);
         if (def == null) return false;
-        State.Items.Add(NewItem(def));
+        Writer.AddItem(NewItem(def));
         int item = State.Items.Count - 1;
         int chest = spyChest ? PickEmptyChest(spy: true) : -1;
         if (chest >= 0)
@@ -517,11 +532,11 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             EscapeState.Chest ch = State.Chests[chest];
             ch.Opened = false;
             ch.Filled = true;   // §90 C8 이 재료가 내용
-            State.Chests[chest] = ch;
+            Writer.SetChest(chest, ch);
             EscapeState.Item it = State.Items[item];
             it.Loc = ItemLocation.Chest;
             it.A = chest;
-            State.Items[item] = it;
+            Writer.SetItem(item, it);
         }
         else if (!spyChest)
         {
@@ -531,7 +546,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             EscapeState.Item it = State.Items[item];
             it.Loc = ItemLocation.Ground;
             it.Pos = manager.DropPointNear(manager.BuildingRepairPoint(b >= 0 ? b : rng.Next(Mathf.Max(1, State.Buildings.Count))), rng.Next());
-            State.Items[item] = it;
+            Writer.SetItem(item, it);
         }
         else
         {
@@ -638,7 +653,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         it.Loc = ItemLocation.Ground;
         it.Pos = StackPoint(chest, n);
         it.GroundAt = 0;
-        State.Items[item] = it;
+        Writer.SetItem(item, it);
         if (from >= 0 && from != chest) LayoutChest(from);
     }
 
@@ -665,12 +680,12 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         EscapeState.Chest ch = State.Chests[chest];
         ch.Opened = false;
         ch.Filled = true;   // 이 아이템이 내용(열 때 새로 정하지 않음)
-        State.Chests[chest] = ch;
+        Writer.SetChest(chest, ch);
         EscapeState.Item it = State.Items[item];
         it.Loc = ItemLocation.Chest;
         it.A = chest;
         it.GroundAt = 0;
-        State.Items[item] = it;
+        Writer.SetItem(item, it);
         if (from >= 0) LayoutChest(from);   // 다른 상자 위 쌓임에서 빠졌으면 위가 내려온다
     }
 
@@ -682,7 +697,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             EscapeState.Item it = State.Items[i];
             if (it.Loc != ItemLocation.Held || it.A != actor) continue;
             if (catalog.HeliHat != null && it.Id == catalog.HeliHat.ItemId) { DropOne(i, manager.FallbackDropPoint(rng.Next())); continue; }
-            if (lastPositions.TryGetValue(actor, out Vector3 at)) { it.Pos = at; State.Items[i] = it; }   // 가까운 열린 상자를 고르는 기준
+            if (lastPositions.TryGetValue(actor, out Vector3 at)) { it.Pos = at; Writer.SetItem(i, it); }   // 가까운 열린 상자를 고르는 기준
             idleReturner.ReturnNow(this, i, State.Items[i]);
         }
     }
@@ -693,7 +708,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         it.Loc = ItemLocation.Ground;
         it.Pos = manager.SafeGroundPoint(at, rng.Next());
         it.GroundAt = Net.Clock.Time;
-        State.Items[item] = it;
+        Writer.SetItem(item, it);
     }
 
     private int PickEmptyChest(bool spy)
@@ -792,7 +807,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         shown.Loc = ItemLocation.Ground;
         shown.Pos = manager.ChestPosition(c.Anchor) + Vector3.up * (ChestShowHeight - 0.1f);   // 맨 아래(LayoutChest가 줄 세움)
         shown.GroundAt = Net.Clock.Time;
-        State.Items[item] = shown;
+        Writer.SetItem(item, shown);
         LayoutChest(chest, item);   // §110 R 사용자: 상자의 내용물은 맨 아래, 위에 맡겨져 있던 물품은 위로
     }
 
@@ -814,8 +829,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         if (!hit)
         {
             int old = GumTrapRules.OldestToRemove(State, owner);
-            if (old >= 0) State.Puddles.RemoveAt(old);
-            State.Puddles.Add(new EscapeState.Puddle { Id = State.NextId++, Owner = owner, Pos = manager.SnapToGround(at + Vector3.up * 0.2f), PlacedAt = now });
+            if (old >= 0) Writer.RemovePuddleAt(old);
+            Writer.AddPuddle(new EscapeState.Puddle { Id = Writer.TakeId(), Owner = owner, Pos = manager.SnapToGround(at + Vector3.up * 0.2f), PlacedAt = now });
         }
         Debug.Log($"[EscapeAuthority] Gum by {owner} at {at}: {(hit ? "hit monster" : "puddle")} — puddles {State.Puddles.Count}.");
         Commit();
@@ -823,25 +838,25 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     private void AddSlow(int monster, double now)
     {
-        State.Slows.RemoveAll(x => x.Actor == monster);
-        State.Slows.Add(new EscapeState.Slow { Actor = monster, At = now });
+        Writer.RemoveAllSlows(x => x.Actor == monster);
+        Writer.AddSlow(new EscapeState.Slow { Actor = monster, At = now });
     }
 
     // 웅덩이 밟기(술래 발 위치, 방장 화면 기준)·다 줄어든 웅덩이와 끝난 느려짐 지우기.
     private bool TickGum(double now)
     {
-        bool changed = State.Slows.RemoveAll(x => now >= x.At + GumTrapRules.SlowSeconds + 0.5) > 0;
+        bool changed = Writer.RemoveAllSlows(x => now >= x.At + GumTrapRules.SlowSeconds + 0.5) > 0;
         for (int i = State.Puddles.Count - 1; i >= 0; i--)
         {
             EscapeState.Puddle p = State.Puddles[i];
-            if (p.Triggered) { if (now >= p.TriggeredAt + GumTrapRules.SlowSeconds) { State.Puddles.RemoveAt(i); changed = true; } continue; }
+            if (p.Triggered) { if (now >= p.TriggeredAt + GumTrapRules.SlowSeconds) { Writer.RemovePuddleAt(i); changed = true; } continue; }
             foreach (IGameCharacter c in CharacterRegistry.All)
             {
                 if (c.Role != CharacterRole.Monster || !CharacterRegistry.IsAlive(c) || c.View == null || c.View.Owner == null) continue;
                 if (!GumTrapRules.Steps(p.Pos, c.gameObject.transform.position, BodyRadius(c))) continue;
                 p.TriggeredAt = now;
                 p.Victim = c.View.Owner.ActorNumber;
-                State.Puddles[i] = p;
+                Writer.SetPuddle(i, p);
                 AddSlow(p.Victim, now);
                 changed = true;
                 break;
@@ -908,7 +923,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             if (d.Caught || KillRules.IsDecoyShielded(manager, d.Id, now)) continue; // 하늘 대포 비행 중인 AI도 보호(V-04)
             Vector3 body = manager.Routes.PositionOf(d, now) + Vector3.up * 0.9f;
             BazookaRules.Effect e = BazookaRules.EffectAt(Vector3.Distance(at, body), Blocked(at, body));
-            if (e == BazookaRules.Effect.Kill) { d.CaughtBy = -monster; d.CaughtAt = now - DecoyCatchSeconds; State.Decoys[i] = d; decoys++; }   // 잡힌 AI처럼 바로 사라진다(다음 Tick) — §109 B1 음수 = 폭발(처형 동작 없음)
+            if (e == BazookaRules.Effect.Kill) { d.CaughtBy = -monster; d.CaughtAt = now - DecoyCatchSeconds; Writer.SetDecoy(i, d); decoys++; }   // 잡힌 AI처럼 바로 사라진다(다음 Tick) — §109 B1 음수 = 폭발(처형 동작 없음)
             else if (e == BazookaRules.Effect.Stun) stunned.Add(DecoyHit.ToTarget(d.Id));
         }
         Debug.Log($"[Bazooka] Actor {monster} rocket at {at}: broke {blastUnits.Count}, caught {kills} player(s) + {decoys} AI, stunned {stunned.Count}.");
@@ -949,7 +964,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         var e = NewItem(def);
         e.Loc = ItemLocation.Chest;
         e.A = chest;
-        State.Items.Add(e);
+        Writer.AddItem(e);
         Debug.Log($"[EscapeAuthority] Chest {chest} ({(c.Spy ? "spy" : "normal")}) opened by {opener}: {id} (filler)");
     }
 
@@ -962,16 +977,16 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             if (State.Items[i].Loc != ItemLocation.Chest) continue;
             EscapeState.Item it = State.Items[i];
             it.Loc = ItemLocation.Gone;
-            State.Items[i] = it;
+            Writer.SetItem(i, it);
         }
         for (int c = 0; c < State.Chests.Count; c++)
         {
             EscapeState.Chest ch = State.Chests[c];
             ch.Opened = false;
             ch.Filled = false;
-            State.Chests[c] = ch;
+            Writer.SetChest(c, ch);
         }
-        State.ChestResets++;
+        Writer.CountChestReset();
         DealChests(essentialOnly: false, notify: false);   // §103.2 같은 순간에 다시 배정(재료가 아무 데도 없는 순간이 없다)
         SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.ChestsRefilled, string.Empty });
         Debug.Log($"[EscapeAuthority] Chests reset ({why}) — {State.Chests.Count} chests closed and empty, reset #{State.ChestResets}.");
@@ -980,7 +995,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     private bool TickChestReset(double now)
     {
         bool hasHunt = RoomState.TryGetDouble(NetKeys.PrepareEndTime, out double huntStart);
-        if (ChestRules.Reset8Due(State, hasHunt, huntStart, now)) { State.ChestReset8Done = true; ResetChests("8 minutes"); return true; }
+        if (ChestRules.Reset8Due(State, hasHunt, huntStart, now)) { Writer.MarkChestReset8Done(); ResetChests("8 minutes"); return true; }
         if (ChestRules.AllOpened(State, SpyStillPlaying())) { ResetChests("all opened"); return true; }
         return false;
     }
@@ -1018,7 +1033,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         building.ProgressAt = now;
         repairSlots.Remove(building.Repairer);
         building.Repairer = 0;
-        State.Buildings[b] = building;
+        Writer.SetBuilding(b, building);
     }
 
     internal void CompleteRepair(int b, double now)
@@ -1035,16 +1050,16 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             EscapeState.Item it = State.Items[item];
             it.Loc = ItemLocation.Device;
             it.A = b;
-            State.Items[item] = it;
+            Writer.SetItem(item, it);
             building.ItemIndex = item;
         }
-        State.Buildings[b] = building;
+        Writer.SetBuilding(b, building);
         if (item < 0) { StopRepair(b, now); return; }
         Notice(EscapeNoticeKind.BuildingRepaired, building.MaterialId);
-        State.MaxRepairedCount = Mathf.Max(State.MaxRepairedCount, State.RepairedCount);   // §99.3 지옥 정도(내려가지 않음)
+        Writer.SetMaxRepairedCount(Mathf.Max(State.MaxRepairedCount, State.RepairedCount));   // §99.3 지옥 정도(내려가지 않음)
         if (State.RageSince <= 0 && BuildingRules.ReachedLastOne(State))                     // §99.5 마지막 재료 하나 남음 — 술래 강화(그 판 끝까지)
         {
-            State.RageSince = now;
+            Writer.SetRageSince(now);
             Notice(EscapeNoticeKind.MonsterRage, null);
         }
         if (BuildingRules.ExitsShouldOpen(State) && !State.AnyExitOpen) OpenExits(now);   // §99.5 필요한 수만 넣으면 열림
@@ -1058,9 +1073,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         Shuffle(exits);
         byte mask = 0;
         for (int i = 0; i < 2 && i < exits.Count; i++) mask |= (byte)(1 << exits[i]);
-        State.OpenExits = mask;
-        State.ExitsOpenedAt = now;
-        State.Decoys.Clear();
+        Writer.SetOpenExits(mask, now);
+        Writer.ClearDecoys();
         Notice(EscapeNoticeKind.ExitsOpened, null);
         Debug.Log($"[EscapeAuthority] All buildings running: exits {mask} open, decoys cleared.");
     }
@@ -1121,7 +1135,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         // 마녀 시간에는 AI가 모두 사라진다(등장 연출 전, §26 R13·Q16)
         if (State != null && State.Decoys.Count > 0)
         {
-            State.Decoys.Clear();
+            Writer.ClearDecoys();
             Notice(EscapeNoticeKind.AllDecoysGone, null);
             Commit();
         }
@@ -1152,7 +1166,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             bomb.Building = building;
             bomb.CagedAt = now;
             bomb.Mash = 0;
-            State.Bombs[i] = bomb;
+            Writer.SetBomb(i, bomb);
             Notice(EscapeNoticeKind.NoiseBomb, building.ToString());
             Debug.Log($"[EscapeAuthority] Siren trap {bomb.Id} caged building {building} (repair by actor {repairer}).");
             break; // 한 건물에 철창 하나
@@ -1169,8 +1183,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         if (State == null || def == null || slot < 0 || slot >= InventorySlots) return false;
         if (recipe != null && recipe.Excludes(def)) return false;   // §89.25 이 맵에서 뺀 아이템(Heaven Of Bakery 콜라 대포)은 개발용으로도 주지 않는다
         int old = State.HeldItemAt(actor, slot);
-        if (old >= 0) { EscapeState.Item gone = State.Items[old]; gone.Loc = ItemLocation.Gone; State.Items[old] = gone; }
-        State.Items.Add(new EscapeState.Item { Id = def.ItemId, Loc = ItemLocation.Held, A = actor, B = slot, Charges = def.IsTool ? def.Tool.Charges : 0 });
+        if (old >= 0) { EscapeState.Item gone = State.Items[old]; gone.Loc = ItemLocation.Gone; Writer.SetItem(old, gone); }
+        Writer.AddItem(new EscapeState.Item { Id = def.ItemId, Loc = ItemLocation.Held, A = actor, B = slot, Charges = def.IsTool ? def.Tool.Charges : 0 });
         toolReadyAt.Remove(actor);
         Commit();
         return true;
@@ -1185,7 +1199,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             EscapeState.Item it = State.Items[i];
             if (it.Loc != ItemLocation.Held || it.A != actor) continue;
             ItemSO def = catalog.Find(it.Id);
-            if (def != null && def.IsTool) { it.Charges = def.Tool.Charges; State.Items[i] = it; }
+            if (def != null && def.IsTool) { it.Charges = def.Tool.Charges; Writer.SetItem(i, it); }
         }
         toolReadyAt.Remove(actor);
         Commit();
@@ -1201,7 +1215,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             EscapeState.Item it = State.Items[i];
             if (it.Loc != ItemLocation.Held || it.A != actor) continue;
             it.Loc = ItemLocation.Gone;
-            State.Items[i] = it;
+            Writer.SetItem(i, it);
         }
         Commit();
         return true;
@@ -1230,9 +1244,9 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         if (SkyCannonRules.Busy(State, gun.Index, now)) return false;
         Vector3 dest = gun.Landing;
         flight = SkyCannonRules.FlightSeconds(gun.Pos, gun.Yaw, dest);
-        State.Cannons.Add(new EscapeState.Cannon
+        Writer.AddCannon(new EscapeState.Cannon
         {
-            Id = State.NextId++, Owner = owner, Pos = gun.Pos, Yaw = gun.Yaw, SummonedAt = now, BoardAt = now, AimYaw = gun.Yaw,
+            Id = Writer.TakeId(), Owner = owner, Pos = gun.Pos, Yaw = gun.Yaw, SummonedAt = now, BoardAt = now, AimYaw = gun.Yaw,
             Dest = dest, Flight = flight, Ceiling = ColaCannonRules.NoCeiling, Sky = (sbyte)(gun.Index + 1),
         });
         return true;
@@ -1296,7 +1310,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         EscapeState.Item it = State.Items[item];
         it.Charges = Mathf.Max(0, it.Charges - 1);
         if (it.Charges <= 0) it.Loc = ItemLocation.Gone;
-        State.Items[item] = it;
+        Writer.SetItem(item, it);
     }
 
     // ---------------- room events ----------------
@@ -1348,7 +1362,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     // 그 사람의 AI 중 아직 잡히지 않은 것을 모두 지운다(잡히는 중인 AI는 동작을 끝까지 보여 준 뒤 Tick이 지운다).
     private bool RemoveDecoysOf(int actor)
     {
-        int removed = State.Decoys.RemoveAll(d => d.Owner == actor && !d.Caught);
+        int removed = Writer.RemoveAllDecoys(d => d.Owner == actor && !d.Caught);
         if (removed > 0) Debug.Log($"[EscapeAuthority] Actor {actor} broken: {removed} AIs removed.");
         return removed > 0;
     }
@@ -1361,9 +1375,9 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         for (int b = 0; b < State.Buildings.Count; b++)
             if (State.Buildings[b].Repairer == actor) { StopRepair(b, now); changed = true; }
         int f = State.FlightIndex(actor);
-        if (f >= 0) { State.Flights.RemoveAt(f); changed = true; }
+        if (f >= 0) { Writer.RemoveFlightAt(f); changed = true; }
         int gl = State.GlideIndex(actor);   // §90 P5
-        if (gl >= 0) { State.Glides.RemoveAt(gl); changed = true; }
+        if (gl >= 0) { Writer.RemoveGlideAt(gl); changed = true; }
         Dismantles.Forget(actor);
         takeoffPositions.Remove(actor);
         return changed;
@@ -1402,7 +1416,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         it.Loc = ItemLocation.Held;
         it.A = actor;
         it.B = slot;
-        State.Items[item] = it;
+        Writer.SetItem(item, it);
     }
 
     // 두 손 아이템을 든 동안은 줍지 못하고, 칸이 가득 차면 줍지 못한다(§1.9).
@@ -1456,16 +1470,16 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         {
             it.Loc = ItemLocation.Ground;
             it.Pos = manager.DropPointNear(manager.BuildingRepairPoint(rng.Next(Mathf.Max(1, State.Buildings.Count))), rng.Next());
-            State.Items[item] = it;
+            Writer.SetItem(item, it);
             return true;
         }
         EscapeState.Chest ch = State.Chests[chest];
         ch.Opened = false;
         ch.Filled = true;   // §90 C8 다시 생긴 재료가 내용(열 때 새로 정하지 않는다)
-        State.Chests[chest] = ch;
+        Writer.SetChest(chest, ch);
         it.Loc = ItemLocation.Chest;
         it.A = chest;
-        State.Items[item] = it;
+        Writer.SetItem(item, it);
         return false;
     }
 
@@ -1554,7 +1568,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public void Commit()
     {
         if (State == null || !RoomState.IsInRoom()) return;
-        State.Revision++;
+        Writer.BumpRevision();
         AuthorityProps.SetRoom(new NetProps { { NetKeys.EscapeState, State.Encode() } });
         manager.ApplyLocalState(State.Clone()); // 방장 화면은 서버 응답을 기다리지 않고 바로 맞춘다
     }

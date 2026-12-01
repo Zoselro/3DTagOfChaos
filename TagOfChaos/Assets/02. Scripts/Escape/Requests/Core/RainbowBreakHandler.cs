@@ -12,11 +12,11 @@ public sealed class RainbowBreakHandler : EscapeRequestHandler
     {
         return false;   // §110 W 술래 E 3초 부수기는 없앴다 — 내려찍기 3번(RainbowHit)으로만 부순다
 #pragma warning disable CS0162
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int actor = request.Sender;
         if (state.Rainbow != RainbowState.Closed || !RoomState.IsMonster(actor)) return false;
         if (!Host.IsNear(actor, authority.Manager.RainbowPosition(state.RainbowAnchor), EscapeAuthority.InteractReach)) return false;
-        state.Rainbow = RainbowState.Broken;
+        Writer.SetRainbow(RainbowState.Broken);
         authority.Notice(EscapeNoticeKind.RainbowBroken, null);
         return true;
 #pragma warning restore CS0162

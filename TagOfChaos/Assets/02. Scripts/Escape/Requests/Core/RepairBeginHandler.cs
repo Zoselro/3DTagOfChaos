@@ -14,7 +14,7 @@ public sealed class RepairBeginHandler : EscapeRequestHandler
 
     protected override bool Validate(in EscapeRequest request)
     {
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int actor = request.Sender, b = request.A, invSlot = request.B;
         if (!Host.IsActiveEscaper(actor) || b < 0 || b >= state.Buildings.Count) return RejectRepair(actor, b, "not playing");
         EscapeState.Building building = state.Buildings[b];
@@ -28,14 +28,14 @@ public sealed class RepairBeginHandler : EscapeRequestHandler
 
     protected override bool Apply(in EscapeRequest request)
     {
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int actor = request.Sender, b = request.A, invSlot = request.B;
         EscapeState.Building building = state.Buildings[b];
         double now = Net.Clock.Time;
         building.Progress = building.ProgressAtTime(now);
         building.ProgressAt = now;
         building.Repairer = actor;
-        state.Buildings[b] = building;
+        Writer.SetBuilding(b, building);
         authority.RememberRepairSlot(actor, invSlot);
         authority.DetonateBombsAt(b, actor, now);
         return true;

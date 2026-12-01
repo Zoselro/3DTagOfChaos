@@ -86,7 +86,7 @@ public class SpyRocket : MonoBehaviour, IHoldInteractable, IInteractionLabel
     public void Refresh(EscapeManager owner)
     {
         manager = owner;
-        EscapeState s = owner.State;
+        IEscapeStateView s = owner.State;
         if (s == null) return;
         // 스파이는 자기 로켓 위치를 투시로 본다(§25.5 J). 멀리서도 로켓 모양으로 보이게 안쪽을 진하게 채운다(§42).
         if (xray == null) { xray = gameObject.AddComponent<XRayMarker>(); xray.Init(new Color(1f, 0.55f, 0.2f), RocketXRayFill); xray.HideWithin(RocketXRayHideWithin); }

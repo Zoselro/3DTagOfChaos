@@ -24,7 +24,7 @@ public enum RainbowState : byte { None = 0, Closed = 1, Opened = 2, Broken = 3 }
 // v8(§68.7): 호박 마차 탈것(Carriages) — 소환 자리·방향·시각, 탄 시각, 도착 지점.
 // v9(§68.9): 콜라 대포 탈것(Cannons) — 설치 자리·방향·시각, 탄 시각·겨눈 방향, 착지 지점·비행 시간.
 // v10(§69 E3): 대포 비행 천장(Ceiling — 지하처럼 위가 막힌 곳에서 포물선이 천장을 넘지 않게).
-public sealed class EscapeState
+public sealed class EscapeState : IEscapeStateView
 {
     // public const byte FormatVersion = 11; // §74 P12: 사이렌 함정에 놓은 건물(Site)
     // public const byte FormatVersion = 12; // §89.24 하늘 대포 탑승(Cannon.Sky)
@@ -306,6 +306,39 @@ public sealed class EscapeState
 
     public bool ExitOpen(int exit) => exit >= 0 && exit < ExitCount && (OpenExits & (1 << exit)) != 0;
     public bool AnyExitOpen => OpenExits != 0;
+
+    // ---------------- read-only view (AgentPlan.md 4.3) ----------------
+    // IEscapeStateView: same lists and values without copying. Fields keep their names, so these are explicit implementations.
+
+    IReadOnlyList<Item> IEscapeStateView.Items => Items;
+    IReadOnlyList<Chest> IEscapeStateView.Chests => Chests;
+    IReadOnlyList<Building> IEscapeStateView.Buildings => Buildings;
+    IReadOnlyList<Slot> IEscapeStateView.RocketSlots => RocketSlots;
+    IReadOnlyList<int> IEscapeStateView.Escaped => Escaped;
+    IReadOnlyList<int> IEscapeStateView.Boarded => Boarded;
+    IReadOnlyList<Flight> IEscapeStateView.Flights => Flights;
+    IReadOnlyList<Bomb> IEscapeStateView.Bombs => Bombs;
+    IReadOnlyList<Decoy> IEscapeStateView.Decoys => Decoys;
+    IReadOnlyList<Carriage> IEscapeStateView.Carriages => Carriages;
+    IReadOnlyList<Cannon> IEscapeStateView.Cannons => Cannons;
+    IReadOnlyList<Warp> IEscapeStateView.Warps => Warps;
+    IReadOnlyList<Puddle> IEscapeStateView.Puddles => Puddles;
+    IReadOnlyList<Slow> IEscapeStateView.Slows => Slows;
+    IReadOnlyList<Glide> IEscapeStateView.Glides => Glides;
+    IReadOnlyList<SpyGift> IEscapeStateView.SpyGifts => SpyGifts;
+    int IEscapeStateView.Revision => Revision;
+    int IEscapeStateView.RocketAnchor => RocketAnchor;
+    byte IEscapeStateView.OpenExits => OpenExits;
+    double IEscapeStateView.ExitsOpenedAt => ExitsOpenedAt;
+    int IEscapeStateView.RequiredBuildings => RequiredBuildings;
+    int IEscapeStateView.MaxRepairedCount => MaxRepairedCount;
+    double IEscapeStateView.RageSince => RageSince;
+    int IEscapeStateView.RainbowAnchor => RainbowAnchor;
+    RainbowState IEscapeStateView.Rainbow => Rainbow;
+    byte IEscapeStateView.RainbowHits => RainbowHits;
+    int IEscapeStateView.NextId => NextId;
+    int IEscapeStateView.ChestResets => ChestResets;
+    bool IEscapeStateView.ChestReset8Done => ChestReset8Done;
 
     // ---------------- queries ----------------
 

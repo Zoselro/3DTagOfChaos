@@ -123,7 +123,7 @@ public class RainbowChest : MonoBehaviour, IHoldInteractable, IInteractionLabel,
 
     public void Refresh()
     {
-        EscapeState s = manager != null ? manager.State : null;
+        IEscapeStateView s = manager != null ? manager.State : null;
         RainbowState state = s != null && s.RainbowAnchor >= 0 ? s.Rainbow : RainbowState.None;
         if (state != RainbowState.None) transform.position = manager.RainbowPosition(s.RainbowAnchor);
         int hits = s != null ? s.RainbowHits : 0;

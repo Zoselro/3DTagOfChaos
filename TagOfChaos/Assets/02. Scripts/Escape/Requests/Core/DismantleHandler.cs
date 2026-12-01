@@ -28,13 +28,13 @@ public sealed class DismantleHandler : EscapeRequestHandler
         int actor = request.Sender, b = request.A;
         tracker.Forget(actor);
 
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         EscapeState.Building building = state.Buildings[b];
         int item = building.ItemIndex;
         building.ItemIndex = -1;
         building.Progress = 0f;
         building.ProgressAt = Net.Clock.Time;
-        state.Buildings[b] = building;
+        Writer.SetBuilding(b, building);
         Host.UseUpTool(Host.HeldTool(actor, ToolKind.Dismantle)); // 먼저 도구를 써서 칸을 비운다
         EscapeManager manager = authority.Manager;
         Host.Give(actor, item, manager.DropPointNear(manager.BuildingRepairPoint(b), Host.NextRandom())); // 뺀 재료는 스파이 손으로(§26 R15)
