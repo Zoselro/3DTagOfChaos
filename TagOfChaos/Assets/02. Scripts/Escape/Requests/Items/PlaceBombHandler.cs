@@ -17,7 +17,7 @@ public sealed class PlaceBombHandler : EscapeRequestHandler
         if (state.BombChargesLeft(actor, EscapeAuthority.BombMaxCharges, Net.Clock.Time, Host.BombCooldownNow) <= 0) return false;
         // 재료 건물 둘레에서만(§69 F5), 이번 판에 쓰는 건물에, 재료가 꽂히지 않은 건물에, 건물당 하나(§74 P12)
         int site = Host.World.MaterialBuildingAt(pos, EscapeAuthority.BombBuildingRadius);
-        EscapeRules.BombPlace verdict = EscapeRules.CanPlaceBomb(Host.State, site);
+        EscapeRules.BombPlace verdict = EscapeRules.CanPlaceBomb(Host.View, site);
         if (verdict != EscapeRules.BombPlace.Ok)
         {
             Host.NoticeTo(actor, EscapeNoticeKind.BombRejected, ((byte)verdict).ToString());

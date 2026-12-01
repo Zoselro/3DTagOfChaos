@@ -204,26 +204,26 @@ public sealed class EscapeState : IEscapeStateView
     }
 
     public int Revision; // 방장이 커밋할 때마다 1씩 오른다 — 방장 화면은 늦게 도착한 옛 상태를 무시한다(F-18)
-    public readonly List<Item> Items = new List<Item>();
-    public readonly List<Chest> Chests = new List<Chest>();
-    public readonly List<Building> Buildings = new List<Building>();
-    public readonly List<Slot> RocketSlots = new List<Slot>();
+    internal readonly List<Item> Items = new List<Item>();
+    internal readonly List<Chest> Chests = new List<Chest>();
+    internal readonly List<Building> Buildings = new List<Building>();
+    internal readonly List<Slot> RocketSlots = new List<Slot>();
     public int RocketAnchor = -1;   // 씬의 RocketSpawn 번호(-1 = 정하지 않음)
     public byte OpenExits;           // 열린 탈출구(비트 0~3 = 북·동·남·서)
     public double ExitsOpenedAt;
     public int RequiredBuildings;    // §99.5 탈출구가 열리는 재료 수(쿠키 + 1)
     public int MaxRepairedCount;     // §99.3 이 판에서 가장 많이 넣었던 재료 수(지옥 정도 — 내려가지 않음)
     public double RageSince;         // §99.5 마지막 재료 하나 남음이 처음 된 시각(0 = 아직) — 술래 강화, 그 판 끝까지
-    public readonly List<int> Escaped = new List<int>(); // 탈출구·모자로 나간 쿠키·스파이
-    public readonly List<int> Boarded = new List<int>(); // 로켓에 탄 스파이
+    internal readonly List<int> Escaped = new List<int>(); // 탈출구·모자로 나간 쿠키·스파이
+    internal readonly List<int> Boarded = new List<int>(); // 로켓에 탄 스파이
     public int RainbowAnchor = -1;
     public RainbowState Rainbow;
     public byte RainbowHits;   // §110 W 술래가 내려찍은 횟수(3이면 부서짐, 금은 남음)
-    public readonly List<Flight> Flights = new List<Flight>();
-    public readonly List<Bomb> Bombs = new List<Bomb>();
-    public readonly List<Decoy> Decoys = new List<Decoy>();
-    public readonly List<Carriage> Carriages = new List<Carriage>();
-    public readonly List<Cannon> Cannons = new List<Cannon>();
+    internal readonly List<Flight> Flights = new List<Flight>();
+    internal readonly List<Bomb> Bombs = new List<Bomb>();
+    internal readonly List<Decoy> Decoys = new List<Decoy>();
+    internal readonly List<Carriage> Carriages = new List<Carriage>();
+    internal readonly List<Cannon> Cannons = new List<Cannon>();
     public int NextId = 1; // 폭탄·AI·마차·대포 번호(지워져도 요청이 엉뚱한 것을 가리키지 않게)
 
     // §90 T2 술래 순간이동: At에 출발 자리에서 사라지고, 그 건물 벽장 문이 덜컹(RattleSeconds) 뒤 열리며 나온다.
@@ -237,11 +237,11 @@ public sealed class EscapeState : IEscapeStateView
     public struct Glide { public int Actor; public double At; }
     // §90 C8 스파이 상자 차례(스파이마다): 첫 상자 = 해체 도구, 그 뒤 로켓 부품 2 : 수리키트 1.
     public struct SpyGift { public int Actor; public bool Dismantle; public int Parts; public int Kits; }
-    public readonly List<Warp> Warps = new List<Warp>();
-    public readonly List<Puddle> Puddles = new List<Puddle>();
-    public readonly List<Slow> Slows = new List<Slow>();
-    public readonly List<Glide> Glides = new List<Glide>();
-    public readonly List<SpyGift> SpyGifts = new List<SpyGift>();
+    internal readonly List<Warp> Warps = new List<Warp>();
+    internal readonly List<Puddle> Puddles = new List<Puddle>();
+    internal readonly List<Slow> Slows = new List<Slow>();
+    internal readonly List<Glide> Glides = new List<Glide>();
+    internal readonly List<SpyGift> SpyGifts = new List<SpyGift>();
     public int ChestResets;      // §90 C8 상자를 되돌린 횟수(한 번이라도 되돌린 뒤에는 수리 끝난 재료도 다시 나온다)
     public bool ChestReset8Done; // §90 C8 8분 리셋은 한 번만
 

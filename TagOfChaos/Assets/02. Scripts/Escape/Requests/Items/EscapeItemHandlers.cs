@@ -1,5 +1,5 @@
 // 아이템 요청 처리기 설치기(AgentPlan.md 4.1). 주인: escape-items.
-// 1c: 아이템 처리기 19종을 한 줄씩 등록한다. 등록한 요청은 EscapeAuthority의 임시 처리기(LegacyRequestHandler)가 저절로 빠진다.
+// 1c: 아이템 처리기 19종을 한 줄씩 등록한다(옛 임시 처리기는 3c에서 지웠다).
 // 아이템 요청을 더하면 여기 한 줄을 더한다(같은 Op 두 번은 Register가 막는다). EscapeAuthority 생성자에서만 부른다.
 public static class EscapeItemHandlers
 {

@@ -69,7 +69,7 @@ public interface IEscapeStateView
 // 탈출 모드 상태의 쓰기 창구(AgentPlan.md 4.3, 3단계). 주인: escape-core.
 // 방장(EscapeAuthority)과 처리기만 IEscapeHost.Writer로 받는다 — 화면 코드에 넘기지 않는다.
 // EscapeAuthority·Requests/Core·Requests/Items가 실제로 하는 쓰기만 둔다(목록마다 필요한 것만). 모두 예전 직접 쓰기를 한 줄로 옮긴 것이라 동작은 같다.
-// 3단계 마지막(10.1 #8)에 EscapeState 목록을 internal로 닫으면 게임 코드의 쓰기는 이 창구만 남는다.
+// 3c(AgentPlan.md 10.6 #2)에 EscapeState 목록을 internal로 닫았다 — 게임 코드의 쓰기는 이 창구만 남는다(AgentBoundaryTests가 지킨다).
 public sealed class EscapeStateWriter
 {
     private readonly EscapeState state;

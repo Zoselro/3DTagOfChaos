@@ -21,7 +21,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public const int BombMaxCharges = 3;               // 사이렌 함정은 세 개까지(§69 F5 — 예전 하나) — 하나씩 치우거나 풀린 뒤 BombCooldown
     public const float BombCooldown = 20f;
     public float BombCooldownNow => MonsterModifiers.Cooldown(BombCooldown, State);   // §99.5 마지막 재료 강화 −30%
-    public static float BombCooldownFor(EscapeState s) => MonsterModifiers.Cooldown(BombCooldown, s);
+    public static float BombCooldownFor(IEscapeStateView s) => MonsterModifiers.Cooldown(BombCooldown, s);
     public const float BombBuildingRadius = 12f;       // 폭탄이 이 거리 안 건물에 붙는다(수리 시작 때 터짐)
     public const float SearchCooldown = 3f;            // 술래 수색 폭탄(§68 GP5, §69 F6 — 예전 25초)
     public const float SearchThrowRange = 10f;
@@ -83,7 +83,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         this.manager = manager;
         this.catalog = catalog;
         this.recipe = recipe;
-        dropper = new ItemDropper(() => State, new DropContext(this), pos => manager.SafeGroundPoint(pos, rng.Next()));
+        dropper = new ItemDropper(() => Writer, new DropContext(this), pos => manager.SafeGroundPoint(pos, rng.Next()));
         BuildLoot();
         Dismantles = new DismantleTracker();
         // 처리기 설치(AgentPlan.md 4.1·10.2 ③): 판 흐름(Requests/Core)과 아이템(Requests/Items) 설치기가 EscapeOp마다 하나씩 등록한다.

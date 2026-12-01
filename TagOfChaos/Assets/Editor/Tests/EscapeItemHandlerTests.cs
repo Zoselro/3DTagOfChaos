@@ -4,7 +4,7 @@ using NUnit.Framework;
 using UnityEngine;
 
 // 1c 아이템 요청 처리기 시험(AgentPlan.md 4.1·10.2 ②). 주인: escape-items.
-// 19종이 임시 처리기(LegacyRequestHandler)가 아닌 진짜 처리기로 등록됐는지, 자격 검사·의심 이동 검사 표, 사람별 표 비우기를 본다.
+// 19종이 진짜 처리기로 등록됐는지, 자격 검사·의심 이동 검사 표, 사람별 표 비우기를 본다.
 public class EscapeItemHandlerTests
 {
     // Op → (처리기 형, RequiresActiveEscaper, NeedsTrustedPosition). 예전 EscapeAuthority 메서드의 첫 검사 줄과 NeedsTrustedPosition 표 그대로.

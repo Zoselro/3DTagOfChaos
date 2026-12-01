@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -136,7 +138,7 @@ public class AgentBoundaryTests
         }
     }
 
-    // 1 정리 뒤 임시 처리기(LegacyRequestHandler)는 하나도 등록돼 있지 않다 — 모두 템플릿 부모(EscapeRequestHandler)를 쓴다.
+    // 모든 처리기가 템플릿 부모(EscapeRequestHandler)를 쓴다. 옛 임시 처리기 클래스는 3c에서 지웠고, 이름 비교는 되살아나지 않게 남겨 둔다.
     [Test]
     public void NoLegacyHandlerIsRegistered()
     {
@@ -153,6 +155,37 @@ public class AgentBoundaryTests
         {
             UnityEngine.Object.DestroyImmediate(catalog);
         }
+    }
+
+    // 지킴 시험(AgentPlan.md 10.6 #2, 3c): 게임 코드는 EscapeState 목록을 직접 바꾸지 않는다 — 쓰기는 EscapeStateWriter(EscapeStateView.cs)만,
+    // 직렬화(Encode/Decode)는 EscapeState.cs만 한다. 목록은 internal이라 다른 어셈블리는 컴파일에서 막히고, 같은 어셈블리는 이 시험이 막는다.
+    private static readonly Regex StateListWrite = new Regex(
+        @"\.(Items|Chests|Buildings|RocketSlots|Escaped|Boarded|Flights|Bombs|Decoys|Carriages|Cannons|Warps|Puddles|Slows|Glides|SpyGifts)\s*" +
+        @"(\.(Add|AddRange|Insert|InsertRange|Remove|RemoveAt|RemoveAll|RemoveRange|Clear|Sort|Reverse)\(|\[[^\]]*\]\s*(=[^=>]|\+\+|--|[-+*/|&]=))");
+
+    private static readonly HashSet<string> StateWriteOwners = new HashSet<string> { "EscapeState.cs", "EscapeStateView.cs" };
+
+    // 아직 고치지 않은 파일(이름만). 비어 있으면 모든 게임 코드가 Writer를 쓴다.
+    private static readonly HashSet<string> StateWritePending = new HashSet<string>();
+
+    [Test]
+    public void GameCode_WritesEscapeStateListsOnlyThroughWriter()
+    {
+        string root = Path.Combine(Application.dataPath, "02. Scripts");
+        var offenders = new List<string>();
+        foreach (string file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
+        {
+            string name = Path.GetFileName(file);
+            if (StateWriteOwners.Contains(name) || StateWritePending.Contains(name)) continue;
+            string[] lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].TrimStart();
+                if (line.StartsWith("//")) continue;
+                if (StateListWrite.IsMatch(line)) offenders.Add(file.Replace('\\', '/').Substring(root.Length) + ":" + (i + 1));
+            }
+        }
+        Assert.IsEmpty(offenders, "EscapeState lists written outside EscapeStateWriter: " + string.Join(", ", offenders));
     }
 
     // 같은 Op 두 번 등록 시험용 빈 처리기.

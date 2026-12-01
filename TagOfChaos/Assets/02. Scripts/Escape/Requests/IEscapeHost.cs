@@ -2,13 +2,12 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // 처리기가 빌려 쓰는 방장 기능(AgentPlan.md 4.1). EscapeAuthority의 비공개 도우미 가운데 처리기에 필요한 것만 연다.
-// 3a단계(AgentPlan.md 4.3): 읽기는 View(IEscapeStateView), 쓰기는 Writer(EscapeStateWriter)로 한다. State는 Items 처리기를 옮기는 3b까지 남겨 둔다.
+// 3a단계(AgentPlan.md 4.3): 읽기는 View(IEscapeStateView), 쓰기는 Writer(EscapeStateWriter)로 한다(3c에서 State 창구를 없앴다).
 // 1b 준비(AgentPlan.md 10.2 ①): 1b·1c 처리기가 EscapeAuthority를 고치지 않고 옮겨 갈 수 있게, 여러 요청·방장 틱·개발 도구가 함께 쓰는
 // 공용 기록(이륙 자리·이동 검사 제외·도구 쿨타임·AI 갇힘·추락 판정)과 도우미를 연다. 모두 기존 비공개 멤버에 그대로 넘긴다(동작 변화 없음).
 // 한 처리기만 쓰는 사람별 표(연타 간격·순간이동·수색 폭탄·바주카 쿨타임)는 여기 두지 않는다 — 1c에서 그 처리기 안으로 옮긴다.
 public interface IEscapeHost
 {
-    EscapeState State { get; }                // 3b에서 Items 처리기가 View·Writer로 옮기면 없앤다
     IEscapeStateView View { get; }            // 읽기(같은 상태 객체, 판이 없으면 null)
     EscapeStateWriter Writer { get; }         // 쓰기 — 처리기 밖(화면 코드)으로 내보내지 않는다(판이 없으면 null)
     EscapeCatalogSO Catalog { get; }

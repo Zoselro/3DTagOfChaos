@@ -4,7 +4,7 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 
-// 1b(AgentPlan.md 10.2 ②): 판 흐름 요청 12종이 임시 처리기(LegacyRequestHandler)가 아닌 진짜 처리기로 등록됐는지,
+// 1b(AgentPlan.md 10.2 ②): 판 흐름 요청 12종이 진짜 처리기로 등록됐는지,
 // 그리고 옮기며 자격 검사(RequiresActiveEscaper)·의심 이동 검사(NeedsTrustedPosition) 값이 예전 동작 그대로인지 본다.
 public class EscapeCoreHandlerTests
 {

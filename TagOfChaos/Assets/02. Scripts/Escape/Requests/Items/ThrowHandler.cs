@@ -33,7 +33,7 @@ public sealed class ThrowHandler : EscapeRequestHandler, IPlayerScoped, IApprove
             def = bazooka ? catalog.Bazooka : catalog.SearchBomb;
             if (def == null || !def.IsTool || !RoomState.IsMonster(actor)) return RejectThrow(request, ThrowReject.NotAllowed);
             Dictionary<int, float> readyMap = bazooka ? bazookaReadyAt : searchReadyAt;
-            float cooldown = bazooka ? MonsterModifiers.Cooldown(BazookaRules.Cooldown, Host.State) : EscapeAuthority.SearchCooldown;
+            float cooldown = bazooka ? MonsterModifiers.Cooldown(BazookaRules.Cooldown, Host.View) : EscapeAuthority.SearchCooldown;
             if (ItemRequestRules.ThrowTooSoon(bazooka ? bazookaInterval : searchInterval, readyMap, request, cooldown)) return RejectThrow(request, ThrowReject.Cooldown);
             if (bazooka && !MonsterElevator.PhaseAllows(GamePhaseState.Current)) return RejectThrow(request, ThrowReject.NotAllowed);
         }
@@ -72,7 +72,7 @@ public sealed class ThrowHandler : EscapeRequestHandler, IPlayerScoped, IApprove
         else
         {
             if (request.Stamp != 0) (bazooka ? bazookaInterval : searchInterval).Record(actor, ItemRequestRules.ThrowStamp(request));
-            if (bazooka) bazookaReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, Host.State);   // §99.5
+            if (bazooka) bazookaReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, Host.View);   // §99.5
             else searchReadyAt[actor] = Time.time + EscapeAuthority.SearchCooldown;
         }
 
@@ -89,7 +89,7 @@ public sealed class ThrowHandler : EscapeRequestHandler, IPlayerScoped, IApprove
         if (Net.Session.IsHost || def == null || !def.IsTool || actor <= 0) return;
         EscapeCatalogSO catalog = Host.Catalog;
         if (def == catalog.SearchBomb) searchReadyAt[actor] = Time.time + EscapeAuthority.SearchCooldown;
-        else if (def == catalog.Bazooka) bazookaReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, Host.State);   // §90 B3
+        else if (def == catalog.Bazooka) bazookaReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, Host.View);   // §90 B3
         else Host.StartToolCooldown(actor, def.Tool.CooldownSeconds);
     }
 
