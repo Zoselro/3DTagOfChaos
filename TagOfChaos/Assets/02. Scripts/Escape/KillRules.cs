@@ -8,7 +8,7 @@ public static class KillRules
         if (c == null || c.View == null || c.View.Owner == null) return true;
         int actor = c.View.Owner.ActorNumber;
         if (EscapeManager.HasLeftMap(actor) || EscapeManager.IsVehicleProtected(actor)) return true;
-        return c is HideOrSeekPlayer cookie && cookie.IsDodgeInvulnerable;
+        return c.IsDodgeInvulnerable;
     }
 
     // AI(미끼): 하늘 대포로 날아가는 중이면 보호한다 — 잡기(EscapeAuthority.DecoyCatch)가 비행 중인 AI를 거절하는 것과 같다.

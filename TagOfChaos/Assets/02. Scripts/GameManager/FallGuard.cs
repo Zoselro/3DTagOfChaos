@@ -36,7 +36,7 @@ public class FallGuard : MonoBehaviour
     {
         if (respawnable == null || !respawnable.IsLocallyControlled || !respawnable.CanRespawn) return; // Request1127 6부 G8
         if (transform.position.y < GameSettings.Current.FallRespawnHeight) TryRespawn(respawnable);
-        else if (fellAt >= 0f && Time.time - fellAt >= FellConfirmSeconds && !(respawnable is HideOrSeekPlayer c && c.IsBroken)) TryRespawn(respawnable); // 붙잡힌 채 확정이 오지 않으면 되돌림(VoidKillZone이 더 높이 있을 때)
+        else if (fellAt >= 0f && Time.time - fellAt >= FellConfirmSeconds && !(respawnable is IGameCharacter c && c.IsBroken)) TryRespawn(respawnable); // 붙잡힌 채 확정이 오지 않으면 되돌림(VoidKillZone이 더 높이 있을 때)
     }
 
     // VoidKillZone도 이 경로를 쓴다 — 쿨다운을 캐릭터 단위로 공유한다.
@@ -53,7 +53,7 @@ public class FallGuard : MonoBehaviour
             guard.nextAllowedTime = Time.time + RespawnCooldown;
         }
         // §99.2 이미 부서진 쿠키(떨어지는 도중 방장이 확정)는 되돌리지 않는다 — 순간이동되던 높이에 붙잡아 거기서 부서진다(FallBreak).
-        if (target is HideOrSeekPlayer brokenCookie && brokenCookie.IsBroken)
+        if (target is IGameCharacter brokenCookie && brokenCookie.IsBroken)
         {
             if (guard != null && guard.fellAt < 0f) { guard.fellAt = Time.time; guard.holdAt = component.transform.position; }
             target.HoldForFallBreak(guard != null ? guard.holdAt : component.transform.position);

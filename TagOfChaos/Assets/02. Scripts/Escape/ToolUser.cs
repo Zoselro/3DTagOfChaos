@@ -364,7 +364,7 @@ public class ToolUser : MonoBehaviour, IToolUseContext
     private bool IsHittable(IGameCharacter c, bool includeMonsters)
     {
         if (c == null || !CharacterRegistry.IsAlive(c) || c.gameObject == gameObject || c.View == null || c.View.Owner == null) return false;
-        if (c is HideOrSeekPlayer other && other.IsBroken) return false;
+        if (c.IsBroken) return false;
         if (!includeMonsters && c.Role == CharacterRole.Monster) return false;
         return !EscapeManager.HasLeftMap(c.View.Owner.ActorNumber);
     }
@@ -378,7 +378,7 @@ public class ToolUser : MonoBehaviour, IToolUseContext
         foreach (IGameCharacter c in CharacterRegistry.All)
         {
             if (!CharacterRegistry.IsAlive(c) || c.gameObject == gameObject || c.View == null || c.View.Owner == null) continue;
-            if (c is HideOrSeekPlayer cookie && cookie.IsBroken) continue;
+            if (c.IsBroken) continue;
             if (!includeMonsters && c.Role == CharacterRole.Monster) continue;
             if (EscapeManager.HasLeftMap(c.View.Owner.ActorNumber)) continue;
             candidates.Add(c);

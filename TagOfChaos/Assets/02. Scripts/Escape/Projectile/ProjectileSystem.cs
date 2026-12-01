@@ -325,7 +325,7 @@ public class ProjectileSystem : MonoBehaviour
         if (actor == p.Owner && !p.Item.Tool.Behavior.HitsThrower) return false; // 던진 사람 본인은 맞지 않는다
         if (!includeMonsters && c.Role == CharacterRole.Monster) return false;
         if (EscapeManager.HasLeftMap(actor) || EscapeManager.IsVehicleProtected(actor) || RoomState.IsBroken(c.View.Owner)) return false;
-        return !(c is HideOrSeekPlayer cookie && (cookie.IsBroken || cookie.IsDodgeInvulnerable)); // 구르는 중 무적(§69 C3)
+        return !(c.IsBroken || c.IsDodgeInvulnerable); // 구르는 중 무적(§69 C3)
     }
 
     // ---------------- 모습 ----------------

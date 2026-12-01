@@ -130,6 +130,8 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     public CharacterRole Role => CharacterRole.Monster;
     public NetEntity View => pv;
     public bool IsSpectatable => true;
+    public bool IsBroken => false;              // IGameCharacter(6단계): 괴물은 부서지지 않는다
+    public bool IsDodgeInvulnerable => false;   // IGameCharacter(6단계): 괴물은 구르기 무적이 없다
     public bool CanInteract => !IsGrabKilling && !IsTentacleDashing && !IsStunned && !IsSlamming; // 처형·돌진 연출·기절·내려찍기 중에는 상호작용 불가
 
     // ---------------- §110 W 내려찍기(무지개 상자) ----------------
