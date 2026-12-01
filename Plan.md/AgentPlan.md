@@ -1,0 +1,671 @@
+# AgentPlan — 담당자(하위 에이전트) 배치와 경계 설계 계획 (2026-12-01)
+
+> **이 문서에 대해**
+> - 목적: TagOfChaos를 **담당자 몇 명이 어떤 경계로** 맡아야 하는지 실제 코드로 정하고, 그 경계가 말로만이 아니라 **코드 구조로 지켜지도록** 객체지향 4특성(추상화·캡슐화·상속·다형성)에 맞춘 설계를 정한다.
+> - 상태: 📝 **계획**. 0단계(담당자 정의·`OWNERS`·규칙)는 이미 반영됐다. 1단계부터는 **사용자 승인 뒤** 단계마다 세부 계획을 다시 보여 주고 진행한다(`Claude.md`).
+> - 새 세션 적용: `.claude/rules/03_Agents.md`가 이 문서를 가리키고, 담당자 정의(`.claude/agents/*.md`)·파일 배정(`.claude/agents/OWNERS`)·배정 도구(`tools/owners.py`)는 저장소에 있다. 이 저장소로 여는 모든 세션이 같은 배치를 쓴다(8장).
+> - 경로는 따로 적지 않으면 `TagOfChaos/Assets/02. Scripts/` 기준, 줄 번호는 2026-12-01 작업 트리(`ac4eaf3b`) 기준이다. 근거 조사는 `Plan.md/research.md`(12차)와 이번 실측이다.
+
+---
+
+## 0. 한눈에 보는 결론
+
+| 항목 | 결론 |
+|---|---|
+| **담당자 수** | **상시 8명 = 구현 7 + 검증 1.** Blender MCP를 다시 쓰면 +1(3D 담당) → 9명 |
+| 구현 담당 7 | `net-specialist` · `escape-core` · `escape-items` · `monster-specialist` · `player-specialist` · `ui-audio-specialist` · `map-specialist` |
+| 검증 담당 1 | `unity-verifier`(코드 수정 권한 없음, 한 번에 하나) |
+| 더 늘리지 않는 이유 | 탈출 모드를 더 쪼개도 `EscapeAuthority`(2,360줄) 한 파일에 계속 모인다 — 지금 늘리면 담당자 수만큼 충돌이 는다. **구조를 먼저 고친 뒤**(1~2단계) 다시 잰다 |
+| 더 줄이지 않는 이유 | 영역마다 쓰는 지식이 다르다(Photon/Steam 전송 · 방장 판정 · 투척 물리 · 맵 빌더·NavMesh · UI 스킨·소리). 합치면 한 담당자가 1만 5천~2만 줄 넘게 맡는다 |
+| **꼭 해야 할 구조 정리** | ① `EscapeAuthority`를 **요청별 처리기**로 쪼개기 ② 도구 동작을 **도구별 전략 객체**로 ③ `EscapeState`를 **읽기 전용 보기 + 쓰기 창구**로 ④ Photon 전용 게임 코드를 **NET_PHOTON 어셈블리**로 ⑤ 캐릭터 계약 넓히기 ⑥ 경계 지킴 검사 |
+| 기대 효과 | 탈출 모드 아이템 요청 19종과 도구 15종을 `escape-items`가 **`escape-core` 파일을 건드리지 않고** 더하고 고친다. 동시에 일할 수 있는 담당자 쌍이 늘고, 리뷰 범위가 좁아진다 |
+
+---
+
+## 1. 조사 방법
+
+1. **배정 도구로 전체 측정**: `python3 tools/owners.py --report` — 런타임·에디터 C# 전부(주인 없는 파일 0개).
+2. **결합도**: 파일마다 선언된 형식(클래스·구조체·인터페이스·열거형)을 담당자에 매기고, 각 파일이 부르는 형식 이름을 세어 "자기 영역 참조 / 다른 영역 참조"를 냈다(주석·문자열 제외).
+3. **변경 기록**: 최근 C# 변경 커밋 38개에서 커밋마다 건드린 담당자 수와 함께 바뀐 쌍을 셌다(저장소 기록이 63개라 표본이 작다 — 7장 위험).
+4. **경계를 깨는 지점 정독**: `EscapeAuthority`(147개 멤버를 기능별로 분류), `EscapeNet`(`EscapeOp` 31종·`EscapeRequest`), `EscapeState`(목록 16개), `Data/ToolSO`(`ToolKind` 15종), `ToolHitReceiver`·`ToolUser`의 종류 분기, `EscapeManager` 정적 창구 사용처, 이미 있는 경계 인터페이스(`IChestRoom`·`ILootReach`·`IDropContext`·`IDropSite`), `Net/` 감싸는 층, `IGameCharacter`.
+
+---
+
+## 2. 코드베이스 실측
+
+### 2.1 담당자별 양(`tools/owners.py --report`)
+
+| 담당자 | 파일 | 줄 | 비율 | 메모 |
+|---|---:|---:|---:|---|
+| `map-specialist` | 97 | 21,438 | 21.5% | 그중 `Editor/Maps` 16,359줄 — 맵 빌더라 바뀌는 횟수는 적다 |
+| `escape-core` | 78 | 15,001 | 15.0% | `EscapeAuthority` 2,360줄이 여기 |
+| (시험 `tests`) | 72 | 14,202 | 14.2% | 시험 대상 코드의 담당자가 맡는다 |
+| `ui-audio-specialist` | 88 | 11,051 | 11.1% | |
+| `escape-items` | 80 | 10,931 | 10.9% | 판정 코드 약 970줄은 아직 `EscapeAuthority` 안(2.4) |
+| `net-specialist` | 95 | 10,540 | 10.5% | |
+| `monster-specialist` | 76 | 9,461 | 9.5% | |
+| `player-specialist` | 73 | 7,294 | 7.3% | |
+
+### 2.2 결합도(자기 영역 참조 비율)
+
+| 담당자 | 자기 / 다른 | 자기 비율 | 해석 |
+|---|---|---:|---|
+| `net-specialist` | 622 / 96 | **86.6%** | 기반 계층. 남을 거의 안 부르고 모두가 부른다 — 이상적 |
+| `ui-audio-specialist` | 394 / 183 | 68.3% | 다른 영역 참조 대부분이 `net`(기반) |
+| `map-specialist` | 399 / 222 | 64.3% | |
+| `player-specialist` | 234 / 166 | 58.5% | |
+| `escape-core` | 431 / 344 | 55.6% | → `escape-items` 102회(판정 안에 아이템 코드가 있음) |
+| `monster-specialist` | 296 / 349 | 45.9% | 다른 영역 참조의 절반이 `net` |
+| `escape-items` | 281 / 511 | **35.5%** | → `escape-core` 179회 — 판정·상태를 `EscapeAuthority`·`EscapeState`에 기댄다 |
+
+`escape-items → escape-core`(179)와 `escape-core → escape-items`(102)가 **양방향**이라는 점이 핵심이다. 아이템이 판 흐름을 부르는 것(아래 → 위)은 자연스럽지만, 판 흐름이 아이템을 부르는 것(위 → 아래)은 판정 코드가 한 클래스에 섞여 있어서 생긴다.
+
+### 2.3 변경 기록(최근 C# 커밋 38개)
+
+- 커밋 하나가 건드린 담당자 수: 1명 8 · 2명 7 · 3명 4 · 4명 4 · 5명 4 · 6명 3 · 7명 4 · 8명 4.
+- 함께 바뀐 쌍 상위: `escape-core`+`monster`(18), `escape-core`+`map`(17), `escape-core`+`escape-items`(16).
+- 이 저장소는 요청 여러 개를 큰 커밋 하나로 올리는 일이 많아 숫자가 부풀려진다. 그래도 **`escape-core`가 거의 모든 쌍에 끼는 것**은 분명하다 — 판정이 한 파일에 모여 있기 때문이다.
+
+### 2.4 경계를 깨는 지점(정독 결과)
+
+| # | 지점 | 실측 | 경계에 주는 영향 |
+|---|---|---|---|
+| B1 | `Escape/EscapeAuthority.cs` | 2,360줄 · 멤버 147개 · 요청 `switch (r.Op)` 31종(`:757~795`) · 도구 `switch (def.Tool.Kind)`(`:1799`) · 사람별 표(`Dictionary<int, …>`) 약 20개. 아이템 기능 코드 약 970줄(41%: `ToolUse` 60·`Throw` 66·`BazookaExplode` 45·`DecoyCatch` 38·`CarriageBoard` 31·`TryCannonLanding` 27 …), 판 흐름 약 1,370줄 | 아이템 하나를 고쳐도 `escape-core` 파일을 고친다 → 두 담당자가 같은 파일에서 부딪힌다 |
+| B2 | `ToolKind` 분기 | `ToolUser` 25곳 · `ToolHitReceiver` 24곳(`Apply` 안 `switch` 2개) · `EscapeAuthority` 13 · `ProjectileSystem` 10 · `ToolSO` 7(`IsThrown`·`HitsArea`가 종류 비교) · 그 밖 11개 파일 — 합계 약 100곳 | 도구 하나를 더하면 4~5개 파일을 고친다(개방·폐쇄 원칙 위반). 그중 하나가 `escape-core` 파일 |
+| B3 | `EscapeState` 공개 가변 | 목록 16개(`Items`·`Chests`·`Buildings`·`Bombs`·`Decoys`·`Carriages`·`Cannons`·`Puddles`·`Slows`·`Glides`·`Warps` …)가 `public readonly List<T>`, 구조체 필드도 모두 `public`. **실제 쓰기는 `EscapeAuthority` 한 곳(64군데)뿐** | 규율은 지켜지고 있지만 컴파일러가 막지 않는다. 처리기를 여러 파일로 나누면 "누가 어느 목록을 쓰나"가 흩어진다 |
+| B4 | `EscapeManager` 정적 창구 | 43개 파일이 `EscapeManager.Instance`(36)·`ActionsAllowed`(20)·`HasLeftMap`(19)·`IsActive`(11)·`IsRidingVehicle`(6) 등을 직접 부른다 | 모든 담당자가 탈출 모드 조립자에 묶인다. 시험에서 바꿔 끼우기 어렵다 |
+| B5 | Photon 직접 참조 | 게임 어셈블리 `TagOfChaos.Scripts`가 PUN·Photon Voice를 참조(12차 X-01). Photon 전용 게임 코드 8~9개 파일 | `net-specialist`가 아닌 영역(`Lobby/` 화면 등)에서도 Photon 타입을 만질 수 있다 |
+| B6 | 캐릭터 계약 우회 | `IGameCharacter`가 있는데 `is HideOrSeekPlayer` 다운캐스트(`ToolUser.cs:374,388`, `EscapeAuthority.cs:312,322,324`) | 아이템·판정 코드가 `player-specialist`의 구체 클래스에 묶인다 |
+
+이미 잘된 경계도 있다 — 그대로 살린다.
+- `Net/`: 역할별 인터페이스(`INetSession`·`INetClock`·`INetMessenger`·`INetState`)와 템플릿 메서드 부모(`NetBackendBase`), 형식 있는 메시지 처리기(`MessageHandler<T>`).
+- 탈출 모드 안의 작은 경계 인터페이스: `IChestRoom`(`Loot/IdleItemReturner.cs:15`), `ILootReach`(`Loot/ChestLoot.cs:24`), `IDropContext`·`IDropSite`(`ItemDropper.cs:15`). **방장 규칙을 좁은 인터페이스로 빌려주는 방식이 이미 쓰이고 있다** — 3장 설계는 이 방식을 넓히는 것이다.
+- `IMonsterModifier`(괴물 강화 목록), `IInteractable`(상호작용), `ToolSO`의 캡슐화(필드 `private`, 읽기 속성만).
+
+---
+
+## 3. 담당자 수 결정
+
+### 3.1 기준
+
+| 기준 | 내용 | 측정 |
+|---|---|---|
+| C1 크기 | 한 담당자가 맡은 코드를 한 번에 이해할 수 있는가 | 자주 바뀌는 코드 기준 약 1만~1만 5천 줄 이하 |
+| C2 응집 | 맡은 코드끼리 서로 부르는가 | 자기 영역 참조 비율(2.2) |
+| C3 요청 대응 | 사용자 요청 하나를 담당자 1~2명이 끝내는가 | 변경 기록(2.3), 요청 단위(물풍선·마차·맵·소리) |
+| C4 동시 작업 | 두 담당자가 같은 파일을 동시에 고칠 일이 적은가 | 공유 "뜨거운 파일" 수(B1~B4) |
+| C5 전문성 | 리뷰에 필요한 지식이 다른가 | 네트워크·판정·물리·맵 도구·UI/소리 |
+
+### 3.2 후보 비교
+
+| 안 | 구성 | C1 | C2·C3 | C4 | C5 | 판단 |
+|---|---|---|---|---|---|---|
+| A. 5명 | net · escape(전부) · monster · player+ui · map | ❌ escape 2.6만 줄 | △ | ✅ | ❌ UI·조작 섞임 | 큰 담당자가 병목 |
+| **B. 8명(현재)** | net · escape-core · escape-items · monster · player · ui-audio · map + verifier | ✅ 모두 1.5만 줄 이하(맵 빌더 제외) | ✅ 요청 대부분 1~2명 | ⚠️ `EscapeAuthority` 공유 → **1~2단계로 해소** | ✅ | **채택** |
+| C. 11명 | B + escape-items를 도구/탈것/AI로 3분할 + giant 분리 | ✅ | ❌ 도구·탈것·AI가 같은 판정·같은 `ToolUser`를 공유 | ❌ 공유 파일이 담당자 수만큼 늘어남 | △ | 구조 정리 전에는 손해 |
+
+### 3.3 결론
+
+- **지금은 8명(B안).** 구현 7 + 검증 1. 정확한 파일 배정은 `.claude/agents/OWNERS`.
+- **조건부 +1**: Blender MCP를 다시 켜면 `blender-artist`(3D 모델·리깅·애니메이션, `ArtSource/`·`transfer/`·FBX) 추가 → 9명.
+- **다시 잴 때**: 1~2단계가 끝나면 2.2·2.3을 다시 재서, `escape-items` 자기 참조 비율이 50%를 넘고 `escape-core ↔ escape-items` 함께 바뀜이 절반 아래로 내려가면 B안 유지가 맞다는 뜻이다. 아이템 처리기가 많아져 `escape-items`가 1만 5천 줄을 넘으면 그때 C안(도구/탈것·AI 분리)을 검토한다.
+
+---
+
+## 4. 경계를 코드로 지키는 객체지향 설계
+
+### 4.0 4특성을 어떻게 쓰나
+
+| 특성 | 이 계획에서 하는 일 |
+|---|---|
+| 추상화 | 담당자 경계마다 **좁은 인터페이스**를 둔다: `IEscapeRequestHandler`(요청 하나), `IEscapeHost`(처리기가 빌려 쓰는 방장 기능), `IToolBehavior`(도구 하나), `IEscapeStateView`(읽기 전용 상태), `IEscapeSession`(탈출 모드 조회) |
+| 캡슐화 | 사람별 표(쿨타임·연타 간격)를 **그 처리기 안에** 숨긴다. 상태 쓰기는 `EscapeStateWriter` 한 창구로만. 처리기는 `EscapeAuthority`의 `private` 도우미 전체가 아니라 `IEscapeHost`에 연 것만 본다 |
+| 상속 | **템플릿 메서드 부모**로 공통 흐름을 고정한다: `EscapeRequestHandler`(자격 → 검증 → 적용), `ToolBehavior`(기본 동작). 상속은 1단만, 나머지는 `sealed` |
+| 다형성 | `switch (r.Op)`·`switch (Tool.Kind)`를 **등록 표(사전) + 가상 호출**로 바꾼다. 담당자는 자기 처리기·전략 클래스만 더한다 |
+
+### 4.1 [1단계] 요청별 처리기 — `EscapeAuthority` 쪼개기 (B1)
+
+**목표**: `EscapeAuthority`는 "요청을 받아 맞는 처리기에 넘기고 바뀌면 `Commit`"하는 얇은 라우터 + 판 흐름 공용 기능만 남는다. 요청 31종을 담당자별 파일로 나눈다.
+
+| 담당 | 처리기(현재 `EscapeAuthority` 메서드) |
+|---|---|
+| `escape-core` (12종) | `OpenChest` · `RocketInsert` · `RocketBoard` · `Exit` · `RepairBegin` · `RepairStop` · `RepairFinish` · `DismantleBegin` · `Dismantle` · `RainbowOpen` · `RainbowBreak` · `RainbowHit` |
+| `escape-items` (19종) | `PickUp` · `Drop` · `DropAll` · `ToolUse` · `Throw` · `HatFly` · `HatEscape` · `PlaceBomb` · `RemoveBomb` · `CageMash` · `DecoyCatch` · `CarriageBoard` · `CannonBoard` · `SkyCannonBoard` · `MonsterWarp` · `GlideOpen` · `GlideClose` · `FellFromSky` · `SearchBomb`(옛 요청 — 받지 않음) |
+
+**새 파일과 주인**
+
+| 파일 | 주인 | 내용 |
+|---|---|---|
+| `Escape/Requests/IEscapeRequestHandler.cs` | `escape-core` | 계약 + 템플릿 부모 + `IPlayerScoped` |
+| `Escape/Requests/IEscapeHost.cs` | `escape-core` | 처리기가 빌려 쓰는 방장 기능 |
+| `Escape/Requests/Core/*.cs` + `EscapeCoreHandlers.cs`(설치) | `escape-core` | 판 흐름 처리기 12개 |
+| `Escape/Requests/Items/*.cs` + `EscapeItemHandlers.cs`(설치) | `escape-items` | 아이템 처리기 19개 |
+
+**계약과 템플릿 부모**(추상화·상속)
+
+```csharp
+using UnityEngine;
+
+// 요청 한 종류를 맡는 처리기(방장에서만 돈다). EscapeAuthority는 Op로 고르기만 한다.
+public interface IEscapeRequestHandler
+{
+    EscapeOp Op { get; }
+    bool NeedsTrustedPosition { get; }      // 방금 불가능한 이동을 한 사람의 요청을 막을지(지금 NeedsTrustedPosition 표)
+    bool Handle(in EscapeRequest request);  // true = 상태가 바뀌었다(라우터가 Commit)
+}
+
+// 사람별 값(쿨타임·연타 간격 등)을 가진 처리기. 나간 사람·방장 교체 때 비운다.
+public interface IPlayerScoped
+{
+    void Forget(int actor);
+    void ForgetAll();
+}
+
+// 공통 흐름은 부모가 고정한다: 자격 확인 → 검증 → 적용. 하위는 검증·적용만 쓴다(템플릿 메서드).
+public abstract class EscapeRequestHandler : IEscapeRequestHandler
+{
+    protected EscapeRequestHandler(IEscapeHost host) { Host = host; }
+
+    protected IEscapeHost Host { get; }
+    protected EscapeStateWriter State => Host.Writer;
+
+    public abstract EscapeOp Op { get; }
+    public virtual bool NeedsTrustedPosition => true;
+    protected virtual bool RequiresActiveEscaper => true; // 괴물 전용 요청은 false로 바꾼다
+
+    public bool Handle(in EscapeRequest r)
+    {
+        if (RequiresActiveEscaper && !Host.IsActiveEscaper(r.Sender)) return false;
+        return Validate(r) && Apply(r);
+    }
+
+    protected virtual bool Validate(in EscapeRequest r) => true;
+    protected abstract bool Apply(in EscapeRequest r);
+}
+```
+
+**처리기가 빌려 쓰는 방장 기능**(캡슐화) — 지금 `EscapeAuthority`의 `private` 도우미 가운데 처리기에 필요한 것만 연다. `IDropContext`·`IChestRoom`과 같은 방식이다.
+
+```csharp
+using UnityEngine;
+
+public interface IEscapeHost
+{
+    IEscapeStateView View { get; }          // 읽기(4.3)
+    EscapeStateWriter Writer { get; }       // 쓰기(4.3) — 처리기 밖으로 내보내지 않는다
+    EscapeCatalogSO Catalog { get; }
+    IEscapeWorld World { get; }             // 씬 정보: BuildingTransform·ChestPosition·SafeGroundPoint(EscapeManager가 구현)
+
+    bool IsActiveEscaper(int actor);                        // 지금 EscapeAuthority.IsActiveEscaper(:2173)
+    bool IsNear(int actor, Vector3 target, float reach);    // :2280
+    bool TryLastPosition(int actor, out Vector3 at);        // 방장이 받은 마지막 위치
+    int HeldTool(int actor, ToolKind kind);                 // :2069
+    void UseUpTool(int item);                               // :2081
+    void Give(int actor, int item, Vector3 fallbackGround); // :2181
+    void NoticeTo(int actor, EscapeNoticeKind kind, string text); // :2306
+}
+```
+
+**아이템 처리기 예** — 지금 `EscapeAuthority.CageMash`(`:1481`)와 `mashAt` 표를 그대로 옮긴 모양이다. 연타 간격 표가 처리기 안에 숨는다.
+
+```csharp
+using System.Collections.Generic;
+using UnityEngine;
+
+// 사이렌 철창 안에서 점프 연타(§68 GP5). 주인: escape-items
+public sealed class CageMashHandler : EscapeRequestHandler, IPlayerScoped
+{
+    private readonly Dictionary<int, float> mashAt = new Dictionary<int, float>();
+
+    public CageMashHandler(IEscapeHost host) : base(host) { }
+
+    public override EscapeOp Op => EscapeOp.CageMash;
+
+    protected override bool Validate(in EscapeRequest r) =>
+        !RoomState.IsMonster(r.Sender) && Host.View.BombIndex(r.A) >= 0;
+
+    protected override bool Apply(in EscapeRequest r)
+    {
+        int i = Host.View.BombIndex(r.A);
+        EscapeState.Bomb bomb = Host.View.Bombs[i];
+        if (!bomb.Caged || !Host.TryLastPosition(r.Sender, out Vector3 at)) return false;
+        if (!SirenCage.Ring(Host.World.BuildingTransform(bomb.Building), out Vector3 c, out float radius)
+            || !SirenCage.Inside(at, c, radius + 1f)) return false;
+        if (mashAt.TryGetValue(r.Sender, out float last) && Time.time - last < SirenCage.MashMinInterval) return false;
+        mashAt[r.Sender] = Time.time;
+
+        bomb.Mash++;
+        bool broken = SirenCage.ShouldRelease(bomb.Mash, bomb.CagedAt, Net.Clock.Time);
+        if (broken) { bomb.Spent = true; bomb.SpentAt = Net.Clock.Time; }
+        State.SetBomb(i, bomb);
+        return broken || bomb.Mash % 3 == 0; // 게이지는 3번마다 보낸다(지금과 같음)
+    }
+
+    public void Forget(int actor) => mashAt.Remove(actor);
+    public void ForgetAll() => mashAt.Clear();
+}
+```
+
+**라우터**(다형성) — `EscapeAuthority.Handle`(`:747`)의 33줄 `switch`가 사전 조회 한 번이 된다. 의심 이동 검사·`ActionsAllowed`는 지금처럼 라우터가 한다.
+
+```csharp
+using System.Collections.Generic;
+
+// 지금 선언은 `public sealed class EscapeAuthority : IChestRoom`(:12) — partial로 나눠 라우터 부분을 따로 둔다
+public sealed partial class EscapeAuthority : IChestRoom, IEscapeHost
+{
+    private readonly Dictionary<EscapeOp, IEscapeRequestHandler> handlers = new Dictionary<EscapeOp, IEscapeRequestHandler>();
+    private readonly List<IPlayerScoped> playerScoped = new List<IPlayerScoped>();
+
+    public void Register(IEscapeRequestHandler handler)
+    {
+        if (handlers.ContainsKey(handler.Op))
+            throw new System.InvalidOperationException("[EscapeAuthority] Duplicate handler for " + handler.Op);
+        handlers.Add(handler.Op, handler);
+        if (handler is IPlayerScoped scoped) playerScoped.Add(scoped);
+    }
+
+    public void Handle(EscapeRequest r)
+    {
+        if (State == null || !EscapeManager.ActionsAllowed) return;
+        if (!handlers.TryGetValue(r.Op, out IEscapeRequestHandler h)) return;
+        if (IsSuspect(r.Sender) && h.NeedsTrustedPosition) return;
+        if (h.Handle(r)) Commit();
+    }
+
+    // 나간 사람·방장 교체: 처리기마다 자기 표를 비운다(지금 ClearPersonal :2145, Adopt :290)
+    private void ForgetPlayer(int actor) { for (int i = 0; i < playerScoped.Count; i++) playerScoped[i].Forget(actor); }
+    private void ForgetEveryone() { for (int i = 0; i < playerScoped.Count; i++) playerScoped[i].ForgetAll(); }
+}
+```
+
+**설치는 담당자별 파일 하나씩** — 새 요청을 더할 때 상대 담당자 파일을 고치지 않는다.
+
+```csharp
+// 주인: escape-items. 아이템 요청을 더하면 여기 한 줄을 더한다.
+public static class EscapeItemHandlers
+{
+    public static void Install(EscapeAuthority authority, IEscapeHost host)
+    {
+        authority.Register(new CageMashHandler(host));
+        authority.Register(new GlideOpenHandler(host));
+        authority.Register(new ThrowHandler(host));
+        authority.Register(new ToolUseHandler(host, ToolBehaviors.Default));
+        // ...19종
+    }
+}
+```
+
+- **네트워크 형식은 바뀌지 않는다.** `EscapeOp` 번호·`EscapeRequest` 페이로드·`EscapeState` 직렬화(`FormatVersion` 15) 그대로다 → 옛 빌드와 섞여도 같다.
+- **늦게 들어온 사람**: 처리기는 상태를 갖지 않는다(상태는 `EscapeState`) → 지금과 같이 공유 상태 스냅숏으로 받는다.
+- **방장 교체**: 새 방장은 `Adopt`에서 `ForgetEveryone()` — 지금 새 방장이 빈 표로 시작하는 것과 같다(쿨타임은 지금처럼 보낸 사람 시각 `Stamp` 기준 판정 유지).
+
+### 4.2 [2단계] 도구 동작을 도구별 전략으로 (B2)
+
+**목표**: 16개 파일에 흩어진 `ToolKind` 분기 약 100곳을 도구별 클래스 하나로 모은다. 도구 하나 = 데이터(`ToolSO`, 이미 캡슐화됨) + 동작(`IToolBehavior`). 주인: `escape-items`.
+
+```csharp
+using UnityEngine;
+
+// 한 번 쓴 도구가 맞힌 결과(지금 ToolHitReceiver.Apply의 인자 묶음 :90)
+public readonly struct ToolHit
+{
+    public readonly ItemSO Item;
+    public readonly int[] Targets;
+    public readonly Vector3 Point;
+    public readonly int Color;
+    public readonly double HitAt;
+    public readonly bool Knock;
+
+    public ToolHit(ItemSO item, int[] targets, Vector3 point, int color, double hitAt, bool knock)
+    {
+        Item = item; Targets = targets; Point = point; Color = color; HitAt = hitAt; Knock = knock;
+    }
+}
+
+// 도구 한 종류의 동작. 수치는 ToolSO, 동작은 여기.
+public interface IToolBehavior
+{
+    ToolKind Kind { get; }
+    bool IsThrown { get; }   // 지금 ToolSO.IsThrown(:50)의 종류 비교를 대신한다
+    bool HitsArea { get; }   // ToolSO.HitsArea(:51)
+
+    // 방장: 쓰기 요청을 받아 맞은 대상을 정한다(지금 EscapeAuthority.ToolUse의 switch :1799)
+    bool TryUse(IEscapeHost host, in EscapeRequest request, ToolSO tool, out int[] targets);
+
+    // 모든 화면: 효과·소리·맞은 사람 반응(지금 ToolHitReceiver.Apply의 switch 2개 :92, :128)
+    void PlayHit(in ToolHit hit);
+}
+
+// 대부분의 도구가 같은 기본 동작을 쓴다(상속 1단). 다른 도구만 필요한 것을 재정의한다.
+public abstract class ToolBehavior : IToolBehavior
+{
+    public abstract ToolKind Kind { get; }
+    public virtual bool IsThrown => false;
+    public virtual bool HitsArea => false;
+
+    public virtual bool TryUse(IEscapeHost host, in EscapeRequest r, ToolSO tool, out int[] targets)
+    {
+        targets = ToolTargets.Valid(host, r.Sender, tool, r.Pos, r.Targets); // 지금 ValidTargets(:1984)
+        return true;
+    }
+
+    public virtual void PlayHit(in ToolHit hit) => ToolFx.Play(Kind, hit.Point, hit.Item.Tint);
+}
+
+public sealed class StunGunBehavior : ToolBehavior
+{
+    public override ToolKind Kind => ToolKind.StunGun;
+
+    public override void PlayHit(in ToolHit hit)
+    {
+        if (hit.Targets.Length > 0) GameAudio.PlayAt(SoundId.StunHit, hit.Point);
+        ToolHitTargets.Shock(hit, knockdownCookies: true); // 쿠키·스파이 쓰러짐, 술래는 전기만(§99.8)
+    }
+}
+
+public sealed class WaterBalloonBehavior : ToolBehavior
+{
+    public override ToolKind Kind => ToolKind.WaterBalloon;
+    public override bool IsThrown => true;
+    public override bool HitsArea => true;
+    public override bool TryUse(IEscapeHost host, in EscapeRequest r, ToolSO tool, out int[] targets)
+    {
+        targets = null;
+        return false; // 던지는 도구는 Throw 요청으로만(지금 :1797과 같음)
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// 종류 → 동작 표(다형성). 새 도구 = 클래스 하나 + 여기 한 줄.
+public sealed class ToolBehaviors
+{
+    public static readonly ToolBehaviors Default = new ToolBehaviors(
+        new HammerBehavior(), new StunGunBehavior(), new WaterBalloonBehavior(), new SkatesBehavior(),
+        new PumpkinBehavior(), new RecorderBehavior(), new FlashbangBehavior(), new SearchBombBehavior(),
+        new ColaCannonBehavior(), new BazookaBehavior(), new GumTrapBehavior(), new NoiseBombBehavior(),
+        new HeliHatBehavior(), new DismantleBehavior(), new ParagliderBehavior());
+
+    private readonly Dictionary<ToolKind, IToolBehavior> byKind = new Dictionary<ToolKind, IToolBehavior>();
+
+    public ToolBehaviors(params IToolBehavior[] behaviors)
+    {
+        foreach (IToolBehavior b in behaviors) byKind.Add(b.Kind, b);
+    }
+
+    public IToolBehavior For(ToolKind kind) => byKind[kind];
+}
+```
+
+- `ToolSO.IsThrown`·`HitsArea`는 `ToolBehaviors.Default.For(kind).IsThrown`으로 바꾼다(에셋 값은 그대로).
+- 시험: "모든 `ToolKind` 값에 동작이 하나씩 있다"를 EditMode 시험으로 지킨다(새 도구를 더하고 동작을 빠뜨리면 실패).
+
+### 4.3 [3단계] 상태 읽기 전용 보기 + 쓰기 창구 (B3)
+
+**목표**: 화면(Presenter·View)은 **읽기 전용 보기**만, 처리기는 **쓰기 창구**로만 상태를 바꾼다. 직렬화 형식은 그대로다.
+
+```csharp
+using System.Collections.Generic;
+
+// 화면 코드가 받는 것(추상화). 목록은 IReadOnlyList라 Add·Remove·칸 덮어쓰기가 컴파일되지 않는다.
+public interface IEscapeStateView
+{
+    IReadOnlyList<EscapeState.Item> Items { get; }
+    IReadOnlyList<EscapeState.Chest> Chests { get; }
+    IReadOnlyList<EscapeState.Building> Buildings { get; }
+    IReadOnlyList<EscapeState.Bomb> Bombs { get; }
+    IReadOnlyList<EscapeState.Decoy> Decoys { get; }
+    IReadOnlyList<EscapeState.Carriage> Carriages { get; }
+    IReadOnlyList<EscapeState.Cannon> Cannons { get; }
+    // ...나머지 목록과 지금의 조회 메서드(HeldItemAt :312, BombIndex :372, GlideIndex :248, FlightIndex :333)
+    int HeldItemAt(int actor, int slot);
+    int BombIndex(int id);
+}
+
+// 쓰기는 이 창구 하나(캡슐화). 방장 처리기만 IEscapeHost.Writer로 받는다.
+public sealed class EscapeStateWriter
+{
+    private readonly EscapeState state;
+
+    internal EscapeStateWriter(EscapeState state) { this.state = state; }
+
+    public void SetBomb(int index, EscapeState.Bomb bomb) => state.MutableBombs[index] = bomb;
+    public void AddGlide(int actor, double at) => state.MutableGlides.Add(new EscapeState.Glide { Actor = actor, At = at });
+    public void RemoveGlide(int index) => state.MutableGlides.RemoveAt(index);
+    // ...목록마다 필요한 쓰기만
+}
+```
+
+- `EscapeState`는 `IEscapeStateView`를 구현하고, 목록 필드를 `internal`(`MutableBombs` 등)로 숨긴다. `EscapeState`·`EscapeStateWriter`는 같은 어셈블리라 `internal`로 충분하다.
+- 옮기는 순서: ① `IEscapeStateView`를 더하고 화면 코드를 보기로 바꿈(동작 변화 없음) → ② 처리기가 `Writer`를 쓰게 함(1단계와 함께) → ③ 마지막에 목록을 `internal`로 닫음(컴파일러가 남은 직접 쓰기를 다 찾아 준다).
+
+### 4.4 [4단계] `EscapeManager` 정적 창구 줄이기 (B4)
+
+**목표**: 43개 파일이 부르는 `EscapeManager.Instance`·`ActionsAllowed`·`HasLeftMap` 등을 **인터페이스 하나**로 받아, 담당자들이 탈출 모드 조립자(구체 클래스)에 묶이지 않게 한다. 정적 속성은 당분간 어댑터로 남겨 한 번에 바꾸지 않는다.
+
+```csharp
+// 탈출 모드에서 다른 영역이 묻는 것(추상화). 구현은 EscapeManager.
+public interface IEscapeSession
+{
+    bool IsActive { get; }
+    bool ActionsAllowed { get; }
+    bool HasLeftMap(int actor);
+    bool HasEscaped(int actor);
+    bool IsRidingVehicle(int actor);
+    IEscapeStateView State { get; }
+}
+
+public static class EscapeSessions
+{
+    // 판이 없으면 아무것도 허락하지 않는 빈 세션(Null Object) — null 검사가 사라진다
+    private static readonly IEscapeSession none = new NoEscapeSession();
+    private static IEscapeSession current;
+
+    public static IEscapeSession Current => current ?? none;
+
+    internal static void Bind(IEscapeSession session) => current = session;   // EscapeManager.Awake
+    internal static void Unbind(IEscapeSession session) { if (current == session) current = null; }   // EscapeManager.OnDestroy
+
+    private sealed class NoEscapeSession : IEscapeSession
+    {
+        public bool IsActive => false;
+        public bool ActionsAllowed => false;
+        public bool HasLeftMap(int actor) => false;
+        public bool HasEscaped(int actor) => false;
+        public bool IsRidingVehicle(int actor) => false;
+        public IEscapeStateView State => null;
+    }
+}
+```
+
+- `monster`·`player`·`map`·`ui-audio` 쪽 파일부터 `EscapeSessions.Current`로 바꾼다. 탈출 모드 내부는 마지막에.
+
+### 4.5 [5단계] Photon 전용 게임 코드 분리 (B5, 12차 X-01) — `net-specialist`
+
+**목표**: 게임 어셈블리에서 PUN 참조를 지운다. 개발 빌드에서는 지금처럼 Photon으로 시험한다(한 PC 여러 창).
+
+| 새 어셈블리 | 조건 | 옮길 파일 |
+|---|---|---|
+| `TagOfChaos.Photon`(`Assets/02. Scripts/PhotonOnly/`) | `defineConstraints: NET_PHOTON`, 참조: `TagOfChaos.Scripts`·`TagOfChaos.Net`·PUN·Photon Voice | `RegionSelector`·`RegionMove`·`RoomPropertyGuard`·`PhotonVoiceService`·`OfflineModeBootstrap`·`StallWatch`·`NetJumpProbe`, `LobbyController`의 Photon 접속 부분 |
+
+```csharp
+// 게임 어셈블리에 남는 계약(추상화). Photon 어셈블리가 구현하고 스스로 등록한다(지금 NetBackendRegistry와 같은 방식).
+public interface IRegionService
+{
+    bool Available { get; }                 // Photon이 아니면 false — 로비가 지역 칸을 숨긴다
+    string Current { get; }
+    System.Collections.Generic.IReadOnlyList<string> Regions { get; }
+    void MoveTo(string region);
+}
+
+public static class RegionServices
+{
+    private static IRegionService current = new NoRegions();
+    public static IRegionService Current => current;
+    public static void Register(IRegionService service) => current = service ?? new NoRegions();
+
+    private sealed class NoRegions : IRegionService
+    {
+        public bool Available => false;
+        public string Current => null;
+        public System.Collections.Generic.IReadOnlyList<string> Regions => System.Array.Empty<string>();
+        public void MoveTo(string region) { }
+    }
+}
+```
+
+- 로비 화면(`ui-audio-specialist`)은 `RegionServices.Current`만 보고, Photon 타입을 만질 수 없게 된다(컴파일러가 막음).
+- `RoomPropertyGuard`의 `Net.Mode == NetModes.Photon`(12차 X-05)은 옮기면서 없어진다.
+- 확인: 출시 정의(`NET_STEAM`만)로 플레이어 스크립트 컴파일 → `Managed/`에 `PhotonUnityNetworking.dll`이 없는지.
+
+### 4.6 [6단계] 캐릭터 계약 넓히기 (B6) — `player-specialist` + `escape-items`
+
+```csharp
+// 판정 코드가 쿠키/괴물 구체 클래스로 내려가지 않게, 필요한 값만 계약에 올린다(추상화·다형성)
+public interface IGameCharacter : ICameraFollowTarget
+{
+    CharacterRole Role { get; }
+    NetEntity View { get; }
+    UnityEngine.GameObject gameObject { get; }
+    bool IsSpectatable { get; }
+    bool CanInteract { get; }
+
+    bool IsBroken { get; }                 // 새로: ToolUser.cs:374·388의 `is HideOrSeekPlayer other && other.IsBroken`
+    bool IsDodgeInvulnerable { get; }      // 새로: 회피 무적(지금 HideOrSeekPlayer만)
+}
+```
+
+- 괴물(`MonsterController`)은 `IsBroken => false`, `IsDodgeInvulnerable => false`를 구현한다.
+- `EscapeAuthority.cs:312·322·324`의 다운캐스트는 1단계에서 처리기로 옮길 때 함께 계약 호출로 바꾼다.
+
+### 4.7 [상시] 경계 지킴 장치 — 새 세션·GitHub에서도 자동
+
+| 장치 | 내용 | 주인 |
+|---|---|---|
+| `pr_checks.py`에 `owners` 검사 | PR마다 `tools/owners.py --report`를 돌려 **주인 없는 C# 파일이 생기면 실패**(새 폴더를 만들면 `OWNERS`에 규칙을 더하게 함) | 메인 세션 |
+| 공유 파일 경고 | `EscapeAuthority`·`EscapeState`·`EscapeNet`·`EscapeManager`가 `escape-core`가 아닌 작업에서 바뀌면 PR에 경고(3단계 뒤에는 처리기 파일이라 거의 없어짐) | 메인 세션 |
+| EditMode 지킴 시험 | ① 모든 `EscapeOp`에 처리기가 정확히 하나 ② 모든 `ToolKind`에 동작이 하나 ③ 아이템 처리기는 `Escape/Requests/Items/`, 판 흐름 처리기는 `Escape/Requests/Core/`에만 | `escape-core`·`escape-items` |
+
+`owners` 검사 모양(`tools/pr_checks.py`에 더함):
+
+```python
+def check_owners():
+    """Every C# file under 02. Scripts and Editor has an owner in .claude/agents/OWNERS."""
+    out = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "owners.py"), "--report"],
+                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    return [line[len("UNOWNED "):] + ": no owner in .claude/agents/OWNERS"
+            for line in out.stdout.splitlines() if line.startswith("UNOWNED ")]
+```
+
+EditMode 지킴 시험 모양(`Assets/Editor/Tests/AgentBoundaryTests.cs`):
+
+```csharp
+using System;
+using System.Linq;
+using NUnit.Framework;
+
+public class AgentBoundaryTests
+{
+    [Test]
+    public void EveryEscapeOp_HasExactlyOneHandler()
+    {
+        var authority = EscapeAuthorityTestFactory.Create();   // 씬 없이 처리기만 설치
+        foreach (EscapeOp op in Enum.GetValues(typeof(EscapeOp)))
+            Assert.IsTrue(authority.HasHandler(op), op + " has no handler");
+    }
+
+    [Test]
+    public void EveryToolKind_HasBehavior()
+    {
+        foreach (ToolKind kind in Enum.GetValues(typeof(ToolKind)))
+            Assert.DoesNotThrow(() => ToolBehaviors.Default.For(kind), kind + " has no IToolBehavior");
+    }
+
+    [Test]
+    public void ItemHandlers_LiveInItemsFolder()
+    {
+        Type[] itemOps = typeof(EscapeItemHandlers).Assembly.GetTypes()
+            .Where(t => typeof(IEscapeRequestHandler).IsAssignableFrom(t) && !t.IsAbstract && t.Namespace == null)
+            .ToArray();
+        Assert.Greater(itemOps.Length, 0);
+        // 실제 경로 대조는 AssetDatabase.FindAssets("t:MonoScript")로 스크립트 경로를 읽어 OWNERS와 맞춘다
+    }
+}
+```
+
+---
+
+## 5. 단계별 작업
+
+순서는 "뜨거운 파일(B1)을 먼저 식혀서 동시 작업을 늘린다"이다. 단계마다 `02_GitWorkflow.md` 흐름(구현 → 푸시 → PC 받아오기 + Unity 검증 → PR → 새 리뷰어 리뷰 → 메일)을 따른다.
+
+| 단계 | 내용 | 구현 담당 | 리뷰 담당(새 인스턴스) | 동시 작업 | 완료 조건 |
+|---|---|---|---|---|---|
+| 0 ✅ | 담당자 8명 정의·`OWNERS`·`owners.py`·규칙(`03_Agents.md`)·`@claude review` | 메인 세션 | — | — | 끝남(`ac4eaf3b`) |
+| 1a | 처리기 계약(`IEscapeRequestHandler`·`EscapeRequestHandler`·`IPlayerScoped`·`IEscapeHost`)과 라우터. 아직 처리기는 `switch`를 감싼 임시 처리기 1개 | `escape-core` | `escape-items`, `net` | 혼자 | 컴파일 0 · EditMode 전체 · 동작 변화 없음 |
+| 1b | 판 흐름 처리기 12개 옮김 | `escape-core` | `escape-items` | 1c와 **동시**(각자 worktree) | 해당 `switch` 갈래 삭제 · `EscapeTests`·`RuleTests` |
+| 1c | 아이템 처리기 19개 옮김(사람별 표 이동) | `escape-items` | `escape-core`, `monster`(바주카·순간이동·AI 잡기) | 1b와 동시 | `DecoyAiTests`·`Request1112ThrowTests`·`Request1108*Tests` · 지킴 시험 ① |
+| 2 | 도구 전략(`IToolBehavior` 15종) — `ToolUser`·`ToolHitReceiver`·`ProjectileSystem`·`ToolSO` 분기 제거 | `escape-items` | `escape-core`, `ui-audio`(소리·효과) | 3·5와 동시 가능 | `ToolKind` 분기 0곳(`ToolBehaviors` 밖) · 지킴 시험 ② · Play Mode 도구 12종 |
+| 3 | `IEscapeStateView`·`EscapeStateWriter`, 목록 `internal` | `escape-core` | `escape-items` | 2와 동시(파일 겹침 없음 — 2는 Tool 파일, 3은 State·Presenter) | 직접 쓰기 0곳 · 화면 코드는 보기만 |
+| 4 | `IEscapeSession` — 다른 영역 43개 파일 | 영역별 담당(`monster`·`player`·`map`·`ui-audio`) **한 번에 한 영역씩** 또는 각자 worktree | `escape-core` | 담당자별 동시 | `EscapeManager.Instance` 외부 사용 0곳(어댑터만) |
+| 5 | Photon 전용 어셈블리 | `net-specialist` | `ui-audio`(로비 화면) | 2·3과 동시 | 출시 정의 컴파일에 PUN 없음 · 개발 빌드 Photon 시험 그대로 |
+| 6 | 캐릭터 계약 넓히기 | `player-specialist` 뒤 `escape-items` | `monster` | 순서대로 | 다운캐스트 0곳 |
+| 7 | 다시 재기(2.1~2.3) | 메인 세션 | — | — | 3.3 기준으로 담당자 수 재판단 |
+
+**네트워크 규칙 7번(늦게 들어온 사람·방장 교체)**: 1~4단계는 요청·상태·전송 형식을 바꾸지 않는다. 방장 교체 때 처리기 표는 `Adopt`에서 비우고(지금과 같음), 늦게 들어온 사람은 지금처럼 공유 상태 스냅숏으로 받는다. 5단계는 Photon 개발 빌드에서만 쓰는 코드라 Steam 경로에 영향이 없다.
+
+---
+
+## 6. 시험 계획
+
+| 단계 | EditMode | Play Mode(사용자 PC Unity) | 멀티 |
+|---|---|---|---|
+| 1 | 전체 862개 + 지킴 시험 ①·③ | 맵 하나에서 요청 31종을 한 번씩(상자·수리·로켓·탈출·도구·던지기·마차·대포·함정·AI 잡기) | 두 창(Photon): 방장 나가기 → 새 방장이 요청을 계속 판정 |
+| 2 | 지킴 시험 ② + `Request1115/1116`(들기·조준) | 도구 15종 사용·맞기·효과·소리 | — |
+| 3 | 전체 | 판 한 판(화면이 상태와 같은지) | — |
+| 4 | 전체 | 괴물·쿠키 한 판 | — |
+| 5 | `NetLayerTests`(허용 목록 줄어듦) | 개발 빌드 Photon 로비·지역 이동 | 출시 정의 빌드 컴파일 |
+| 6 | 전체 | 도구로 쓰러진 쿠키·괴물 판정 | — |
+
+검증은 언제나 `tools/verify.py --sync-branch <브랜치> --expect-sha <커밋>`(PC 받아오기 + 컴파일 + Console + 시험)로 하고, 결과 표를 PR 본문에 붙인다.
+
+---
+
+## 7. 위험과 대응
+
+| 위험 | 대응 |
+|---|---|
+| 1단계에서 요청 판정 순서·조건이 미묘하게 바뀜(의심 이동·`ActionsAllowed`·준비 시간) | 라우터가 지금 `Handle`의 앞부분을 그대로 유지. 처리기 하나씩 옮기며 그 요청의 기존 시험을 돌린다. 1a는 동작 변화 0을 먼저 확인 |
+| 사람별 표를 처리기로 나누며 방장 교체·나간 사람 정리를 빠뜨림 | `IPlayerScoped`를 구현하지 않은 처리기가 `Dictionary<int, …>` 필드를 가지면 실패하는 지킴 시험 |
+| 1b·1c 동시 작업 충돌 | 둘 다 `EscapeAuthority`에서 **자기 갈래만 지운다**. 메인 세션이 합칠 때 `switch` 블록만 충돌 — 1a에서 `switch`를 갈래별 한 줄 메서드 호출로 먼저 펴 두어 충돌 범위를 줄인다 |
+| `EscapeState` 목록을 `internal`로 닫을 때 에디터 도구·시험이 깨짐 | 에디터·시험 어셈블리에 `InternalsVisibleTo`를 주거나 `EscapeStateWriter`를 쓰게 바꿈. 3단계 마지막에 한다 |
+| 변경 기록 표본이 작음(63커밋) | 7단계에서 다시 잰다. 그때까지 늘어난 커밋으로 판단을 갱신 |
+| Unity 검증은 PC 하나 — 동시 작업이 늘어도 검증은 줄 선다 | `unity-verifier`는 합친 뒤 한 번. 담당자 시험 모드는 자기 영역 시험만(수 초~수십 초) |
+| 담당자 정의는 세션 시작 때만 읽힘 | 8장 — 정의를 바꾸면 새 세션에서 적용. 진행 중 세션은 일반 하위 에이전트에 정의 파일 내용을 넘겨 대체 |
+
+---
+
+## 8. 새 세션에 적용하는 방법
+
+| 무엇 | 어디 | 새 세션에서 |
+|---|---|---|
+| 담당자 8명 정의 | `.claude/agents/*.md` | 세션 시작 때 자동으로 읽힌다(이름으로 부를 수 있음) |
+| 파일 배정 | `.claude/agents/OWNERS` + `tools/owners.py` | 메인 세션·담당자·`@claude review`가 같은 표로 담당자를 고른다 |
+| 배분·리뷰 규칙 | `.claude/rules/03_Agents.md`(이 문서를 가리킴) | 자동으로 읽힌다 |
+| 작업 절차 | `.claude/rules/02_GitWorkflow.md` | 자동으로 읽힌다 |
+| 이 계획 | `Plan.md/AgentPlan.md`, `Plan.md/README.md` 현재 문서 표 | 규칙이 가리키므로 구조 정리 작업 때 읽는다 |
+| 한국어 리뷰 훅 | `.claude/settings.json`, `.claude/hooks/korean-review.mjs` | 자동 |
+
+- **브랜치**: 새 세션이 시작하는 브랜치의 파일을 읽는다. `main`에도 같은 내용이 있어야 어느 브랜치에서 열어도 같다 → `feature/gameplay-overhaul`을 `main`에 병합한다(사용자).
+- 정의를 바꾸면 그 세션 안에서는 바로 적용되지 않는다. 새 세션부터 적용된다.
+
+---
+
+## 9. 승인받을 것
+
+1. 담당자 수: **상시 8명(구현 7 + 검증 1)**, Blender MCP를 다시 쓰면 9명 — 이대로 확정할까요?
+2. 구조 정리 순서: **1단계(요청별 처리기) → 2(도구 전략)·3(상태 보기)·5(Photon 분리) 동시 → 4(정적 창구) → 6(캐릭터 계약) → 7(다시 재기)** — 이 순서로 진행할까요?
+3. 4.7의 경계 지킴 장치(`pr_checks`의 `owners` 검사, 지킴 시험)를 1단계보다 먼저 넣을까요? 넣으면 이후 모든 PR에서 주인 없는 파일이 자동으로 걸립니다.
