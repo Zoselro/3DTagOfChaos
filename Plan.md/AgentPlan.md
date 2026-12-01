@@ -605,9 +605,10 @@ public class AgentBoundaryTests
 |---|---|---|---|---|---|
 | 0 ✅ | 담당자 8명 정의·`OWNERS`·`owners.py`·규칙(`03_Agents.md`)·`@claude review` | 메인 세션 | — | — | 끝남(`ac4eaf3b`) |
 | 0.5 ✅ | 경계 지킴 장치(4.7) 앞부분 — `pr_checks.py`의 `owners` 검사(주인 없는 C# 파일 = 실패, 공유 탈출 파일 변경 = 경고). EditMode 지킴 시험 ①②③은 1·2단계에서 처리기·전략과 함께 넣는다 | 메인 세션 | — | — | 끝남(2026-12-01, 승인: 담당 8명·순서·지킴 장치 먼저) |
-| 1a | 처리기 계약(`IEscapeRequestHandler`·`EscapeRequestHandler`·`IPlayerScoped`·`IEscapeHost`)과 라우터. 아직 처리기는 `switch`를 감싼 임시 처리기 1개 | `escape-core` | `escape-items`, `net` | 혼자 | 컴파일 0 · EditMode 전체 · 동작 변화 없음 |
-| 1b | 판 흐름 처리기 12개 옮김 | `escape-core` | `escape-items` | 1c와 **동시**(각자 worktree) | 해당 `switch` 갈래 삭제 · `EscapeTests`·`RuleTests` |
-| 1c | 아이템 처리기 19개 옮김(사람별 표 이동) | `escape-items` | `escape-core`, `monster`(바주카·순간이동·AI 잡기) | 1b와 동시 | `DecoyAiTests`·`Request1112ThrowTests`·`Request1108*Tests` · 지킴 시험 ① |
+| 1a ✅ | 처리기 계약(`IEscapeRequestHandler`·`EscapeRequestHandler`·`IPlayerScoped`·`IEscapeHost`)과 라우터. 아직 처리기는 `switch`를 감싼 임시 처리기 1개 | `escape-core` | `escape-items`, `net` | 혼자 | 끝남(2026-12-01, `2c032173` — 처리기 표 라우터 + 임시 처리기, 1b 준비 `d2bffdaf`) |
+| 1b ✅ | 판 흐름 처리기 12개 옮김 | `escape-core` | `escape-items` | 1c와 **동시**(각자 worktree) | 끝남(2026-12-01, `967b2e27` — `Escape/Requests/Core` 12종, 해당 임시 처리기 줄·메서드 삭제) |
+| 1c ✅ | 아이템 처리기 19개 옮김(사람별 표 이동) | `escape-items` | `escape-core`, `monster`(바주카·순간이동·AI 잡기) | 1b와 동시 | 끝남(2026-12-01, `27ce8c60` — `Escape/Requests/Items` 19종, 사람별 표는 처리기 안 `IPlayerScoped`) |
+| 1 정리 ✅ | (10.2 ③) `EscapeAuthority`의 임시 처리기 등록·옮겨 간 아이템 메서드·정적 도우미·사람별 표 삭제, `NoteApprovedUse`는 `ThrowHandler`로 넘김, 지킴 시험 ③ | `escape-core` | `escape-items` | 혼자 | 끝남(2026-12-01 — `EscapeAuthority` 2198 → 1570줄, `AgentBoundaryTests`에 처리기 폴더·임시 처리기 없음 시험. `LegacyRequestHandler.cs`는 `EscapeItemHandlerTests` 참조 한 줄을 `escape-items`가 지운 뒤 삭제) |
 | 2 | 도구 전략(`IToolBehavior` 15종) — `ToolUser`·`ToolHitReceiver`·`ProjectileSystem`·`ToolSO` 분기 제거 | `escape-items` | `escape-core`, `ui-audio`(소리·효과) | 3·5와 동시 가능 | `ToolKind` 분기 0곳(`ToolBehaviors` 밖) · 지킴 시험 ② · Play Mode 도구 12종 |
 | 3 | `IEscapeStateView`·`EscapeStateWriter`, 목록 `internal` | `escape-core` | `escape-items` | 2와 동시(파일 겹침 없음 — 2는 Tool 파일, 3은 State·Presenter) | 직접 쓰기 0곳 · 화면 코드는 보기만 |
 | 4 | `IEscapeSession` — 다른 영역 43개 파일 | 영역별 담당(`monster`·`player`·`map`·`ui-audio`) **한 번에 한 영역씩** 또는 각자 worktree | `escape-core` | 담당자별 동시 | `EscapeManager.Instance` 외부 사용 0곳(어댑터만) |
@@ -699,7 +700,7 @@ public class AgentBoundaryTests
 |---|---|---|---|---|
 | ① | **1b 준비**: 0a·0b 반영, `IEscapeHost`·`IEscapeWorld`에 1a 리뷰 후보 목록(떨어뜨리기·이륙 자리·이동 검사 제외·도구 쿨타임 공용·AI 갇힘·상자 쌓임·마녀 타이머·난수·레시피·함정 쿨타임·`NoticeTo`·사람 찾기·추락 판정·하늘 대포 탑승, World의 맵 질의들) 추가, `NeedsTrusted(EscapeOp)` 읽기 창구 + 끝내는 요청 6종 고정 시험, 설치기 자리(`EscapeCoreHandlers`·`EscapeItemHandlers`를 먼저 설치하고 **등록 안 된 요청만** 임시 처리기로) | `escape-core` | 혼자 | `escape-items`, `net` |
 | ② | **1b** 판 흐름 처리기 12종 / **1c** 아이템 처리기 19종(사람별 표를 처리기로 옮기고 `IPlayerScoped`) | `escape-core` / `escape-items` | **동시**, 각자 worktree. `escape-items`는 `EscapeAuthority`를 고치지 않는다 | 서로, + `monster`(1c: 바주카·순간이동·AI 잡기) |
-| ③ | **1 정리**: `EscapeAuthority`에서 임시 처리기 줄과 옮겨 간 메서드 삭제, 지킴 시험 ③ | `escape-core` | 혼자 | `escape-items` |
+| ③ ✅ | **1 정리**: `EscapeAuthority`에서 임시 처리기 줄과 옮겨 간 메서드 삭제, 지킴 시험 ③ | `escape-core` | 혼자 | `escape-items` |
 | ④ | **2** 도구 전략 / **3** 상태 보기·쓰기 창구 / **5** Photon 전용 어셈블리 | `escape-items` / `escape-core`(+ 각 영역 처리기 변환은 주인이) / `net` | **동시**, 각자 worktree | `escape-core` / `escape-items` / `ui-audio` |
 | ⑤ | **4** `IEscapeSession`(탈출 모드 밖) | 영역 주인들(`monster`·`player`·`map`·`ui-audio`·`net`) | 각자 worktree, 동시 | `escape-core` |
 | ⑥ | **6** 캐릭터 계약 | `player-specialist` → `escape-items` | 순서대로 | `monster` |

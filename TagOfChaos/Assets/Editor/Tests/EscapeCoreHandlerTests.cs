@@ -57,7 +57,6 @@ public class EscapeCoreHandlerTests
             foreach (KeyValuePair<EscapeOp, (Type type, bool requiresActive, bool needsTrusted)> e in Expected)
             {
                 Assert.IsTrue(handlers.TryGetValue(e.Key, out IEscapeRequestHandler handler), "No handler for " + e.Key);
-                Assert.IsNotInstanceOf<LegacyRequestHandler>(handler, e.Key + " is still a legacy handler");
                 Assert.IsInstanceOf<EscapeRequestHandler>(handler, e.Key + " does not use the template parent");
                 Assert.AreEqual(e.Value.type, handler.GetType(), "Handler type mismatch for " + e.Key);
                 Assert.AreEqual(e.Key, handler.Op, "Op mismatch for " + e.Key);

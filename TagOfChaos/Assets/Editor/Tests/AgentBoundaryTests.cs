@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 // 담당자 경계 지킴 시험(AgentPlan.md 4.7). 요청별 처리기 표가 빠지거나 겹치지 않는지 본다.
@@ -36,7 +38,7 @@ public class AgentBoundaryTests
         try
         {
             Assert.Throws<InvalidOperationException>(() =>
-                authority.Register(new LegacyRequestHandler(EscapeOp.OpenChest, true, r => false)));
+                authority.Register(new DuplicateProbe(EscapeOp.OpenChest)));
         }
         finally
         {
@@ -63,5 +65,102 @@ public class AgentBoundaryTests
         {
             UnityEngine.Object.DestroyImmediate(catalog);
         }
+    }
+
+    // 지킴 시험 ③(AgentPlan.md 10.2 ③): 판 흐름 요청 12종의 처리기는 Requests/Core, 아이템 요청 19종은 Requests/Items에 있는 형식이다.
+    // 새 요청을 더하면 두 표 중 하나에 넣어야 한다(빠지면 AllOps_AreClassified가 잡는다).
+    private static readonly HashSet<EscapeOp> CoreOps = new HashSet<EscapeOp>
+    {
+        EscapeOp.OpenChest, EscapeOp.RocketInsert, EscapeOp.RocketBoard, EscapeOp.Exit, EscapeOp.RepairBegin, EscapeOp.RepairStop,
+        EscapeOp.RepairFinish, EscapeOp.DismantleBegin, EscapeOp.Dismantle, EscapeOp.RainbowOpen, EscapeOp.RainbowBreak, EscapeOp.RainbowHit,
+    };
+
+    private static readonly HashSet<EscapeOp> ItemOps = new HashSet<EscapeOp>
+    {
+        EscapeOp.PickUp, EscapeOp.Drop, EscapeOp.DropAll, EscapeOp.ToolUse, EscapeOp.Throw, EscapeOp.SearchBomb, EscapeOp.HatFly,
+        EscapeOp.HatEscape, EscapeOp.PlaceBomb, EscapeOp.RemoveBomb, EscapeOp.CageMash, EscapeOp.DecoyCatch, EscapeOp.MonsterWarp,
+        EscapeOp.CarriageBoard, EscapeOp.CannonBoard, EscapeOp.SkyCannonBoard, EscapeOp.GlideOpen, EscapeOp.GlideClose, EscapeOp.FellFromSky,
+    };
+
+    private const string CoreFolder = "/Escape/Requests/Core/";
+    private const string ItemsFolder = "/Escape/Requests/Items/";
+
+    private static Dictionary<EscapeOp, IEscapeRequestHandler> HandlersOf(EscapeAuthority authority)
+    {
+        FieldInfo field = typeof(EscapeAuthority).GetField("handlers", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.IsNotNull(field, "EscapeAuthority.handlers field not found");
+        var table = field.GetValue(authority) as Dictionary<EscapeOp, IEscapeRequestHandler>;
+        Assert.IsNotNull(table, "EscapeAuthority.handlers has an unexpected type");
+        return table;
+    }
+
+    // 그 형식을 담은 스크립트 경로(파일 이름 = 형식 이름). 없으면 null.
+    private static string ScriptPathOf(Type type)
+    {
+        foreach (string guid in AssetDatabase.FindAssets(type.Name + " t:MonoScript"))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var script = AssetDatabase.LoadAssetAtPath<MonoScript>(path);
+            if (script != null && script.GetClass() == type) return path;
+        }
+        return null;
+    }
+
+    [Test]
+    public void AllOps_AreClassified()
+    {
+        Assert.AreEqual(12, CoreOps.Count);
+        Assert.AreEqual(19, ItemOps.Count);
+        foreach (EscapeOp op in (EscapeOp[])Enum.GetValues(typeof(EscapeOp)))
+            Assert.IsTrue(CoreOps.Contains(op) ^ ItemOps.Contains(op), op + " must be in exactly one of CoreOps or ItemOps");
+    }
+
+    [Test]
+    public void HandlerScripts_LiveInTheirOwnersFolder()
+    {
+        EscapeAuthority authority = NewAuthority(out EscapeCatalogSO catalog);
+        try
+        {
+            foreach (KeyValuePair<EscapeOp, IEscapeRequestHandler> e in HandlersOf(authority))
+            {
+                string folder = CoreOps.Contains(e.Key) ? CoreFolder : ItemOps.Contains(e.Key) ? ItemsFolder : null;
+                Assert.IsNotNull(folder, e.Key + " is not classified");
+                string path = ScriptPathOf(e.Value.GetType());
+                Assert.IsNotNull(path, "No script file named " + e.Value.GetType().Name + ".cs for " + e.Key);
+                StringAssert.Contains(folder, path.Replace('\\', '/'), e.Key + " handler is in the wrong folder");
+            }
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(catalog);
+        }
+    }
+
+    // 1 정리 뒤 임시 처리기(LegacyRequestHandler)는 하나도 등록돼 있지 않다 — 모두 템플릿 부모(EscapeRequestHandler)를 쓴다.
+    [Test]
+    public void NoLegacyHandlerIsRegistered()
+    {
+        EscapeAuthority authority = NewAuthority(out EscapeCatalogSO catalog);
+        try
+        {
+            foreach (KeyValuePair<EscapeOp, IEscapeRequestHandler> e in HandlersOf(authority))
+            {
+                Assert.AreNotEqual("LegacyRequestHandler", e.Value.GetType().Name, e.Key + " is still a legacy handler");
+                Assert.IsInstanceOf<EscapeRequestHandler>(e.Value, e.Key + " does not use the template parent");
+            }
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(catalog);
+        }
+    }
+
+    // 같은 Op 두 번 등록 시험용 빈 처리기.
+    private sealed class DuplicateProbe : IEscapeRequestHandler
+    {
+        public DuplicateProbe(EscapeOp op) => Op = op;
+        public EscapeOp Op { get; }
+        public bool NeedsTrustedPosition => true;
+        public bool Handle(in EscapeRequest request) => false;
     }
 }

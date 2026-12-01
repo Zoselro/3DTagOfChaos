@@ -36,14 +36,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     private readonly System.Random rng = new System.Random();
     private readonly Dictionary<int, float> toolReadyAt = new Dictionary<int, float>();
     // private readonly GloveCombo gloveCombo = new GloveCombo();                  // 권투 글러브 연타(§68 GP3) — §90 G6 폐기 뒤에도 옛 요청 판정에 남겨 둔다
-    private readonly Dictionary<int, float> searchReadyAt = new Dictionary<int, float>(); // 수색 폭탄 쿨타임(§68 GP5)
-    private readonly Dictionary<int, float> bazookaReadyAt = new Dictionary<int, float>(); // §90 B3 바주카포 쿨타임
     // §108 C4: 던지기 쿨타임도 던진 사람 화면 시각(r.Stamp)끼리의 간격으로 잰다 — 방장이 처리한 시각(Time.time)으로 재면 앞 던지기가 늦게 처리됐을 때
     // 다음 던지기가 너무 빠른 것으로 보여 거절됐고(바주카 Cooldown 14번 연속), 던진 화면은 거절 때마다 쿨타임을 돌려받아 계속 쏘았다.
     // 기록이 없을 때(방장이 막 바뀜)만 예전 readyAt(Time.time)으로 본다.
-    private readonly GrabIntervalClock bazookaInterval = new GrabIntervalClock(), searchInterval = new GrabIntervalClock(), toolInterval = new GrabIntervalClock();
-    private readonly Dictionary<int, float> warpReadyAt = new Dictionary<int, float>();    // §90 T2 순간이동 쿨타임
-    private readonly Dictionary<int, float> mashAt = new Dictionary<int, float>();       // 사이렌 철창 연타 간격(§68 GP5)
+    private readonly GrabIntervalClock toolInterval = new GrabIntervalClock();
     private readonly Dictionary<int, Vector3> lastPositions = new Dictionary<int, Vector3>();
     private readonly Dictionary<int, int> repairSlots = new Dictionary<int, int>(); // 수리 중인 사람이 든 인벤토리 칸
     private readonly Dictionary<int, Vector3> takeoffPositions = new Dictionary<int, Vector3>(); // 모자 이륙 자리(탈출하면 그 자리에 아이템을 둔다, §26 A)
@@ -71,10 +67,9 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         dropper = new ItemDropper(() => State, new DropContext(this), pos => manager.SafeGroundPoint(pos, rng.Next()));
         BuildLoot();
         Dismantles = new DismantleTracker();
-        // 처리기 설치(AgentPlan.md 4.1·10.2 ①): 담당자별 설치기를 먼저, 그다음 아직 처리기가 없는 요청만 임시 처리기로 채운다.
+        // 처리기 설치(AgentPlan.md 4.1·10.2 ③): 판 흐름(Requests/Core)과 아이템(Requests/Items) 설치기가 EscapeOp마다 하나씩 등록한다.
         EscapeCoreHandlers.Install(this, this);
         EscapeItemHandlers.Install(this, this);
-        InstallLegacyHandlers();
     }
 
     // ---------------- §103.2 상자 보상 미리 배정 ----------------
@@ -383,39 +378,6 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         bool fell = RoomState.TryGetPlayerInt(player, NetKeys.DeathCause, out int cause) && cause == (int)DeathCause.Fall;
         bool glided = State != null && State.GlideIndex(actor) >= 0;
         return (fell || glided) && groundPos.TryGetValue(actor, out Vector3 g) ? g : fallback;
-    }
-
-    // §91 본인 화면이 "허공으로 떨어졌다"고 알렸다 — 방장의 위치 기록도 1층 바닥보다 12 m 넘게 아래면 부서짐(DeathCause.Fall).
-    private void FellFromSky(int actor)
-    {
-        if (!MapHasSkyFall || State == null || RoomState.IsMonster(actor) || !IsActiveEscaper(actor) || fallJudged.Contains(actor)) return;
-        if (State.GlideIndex(actor) >= 0) return;
-        if (!lastPositions.TryGetValue(actor, out Vector3 at) || at.y > SkyFallRules.FloorY - SkyFallRules.LethalDrop) return;
-        NetPlayer p = FindPlayer(actor);
-        if (p == null || RoomState.IsBroken(p)) return;
-        fallJudged.Add(actor);
-        AuthorityProps.SetPlayer(p.ActorNumber, new NetProps { { NetKeys.HitCount, 2 }, { NetKeys.DeathCause, (int)DeathCause.Fall } });
-        Debug.Log($"[EscapeAuthority] Actor {actor} fell into the void at y={at.y:F1} — broken (Fall).");
-    }
-
-    private bool GlideOpen(int actor, int invSlot)
-    {
-        if (!IsActiveEscaper(actor) || State.GlideIndex(actor) >= 0 || State.FlightIndex(actor) >= 0) return false;
-        int item = State.HeldItemAt(actor, invSlot);
-        ItemSO def = item >= 0 ? catalog.Find(State.Items[item].Id) : null;
-        if (def == null || !def.IsTool || def.Tool.Kind != ToolKind.Paraglider) return false;
-        UseUpTool(item);   // 1회용(펴면 없어진다)
-        State.Glides.Add(new EscapeState.Glide { Actor = actor, At = Net.Clock.Time });
-        return true;
-    }
-
-    private bool GlideClose(int actor)
-    {
-        int g = State.GlideIndex(actor);
-        if (g < 0) return false;
-        State.Glides.RemoveAt(g);
-        if (lastPositions.TryGetValue(actor, out Vector3 at)) { groundY[actor] = at.y; fallSampleY[actor] = at.y; }   // 내려선 높이부터 다시 잰다
-        return true;
     }
 
     private bool IsSuspect(int actor) => suspectUntil.TryGetValue(actor, out float until) && Time.realtimeSinceStartup < until;
@@ -748,7 +710,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     private readonly Dictionary<EscapeOp, IEscapeRequestHandler> handlers = new Dictionary<EscapeOp, IEscapeRequestHandler>();
     private readonly List<IPlayerScoped> playerScoped = new List<IPlayerScoped>(); // 1b·1c에서 사람별 표를 가진 처리기가 들어온다
 
-    // 설치는 생성자에서만 한다(EscapeCoreHandlers·EscapeItemHandlers.Install → InstallLegacyHandlers). 판 도중에 더하지 않는다.
+    // 설치는 생성자에서만 한다(EscapeCoreHandlers·EscapeItemHandlers.Install). 판 도중에 더하지 않는다.
     public void Register(IEscapeRequestHandler handler)
     {
         if (handler == null) throw new System.ArgumentNullException(nameof(handler));
@@ -763,42 +725,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     // 이 요청이 "방금 불가능한 이동을 한 사람"에게서 오면 막는지(Handle의 의심 이동 검사와 같은 값). 처리기가 없으면 true(예전 표의 default).
     public bool NeedsTrusted(EscapeOp op) => !handlers.TryGetValue(op, out IEscapeRequestHandler handler) || handler.NeedsTrustedPosition;
 
-    // 임시 처리기 전용: 설치기(1b·1c)가 이미 맡은 요청은 건너뛴다 — 진짜 처리기를 더하면 그 요청의 임시 처리기가 저절로 빠진다.
-    private void RegisterIfMissing(IEscapeRequestHandler handler)
-    {
-        if (!handlers.ContainsKey(handler.Op)) Register(handler);
-    }
-
     // 나간 사람의 사람별 표를 처리기마다 비운다(AgentPlan.md 10.1 0b — OnPlayerLeft에서만. 잡힘·방장 교체 때는 그대로 둔다).
     private void ForgetPlayer(int actor)
     {
         for (int i = 0; i < playerScoped.Count; i++) playerScoped[i].Forget(actor);
-    }
-
-    // 1a단계: 예전 switch의 갈래를 그대로 임시 처리기로 감싼다(동작 변화 없음). 1b·1c에서 진짜 처리기로 하나씩 바꾼다.
-    // 설치기가 먼저 돌므로 여기서는 아직 처리기가 없는 요청만 채운다(RegisterIfMissing).
-    // 끝내는 요청(떼기·떨어뜨리기·폭탄 치우기)은 이동이 의심스러워도 받는다(needsTrustedPosition = false) — 받지 않으면 수리가 끝나지 않는 등 화면과 방장이 어긋난다.
-    private void InstallLegacyHandlers()
-    {
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.PickUp, true, r => PickUp(r.Sender, r.A)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.Drop, false, r => Drop(r.Sender, r.A, r.Pos)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.DropAll, false, r => DropAll(r.Sender, r.Pos)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.ToolUse, true, r => ToolUse(r)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.HatFly, false, r => HatFly(r.Sender, r.A)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.HatEscape, true, r => HatEscape(r.Sender)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.PlaceBomb, true, r => PlaceBomb(r.Sender, r.Pos)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RemoveBomb, false, r => RemoveBomb(r.Sender, r.A)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.DecoyCatch, true, r => DecoyCatch(r.Sender, r.A, r.Pos, r.B)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.SearchBomb, true, r => false)); // 옛 즉시 수색 폭탄 — 이제 던진다(EscapeOp.Throw, §70.3)
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.Throw, true, r => Throw(r)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.CageMash, true, r => CageMash(r.Sender, r.A)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.CarriageBoard, true, r => CarriageBoard(r.Sender, r.A)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.CannonBoard, true, r => CannonBoard(r.Sender, r.A, r.B)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.SkyCannonBoard, true, r => SkyCannonBoard(r.Sender, r.A)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.MonsterWarp, true, r => MonsterWarp(r.Sender, r.A)));   // §90 T2
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.GlideOpen, true, r => GlideOpen(r.Sender, r.A)));       // §90 P5
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.GlideClose, true, r => GlideClose(r.Sender)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.FellFromSky, true, r => { FellFromSky(r.Sender); return false; })); // §91 허공으로 떨어짐(되돌리지 않고 부서짐)
     }
 
     public void Handle(EscapeRequest r)
@@ -837,10 +767,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     void IEscapeHost.ExemptMoveUntil(int actor, float realtimeUntil) => moveExemptUntil[actor] = realtimeUntil;
     bool IEscapeHost.IsMoveExempt(int actor) => moveExemptUntil.TryGetValue(actor, out float until) && Time.realtimeSinceStartup < until;
     bool IEscapeHost.ToolCoolingDown(int actor) => toolReadyAt.TryGetValue(actor, out float ready) && Time.time < ready;
-    bool IEscapeHost.ToolThrowTooSoon(in EscapeRequest request, float cooldown) => ThrowTooSoon(toolInterval, toolReadyAt, request, cooldown);
+    bool IEscapeHost.ToolThrowTooSoon(in EscapeRequest request, float cooldown) => ItemRequestRules.ThrowTooSoon(toolInterval, toolReadyAt, request, cooldown);
     void IEscapeHost.RecordToolThrow(in EscapeRequest request)
     {
-        if (request.Stamp != 0) toolInterval.Record(request.Sender, ThrowStamp(request));
+        if (request.Stamp != 0) toolInterval.Record(request.Sender, ItemRequestRules.ThrowStamp(request));
     }
     void IEscapeHost.StartToolCooldown(int actor, float seconds) => toolReadyAt[actor] = Time.time + seconds;
     bool IEscapeHost.TryDecoyJailedUntil(int decoyId, out double until) => decoyJailedUntil.TryGetValue(decoyId, out until);
@@ -932,18 +862,6 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         if (c == null) return 2f;
         var cap = c.gameObject.GetComponent<CapsuleCollider>();
         return cap != null ? cap.height * c.gameObject.transform.lossyScale.y : 2f;
-    }
-
-    // ---------------- §90 T2 술래 순간이동 ----------------
-
-    private bool MonsterWarp(int actor, int building)
-    {
-        float ready = warpReadyAt.TryGetValue(actor, out float r) ? r - CooldownSlack : 0f;
-        if (!MonsterWarpRules.Allows(State, actor, building, RoomState.IsMonster(actor), MonsterElevator.PhaseAllows(GamePhaseState.Current), Time.time, ready)) return false;
-        warpReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown, State);   // §99.5
-        State.Warps.Add(new EscapeState.Warp { Actor = actor, Building = (byte)building, At = Net.Clock.Time + MonsterWarpRules.Lead });
-        Debug.Log($"[EscapeAuthority] Monster {actor} warps to building {building}.");
-        return true;
     }
 
     // ---------------- §90 B3 바주카포 ----------------
@@ -1064,24 +982,6 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         if (ChestRules.AllOpened(State, SpyStillPlaying())) { ResetChests("all opened"); return true; }
         return false;
     }
-
-    private bool PickUp(int actor, int item)
-    {
-        if (!IsActiveEscaper(actor) || item < 0 || item >= State.Items.Count) return false;
-        EscapeState.Item it = State.Items[item];
-        if (it.Loc != ItemLocation.Ground || !IsNear(actor, it.Pos, PickUpReach) || State.FlightIndex(actor) >= 0) return false;
-        int stackChest = ChestUnder(it.Pos);
-        if (stackChest >= 0)
-        {
-            List<int> stack = ItemsOnChest(stackChest);
-            if (stack.Count > 0 && stack[0] != item) { item = stack[0]; it = State.Items[item]; }   // 쌓임은 맨 아래부터 줍는다
-        }
-        Give(actor, item, it.Pos);
-        if (stackChest >= 0) LayoutChest(stackChest);   // §110 R 아래 것을 주우면 위가 한 칸씩 내려온다
-        return true;
-    }
-
-    private bool Drop(int actor, int slot, Vector3 pos) => dropper.DropOne(actor, slot, DropSites.Requested(pos));
 
     private bool DropAll(int actor, Vector3 pos, bool trusted = false) =>
         dropper.DropAll(actor, trusted ? DropSites.Fixed(pos) : DropSites.Requested(pos)) > 0;
@@ -1235,64 +1135,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public static bool RainbowHitAccepted(RainbowState state, bool isMonster, bool near, double now, double readyAt) =>
         state == RainbowState.Closed && isMonster && near && now >= readyAt;
 
-    private bool HatFly(int actor, int invSlot)
-    {
-        if (!IsActiveEscaper(actor) || State.FlightIndex(actor) >= 0) return false;
-        int item = State.HeldItemAt(actor, invSlot);
-        ItemSO def = item >= 0 ? catalog.Find(State.Items[item].Id) : null;
-        if (def == null || !def.IsTool || def.Tool.Kind != ToolKind.HeliHat) return false;
-        if (!HatFlyRules.Allow(actor, out string why)) { Debug.Log($"[EscapeAuthority] HatFly rejected for actor {actor}: {why}."); return false; } // §110 H
-        UseUpTool(item);
-        if (lastPositions.TryGetValue(actor, out Vector3 takeoff)) takeoffPositions[actor] = takeoff;
-        State.Flights.Add(new EscapeState.Flight { Actor = actor, StartAt = Net.Clock.Time });
-        dropper.DropAll(actor, DropSites.Takeoff);   // §101.1 모자를 쓰면 들고 있던 것(재료·도구)을 모두 이륙 자리에
-        return true;
-    }
-
-    // 모자로 맵 밖에 나갔다: 떠오르는 시간이 지났고, 방장 화면에서도 그 사람이 맵 경계 밖에 있어야 한다.
-    private bool HatEscape(int actor)
-    {
-        int f = State.FlightIndex(actor);
-        if (f < 0 || !IsActiveEscaper(actor)) return false;
-        if (Net.Clock.Time - State.Flights[f].StartAt < HatRiseSeconds - 1f) return false;
-        if (lastPositions.TryGetValue(actor, out Vector3 at) && !manager.IsOutsideMap(at, HatFlight.EscapeMargin * 0.5f)) return false;
-        State.Flights.RemoveAt(f);
-        State.Escaped.Add(actor);
-        // 들고 있던 것은 맵 밖(40 m 위)이 아니라 이륙한 자리에 둔다(§26 A)
-        DropAll(actor, takeoffPositions.TryGetValue(actor, out Vector3 takeoff) ? takeoff : manager.FallbackDropPoint(rng.Next()), trusted: true);
-        takeoffPositions.Remove(actor);
-        StartWitchTimerIfOthersLeft(at);
-        return true;
-    }
-
     // ---------------- monster: noise bombs, decoys (§25.5 K·L) ----------------
-
-    private bool PlaceBomb(int actor, Vector3 pos)
-    {
-        if (!RoomState.IsMonster(actor) || !IsNear(actor, pos, 4f)) return false;
-        if (State.BombChargesLeft(actor, BombMaxCharges, Net.Clock.Time, BombCooldownNow) <= 0) return false;
-        // 재료 건물 둘레에서만(§69 F5), 이번 판에 쓰는 건물에, 재료가 꽂히지 않은 건물에, 건물당 하나(§74 P12)
-        int site = manager.MaterialBuildingAt(pos, BombBuildingRadius);
-        EscapeRules.BombPlace verdict = EscapeRules.CanPlaceBomb(State, site);
-        if (verdict != EscapeRules.BombPlace.Ok)
-        {
-            NoticeTo(actor, EscapeNoticeKind.BombRejected, ((byte)verdict).ToString());
-            return false;
-        }
-        State.Bombs.Add(new EscapeState.Bomb { Id = State.NextId++, Owner = actor, Pos = manager.SnapToGround(pos), Building = -1, Site = site });
-        return true;
-    }
-
-    private bool RemoveBomb(int actor, int id)
-    {
-        int i = State.BombIndex(id);
-        if (i < 0 || State.Bombs[i].Owner != actor || State.Bombs[i].Spent || State.Bombs[i].Caged || !IsNear(actor, State.Bombs[i].Pos, InteractReach)) return false;
-        EscapeState.Bomb bomb = State.Bombs[i];
-        bomb.Spent = true;
-        bomb.SpentAt = Net.Clock.Time; // 치워도 같은 쿨타임(§25.3.1 R7)
-        State.Bombs[i] = bomb;
-        return true;
-    }
 
     // 누군가 이 건물 수리를 시작했다: 근처에 놓인 사이렌 함정이 걸린다(§68 GP5 — 옛 소음폭탄의 기절 대신) — 사이렌·비상벨,
     // 건물 둘레가 빼빼로 철창에 갇히고(안의 사람은 연타로 부숨, SirenCage), 괴물 화면에 위치 표시.
@@ -1312,61 +1155,6 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             Debug.Log($"[EscapeAuthority] Siren trap {bomb.Id} caged building {building} (repair by actor {repairer}).");
             break; // 한 건물에 철창 하나
         }
-    }
-
-    // 사이렌 철창 안의 사람이 점프 키를 눌렀다(§68 GP5): 철창 안(방장 기록 위치)이고 너무 빠르지 않으면 한 번 센다. 다 차면 부서진다.
-    private bool CageMash(int actor, int id)
-    {
-        int i = State.BombIndex(id);
-        if (i < 0 || !State.Bombs[i].Caged || RoomState.IsMonster(actor) || !IsActiveEscaper(actor)) return false;
-        if (!lastPositions.TryGetValue(actor, out Vector3 at)) return false;
-        EscapeState.Bomb bomb = State.Bombs[i];
-        if (!SirenCage.Ring(manager.BuildingTransform(bomb.Building), out Vector3 c, out float r) || !SirenCage.Inside(at, c, r + 1f)) return false;
-        if (mashAt.TryGetValue(actor, out float last) && Time.time - last < SirenCage.MashMinInterval) return false;
-        mashAt[actor] = Time.time;
-        bomb.Mash++;
-        bool broken = SirenCage.ShouldRelease(bomb.Mash, bomb.CagedAt, Net.Clock.Time);
-        if (broken) { bomb.Spent = true; bomb.SpentAt = Net.Clock.Time; }
-        State.Bombs[i] = bomb;
-        return broken || bomb.Mash % 3 == 0; // 게이지는 3번마다 보낸다(상태 전송 줄이기)
-    }
-
-    // ---------------- 호박 마차(§68.7) ----------------
-
-    // 소환할 수 있는지: 뛰는 중인 쿠키·스파이, 이미 소환한 마차가 없고, 쓴 사람 가까이, 맵 안·술래방 밖·빈 바닥.
-    private bool CanSummonCarriage(int actor, Vector3 pos)
-    {
-        if (!IsActiveEscaper(actor) || RoomState.IsMonster(actor)) return false;
-        foreach (EscapeState.Carriage c in State.Carriages) if (c.Owner == actor) return false;
-        return IsNear(actor, pos, PumpkinCarriageRules.SummonReach) && manager.IsValidTeleport(pos);
-    }
-
-    // 주인이 문 앞에서 E: 문이 열리고 들어가 닫힌 뒤 도착 지점(방장이 정함, 지금 호박마차 규칙 — 맵 안 무작위·걸어 갈 수 있는 곳)으로 간다.
-    private bool CarriageBoard(int actor, int id)
-    {
-        int i = State.CarriageIndex(id);
-        if (i < 0) return false;
-        EscapeState.Carriage c = State.Carriages[i];
-        double now = Net.Clock.Time;
-        if (c.Owner != actor || c.Boarded || !IsActiveEscaper(actor)) return false;
-        if (PumpkinCarriageRules.StageAt(c.SummonedAt, 0, now) != PumpkinCarriageRules.Stage.Waiting) return false;
-        if (!IsNear(actor, PumpkinCarriageRules.DoorPoint(c.Pos, c.Yaw), PumpkinCarriageRules.BoardReach + 1f)) return false;
-        // 같은 층으로(§78 P3): 진저브레드 지하에서 부르면 지하의 무작위 자리(지하 건물 안 포함·마차 자리에서 걸어서 이어지는 곳), 그 밖은 맵 안 무작위
-        bool lower = manager.IsLowerLevel(c.Pos);
-        var pick = new System.Random(rng.Next());
-        // bool found = lower ? manager.TryRandomPointOnLevel(pick, c.Pos, out Vector3 dest) : manager.TryRandomMapPoint(pick, out dest);
-        bool found = lower ? manager.TryRandomPointOnLevel(pick, c.Pos, out Vector3 dest) : manager.TryRandomPointAnyFloor(pick, out dest);   // §93-5 본섬 + 하늘 섬 3개 중 하나
-        if (!found)
-        {
-            Debug.LogWarning($"[EscapeAuthority] Pumpkin carriage {id}: no destination on the {(lower ? "lower" : "main")} level.");
-            return false;
-        }
-        c.BoardAt = now;
-        c.Dest = dest;
-        State.Carriages[i] = c;
-        moveExemptUntil[actor] = Time.realtimeSinceStartup + PumpkinCarriageRules.TeleportAt + 3f; // 들어감·순간이동은 이동 검사에서 뺀다
-        Debug.Log($"[EscapeAuthority] Actor {actor} boarded pumpkin carriage {id} -> {dest}.");
-        return true;
     }
 
     // ---------------- 개발용: 오프라인 아이템 시험(OfflineModeBootstrap) ----------------
@@ -1417,54 +1205,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return true;
     }
 
-    // ---------------- 콜라 대포(§68.9) ----------------
-
-    private bool CanSummonCannon(int actor, Vector3 pos)
-    {
-        if (!IsActiveEscaper(actor) || RoomState.IsMonster(actor)) return false;
-        if (recipe != null && recipe.Excludes(ToolKind.ColaCannon)) return false;   // §89.25 Heaven Of Bakery: 섬 사이 하늘 대포가 대신한다
-        // foreach (EscapeState.Cannon c in State.Cannons) if (c.Owner == actor) return false;
-        foreach (EscapeState.Cannon c in State.Cannons) if (c.Owner == actor && !c.IsSky) return false;   // §89.24 하늘 대포 탑승은 세지 않는다
-        return IsNear(actor, pos, ColaCannonRules.SummonReach) && manager.IsValidTeleport(pos);
-    }
-
-    // 주인이 뒤 계단에서 E: 그 순간 보던 방향(aimYaw)으로 맵 끝까지 — 끝에서 가장 가까운 내릴 수 있는 곳을 방장이 정한다(도망용 — 맵 밖으로는 안 감).
-    private bool CannonBoard(int actor, int id, int aimYaw)
-    {
-        int i = State.CannonIndex(id);
-        if (i < 0) return false;
-        EscapeState.Cannon c = State.Cannons[i];
-        double now = Net.Clock.Time;
-        if (c.Owner != actor || c.Boarded || !IsActiveEscaper(actor)) return false;
-        if (c.IsSky) return false; // §89.24 하늘 대포는 SkyCannonBoard
-        if (ColaCannonRules.StageAt(c.SummonedAt, 0, 0f, now) != ColaCannonRules.Stage.Waiting) return false;
-        if (!IsNear(actor, ColaCannonRules.StepsPoint(c.Pos, c.Yaw), ColaCannonRules.BoardReach + 1f)) return false;
-        if (!TryCannonLanding(c.Pos, aimYaw, out Vector3 dest, out float flight, out float ceiling)) return false;
-        c.BoardAt = now;
-        c.AimYaw = aimYaw;
-        c.Dest = dest;
-        c.Flight = flight;
-        c.Ceiling = ceiling;
-        State.Cannons[i] = c;
-        moveExemptUntil[actor] = Time.realtimeSinceStartup + ColaCannonRules.LandAt(flight) + 3f; // 들어감·비행은 이동 검사에서 뺀다
-        Debug.Log($"[EscapeAuthority] Actor {actor} fired cola cannon {id} toward {aimYaw}° -> {dest} ({flight:F1}s).");
-        return true;
-    }
-
     // ---------------- 하늘 대포(§89.24·§89.25) ----------------
-
-    // 쿠키가 하늘 대포 뒤 계단에서 E: 쿠키만(술래 거절 — 술래는 나중에 텔레포트 스킬), 한 대 한 명(앞 사람 착지 + 2초 뒤).
-    private bool SkyCannonBoard(int actor, int index)
-    {
-        if (!IsActiveEscaper(actor) || RoomState.IsMonster(actor)) return false;
-        if (EscapeManager.IsRidingVehicle(actor)) return false;
-        SkyCannonView gun = SkyCannonView.Find(index);
-        if (gun == null || !IsNear(actor, gun.StepsPoint, SkyCannonRules.AuthorityReach)) return false;
-        if (!TryBoardSky(gun, actor, out float flight)) return false;
-        moveExemptUntil[actor] = Time.realtimeSinceStartup + ColaCannonRules.LandAt(flight) + 3f; // 들어감·비행은 이동 검사에서 뺀다
-        Debug.Log($"[EscapeAuthority] Actor {actor} rode sky cannon {index} -> {gun.Landing} ({flight:F1}s).");
-        return true;
-    }
 
     // 방장의 DecoyBrain: AI가 계단 앞에 왔다 — 탈 수 있으면 기록을 넣고 바로 커밋한다(Owner = −AI 번호).
     public bool DecoySkyCannonBoard(int decoyId, int index, out EscapeState.Cannon ride)
@@ -1495,379 +1236,23 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return true;
     }
 
-    // 입구에서 보는 방향으로 맵 끝(경계에서 EdgeMargin 안쪽)을 찾고, 그 끝에서부터 RangeStep씩 안쪽으로:
-    // 바닥이 있고, 맵 안·술래방 밖·빈 곳이고, 걸어서 이어진 첫 곳.
-    // 위가 막힌 곳(진저브레드 지하 동굴)에서는 입구 위 천장을 재어 그 아래에서만 바닥을 찾는다 — 예전에는 40 m 위(= 지상층)에서 찾아
-    // 지상 바닥이 잡혀 모두 걸러지고 탑승이 거절됐다(§69 E3).
-    private bool TryCannonLanding(Vector3 pos, float aimYaw, out Vector3 dest, out float flight, out float ceiling)
-    {
-        Vector3 mouth = ColaCannonRules.Mouth(pos, aimYaw, ColaCannonRules.FirePitch);
-        Vector3 dir = ColaCannonRules.Rotation(aimYaw) * Vector3.forward;
-        if (!manager.TryCeilingAbove(mouth, 80f, out ceiling)) ceiling = ColaCannonRules.NoCeiling; // 천장 y 0도 천장이다(§78 C2)
-        float edge = ColaCannonRules.MinRange;
-        for (float d = ColaCannonRules.MinRange; d <= ColaCannonRules.MaxRange; d += ColaCannonRules.EdgeStep)
-        {
-            if (manager.IsOutsideMap(mouth + dir * d, -ColaCannonRules.EdgeMargin)) break;
-            edge = d;
-        }
-        for (float d = edge; d >= ColaCannonRules.MinRange; d -= ColaCannonRules.RangeStep)
-        {
-            Vector3 probe = mouth + dir * d;
-            probe.y = ColaCannonRules.HasCeiling(ceiling) ? Mathf.Min(mouth.y + 40f, ceiling - 0.6f) : mouth.y + 40f;
-            if (!manager.TryGroundBelow(probe, 100f, out Vector3 ground) || ground.y > mouth.y + 20f) continue; // 바닥 없음·너무 높은 곳
-            if (!manager.IsValidTeleport(ground) || !manager.IsWalkableFromSpawn(ground)) continue;
-            dest = ground;
-            flight = ColaCannonRules.FlightSeconds(Flat(ground - mouth));
-            return true;
-        }
-        dest = default;
-        flight = 0f;
-        return false;
-    }
-
-    // seen·seenStamp: 괴물 화면이 잡은 순간의 AI 위치와 PhotonNetwork.ServerTimestamp(§46.2 GK4, 0이면 옛 클라이언트).
-    private bool DecoyCatch(int actor, int id, Vector3 seen, int seenStamp)
-    {
-        int i = State.DecoyIndex(id);
-        bool testSameActor = GrabKillAuthority.DebugJudgeSameActor && !RoomState.IsMonster(actor); // 재현 도구(§70.2.6): 위치 판정만 로그로
-        if (i < 0 || (!RoomState.IsMonster(actor) && !testSameActor)) return false;
-        EscapeState.Decoy d = State.Decoys[i];
-        double now = Net.Clock.Time;
-        if (testSameActor) { DecoyWithinReach(actor, d, manager.Routes.PoseOf(d, now), seen, seenStamp, now, out _); return false; }
-        // 움직이는 AI는 경로 위치로 잰다(모든 화면이 같은 경로로 그린다, Request1009Plan.md §44.6).
-        DecoyRoute.Pose pose = manager.Routes.PoseOf(d, now);
-        if (d.Caught) return false; // 이미 잡히는 중(같은 요청이 겹침) — 진행 중인 잡기를 끊지 않게 거절 알림도 보내지 않는다
-        if (manager.Routes.TryActive(id, now, out DecoyRoute flying) && flying.Gait == DecoyGait.Fly && now < flying.EndsAt)
-        {
-            NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, DecoyRejectText(id, "Protected")); // §89.24 대포 안·비행 중인 AI는 잡지 못한다(진짜 쿠키 IsCannonProtected와 같게)
-            return false;
-        }
-        if (decoyJailedUntil.TryGetValue(id, out double jailed) && now < jailed)
-        {
-            NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, DecoyRejectText(id, "Trapped")); // 물풍선에 갇힌 AI는 진짜 쿠키처럼 잡지 못한다(§76 A8)
-            return false;
-        }
-        if (!DecoyWithinReach(actor, d, pose, seen, seenStamp, now, out string why))
-        {
-            NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, DecoyRejectText(id, why)); // 술래 화면이 빈손 잡기 동작을 바로 끊는다(§70.2.5 D5) — §108 C3 이유도
-            return false;
-        }
-        // 바로 지우지 않고 잡는 동작(GrabKill) 동안 괴물 손에 들려 있게 한다 — 끝나면 Tick이 지운다(§26 R10)
-        d.Pos = pose.Position; // 마지막으로 확정한 자리(방장이 바뀌어도 여기서 시작)
-        d.Yaw = pose.Yaw;
-        d.CaughtBy = actor;
-        d.CaughtAt = now;
-        State.Decoys[i] = d;
-        return true;
-    }
-
-    // 괴물 화면이 본 순간으로 되돌려 잰다(§46.2 GK4): 그 화면이 본 AI 위치가 [본 시각 − 0.5초, 지금] 동안의 경로에서 2 m 안이고,
-    // 괴물이 그 위치에 손이 닿으면 잡힌다. 경로가 바뀐 직후에는 직전 경로로도 재고, 서 있는 AI(경로 없음)는 그 자리로 잰다(§70.2.5 D5).
-    // AI 잡기 거절 알림 내용: "AI 번호|이유"(§108 C3 — 옛 클라이언트는 이유를 읽지 않고 그대로 동작한다).
-    public static string DecoyRejectText(int id, string why) => string.IsNullOrEmpty(why) ? id.ToString() : $"{id}|{why}";
-
-    private bool DecoyWithinReach(int actor, EscapeState.Decoy d, DecoyRoute.Pose pose, Vector3 seen, int seenStamp, double now, out string why)
-    {
-        why = null;
-        if (seenStamp == 0) { bool near = IsNear(actor, pose.Position, InteractReach); if (!near) why = "OutOfReach"; return near; } // 옛 클라이언트
-        float age = NetAuthority.AgeOf(seenStamp);
-        float claimAge = GrabKillAuthority.Clock.ClaimAge(actor, seenStamp);   // §108 C2 받는 범위는 보낸 쪽 시계 차이를 지운 값으로
-        double seenAt = now - Mathf.Max(0f, age);
-        double from = seenAt - NetSecurityRules.GrabRewindWindow;
-        float error = manager.Routes.TryGet(d.Id, out _) ? manager.Routes.MinDistance(d.Id, seen, from, now) : Vector3.Distance(seen, pose.Position);
-        bool reach = MonsterCouldReach(actor, seen, from, now, seenAt, out float monsterGap, out string dashNote);
-        bool fresh = claimAge <= NetSecurityRules.GrabClaimMaxAge && claimAge >= -0.1f;
-        bool ok = fresh && error <= NetSecurityRules.GrabClaimPathTolerance && reach;
-        why = ok ? null : !fresh ? nameof(NetSecurityRules.GrabVerdict.ClaimTooOld) : error > NetSecurityRules.GrabClaimPathTolerance ? nameof(NetSecurityRules.GrabVerdict.CookieMismatch) : nameof(NetSecurityRules.GrabVerdict.OutOfReach);
-        Debug.Log($"[GrabKill] Decoy {d.Id} {(ok ? "caught" : "rejected")}: path error {error:F1} m, now {Vector3.Distance(seen, pose.Position):F1} m apart, " +
-                  $"monster gap {monsterGap:F1} m{dashNote}, age {age * 1000f:F0} ms (clock-corrected {claimAge * 1000f:F0} ms).");
-        return ok;
-    }
-
-    // 괴물이 본 AI 자리에 손이 닿았는지: 방장 기록의 괴물 길(마지막 패킷에서 앞으로 늘림)이 그 자리에서 InteractReach 안을 지났는지(§46 후속),
-    // 또는 예고된 돌진 길이 그 안을 지났는지(§70.2.5 D2 — 돌진은 위치 패킷으로 따라갈 수 없다).
-    private bool MonsterCouldReach(int actor, Vector3 seen, double from, double now, double seenAt, out float gap, out string dashNote)
-    {
-        gap = -1f;
-        dashNote = string.Empty;
-        IGameCharacter monster = MonsterOf(actor);
-        if (monster == null || monster.View == null) return IsNear(actor, seen, InteractReach);
-        bool known = false;
-        if (PositionHistory.TryGet(monster.View.ViewID, out PositionTrack track))
-        {
-            bool remote = PositionHistory.IsRemote(monster.View);
-            Vector3 current = remote ? track.NewestPoint : monster.gameObject.transform.position;
-            float lead = remote ? NetSecurityRules.PacketLead(seenAt, track.NewestTime) : 0f;
-            known = track.TryMinDistanceLeading(seen, from, now, current, lead, out gap);
-        }
-        if (MonsterDashLedger.TryGet(monster.View.ViewID, seenAt, out DashWindow dash))
-        {
-            float dashGap = dash.PathError(seen, seenAt, MonsterDashLedger.ClaimTimeSlack);
-            dashNote = $" (dash path {dashGap:F1} m)";
-            gap = known ? Mathf.Min(gap, dashGap) : dashGap;
-            known = true;
-        }
-        else dashNote = $" ({MonsterDashLedger.Describe(monster.View.ViewID, seenAt)})";
-        if (!known) return IsNear(actor, seen, InteractReach);
-        return gap <= InteractReach;
-    }
-
-    // 그 사람의 술래 캐릭터(없으면 그 사람의 아무 캐릭터).
-    private static IGameCharacter MonsterOf(int actor)
-    {
-        foreach (IGameCharacter c in CharacterRegistry.All)
-            if (c.Role == CharacterRole.Monster && c.View != null && c.View.Owner != null && c.View.Owner.ActorNumber == actor) return c;
-        return CharacterRegistry.FindByOwner(actor);
-    }
-
-    // ---------------- tools ----------------
-
-    private bool ToolUse(EscapeRequest r)
-    {
-        int item = State.HeldItemAt(r.Sender, r.A);
-        if (item < 0 || !IsActiveEscaper(r.Sender)) return false;
-        EscapeState.Item it = State.Items[item];
-        ItemSO def = catalog.Find(it.Id);
-        if (def == null || !def.IsTool || it.Charges <= 0 || !def.Tool.UsedByClick) return false;
-        if (def.Tool.Projectile != null) return false; // 던지는 도구는 EscapeOp.Throw로만(자동 조준 요청은 받지 않는다, §70.3)
-        if (toolReadyAt.TryGetValue(r.Sender, out float ready) && Time.time < ready) return false;
-
-        int[] targets;
-        switch (def.Tool.Kind)
-        {
-            case ToolKind.Skates:
-                targets = SelfView(r.Sender);
-                break;
-            case ToolKind.Pumpkin:
-                // 호박 마차 소환(§68.7): 쓴 사람 앞 자리(Pos)에 Yaw(B) 방향으로. 순간이동은 E로 탄 뒤(CarriageBoard)
-                if (!CanSummonCarriage(r.Sender, r.Pos)) return false;
-                State.Carriages.Add(new EscapeState.Carriage { Id = State.NextId++, Owner = r.Sender, Pos = r.Pos, Yaw = r.B, SummonedAt = Net.Clock.Time });
-                targets = new int[0];
-                break;
-            case ToolKind.ColaCannon:
-                // 콜라 대포 설치(§68.9): 쓴 사람 앞 자리(Pos)에 Yaw(B) 방향으로. 발사는 E로 탄 뒤(CannonBoard)
-                if (!CanSummonCannon(r.Sender, r.Pos)) return false;
-                State.Cannons.Add(new EscapeState.Cannon { Id = State.NextId++, Owner = r.Sender, Pos = r.Pos, Yaw = r.B, SummonedAt = Net.Clock.Time });
-                targets = new int[0];
-                break;
-            case ToolKind.Recorder:
-                // 좌클릭으로 고른 내 AI(Targets[0] = AI 번호, §69 B3 — 사용자: 내 AI만)
-                if (!AttachRecorder(r.Sender, r.Targets != null && r.Targets.Length > 0 ? r.Targets[0] : -1)) return false;
-                targets = new int[0];
-                break;
-            default:
-                targets = ValidTargets(r.Sender, def.Tool, r.Pos, r.Targets);
-                break;
-        }
-
-        toolReadyAt[r.Sender] = Time.time + def.Tool.CooldownSeconds;
-        it.Charges--;
-        if (it.Charges <= 0) it.Loc = ItemLocation.Gone;
-        State.Items[item] = it;
-
-        double hitAt = Net.Clock.Time; // 던지는 도구(물풍선·섬광탄)는 위에서 막았다 — 투사체가 닿을 때 따로 알린다(§70.3)
-        ApplyDecoyHits(r.Sender, def.Tool, targets); // AI도 맞는다(§76 A3) — 스턴건
-        // bool knock = def.Tool.Kind == ToolKind.BoxingGlove && targets.Length > 0 && gloveCombo.Register(targets[0], PhotonNetwork.Time); // 3초 안 3대 = 쓰러짐(§68 GP3)
-        bool knock = false; // §91 권투 글러브 완전 삭제
-        var payload = new object[] { it.Id, r.Sender, targets, r.Pos, r.B, hitAt, knock };
-        // PhotonNetwork.RaiseEvent(NetEventCodes.ToolHit, payload, new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
-        NetEvents.ToAll(NetEventCodes.ToolHit, payload); // §115 S1
-        return true;
-    }
+    // AI 잡기 거절 알림 내용: "AI 번호|이유"(§108 C3). 규칙은 아이템 처리기 공용 규칙(ItemRequestRules)에 있다 — 시험·옛 호출처를 위해 이름을 남긴다.
+    public static string DecoyRejectText(int id, string why) => ItemRequestRules.DecoyRejectText(id, why);
 
     // ---------------- 던지기(§70.3) ----------------
 
     public const float ThrowOriginReach = 4f; // 손(시작점)이 그 사람 기록 위치에서 벗어나도 되는 거리(달리기 + 동기화 여유)
     public const float ThrowMaxAge = 0.5f;    // 손을 떠난 시각이 이보다 오래됐거나 앞서면 지금으로 본다
 
-    // 물풍선·섬광탄(쿠키·스파이 인벤토리 칸) 또는 수색 폭탄(술래, A = -1). 횟수·쿨타임·시작점·속도를 확인하고 투사체를 출발시킨다.
-    // 누가 맞는지는 날아가 닿거나 터질 때 방장이 정한다(ProjectileSystem) — 던질 때 고른 대상은 받지 않는다.
-    private bool Throw(EscapeRequest r)
-    {
-        ProjectileSystem projectiles = ProjectileSystem.Instance;
-        if (projectiles == null) return false;
-        ItemSO def;
-        int item = -1;
-        bool bazooka = r.A == BazookaRules.ThrowSlot;   // §90 B3 A = -2 바주카포(A = -1 수색 폭탄)
-        if (r.A < 0)
-        {
-            // def = catalog.SearchBomb;
-            def = bazooka ? catalog.Bazooka : catalog.SearchBomb;
-            if (def == null || !def.IsTool || !RoomState.IsMonster(r.Sender)) return RejectThrow(r, ThrowReject.NotAllowed);
-            // if (searchReadyAt.TryGetValue(r.Sender, out float searchReady) && Time.time < searchReady - CooldownSlack) return RejectThrow(r, ThrowReject.Cooldown);
-            Dictionary<int, float> readyMap = bazooka ? bazookaReadyAt : searchReadyAt;
-            float cooldown = bazooka ? MonsterModifiers.Cooldown(BazookaRules.Cooldown, State) : SearchCooldown;
-            if (ThrowTooSoon(bazooka ? bazookaInterval : searchInterval, readyMap, r, cooldown)) return RejectThrow(r, ThrowReject.Cooldown);
-            if (bazooka && !MonsterElevator.PhaseAllows(GamePhaseState.Current)) return RejectThrow(r, ThrowReject.NotAllowed);
-        }
-        else
-        {
-            item = State.HeldItemAt(r.Sender, r.A);
-            if (item < 0) return RejectThrow(r, ThrowReject.NotHolding);
-            if (!IsActiveEscaper(r.Sender)) return RejectThrow(r, ThrowReject.NotAllowed);
-            def = catalog.Find(State.Items[item].Id);
-            if (def == null || !def.IsTool) return RejectThrow(r, ThrowReject.NotHolding);
-            if (State.Items[item].Charges <= 0) return RejectThrow(r, ThrowReject.NoCharges);
-            if (ThrowTooSoon(toolInterval, toolReadyAt, r, def.Tool.CooldownSeconds)) return RejectThrow(r, ThrowReject.Cooldown);
-        }
-        ProjectileConfigSO cfg = def.Tool.Projectile;
-        if (cfg == null) return RejectThrow(r, ThrowReject.NotAllowed);
-        // if (!ThrowOriginOk(r.Sender, r.Pos, r.Stamp, bazooka ? BazookaRules.MuzzleReach : ThrowOriginReach)) return RejectThrow(r, ThrowReject.FarFromHand); // 손이 그 사람 근처
-        if (!ThrowOriginOk(r.Sender, r.Pos, r.Stamp, bazooka ? BazookaRules.MuzzleReach : ThrowOriginReach))   // 손이 그 사람 근처
-        {
-            IGameCharacter who = r.A < 0 ? MonsterOf(r.Sender) : CharacterRegistry.FindByOwner(r.Sender);
-            Debug.LogWarning($"[Projectile] FarFromHand: actor {r.Sender} origin {r.Pos:F1} body {(who != null ? who.gameObject.transform.position.ToString("F1") : "?")} age {NetAuthority.AgeOf(r.Stamp):F2}s");
-            return RejectThrow(r, ThrowReject.FarFromHand);
-        }
-        // Vector3 velocity = Vector3.ClampMagnitude(r.Dir, ThrowSolver.MaxSpeed(cfg));
-        Vector3 velocity = Vector3.ClampMagnitude(r.Dir, bazooka ? BazookaRules.Speed * 1.05f : ThrowSolver.MaxSpeed(cfg));   // §90 B3 로켓은 곧게 45 m/s
-        if (velocity.sqrMagnitude < 0.01f) return RejectThrow(r, ThrowReject.BadVelocity);
-        float age = NetAuthority.AgeOf(r.Stamp);
-        if (r.Stamp == 0 || age < -0.1f || age > ThrowMaxAge) age = 0f;
-
-        GrabIntervalClock usedClock = item >= 0 ? toolInterval : bazooka ? bazookaInterval : searchInterval;
-        if (r.Stamp != 0) usedClock.Record(r.Sender, ThrowStamp(r));
-        if (item >= 0)
-        {
-            toolReadyAt[r.Sender] = Time.time + def.Tool.CooldownSeconds;
-            EscapeState.Item it = State.Items[item];
-            it.Charges--;
-            if (it.Charges <= 0) it.Loc = ItemLocation.Gone;
-            State.Items[item] = it;
-        }
-        // else searchReadyAt[r.Sender] = Time.time + SearchCooldown;
-        else if (bazooka) bazookaReadyAt[r.Sender] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, State);   // §99.5
-        else searchReadyAt[r.Sender] = Time.time + SearchCooldown;
-
-        int localKey = r.Targets != null && r.Targets.Length > 0 ? r.Targets[0] : 0;
-        projectiles.AuthorizeSpawn(def, r.Sender, r.Pos, velocity, NetAuthority.Time - Mathf.Max(0f, age), Mathf.Clamp(r.B, 0, 9), localKey);
-        return item >= 0; // 횟수가 바뀌었을 때만 상태를 다시 쓴다
-    }
-
     // 쿨타임 판정 여유(§71 T3): 던진 사람 화면과 방장의 시계·프레임 차이로 딱 맞춰 누른 던지기가 거절되지 않게.
     public const float CooldownSlack = 0.25f;
-
-    // §108 C4: 던진 사람 화면 시각(미래로 꾸민 시각은 그 사람 시계의 '지금'으로 자름).
-    private static int ThrowStamp(EscapeRequest r) =>
-        GrabIntervalClock.EffectiveStamp(r.Stamp, unchecked(GrabKillAuthority.Clock.SenderNowStamp(r.Sender) + GrabKillAuthority.FutureSlackMs));
-
-    // 쿨타임이 아직인가: 던진 사람 시각 기록이 있으면 그 간격으로, 없으면(방장이 막 바뀜·옛 클라이언트) 예전 readyAt(방장 Time.time)으로.
-    private static bool ThrowTooSoon(GrabIntervalClock clock, Dictionary<int, float> readyAt, EscapeRequest r, float cooldown)
-    {
-        float since = r.Stamp != 0 ? clock.SecondsSinceLast(r.Sender, ThrowStamp(r)) : float.MaxValue;
-        if (since != float.MaxValue) return CooldownRules.TooSoon(since, cooldown, CooldownSlack);
-        return readyAt.TryGetValue(r.Sender, out float ready) && Time.time < ready - CooldownSlack;
-    }
-
-    // 던지기를 받지 않았다(§71 T1): 던진 사람에게만 이유를 알린다 — 그 화면은 예측 투사체를 바로 지우고 쿨타임을 돌려준다.
-    private bool RejectThrow(EscapeRequest r, ThrowReject why)
-    {
-        int key = r.Targets != null && r.Targets.Length > 0 ? r.Targets[0] : 0;
-        NoticeTo(r.Sender, EscapeNoticeKind.ThrowRejected, key + "|" + (byte)why);
-        Debug.Log($"[Projectile] Throw from actor {r.Sender} rejected: {why}.");
-        return false;
-    }
-
-    // 손(시작점)이 그 사람 근처인지(§71 T2): 받은 위치 기록(최근 0.5초 + 던진 시각) 또는 예고된 돌진 길에서 수평으로 ThrowOriginReach 안.
-    // 예전에는 0.2초마다 잰 방장 화면의 보간된 위치(lastPositions)로만 재서 돌진·엘리베이터 직후 거절됐다. 순간이동 예외(탈것·엘리베이터)는 막지 않는다.
-    // private bool ThrowOriginOk(int actor, Vector3 origin, int stamp)
-    private bool ThrowOriginOk(int actor, Vector3 origin, int stamp, float reach = ThrowOriginReach)   // §90 B3 바주카 포구는 몸에서 더 멀다
-    {
-        IGameCharacter c = MonsterOf(actor);
-        if (c == null || c.View == null) return IsNear(actor, origin, reach);
-        if (moveExemptUntil.TryGetValue(actor, out float until) && Time.realtimeSinceStartup < until) return true;
-        double now = NetAuthority.Time;
-        double at = now - Mathf.Clamp(NetAuthority.AgeOf(stamp), 0f, ThrowMaxAge);
-        Vector3 flat = new Vector3(origin.x, c.gameObject.transform.position.y, origin.z);
-        if (PositionHistory.TryGet(c.View.ViewID, out PositionTrack track))
-        {
-            Vector3 newest = track.NewestPoint;
-            Vector3 probe = new Vector3(origin.x, newest.y, origin.z);
-            if (track.TryMinDistance(probe, at - 0.5, now, newest, out float off) && off <= reach) return true;
-        }
-        if (MonsterDashLedger.TryGet(c.View.ViewID, at, out DashWindow dash) && dash.PathError(origin, at, MonsterDashLedger.ClaimTimeSlack) <= reach) return true;
-        Vector3 d = c.gameObject.transform.position - flat;
-        d.y = 0f;
-        return d.magnitude <= reach || IsNear(actor, origin, reach);
-    }
 
     // 녹음기: 그 사람의 AI 중 무작위 하나가 목소리를 내며 걷기 시작한다.
     public const float RecorderReach = 25f; // 녹음기를 붙일 AI까지 거리(쓴 사람 화면 조준 20 m + 동기화 여유)
 
-    private bool AttachRecorder(int actor, int decoyId)
-    {
-        NetPlayer owner = FindPlayer(actor);
-        if (owner == null || !RoomState.TryGetPlayerBool(owner, NetKeys.HasVoice, out bool hasVoice) || !hasVoice) return false; // 녹음하지 않은 사람은 쓸 수 없다(§26 Q11)
-        int pick = State.DecoyIndex(decoyId);
-        if (pick < 0) return false;
-        EscapeState.Decoy target = State.Decoys[pick];
-        if (target.Owner != actor || target.VoiceAt > 0 || target.Caught) return false; // 내 AI이고, 아직 녹음기가 없고, 안 잡힘
-        if (lastPositions.TryGetValue(actor, out Vector3 at) && Flat(manager.Routes.PoseOf(target, Net.Clock.Time).Position - at) > RecorderReach) return false;
-        EscapeState.Decoy d = State.Decoys[pick];
-        d.VoiceAt = Net.Clock.Time;
-        d.Seed = rng.Next();
-        State.Decoys[pick] = d;
-        return true;
-    }
-
-    private static int[] SelfView(int actor)
-    {
-        IGameCharacter c = CharacterRegistry.FindByOwner(actor);
-        return c != null && c.View != null ? new[] { c.View.ViewID } : new int[0];
-    }
-
-    // 쓴 사람이 고른 명중 대상 중 실제로 닿을 수 있는 것만 남긴다(research.md R4.10-8). 거리는 방장 화면의 위치로 재고,
-    // 동기화 지연·몸 크기(괴물 몸 앞면 약 1.9 m)를 여유로 둔다. 물풍선·감옥 풍선은 떨어진 지점이 사거리 안이고 대상이 그 둘레에 있어야 한다.
-    private int[] ValidTargets(int sender, ToolSO tool, Vector3 point, int[] targets)
-    {
-        if (targets == null || targets.Length == 0) return new int[0];
-        if (!tool.CanHitMonster) targets = WithoutMonsters(targets); // 스턴건만 괴물을 맞힌다(§59 AT3 — 조작된 요청도 여기서 막힌다)
-        if (!lastPositions.TryGetValue(sender, out Vector3 from)) return targets; // 위치를 아직 모르면 막지 않는다(입장 직후)
-
-        bool area = tool.IsThrown; // 물풍선·섬광탄: 떨어진 자리 둘레
-        if (area && Flat(point - from) > tool.Range + ToolReachSlack) return new int[0];
-
-        // int max = tool.HitsArea ? targets.Length : area || tool.Kind == ToolKind.Hammer || tool.Kind == ToolKind.BoxingGlove ? 1 : targets.Length; // 물풍선·뿅망치·글러브는 한 명, 섬광탄은 둘레 모두
-        int max = tool.HitsArea ? targets.Length : area || tool.Kind == ToolKind.Hammer ? 1 : targets.Length; // 물풍선·뿅망치는 한 명, 섬광탄은 둘레 모두
-        var kept = new List<int>(targets.Length);
-        foreach (int viewId in targets)
-        {
-            if (kept.Count >= max) break;
-            if (kept.Contains(viewId)) continue;
-            if (DecoyHit.IsDecoy(viewId))
-            {
-                // AI(§76 A3): 도구가 AI를 맞히는 종류이고, 아직 있고 잡히는 중이 아니며, 경로 위치가 사거리 안
-                IGameCharacter shooter = CharacterRegistry.FindByOwner(sender); // 쓴 사람의 지금 몸 위치(기록이 늦을 수 있다)
-                Vector3 origin = area ? point : shooter != null ? shooter.gameObject.transform.position : from;
-                if (!DecoyHit.CanHit(tool.Kind) || !DecoyReachable(DecoyHit.DecoyId(viewId), origin, (area ? tool.HitRadius : tool.Range) + ToolReachSlack)) continue;
-                kept.Add(viewId);
-                continue;
-            }
-            NetEntity view = NetEntity.Find(viewId);
-            if (view == null) continue;
-            if (view.TryGetComponent(out HideOrSeekPlayer dodger) && dodger.IsDodgeInvulnerable) continue; // 구르는 중(§69 C3)
-            Vector3 at = view.transform.position;
-            float distance = area ? Vector3.Distance(at, point) : Vector3.Distance(at, from);
-            float limit = (area ? tool.HitRadius : tool.Range) + ToolReachSlack;
-            if (distance <= limit) kept.Add(viewId);
-            else Debug.LogWarning($"[EscapeAuthority] Tool {tool.Kind} from actor {sender}: target view {viewId} is out of reach ({distance:F1} m > {limit:F1} m).");
-        }
-        return kept.ToArray();
-    }
-
-    private const float ToolReachSlack = 3f;
-
     // ---------------- AI도 맞음(§76 A3·A6) ----------------
 
     private readonly Dictionary<int, double> decoyJailedUntil = new Dictionary<int, double>(); // AI 번호 → 갇힘이 풀리는 시각(PhotonNetwork.Time)
-
-    private bool DecoyReachable(int decoyId, Vector3 center, float limit)
-    {
-        int i = State.DecoyIndex(decoyId);
-        if (i < 0 || State.Decoys[i].Caught) return false;
-        Vector3 at = manager.Routes.PositionOf(State.Decoys[i], Net.Clock.Time);
-        return Vector3.Distance(at + Vector3.up * 0.95f, center) <= limit + 1f || Flat(at - center) <= limit;
-    }
 
     // 방장이 보낼 ToolHit 대상 중 AI(음수 번호)에게: 맞은 동안 제자리 → 끝나면 쓴 사람 반대쪽으로 도망(DecoyBrain.OnHit), 물풍선이면 갇힘 기록.
     // 시간은 진짜 쿠키와 같다(스턴건 2초·물풍선 5초 + 떨어짐·섬광탄 3초).
@@ -1887,18 +1272,6 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             if (tool.Kind == ToolKind.WaterBalloon) decoyJailedUntil[id] = now + tool.StunSecondsCookie;
             if (brain != null) brain.OnHit(id, from, seconds);
         }
-    }
-
-    private static int[] WithoutMonsters(int[] targets)
-    {
-        var kept = new List<int>(targets.Length);
-        foreach (int viewId in targets)
-        {
-            NetEntity view = NetEntity.Find(viewId);
-            IGameCharacter c = view != null ? view.GetComponent<IGameCharacter>() : null;
-            if (c == null || c.Role != CharacterRole.Monster) kept.Add(viewId);
-        }
-        return kept.ToArray();
     }
 
     private static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
@@ -2132,12 +1505,11 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     // §72 E5: 방장이 아닌 화면도 방장이 승인한 던지기·도구 사용(모두에게 오는 ProjectileSpawn·ToolHit)을 보고 쿨타임을 적어 둔다 —
     // 예전에는 방장만 들고 있어, 방장이 바뀌면 쿨타임이 사라져 바로 다시 던질 수 있었다. 방장 자신은 승인할 때 이미 적었다.
+    // 술래 무기 쿨타임 표는 던지기 처리기(ThrowHandler)에 있으므로 그 처리기에 넘긴다(인벤토리 도구는 처리기가 Host.StartToolCooldown으로 적는다).
     public void NoteApprovedUse(int actor, ItemSO def)
     {
-        if (Net.Session.IsHost || def == null || !def.IsTool || actor <= 0) return;
-        if (def == catalog.SearchBomb) searchReadyAt[actor] = Time.time + SearchCooldown;
-        else if (def == catalog.Bazooka) bazookaReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(BazookaRules.Cooldown, State);   // §90 B3
-        else toolReadyAt[actor] = Time.time + def.Tool.CooldownSeconds;
+        if (handlers.TryGetValue(EscapeOp.Throw, out IEscapeRequestHandler handler) && handler is ThrowHandler thrower)
+            thrower.NoteApprovedUse(actor, def);
     }
 
     // 한 사람에게만 보내는 알림.
