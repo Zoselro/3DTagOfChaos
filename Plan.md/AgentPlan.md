@@ -670,3 +670,56 @@ public class AgentBoundaryTests
 1. 담당자 수: **상시 8명(구현 7 + 검증 1)**, Blender MCP를 다시 쓰면 9명 — 이대로 확정할까요?
 2. 구조 정리 순서: **1단계(요청별 처리기) → 2(도구 전략)·3(상태 보기)·5(Photon 분리) 동시 → 4(정적 창구) → 6(캐릭터 계약) → 7(다시 재기)** — 이 순서로 진행할까요?
 3. 4.7의 경계 지킴 장치(`pr_checks`의 `owners` 검사, 지킴 시험)를 1단계보다 먼저 넣을까요? 넣으면 이후 모든 PR에서 주인 없는 파일이 자동으로 걸립니다.
+
+---
+
+## 10. 1b~7단계 진행 결정(2026-12-01 사용자 인터뷰, 승인 대기)
+
+> 1a 뒤 사용자 지시: "추천대로 진행 — 모든 작업과 단계가 완료될 때까지 멈추지 마라, 객체지향 4특성, 스위치(Photon ↔ Steam) 고려, 코드 변경 후 C# 컴파일 오류·Console Exception/Warning을 계속 확인, 구현 후 Play Mode에서 실제 동작 검증". 시작 전 질문 12개로 정한 것.
+
+### 10.1 결정 사항
+| # | 항목 | 결정 |
+|---|---|---|
+| 0a | 템플릿 부모 `RequiresActiveEscaper` 기본값(1a 리뷰 Medium) | **`false`** — 필요한 처리기만 켠다(PickUp·ToolUse·HatFly·HatEscape·CageMash·CarriageBoard·CannonBoard·SkyCannonBoard·GlideOpen 등 예전에 앞에서 검사하던 것) |
+| 0b | 사람별 표 비우기(`IPlayerScoped`) 시점(1a 리뷰 Medium) | **`OnPlayerLeft`에서만** — 지금 동작 그대로(잡힘·방장 교체 때 비우지 않음). 4.1의 "새 방장은 빈 표" 서술은 틀렸으므로 이 결정으로 대체 |
+| 1 | 범위 | 1b → 1c → 1 정리 → 2·3·5 → 4 → 6 → 7을 **끝까지 이어서**. 단계마다 컴파일·시험이 깨지면 그 단계에서 고친 뒤 다음으로 |
+| 2 | PR | `feature/gameplay-overhaul`과 **PR #2에 계속** 쌓고, 단계마다 PR #2에 리뷰 하나. 병합은 마지막에 사용자가 한 번 |
+| 3 | 리뷰 메일 | 단계마다 한 통(약 8통) |
+| 4 | 원래 있던 버그 | **기록만**(보고·이 문서 10.5). 구조 정리와 섞지 않고 따로 계획·승인 뒤에 고친다 |
+| 5 | PC Unity 에디터 | 진행 중 사용자는 에디터를 건드리지 않고, PC·터널·MCP를 켜 둔다 |
+| 6 | 5단계 정의 기호 | ProjectSettings(`NET_PHOTON;NET_STEAM`) **그대로**. 출시 정의(`NET_STEAM`만) 컴파일은 잠깐 바꿔 확인하고 바로 되돌린다 |
+| 7 | 4단계 범위 | **탈출 모드 밖** 파일(괴물·플레이어·맵·UI·네트워크)만 `IEscapeSession`으로. 탈출 모드 안쪽은 그대로 |
+| 8 | 3단계 쓰기 잠금 | 목록을 `internal`로 닫고 **시험·에디터 어셈블리에만** `InternalsVisibleTo`. 게임 코드는 `EscapeStateWriter`로만 |
+| 9 | 오프라인 판 여는 법 | Play 전에 CandyForest에 `OfflineModeBootstrap`을 **임시로 붙이고 저장하지 않음**(지금 어느 씬에도 없음). 끝나면 저장하지 않고 되돌림 — 씬·프리팹 변경 없음 |
+| 10 | Play Mode 확인 내용 | 단계마다 바뀐 기능의 요청을 `EscapeManager.Instance.Request(op, …)`로 실제로 보내 상태 변화 + Console(예외·경고 0) 확인. **쿠키 판**(상자·줍기·떨어뜨리기·수리·로켓·도구·던지기·탈것·모자·패러글라이더)과 **괴물 판**(함정·AI 잡기·순간이동·무지개 상자 부수기) 두 판 |
+| 11 | Photon ↔ Steam 확인 | Play는 **Photon 오프라인만**(Local은 혼자 판이 안 열리고 Steam은 PC 두 대 필요). Steam·Local 쪽은 새 코드에 Photon 타입 없음(PR 검사 photon + 리뷰)·감싸는 층 계약 EditMode 시험·출시 정의 컴파일로 갈음. Steam 두 PC 실기는 "시험 못 한 항목" |
+| 12 | 단계가 안 돌아올 때 | 고치기 **3번** 뒤에도 컴파일 오류·새 시험 실패가 남으면 그 단계만 멈춘다(그 단계 변경을 되돌려 브랜치를 마지막 통과 상태로) → 원인을 보고하고 나머지 단계는 기다린다 |
+
+### 10.2 진행 순서와 담당
+| 순서 | 단계 | 구현 | 방식 | 리뷰(새 인스턴스) |
+|---|---|---|---|---|
+| ① | **1b 준비**: 0a·0b 반영, `IEscapeHost`·`IEscapeWorld`에 1a 리뷰 후보 목록(떨어뜨리기·이륙 자리·이동 검사 제외·도구 쿨타임 공용·AI 갇힘·상자 쌓임·마녀 타이머·난수·레시피·함정 쿨타임·`NoticeTo`·사람 찾기·추락 판정·하늘 대포 탑승, World의 맵 질의들) 추가, `NeedsTrusted(EscapeOp)` 읽기 창구 + 끝내는 요청 6종 고정 시험, 설치기 자리(`EscapeCoreHandlers`·`EscapeItemHandlers`를 먼저 설치하고 **등록 안 된 요청만** 임시 처리기로) | `escape-core` | 혼자 | `escape-items`, `net` |
+| ② | **1b** 판 흐름 처리기 12종 / **1c** 아이템 처리기 19종(사람별 표를 처리기로 옮기고 `IPlayerScoped`) | `escape-core` / `escape-items` | **동시**, 각자 worktree. `escape-items`는 `EscapeAuthority`를 고치지 않는다 | 서로, + `monster`(1c: 바주카·순간이동·AI 잡기) |
+| ③ | **1 정리**: `EscapeAuthority`에서 임시 처리기 줄과 옮겨 간 메서드 삭제, 지킴 시험 ③ | `escape-core` | 혼자 | `escape-items` |
+| ④ | **2** 도구 전략 / **3** 상태 보기·쓰기 창구 / **5** Photon 전용 어셈블리 | `escape-items` / `escape-core`(+ 각 영역 처리기 변환은 주인이) / `net` | **동시**, 각자 worktree | `escape-core` / `escape-items` / `ui-audio` |
+| ⑤ | **4** `IEscapeSession`(탈출 모드 밖) | 영역 주인들(`monster`·`player`·`map`·`ui-audio`·`net`) | 각자 worktree, 동시 | `escape-core` |
+| ⑥ | **6** 캐릭터 계약 | `player-specialist` → `escape-items` | 순서대로 | `monster` |
+| ⑦ | **7** 다시 재기(2.1~2.3) + 이 문서 갱신 | 메인 세션 | — | — |
+
+### 10.3 단계마다 하는 검증
+1. 메인 세션이 합쳐 커밋·푸시 → `tools/verify.py --sync-branch feature/gameplay-overhaul --expect-sha <커밋>`(PC 받아오기 → 전체 새로고침·컴파일 → Console 오류·경고 → EditMode 전체).
+2. 새 파일의 `.meta`는 PC Unity가 만든 것을 **바이트 그대로** 가져와 커밋(GUID 유지).
+3. Play Mode(10.1의 9·10): CandyForest 오프라인 쿠키 판·괴물 판, 바뀐 요청을 실제로 보내 상태·Console 확인 → 씬 저장하지 않음.
+4. `pr_checks.py`(meta·photon·size·owners·body) → PR #2 본문 시험 표 갱신 → 새 리뷰어 리뷰를 PR #2에 올림 → 메일.
+
+### 10.4 객체지향 4특성·스위치 확인 기준(단계마다 리뷰가 본다)
+- 추상화: 새 경계는 인터페이스로(`IEscapeRequestHandler`·`IEscapeHost`·`IToolBehavior`·`IEscapeStateView`·`IEscapeSession`·`IRegionService`).
+- 캡슐화: 사람별 표는 처리기 안에, 상태 쓰기는 `EscapeStateWriter`만, 공용 기록은 `IEscapeHost` 뒤에.
+- 상속: 템플릿 부모 1단(`EscapeRequestHandler`·`ToolBehavior`), 나머지 `sealed`.
+- 다형성: 요청·도구 `switch`를 등록 표 + 가상 호출로.
+- 스위치: 새 코드는 `Net.*` 감싸는 층만 쓰고 Photon 타입을 쓰지 않는다(5단계 Photon 전용 어셈블리 안은 예외). 네트워크 형식(`EscapeOp`·`EscapeRequest`·`FormatVersion`) 불변 — 바꿔야 하면 멈추고 보고.
+
+### 10.5 발견한 기존 버그 기록(고치지 않음, 진행하며 채움)
+| # | 단계 | 내용 | 근거 |
+|---|---|---|---|
+| — | — | (아직 없음) | — |
