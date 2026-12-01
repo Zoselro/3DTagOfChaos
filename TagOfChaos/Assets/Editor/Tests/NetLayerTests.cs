@@ -197,6 +197,17 @@ public class NetLayerTests
         StringAssert.DoesNotContain("Steam", asmdef);
     }
 
+    // AgentPlan.md 4.5(12차 X-01): 게임 어셈블리는 PUN·Photon Voice를 참조하지 않는다 — Photon 전용 코드는 TagOfChaos.Photon(NET_PHOTON일 때만)에.
+    [Test]
+    public void GameAssembly_HasNoPhotonReference()
+    {
+        foreach (AssemblyName a in typeof(LobbyController).Assembly.GetReferencedAssemblies())
+            StringAssert.DoesNotContain("Photon", a.Name, "TagOfChaos.Scripts must not reference Photon");
+        StringAssert.DoesNotContain("Photon", File.ReadAllText("Assets/02. Scripts/TagOfChaos.Scripts.asmdef"));
+        string photonOnly = File.ReadAllText("Assets/02. Scripts/PhotonOnly/TagOfChaos.Photon.asmdef");
+        StringAssert.Contains("\"NET_PHOTON\"", photonOnly, "the Photon-only assembly is left out of release (Steam only) builds");
+    }
+
 #if NET_PHOTON
     [Test]
     public void PhotonEnvelope_DoesNotCollideWithGameEventCodes()
@@ -907,19 +918,12 @@ public class NetMigrationGuardTests
 
     // §115 S7(§115.6 규칙 시험 5): 게임 코드의 Photon 참조는 Photon 전용 개발 기능 파일에만, 그것도 지금보다 늘지 않게.
     // 출시(Steam) 경로의 게임 코드에는 Photon이 없다 — 목록은 단계마다 줄인다.
+    // AgentPlan.md 4.5(5단계): 남은 Photon 줄은 모두 Photon 전용 어셈블리(PhotonOnly/, TagOfChaos.Photon)로 옮겼다 — 게임 코드는 계약
+    // (RegionServices·OfflineRooms·NetDiagnostics·RoomPropertyGuard·NetVoiceRegistry)만 본다. 목록은 비어 있고 늘리지 않는다.
+    // 예전 목록: LobbyController 27, OfflineModeBootstrap 13, RegionSelector 9, RegionMove 8, RoomPropertyGuard 8, PhotonVoiceService 6,
+    // StallWatch 6, NetJumpProbe 4, RoomSettingsAuthority 4, RoomExitController 2, RoomSettingsMenu 1.
     private static readonly Dictionary<string, int> PhotonAllowed = new Dictionary<string, int>
     {
-        { "LobbyController.cs", 27 },      // Photon 로비 접속·방 목록(개발 빌드)
-        { "OfflineModeBootstrap.cs", 13 }, // Photon 오프라인 시험 방
-        { "RegionSelector.cs", 9 },        // Photon 지역 고르기(Capabilities.RegionSelect)
-        { "RegionMove.cs", 8 },            // Photon 지역 옮기기
-        { "RoomPropertyGuard.cs", 8 },     // Photon 방 속성 조작 되돌리기(서버가 누구 쓰기든 받는 방식만)
-        { "PhotonVoiceService.cs", 6 },    // 개발 빌드 음성(결정 2)
-        { "StallWatch.cs", 6 },            // Photon 이벤트 진단
-        { "NetJumpProbe.cs", 4 },          // Photon 지연 흉내 진단
-        { "RoomSettingsAuthority.cs", 4 }, // 방 설정 중 지역 값
-        { "RoomExitController.cs", 2 },    // Photon 연결 유지 시간
-        { "RoomSettingsMenu.cs", 1 },      // 방 설정 창의 지역 칸
     };
 
     [Test]
@@ -929,7 +933,9 @@ public class NetMigrationGuardTests
         string root = Path.Combine(Application.dataPath, "02. Scripts");
         foreach (string file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
         {
-            if (file.Replace('\\', '/').Contains("/Net/")) continue; // 감싸는 층 구현(Photon 어셈블리는 NET_PHOTON일 때만)
+            string unixPath = file.Replace('\\', '/');
+            if (unixPath.Contains("/Net/")) continue; // 감싸는 층 구현(Photon 어셈블리는 NET_PHOTON일 때만)
+            if (unixPath.Contains("/PhotonOnly/")) continue; // AgentPlan.md 4.5: Photon 전용 게임 기능(TagOfChaos.Photon, NET_PHOTON일 때만)
             int count = 0;
             foreach (string raw in File.ReadAllLines(file))
             {

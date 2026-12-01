@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // AgentPlan.md 4.5: 지연 흉내·왕복 시간은 진단 계약(NetDiagnostics)으로 — 구현은 TagOfChaos.Photon
 using UnityEngine;
 using TagOfChaos.Networking;
 
@@ -44,16 +44,12 @@ public class NetJumpProbe : MonoBehaviour
     }
 
     // 핫스팟 흉내 켜기/끄기(개발용). 켜져 있으면 끄고, 꺼져 있으면 지연 150 ms·흔들림 50 ms·손실 2 %.
-    public static void ToggleHotspotSimulation() => SetSimulation(!PhotonNetwork.NetworkingClient.LoadBalancingPeer.IsSimulationEnabled, 150, 50, 2);
+    public static void ToggleHotspotSimulation() => SetSimulation(!NetDiagnostics.Current.SimulationEnabled, 150, 50, 2);
 
     public static void SetSimulation(bool on, int latencyMs, int jitterMs, int lossPercent)
     {
-        var peer = PhotonNetwork.NetworkingClient.LoadBalancingPeer;
-        var s = peer.NetworkSimulationSettings;
-        s.IncomingLag = s.OutgoingLag = latencyMs / 2;
-        s.IncomingJitter = s.OutgoingJitter = jitterMs / 2;
-        s.IncomingLossPercentage = s.OutgoingLossPercentage = lossPercent;
-        peer.IsSimulationEnabled = on;
+        // var peer = PhotonNetwork.NetworkingClient.LoadBalancingPeer; … peer.IsSimulationEnabled = on; — AgentPlan.md 4.5: 진단 계약 구현으로 옮겼다
+        NetDiagnostics.Current.SetSimulation(on, latencyMs, jitterMs, lossPercent);
         Debug.LogWarning(on ? $"[NetSim] Hotspot simulation ON: {latencyMs} ms lag, {jitterMs} ms jitter, {lossPercent}% loss." : "[NetSim] Network simulation OFF.");
     }
 
@@ -111,7 +107,7 @@ public class NetJumpProbe : MonoBehaviour
             {
                 JumpCount++;
                 Debug.LogWarning($"[NetJump] {Who(character, decoy)} jumped {moved:F1} m in one frame ({Why(character)}, frame {Time.unscaledDeltaTime * 1000f:F0} ms, " +
-                                 $"master {NetPlayer.Host?.ActorNumber}, ping {PhotonNetwork.GetPing()} ms)");
+                                 $"master {NetPlayer.Host?.ActorNumber}, ping {NetDiagnostics.Current.PingMs} ms)");
             }
         }
         last[t] = t.position;

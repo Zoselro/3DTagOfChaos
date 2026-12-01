@@ -117,7 +117,7 @@ def check_photon(tracked):
     allowed = photon_allowlist()
     problems = []
     for path in sorted(tracked):
-        if not path.startswith(SCRIPTS) or not path.endswith(".cs") or "/Net/" in path:
+        if not path.startswith(SCRIPTS) or not path.endswith(".cs") or "/Net/" in path or "/PhotonOnly/" in path:
             continue
         with open(os.path.join(ROOT, path), encoding="utf-8-sig", errors="replace") as f:
             count = photon_lines(f.read())

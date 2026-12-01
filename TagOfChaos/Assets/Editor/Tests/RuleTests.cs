@@ -376,7 +376,7 @@ public class RuleTests
     [TestCase("", null)]
     public void Region_Normalize(string cloud, string expected)
     {
-        Assert.AreEqual(expected, PhotonRegions.Normalize(cloud));
+        Assert.AreEqual(expected, RegionCodes.Normalize(cloud));
     }
 
     [Test]

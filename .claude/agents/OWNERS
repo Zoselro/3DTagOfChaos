@@ -8,6 +8,7 @@ Editor/Tests/**                                   tests
 
 # ---- network ---------------------------------------------------------------
 02. Scripts/Net/**                                net-specialist
+02. Scripts/PhotonOnly/**                         net-specialist
 02. Scripts/Core/Net*.cs                          net-specialist
 02. Scripts/Core/Room*.cs                         net-specialist
 02. Scripts/Core/Authority*.cs                    net-specialist

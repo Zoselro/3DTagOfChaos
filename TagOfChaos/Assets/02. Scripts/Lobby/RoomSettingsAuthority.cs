@@ -25,7 +25,7 @@ public static class RoomSettingsAuthority
         if (!CanLocalEdit()) return Result.NotHost;
         if (Net.Session.IsHost) return TryApply(Net.Session.LocalSlot(), players, spies, region);
 
-        int regionIndex = PhotonRegions.IndexOf(region);
+        int regionIndex = RegionCodes.IndexOf(region);
         MasterRequestResend.Send(NetEventCodes.RoomSettingsRequest, new[] { players, spies, 0, regionIndex }); // §72 E3 — 셋째 칸(옛 마녀 타이머)은 비워 둔다(§74 P8, 형식 유지)
         // 방장도 같은 규칙으로 맞추므로 결과를 미리 알 수 있다
         return ClampPlayers(players) > players ? Result.PlayersRaised : Result.Applied;
@@ -47,7 +47,7 @@ public static class RoomSettingsAuthority
             { NetKeys.RoomSpyCount, settings.ClampSpies(spies, clampedPlayers) }, // 마녀 타이머는 10분 고정(§74 P8)
         };
         // 지역 옮기기는 판이 시작되기 전(대기실)에만. 방을 닫아 옮기는 동안 새로 들어오는 사람이 없게 한다.
-        if (ShouldMoveRegion(region, PhotonRegions.Current, GamePhaseState.Current))
+        if (ShouldMoveRegion(region, RegionCodes.Current, GamePhaseState.Current))
         {
             props[NetKeys.RegionMove] = RegionMove.Encode(region, RegionMove.NewToken());
             Net.Lobby.RoomOpen = false;
@@ -63,14 +63,14 @@ public static class RoomSettingsAuthority
     public static void HandleRequest(int sender, object data)
     {
         if (!(data is int[] values) || values.Length < 3) return;
-        string region = values.Length > 3 && values[3] >= 0 && values[3] < PhotonRegions.Codes.Length ? PhotonRegions.Codes[values[3]] : KeepRegion;
+        string region = values.Length > 3 && values[3] >= 0 && values[3] < RegionCodes.Codes.Length ? RegionCodes.Codes[values[3]] : KeepRegion;
         Result result = TryApply(sender, values[0], values[1], region);
         Debug.Log($"[RoomSettings] Request from actor {sender}: {result}");
     }
 
     // 순수 판정(테스트용): 올바른 다른 지역이고 판이 시작되기 전일 때만 옮긴다.
     public static bool ShouldMoveRegion(string requested, string current, GamePhase phase) =>
-        PhotonRegions.IsValid(requested) && requested != current && current != null && phase == GamePhase.Lobby;
+        RegionCodes.IsValid(requested) && requested != current && current != null && phase == GamePhase.Lobby;
 
     private static int ClampPlayers(int players)
     {

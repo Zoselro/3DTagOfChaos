@@ -1,4 +1,4 @@
-using Photon.Pun;
+// using Photon.Pun; // AgentPlan.md 4.5
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using System.Collections.Generic;
@@ -50,7 +50,7 @@ public class RoomExitController : NetBehaviour /* §115 S7: 예전 MonoBehaviour
     {
         // 씬 불러오기 도중 이탈 등으로 바뀐 전역 네트워크 설정을 되돌린다.
         Net.Scenes.MessagesPaused = false;
-        PhotonNetwork.KeepAliveInBackground = NetworkDefaults.KeepAliveInBackgroundSeconds;
+        // PhotonNetwork.KeepAliveInBackground = NetworkDefaults.KeepAliveInBackgroundSeconds; — AgentPlan.md 4.5: Photon 전용 어셈블리(PhotonLeaveDefaults)가 방을 나갈 때 되돌린다
 
         Debug.Log("[RoomExit] Left room. Loading lobby scene.");
         SceneManager.LoadScene(SceneNames.Lobby);
