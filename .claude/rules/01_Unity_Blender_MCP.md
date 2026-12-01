@@ -19,5 +19,5 @@ python3 tools/mcp.py read mcpforunity://instances    # 리소스 읽기
 
 - 도구를 호출하기 전에 `schema`로 인자 형식을 확인하세요.
 - 연결이 안 되면(cannot reach / 502 / 530) 터널이 꺼졌거나 주소가 바뀐 것입니다. 사용자에게 새 주소를 받아 `set-url` 후 커밋·푸시하세요.
-- 사용자가 새 주소를 주면 `set-url`로 `.mcp.json`을 갱신하고 `main`에 커밋·푸시하세요.
+- 사용자가 새 주소를 주면 `set-url`로 `.mcp.json`을 갱신하고 현재 작업 브랜치에 커밋·푸시하세요(`main`에 올리지 않습니다).
 - 다른 서버를 쓰려면 `--server <이름>` 또는 `--url <주소>`를 붙이세요.
