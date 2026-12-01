@@ -12,7 +12,7 @@ using TagOfChaos.Networking;
 // 개편(Request1009Plan.md §25): 사분면 건물 4곳 + 동서남북 탈출구 4개 + 후보 자리(로켓·무지개 상자) — 테스트 맵 이름 규칙(§25.5 O)을 쓴다.
 // public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
 // §115 S1: 이벤트는 IOnEventCallback 대신 NetEventListener(감싸는 층 Net)로 받는다
-public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
+public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */, IEscapeWorld
 {
     public static EscapeManager Instance { get; private set; }
 

@@ -9,7 +9,7 @@ using TagOfChaos.Networking;
 // 방장이 바뀌면 새 방장이 Room Prop의 상태를 이어받는다(Adopt). EscapeManager가 소유하는 순수 C# 클래스다.
 // 개편(§25): 사분면 건물 4곳(재료는 판마다 섞음, 활성 = 쿠키 수 + 1, 최대 4) → 모두 가동되면 동서남북 탈출구 중 2개가 열린다.
 // 첫 탈출(탈출구·로켓)부터 마녀 타이머, 타이머가 흐르기 시작하면 무지개 상자(헬리콥터 모자). 괴물 소음폭탄, 맵에 깔린 AI.
-public sealed class EscapeAuthority : IChestRoom
+public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 {
     public const int InventorySlots = 4;
     public const float ChestShowHeight = 1.1f; // 연 상자 위로 아이템이 떠 있는 높이(§69 B2)
@@ -75,6 +75,7 @@ public sealed class EscapeAuthority : IChestRoom
         this.recipe = recipe;
         dropper = new ItemDropper(() => State, new DropContext(this), pos => manager.SafeGroundPoint(pos, rng.Next()));
         BuildLoot();
+        InstallLegacyHandlers();
     }
 
     // ---------------- §103.2 상자 보상 미리 배정 ----------------
@@ -744,71 +745,83 @@ public sealed class EscapeAuthority : IChestRoom
 
     // ---------------- requests ----------------
 
+    // 요청별 처리기 표(AgentPlan.md 4.1). EscapeOp 하나에 처리기 하나 — Handle은 표에서 골라 넘기기만 한다.
+    private readonly Dictionary<EscapeOp, IEscapeRequestHandler> handlers = new Dictionary<EscapeOp, IEscapeRequestHandler>();
+    private readonly List<IPlayerScoped> playerScoped = new List<IPlayerScoped>(); // 1b·1c에서 사람별 표를 가진 처리기가 들어온다
+
+    public void Register(IEscapeRequestHandler handler)
+    {
+        if (handler == null) throw new System.ArgumentNullException(nameof(handler));
+        if (handlers.ContainsKey(handler.Op))
+            throw new System.InvalidOperationException("[EscapeAuthority] Duplicate handler for " + handler.Op);
+        handlers.Add(handler.Op, handler);
+        if (handler is IPlayerScoped scoped) playerScoped.Add(scoped);
+    }
+
+    public bool HasHandler(EscapeOp op) => handlers.ContainsKey(op);
+
+    // 1a단계: 예전 switch의 갈래를 그대로 임시 처리기로 감싼다(동작 변화 없음). 1b·1c에서 진짜 처리기로 하나씩 바꾼다.
+    // 끝내는 요청(떼기·떨어뜨리기·폭탄 치우기)은 이동이 의심스러워도 받는다(needsTrustedPosition = false) — 받지 않으면 수리가 끝나지 않는 등 화면과 방장이 어긋난다.
+    private void InstallLegacyHandlers()
+    {
+        Register(new LegacyRequestHandler(EscapeOp.OpenChest, true, r => OpenChest(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.PickUp, true, r => PickUp(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.Drop, false, r => Drop(r.Sender, r.A, r.Pos)));
+        Register(new LegacyRequestHandler(EscapeOp.DropAll, false, r => DropAll(r.Sender, r.Pos)));
+        Register(new LegacyRequestHandler(EscapeOp.RocketInsert, true, r => RocketInsert(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.RocketBoard, true, r => RocketBoard(r.Sender)));
+        Register(new LegacyRequestHandler(EscapeOp.Exit, true, r => Exit(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.ToolUse, true, r => ToolUse(r)));
+        Register(new LegacyRequestHandler(EscapeOp.RepairBegin, true, r => RepairBegin(r.Sender, r.A, r.B)));
+        Register(new LegacyRequestHandler(EscapeOp.RepairStop, false, r => RepairStop(r.Sender, r.A, finish: false)));
+        Register(new LegacyRequestHandler(EscapeOp.RepairFinish, false, r => RepairStop(r.Sender, r.A, finish: true)));
+        Register(new LegacyRequestHandler(EscapeOp.DismantleBegin, true, r => { DismantleBegin(r.Sender, r.A); return false; }));
+        Register(new LegacyRequestHandler(EscapeOp.Dismantle, true, r => Dismantle(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.RainbowOpen, true, r => RainbowOpen(r.Sender)));
+        Register(new LegacyRequestHandler(EscapeOp.RainbowBreak, true, r => RainbowBreak(r.Sender)));
+        Register(new LegacyRequestHandler(EscapeOp.RainbowHit, true, r => RainbowHit(r.Sender)));   // §110 W
+        Register(new LegacyRequestHandler(EscapeOp.HatFly, false, r => HatFly(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.HatEscape, true, r => HatEscape(r.Sender)));
+        Register(new LegacyRequestHandler(EscapeOp.PlaceBomb, true, r => PlaceBomb(r.Sender, r.Pos)));
+        Register(new LegacyRequestHandler(EscapeOp.RemoveBomb, false, r => RemoveBomb(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.DecoyCatch, true, r => DecoyCatch(r.Sender, r.A, r.Pos, r.B)));
+        Register(new LegacyRequestHandler(EscapeOp.SearchBomb, true, r => false)); // 옛 즉시 수색 폭탄 — 이제 던진다(EscapeOp.Throw, §70.3)
+        Register(new LegacyRequestHandler(EscapeOp.Throw, true, r => Throw(r)));
+        Register(new LegacyRequestHandler(EscapeOp.CageMash, true, r => CageMash(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.CarriageBoard, true, r => CarriageBoard(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.CannonBoard, true, r => CannonBoard(r.Sender, r.A, r.B)));
+        Register(new LegacyRequestHandler(EscapeOp.SkyCannonBoard, true, r => SkyCannonBoard(r.Sender, r.A)));
+        Register(new LegacyRequestHandler(EscapeOp.MonsterWarp, true, r => MonsterWarp(r.Sender, r.A)));   // §90 T2
+        Register(new LegacyRequestHandler(EscapeOp.GlideOpen, true, r => GlideOpen(r.Sender, r.A)));       // §90 P5
+        Register(new LegacyRequestHandler(EscapeOp.GlideClose, true, r => GlideClose(r.Sender)));
+        Register(new LegacyRequestHandler(EscapeOp.FellFromSky, true, r => { FellFromSky(r.Sender); return false; })); // §91 허공으로 떨어짐(되돌리지 않고 부서짐)
+    }
+
     public void Handle(EscapeRequest r)
     {
         if (State == null) return;
         if (!EscapeManager.ActionsAllowed) return; // 결과가 나온 뒤 늦게 도착한 요청은 받지 않는다
-        if (IsSuspect(r.Sender) && NeedsTrustedPosition(r.Op)) // 방금 불가능한 이동을 했다(S-15) — 위치가 중요한 요청만 막는다(§26 H2)
+        handlers.TryGetValue(r.Op, out IEscapeRequestHandler handler);
+        bool needsTrusted = handler == null || handler.NeedsTrustedPosition; // 표에 없는 요청은 예전 표의 default(true)와 같다
+        if (IsSuspect(r.Sender) && needsTrusted) // 방금 불가능한 이동을 했다(S-15) — 위치가 중요한 요청만 막는다(§26 H2)
         {
             Debug.Log($"[EscapeAuthority] {r.Op} from actor {r.Sender} ignored: suspicious move just now.");
             return;
         }
-        bool changed;
-        switch (r.Op)
-        {
-            case EscapeOp.OpenChest: changed = OpenChest(r.Sender, r.A); break;
-            case EscapeOp.PickUp: changed = PickUp(r.Sender, r.A); break;
-            case EscapeOp.Drop: changed = Drop(r.Sender, r.A, r.Pos); break;
-            case EscapeOp.DropAll: changed = DropAll(r.Sender, r.Pos); break;
-            case EscapeOp.RocketInsert: changed = RocketInsert(r.Sender, r.A); break;
-            case EscapeOp.RocketBoard: changed = RocketBoard(r.Sender); break;
-            case EscapeOp.Exit: changed = Exit(r.Sender, r.A); break;
-            case EscapeOp.ToolUse: changed = ToolUse(r); break;
-            case EscapeOp.RepairBegin: changed = RepairBegin(r.Sender, r.A, r.B); break;
-            case EscapeOp.RepairStop: changed = RepairStop(r.Sender, r.A, finish: false); break;
-            case EscapeOp.RepairFinish: changed = RepairStop(r.Sender, r.A, finish: true); break;
-            case EscapeOp.DismantleBegin: DismantleBegin(r.Sender, r.A); changed = false; break;
-            case EscapeOp.Dismantle: changed = Dismantle(r.Sender, r.A); break;
-            case EscapeOp.RainbowOpen: changed = RainbowOpen(r.Sender); break;
-            case EscapeOp.RainbowBreak: changed = RainbowBreak(r.Sender); break;
-            case EscapeOp.RainbowHit: changed = RainbowHit(r.Sender); break;   // §110 W
-            case EscapeOp.HatFly: changed = HatFly(r.Sender, r.A); break;
-            case EscapeOp.HatEscape: changed = HatEscape(r.Sender); break;
-            case EscapeOp.PlaceBomb: changed = PlaceBomb(r.Sender, r.Pos); break;
-            case EscapeOp.RemoveBomb: changed = RemoveBomb(r.Sender, r.A); break;
-            case EscapeOp.DecoyCatch: changed = DecoyCatch(r.Sender, r.A, r.Pos, r.B); break;
-            case EscapeOp.SearchBomb: changed = false; break; // 옛 즉시 수색 폭탄 — 이제 던진다(EscapeOp.Throw, §70.3)
-            case EscapeOp.Throw: changed = Throw(r); break;
-            case EscapeOp.CageMash: changed = CageMash(r.Sender, r.A); break;
-            case EscapeOp.CarriageBoard: changed = CarriageBoard(r.Sender, r.A); break;
-            case EscapeOp.CannonBoard: changed = CannonBoard(r.Sender, r.A, r.B); break;
-            case EscapeOp.SkyCannonBoard: changed = SkyCannonBoard(r.Sender, r.A); break;
-            case EscapeOp.MonsterWarp: changed = MonsterWarp(r.Sender, r.A); break;   // §90 T2
-            case EscapeOp.GlideOpen: changed = GlideOpen(r.Sender, r.A); break;       // §90 P5
-            case EscapeOp.GlideClose: changed = GlideClose(r.Sender); break;
-            // case EscapeOp.FellFromSky: changed = false; break;                          // §90 P5 방장이 위치 기록으로 직접 판정한다(TrackPositions)
-            case EscapeOp.FellFromSky: FellFromSky(r.Sender); changed = false; break;   // §91 허공으로 떨어짐(되돌리지 않고 부서짐)
-            default: changed = false; break;
-        }
-        if (changed) Commit();
+        if (handler == null) return; // 예전 switch의 default: 바뀐 것 없음
+        if (handler.Handle(r)) Commit();
     }
 
-    // 끝내는 요청(떼기·떨어뜨리기·폭탄 치우기)은 이동이 의심스러워도 받는다 — 받지 않으면 수리가 끝나지 않는 등 화면과 방장이 어긋난다.
-    private static bool NeedsTrustedPosition(EscapeOp op)
-    {
-        switch (op)
-        {
-            case EscapeOp.Drop:
-            case EscapeOp.DropAll:
-            case EscapeOp.RepairStop:
-            case EscapeOp.RepairFinish:
-            case EscapeOp.RemoveBomb:
-            case EscapeOp.HatFly:
-                return false;
-            default:
-                return true;
-        }
-    }
+    // ---------------- IEscapeHost (처리기가 빌려 쓰는 방장 기능 — 비공개 도우미에 그대로 넘긴다) ----------------
+
+    EscapeCatalogSO IEscapeHost.Catalog => catalog;
+    IEscapeWorld IEscapeHost.World => manager;
+    bool IEscapeHost.IsActiveEscaper(int actor) => IsActiveEscaper(actor);
+    bool IEscapeHost.IsNear(int actor, Vector3 target, float reach) => IsNear(actor, target, reach);
+    bool IEscapeHost.TryLastPosition(int actor, out Vector3 at) => lastPositions.TryGetValue(actor, out at);
+    int IEscapeHost.HeldTool(int actor, ToolKind kind) => HeldTool(actor, kind);
+    void IEscapeHost.UseUpTool(int item) => UseUpTool(item);
+    void IEscapeHost.Give(int actor, int item, Vector3 fallbackGround) => Give(actor, item, fallbackGround);
 
     private bool OpenChest(int actor, int chest)
     {
