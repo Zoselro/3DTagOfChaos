@@ -709,6 +709,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     // 요청별 처리기 표(AgentPlan.md 4.1). EscapeOp 하나에 처리기 하나 — Handle은 표에서 골라 넘기기만 한다.
     private readonly Dictionary<EscapeOp, IEscapeRequestHandler> handlers = new Dictionary<EscapeOp, IEscapeRequestHandler>();
     private readonly List<IPlayerScoped> playerScoped = new List<IPlayerScoped>(); // 1b·1c에서 사람별 표를 가진 처리기가 들어온다
+    private readonly List<IApprovedUseListener> approvedUseListeners = new List<IApprovedUseListener>(); // 승인된 사용을 받아 쿨타임을 적는 처리기
 
     // 설치는 생성자에서만 한다(EscapeCoreHandlers·EscapeItemHandlers.Install). 판 도중에 더하지 않는다.
     public void Register(IEscapeRequestHandler handler)
@@ -718,6 +719,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             throw new System.InvalidOperationException("[EscapeAuthority] Duplicate handler for " + handler.Op);
         handlers.Add(handler.Op, handler);
         if (handler is IPlayerScoped scoped) playerScoped.Add(scoped);
+        if (handler is IApprovedUseListener listener) approvedUseListeners.Add(listener);
     }
 
     public bool HasHandler(EscapeOp op) => handlers.ContainsKey(op);
@@ -725,7 +727,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     // 이 요청이 "방금 불가능한 이동을 한 사람"에게서 오면 막는지(Handle의 의심 이동 검사와 같은 값). 처리기가 없으면 true(예전 표의 default).
     public bool NeedsTrusted(EscapeOp op) => !handlers.TryGetValue(op, out IEscapeRequestHandler handler) || handler.NeedsTrustedPosition;
 
-    // 나간 사람의 사람별 표를 처리기마다 비운다(AgentPlan.md 10.1 0b — OnPlayerLeft에서만. 잡힘·방장 교체 때는 그대로 둔다).
+    // 나간 사람의 사람별 표를 처리기마다 비우는 자리. 1단계에서는 원본 동작 유지를 위해 부르지 않는다(AgentPlan 10.1 0b 정정).
     private void ForgetPlayer(int actor)
     {
         for (int i = 0; i < playerScoped.Count; i++) playerScoped[i].Forget(actor);
@@ -983,8 +985,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return false;
     }
 
-    private bool DropAll(int actor, Vector3 pos, bool trusted = false) =>
-        dropper.DropAll(actor, trusted ? DropSites.Fixed(pos) : DropSites.Requested(pos)) > 0;
+    private bool DropAll(int actor, Vector3 pos) =>
+        dropper.DropAll(actor, DropSites.Requested(pos)) > 0;
 
     // ---------------- buildings (§25.5 E) ----------------
 
@@ -1306,7 +1308,6 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         bool changed = DropAll(player.ActorNumber, pos); // 나간 쿠키·스파이의 모든 아이템을 그 자리에(D28)
         changed |= ClearPersonal(player.ActorNumber);
         changed |= RemoveDecoysOf(player.ActorNumber); // 나간 사람(끊김·강제 종료·나가기)의 AI도 지운다(§74 P17 — 잡혔을 때와 같게)
-        ForgetPlayer(player.ActorNumber); // 처리기의 사람별 표(AgentPlan.md 10.1 0b — 나간 사람만)
         if (changed) Commit();
         TryLaunchRocket();
     }
@@ -1505,11 +1506,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     // §72 E5: 방장이 아닌 화면도 방장이 승인한 던지기·도구 사용(모두에게 오는 ProjectileSpawn·ToolHit)을 보고 쿨타임을 적어 둔다 —
     // 예전에는 방장만 들고 있어, 방장이 바뀌면 쿨타임이 사라져 바로 다시 던질 수 있었다. 방장 자신은 승인할 때 이미 적었다.
-    // 술래 무기 쿨타임 표는 던지기 처리기(ThrowHandler)에 있으므로 그 처리기에 넘긴다(인벤토리 도구는 처리기가 Host.StartToolCooldown으로 적는다).
+    // 술래 무기 쿨타임 표는 처리기(IApprovedUseListener — 지금은 ThrowHandler)에 있으므로 그 처리기들에 넘긴다(인벤토리 도구는 처리기가 Host.StartToolCooldown으로 적는다).
     public void NoteApprovedUse(int actor, ItemSO def)
     {
-        if (handlers.TryGetValue(EscapeOp.Throw, out IEscapeRequestHandler handler) && handler is ThrowHandler thrower)
-            thrower.NoteApprovedUse(actor, def);
+        for (int i = 0; i < approvedUseListeners.Count; i++) approvedUseListeners[i].NoteApprovedUse(actor, def);
     }
 
     // 한 사람에게만 보내는 알림.

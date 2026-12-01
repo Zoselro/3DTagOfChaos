@@ -7,8 +7,8 @@ public interface IEscapeRequestHandler
     bool Handle(in EscapeRequest request);  // true = 상태가 바뀌었다(라우터가 Commit)
 }
 
-// 사람별 값(쿨타임·연타 간격 등)을 가진 처리기. 나간 사람만 비운다(OnPlayerLeft, AgentPlan.md 10.1 0b) — 잡힘·방장 교체 때는 그대로.
-// ForgetAll은 지금 부르는 곳이 없다(판을 통째로 비울 때를 위한 자리).
+// 사람별 값(쿨타임·연타 간격 등)을 가진 처리기. 1단계에서는 원본 동작 유지를 위해 부르지 않는다(AgentPlan 10.1 0b 정정) —
+// 원본은 사람별 표를 한 번도 비우지 않았다. Forget·ForgetAll은 나중 단계를 위한 자리.
 public interface IPlayerScoped
 {
     void Forget(int actor);
@@ -37,4 +37,11 @@ public abstract class EscapeRequestHandler : IEscapeRequestHandler
 
     protected virtual bool Validate(in EscapeRequest request) => true;
     protected abstract bool Apply(in EscapeRequest request);
+}
+
+// 방장이 승인한 던지기·도구 사용(ProjectileSpawn·ToolHit)을 모든 화면에서 받아 쿨타임을 적는 처리기(§72 E5).
+// EscapeAuthority.NoteApprovedUse가 Register 때 모은 이 처리기들에 넘긴다 — 라우터가 구체 처리기 형을 알지 않게 한다.
+public interface IApprovedUseListener
+{
+    void NoteApprovedUse(int actor, ItemSO item);
 }

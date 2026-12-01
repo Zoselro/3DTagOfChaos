@@ -297,7 +297,7 @@ public static class EscapeItemHandlers
 
 - **네트워크 형식은 바뀌지 않는다.** `EscapeOp` 번호·`EscapeRequest` 페이로드·`EscapeState` 직렬화(`FormatVersion` 15) 그대로다 → 옛 빌드와 섞여도 같다.
 - **늦게 들어온 사람**: 처리기는 상태를 갖지 않는다(상태는 `EscapeState`) → 지금과 같이 공유 상태 스냅숏으로 받는다.
-- **방장 교체·나간 사람**(10.1 0b 결정): 사람별 표는 **나간 사람만** `OnPlayerLeft`에서 `ForgetPlayer(actor)`로 비운다. 잡힘(`OnPlayerBroken`)·방장 교체(`Adopt`) 때는 비우지 않는다 — 지금 동작 그대로다. 새 방장은 자기 화면에서 따로 쌓아 둔 표(예: `NoteApprovedUse`가 적은 쿨타임)를 그대로 쓰고, 쿨타임은 지금처럼 보낸 사람 시각 `Stamp` 기준 판정을 유지한다.
+- **방장 교체·나간 사람**(10.1 0b 결정, 리뷰로 정정): 원본은 사람별 표를 비우지 않았으므로 1단계에서는 나간 사람·잡힘(`OnPlayerBroken`)·방장 교체(`Adopt`) 어느 때도 비우지 않는다(`ForgetPlayer`는 부르지 않는 자리) — 지금 동작 그대로다. 새 방장은 자기 화면에서 따로 쌓아 둔 표(예: `NoteApprovedUse`가 적은 쿨타임)를 그대로 쓰고, 쿨타임은 지금처럼 보낸 사람 시각 `Stamp` 기준 판정을 유지한다.
 
 ### 4.2 [2단계] 도구 동작을 도구별 전략으로 (B2)
 
@@ -608,7 +608,7 @@ public class AgentBoundaryTests
 | 1a ✅ | 처리기 계약(`IEscapeRequestHandler`·`EscapeRequestHandler`·`IPlayerScoped`·`IEscapeHost`)과 라우터. 아직 처리기는 `switch`를 감싼 임시 처리기 1개 | `escape-core` | `escape-items`, `net` | 혼자 | 끝남(2026-12-01, `2c032173` — 처리기 표 라우터 + 임시 처리기, 1b 준비 `d2bffdaf`) |
 | 1b ✅ | 판 흐름 처리기 12개 옮김 | `escape-core` | `escape-items` | 1c와 **동시**(각자 worktree) | 끝남(2026-12-01, `967b2e27` — `Escape/Requests/Core` 12종, 해당 임시 처리기 줄·메서드 삭제) |
 | 1c ✅ | 아이템 처리기 19개 옮김(사람별 표 이동) | `escape-items` | `escape-core`, `monster`(바주카·순간이동·AI 잡기) | 1b와 동시 | 끝남(2026-12-01, `27ce8c60` — `Escape/Requests/Items` 19종, 사람별 표는 처리기 안 `IPlayerScoped`) |
-| 1 정리 ✅ | (10.2 ③) `EscapeAuthority`의 임시 처리기 등록·옮겨 간 아이템 메서드·정적 도우미·사람별 표 삭제, `NoteApprovedUse`는 `ThrowHandler`로 넘김, 지킴 시험 ③ | `escape-core` | `escape-items` | 혼자 | 끝남(2026-12-01 — `EscapeAuthority` 2198 → 1570줄, `AgentBoundaryTests`에 처리기 폴더·임시 처리기 없음 시험. `LegacyRequestHandler.cs`는 `EscapeItemHandlerTests` 참조 한 줄을 `escape-items`가 지운 뒤 삭제) |
+| 1 정리 ✅ | (10.2 ③) `EscapeAuthority`의 임시 처리기 등록·옮겨 간 아이템 메서드·정적 도우미·사람별 표 삭제, `NoteApprovedUse`는 `ThrowHandler`로 넘김, 지킴 시험 ③ | `escape-core` | `escape-items` | 혼자 | 끝남(2026-12-01 — `EscapeAuthority` 2198 → 1570줄, `AgentBoundaryTests`에 처리기 폴더·임시 처리기 없음 시험. `LegacyRequestHandler.cs`는 `EscapeItemHandlerTests` 참조 한 줄을 `escape-items`가 지운 뒤 삭제). Play Mode ✅(쿠키·괴물 판, 콘솔 오류 0) |
 | 2 | 도구 전략(`IToolBehavior` 15종) — `ToolUser`·`ToolHitReceiver`·`ProjectileSystem`·`ToolSO` 분기 제거 | `escape-items` | `escape-core`, `ui-audio`(소리·효과) | 3·5와 동시 가능 | `ToolKind` 분기 0곳(`ToolBehaviors` 밖) · 지킴 시험 ② · Play Mode 도구 12종 |
 | 3 | `IEscapeStateView`·`EscapeStateWriter`, 목록 `internal` | `escape-core` | `escape-items` | 2와 동시(파일 겹침 없음 — 2는 Tool 파일, 3은 State·Presenter) | 직접 쓰기 0곳 · 화면 코드는 보기만 |
 | 4 | `IEscapeSession` — 다른 영역 43개 파일 | 영역별 담당(`monster`·`player`·`map`·`ui-audio`) **한 번에 한 영역씩** 또는 각자 worktree | `escape-core` | 담당자별 동시 | `EscapeManager.Instance` 외부 사용 0곳(어댑터만) |
@@ -616,7 +616,7 @@ public class AgentBoundaryTests
 | 6 | 캐릭터 계약 넓히기 | `player-specialist` 뒤 `escape-items` | `monster` | 순서대로 | 다운캐스트 0곳 |
 | 7 | 다시 재기(2.1~2.3) | 메인 세션 | — | — | 3.3 기준으로 담당자 수 재판단 |
 
-**네트워크 규칙 7번(늦게 들어온 사람·방장 교체)**: 1~4단계는 요청·상태·전송 형식을 바꾸지 않는다. 처리기의 사람별 표는 나간 사람만 `OnPlayerLeft`에서 비우고 방장 교체 때는 그대로 두며(지금과 같음, 10.1 0b), 늦게 들어온 사람은 지금처럼 공유 상태 스냅숏으로 받는다. 5단계는 Photon 개발 빌드에서만 쓰는 코드라 Steam 경로에 영향이 없다.
+**네트워크 규칙 7번(늦게 들어온 사람·방장 교체)**: 1~4단계는 요청·상태·전송 형식을 바꾸지 않는다. 처리기의 사람별 표는 비우지 않으며(나간 사람·방장 교체 모두 지금과 같음, 10.1 0b 정정), 늦게 들어온 사람은 지금처럼 공유 상태 스냅숏으로 받는다. 5단계는 Photon 개발 빌드에서만 쓰는 코드라 Steam 경로에 영향이 없다.
 
 ---
 
@@ -681,7 +681,7 @@ public class AgentBoundaryTests
 | # | 항목 | 결정 |
 |---|---|---|
 | 0a | 템플릿 부모 `RequiresActiveEscaper` 기본값(1a 리뷰 Medium) | **`false`** — 필요한 처리기만 켠다(PickUp·ToolUse·HatFly·HatEscape·CageMash·CarriageBoard·CannonBoard·SkyCannonBoard·GlideOpen 등 예전에 앞에서 검사하던 것) |
-| 0b | 사람별 표 비우기(`IPlayerScoped`) 시점(1a 리뷰 Medium) | **`OnPlayerLeft`에서만** — 지금 동작 그대로(잡힘·방장 교체 때 비우지 않음). 4.1의 "새 방장은 빈 표" 서술은 틀렸으므로 이 결정으로 대체 |
+| 0b | 사람별 표 비우기(`IPlayerScoped`) 시점(1a 리뷰 Medium) | 원본은 아이템 사람별 표를 비우지 않았으므로 1단계에서는 비우지 않는다(리뷰로 정정, 2026-12-01). `ForgetPlayer`·`IPlayerScoped`는 자리만 남긴다. 4.1의 "새 방장은 빈 표" 서술도 틀렸다 |
 | 1 | 범위 | 1b → 1c → 1 정리 → 2·3·5 → 4 → 6 → 7을 **끝까지 이어서**. 단계마다 컴파일·시험이 깨지면 그 단계에서 고친 뒤 다음으로 |
 | 2 | PR | `feature/gameplay-overhaul`과 **PR #2에 계속** 쌓고, 단계마다 PR #2에 리뷰 하나. 병합은 마지막에 사용자가 한 번 |
 | 3 | 리뷰 메일 | 단계마다 한 통(약 8통) |
@@ -722,4 +722,5 @@ public class AgentBoundaryTests
 ### 10.5 발견한 기존 버그 기록(고치지 않음, 진행하며 채움)
 | # | 단계 | 내용 | 근거 |
 |---|---|---|---|
-| — | — | (아직 없음) | — |
+| 1 | 1 정리 리뷰 | 모자 탈출은 든 것을 이륙 자리에 떨어뜨리고(§26 A), 탈출구·로켓 탈출은 상자로 돌려보낸다(§110 R) — 의도 확인 필요. 원본과 같음 | `HatEscapeHandler`(예전 `DropAll(trusted: true)` = `DropSites.Fixed`) |
+| 2 | 1단계 Play Mode | 호박 마차 탑승 뒤 주인 화면이 목적지로 순간이동하지 않음. 방장 판정은 정상 — `PumpkinCarriageView` 범위. 시험 중 캐릭터를 transform으로 직접 옮긴 영향일 수 있어 사람이 직접 타서 확인 필요 | 1단계 Play Mode 시험(2026-12-01) |

@@ -6,7 +6,7 @@ using TagOfChaos.Networking;
 // 물풍선·섬광탄(쿠키·스파이 인벤토리 칸) 또는 수색 폭탄(술래, A = -1)·바주카포(술래, A = -2). 횟수·쿨타임·시작점·속도를 확인하고 투사체를 출발시킨다.
 // 누가 맞는지는 날아가 닿거나 터질 때 방장이 정한다(ProjectileSystem) — 던질 때 고른 대상은 받지 않는다.
 // 술래 무기(수색 폭탄·바주카) 쿨타임 표는 이 처리기 안에 둔다. 인벤토리 도구 쿨타임은 클릭 도구와 함께 쓰므로 방장 쪽(Host)에 있다.
-public sealed class ThrowHandler : EscapeRequestHandler, IPlayerScoped
+public sealed class ThrowHandler : EscapeRequestHandler, IPlayerScoped, IApprovedUseListener
 {
     private readonly Dictionary<int, float> searchReadyAt = new Dictionary<int, float>();  // 수색 폭탄 쿨타임(§68 GP5)
     private readonly Dictionary<int, float> bazookaReadyAt = new Dictionary<int, float>(); // §90 B3 바주카포 쿨타임
