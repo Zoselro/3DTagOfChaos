@@ -30,6 +30,7 @@ Exit code: 0 = verified, 1 = compile errors or new test failures,
 """
 
 import argparse
+import http.client
 import importlib.util
 import json
 import os
@@ -111,6 +112,11 @@ class Unity:
                 raise
             except urllib.error.URLError as e:
                 raise Unreachable(f"cannot reach {self.url}: {e.reason}")
+            except (ConnectionError, TimeoutError, http.client.HTTPException) as e:
+                # The tunnel drops long-lived connections now and then (e.g. during a long test poll) — retry.
+                last = {"error": f"{type(e).__name__}: {e}"}
+                time.sleep(min(5 + attempt * 2, 20))
+                continue
             except mcp.RpcError as e:
                 raise Unreachable(f"MCP error from {tool}: {e}")
             payload = parse_payload(result)
