@@ -29,4 +29,4 @@ jobs:
           MAIL_TO: ${{ secrets.MAIL_TO }}
           MAIL_SMTP_HOST: ${{ secrets.MAIL_SMTP_HOST }}
           MAIL_SMTP_PORT: ${{ secrets.MAIL_SMTP_PORT }}
-        run: python3 tools/send_review_mail.py
+        run: python3 tools/send_review_mail.py --skip-claude-reviews

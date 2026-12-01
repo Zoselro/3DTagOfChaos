@@ -14,6 +14,8 @@ Unity 컴파일과 시험은 Actions에서 돌리지 않는다(저장소가 수 
 - 필요한 저장소 Secrets(GitHub → Settings → Secrets and variables → Actions): `MAIL_USERNAME`(보내는 메일 계정), `MAIL_APP_PASSWORD`(Gmail은 앱 비밀번호), 선택 `MAIL_TO`(받는 주소, 없으면 `MAIL_USERNAME`)·`MAIL_SMTP_HOST`·`MAIL_SMTP_PORT`(기본 Gmail 465).
 - 이메일 주소·비밀번호는 저장소 파일에 쓰지 않는다. Secrets가 없으면 메일 단계는 건너뛴다.
 
+사용자가 PR 댓글에 `@claude review`를 쓰면 GitHub에서도 담당자 리뷰 + PC Unity 시험 + 메일이 돈다(`.github/workflows/claude-review.yml`, 절차는 `03_Agents.md`). Secret `CLAUDE_CODE_OAUTH_TOKEN`이 필요하다.
+
 ## 작업 완료 후 PR 생성
 
 모든 개발 작업이 완료되면 다음 절차를 수행한다.

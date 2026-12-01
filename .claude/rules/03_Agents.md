@@ -49,6 +49,22 @@ TagOfChaos는 영역마다 담당자를 둔다. 담당자 정의는 `.claude/age
    - 리뷰가 올라가면 `.github/workflows/review-mail.yml`이 사용자 이메일로 보낸다(저장소 Secrets 필요 — `02_GitWorkflow.md`).
 4. 승인(`APPROVE`)·병합은 하지 않는다. 리뷰는 `COMMENT`로만 올린다.
 
+## GitHub에서 `@claude review`(`.github/workflows/claude-review.yml`)
+
+PR 댓글에 `@claude review`(뒤에 범위·관점을 적어도 된다)를 쓰면 GitHub 서버에서 Claude가 돈다. 저장소 쓰기 권한이 있는 사람의 댓글만 받는다. 그 밖의 때(푸시 등)에는 돌지 않는다.
+
+1. 범위: 이 PR의 마지막 Claude 리뷰(본문의 `<!-- claude-review sha=… -->`) 이후 바뀐 C# 파일. 처음이면 기준 브랜치와 갈라진 지점부터.
+2. 담당자들이 리뷰 모드로 **동시에** 리뷰하고, 각자 관련 시험 클래스를 고른다.
+3. Unity MCP 터널(`.mcp.json`)로 사용자 PC의 Unity에 붙어, 담당자들이 시험 모드로 **한 명씩 차례로** 자기 시험을 돌린다. 첫 차례에 PC 프로젝트를 PR 커밋으로 받아온다(아래 "PC 자동 받아오기").
+4. 결과를 한국어 PR 리뷰 하나(`COMMENT`)로 올리고, 같은 워크플로가 메일로 보낸다(`review-mail.yml`은 이 리뷰를 건너뛰어 메일이 두 번 가지 않는다).
+
+필요한 것: 저장소 Secret `CLAUDE_CODE_OAUTH_TOKEN`(PC에서 `claude setup-token`으로 만든 구독 토큰), 메일 Secrets(`02_GitWorkflow.md`). 시험까지 하려면 PC가 켜져 있고 Unity·MCP·터널이 떠 있으며 `.mcp.json` 주소가 지금 주소여야 한다. 아니면 리뷰만 올라가고 "Unity 시험 못 함"이 적힌다.
+
+### PC 자동 받아오기(`tools/verify.py --sync-branch <브랜치> --expect-sha <커밋>`)
+- PC 프로젝트가 **이미 그 브랜치에 있고**, 추적 파일에 **저장(커밋) 안 한 변경이 없을 때만** `git fetch` + `git merge --ff-only`로 받아온다. 그 뒤 Unity가 다시 컴파일할 때까지 기다린다.
+- 브랜치 바꾸기·`stash`·`reset`·강제 덮어쓰기는 **절대 하지 않는다**.
+- 조건이 안 맞으면 받지 않고 시험만 돌리며, 결과에 "참고용 결과 — 이유 · PC 커밋 · PR 커밋"을 적는다(종료 코드 4).
+
 ## 한국어 강제(훅, `.claude/settings.json`)
 
 - `PreToolUse`(`.claude/hooks/korean-review.mjs`): GitHub에 리뷰·댓글을 올리는 `gh api …/reviews`·`…/comments`·`gh pr review|comment`, 그리고 `/code-review`의 결과 보고(`ReportFindings`)를 검사한다. 코드 블록·`백틱 식별자`·URL을 뺀 설명이 한국어가 아니면 막는다.

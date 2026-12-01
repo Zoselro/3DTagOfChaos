@@ -16,9 +16,16 @@ Failures are sorted into three groups and none of them is hidden:
 
 Usage:
   python3 tools/verify.py [--out report.md] [--skip-compile] [--skip-tests]
+  python3 tools/verify.py --tests NetLayerTests,RoomSyncTests          # only these test classes
+  python3 tools/verify.py --sync-branch <branch> --expect-sha <PR sha>  # update the PC project first
+
+PC sync (--sync-branch): the PC project is fast-forwarded to origin/<branch> only when it is
+already on <branch> and has no uncommitted changes to tracked files. It never switches branch,
+stashes, resets or forces. Otherwise the tests still run and the report marks them reference-only.
 
 Exit code: 0 = verified, 1 = compile errors or new test failures,
-           3 = Unity MCP unreachable or the run did not finish (PR must be a draft).
+           3 = Unity MCP unreachable or the run did not finish (PR must be a draft),
+           4 = passed, but the PC project was not on the expected commit (reference-only).
 """
 
 import argparse
@@ -38,6 +45,10 @@ DISCONNECT_RETRIES = 20
 # Messages that mean "the editor setup is wrong", not "the code is wrong"
 ENVIRONMENT_PATTERNS = [
     re.compile(r"Network mode '\w+' \(editor\) could not start"),
+]
+# Console lines the Unity test runner itself logs as errors — not project errors
+CONSOLE_IGNORE = [
+    re.compile(r"^Saving results to: .*TestResults\.xml"),
 ]
 
 _spec = importlib.util.spec_from_file_location("mcp_cli", os.path.join(HERE, "mcp.py"))
@@ -141,6 +152,70 @@ def load_known():
     return known
 
 
+SYNC_CODE = r'''
+string root = System.IO.Path.GetFullPath(System.IO.Path.Combine(UnityEngine.Application.dataPath, "..", ".."));
+System.Func<string, string> git = delegate (string args) {
+    var psi = new System.Diagnostics.ProcessStartInfo("git", "-c core.quotepath=off " + args);
+    psi.WorkingDirectory = root; psi.UseShellExecute = false; psi.CreateNoWindow = true;
+    psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+    using (var p = System.Diagnostics.Process.Start(psi)) {
+        string o = p.StandardOutput.ReadToEnd(); string e = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        return p.ExitCode == 0 ? o.Trim() : "!ERR " + p.ExitCode + " " + (e.Trim().Length > 0 ? e.Trim() : o.Trim());
+    }
+};
+string target = "__BRANCH__";
+string branch = git("rev-parse --abbrev-ref HEAD");
+string before = git("rev-parse HEAD");
+string dirty = git("status --porcelain --untracked-files=no");
+string result = "branch=" + branch + "\nbefore=" + before;
+if (branch != target) return result + "\nskip=other-branch";
+if (dirty.Length > 0) return result + "\nskip=uncommitted-changes\ndirty=" + dirty.Replace("\n", " ; ");
+string fetch = git("fetch origin " + target);
+if (fetch.StartsWith("!ERR")) return result + "\nskip=fetch-failed\nerror=" + fetch;
+string merge = git("merge --ff-only FETCH_HEAD");
+if (merge.StartsWith("!ERR")) return result + "\nskip=not-fast-forward\nerror=" + merge;
+return result + "\nafter=" + git("rev-parse HEAD") + "\npulled=yes";
+'''
+SKIP_KO = {
+    "other-branch": "PC 프로젝트가 다른 브랜치에 있음",
+    "uncommitted-changes": "PC에 저장(커밋) 안 한 변경이 있음",
+    "fetch-failed": "PC에서 GitHub fetch 실패",
+    "not-fast-forward": "빨리 감기로 받을 수 없음(PC에만 있는 커밋)",
+}
+
+
+def step_sync(unity, branch, expect_sha, log):
+    """Safely update the PC project to the PR commit: same branch, no uncommitted changes, fast-forward only.
+    Never switches branch, stashes, resets or forces."""
+    if not re.fullmatch(r"[A-Za-z0-9._/-]+", branch) or ".." in branch:
+        raise Unreachable(f"bad branch name: {branch!r}")
+    unity.wait_idle(log, "sync")
+    log(f"sync: PC project -> {branch} (fast-forward only)")
+    saved = mcp.TIMEOUT
+    mcp.TIMEOUT = 900  # fetching a large repository can take minutes
+    try:
+        r = unity.call("execute_code", {"action": "execute", "code": SYNC_CODE.replace("__BRANCH__", branch),
+                                        "safety_checks": False, "compiler": "codedom"})
+    finally:
+        mcp.TIMEOUT = saved
+    if not r.get("success"):
+        raise Unreachable("sync failed: " + json.dumps(r, ensure_ascii=False)[:300])
+    info = dict(line.split("=", 1) for line in str((r.get("data") or {}).get("result", "")).splitlines() if "=" in line)
+    head = info.get("after") or info.get("before") or ""
+    skip = info.get("skip")
+    if expect_sha:
+        expect = expect_sha.strip().lower()
+        matches = len(expect) >= 7 and head.lower().startswith(expect)
+    else:
+        matches = not skip
+    note = SKIP_KO.get(skip, skip) if skip else ("받아옴" if info.get("pulled") == "yes" else "")
+    if skip and info.get("error"):
+        note += f" ({one_line(info['error'], 120)})"
+    return {"branch": info.get("branch"), "before": info.get("before"), "head": head,
+            "pulled": info.get("pulled") == "yes", "skip": skip, "note": note, "matches": matches}
+
+
 def step_compile(unity, log):
     unity.wait_idle(log, "compile")
     # Old entries (earlier runs, play sessions) would count as errors; Unity keeps compile errors after a clear.
@@ -161,21 +236,31 @@ def step_console(unity, log):
     samples = []
     for kind in ("error", "warning"):
         r = unity.call("read_console", {"action": "get", "types": [kind], "count": "200", "format": "json"})
-        entries = r.get("data") or []
+        entries = []
+        for e in r.get("data") or []:
+            text = ((e.get("message") if isinstance(e, dict) else str(e)) or "").strip()
+            if not any(p.search(text) for p in CONSOLE_IGNORE):
+                entries.append(text)
         counts[kind] = len(entries)
         if kind == "error":
-            for e in entries[:5]:
-                text = e.get("message") if isinstance(e, dict) else str(e)
-                samples.append((text or "").strip().splitlines()[0][:200] if text else "")
+            samples += [t.splitlines()[0][:200] for t in entries[:5] if t]
     return {"errors": counts.get("error", 0), "warnings": counts.get("warning", 0), "samples": samples}
 
 
-def step_tests(unity, log):
+def test_filter(names):
+    """Test class or test names -> Unity group regexes (a class name also matches all its tests)."""
+    return ["^" + re.escape(n) + r"(\.|$)" for n in names]
+
+
+def step_tests(unity, log, names=None):
     unity.wait_idle(log, "tests")
-    log("tests: run_tests EditMode (all)")
+    args = {"mode": "EditMode", "include_failed_tests": True}
+    if names:
+        args["group_names"] = test_filter(names)
+    log("tests: run_tests EditMode " + (", ".join(names) if names else "(all)"))
     asked_ms = int(time.time() * 1000)
     # No automatic retry: starting the run can reload the domain and drop the answer while the run goes on.
-    r = unity.call("run_tests", {"mode": "EditMode", "include_failed_tests": True}, retry=False)
+    r = unity.call("run_tests", args, retry=False)
     job = (r.get("data") or {}).get("job_id")
     if not job:
         job = adopt_started_job(unity, asked_ms, log)
@@ -234,10 +319,19 @@ def one_line(text, limit=160):
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def report(compile_r, console_r, tests_r, groups, known, unreachable):
+def report(compile_r, console_r, tests_r, groups, known, unreachable, sync_r=None, names=None, expect_sha=None):
     lines = ["| 항목 | 결과 |", "|---|---|"]
     if unreachable:
         lines.append(f"| Unity 검증 | ⚠️ **하지 못함** — {one_line(unreachable)} |")
+    if sync_r is not None:
+        head = (sync_r["head"] or "?")[:8]
+        if sync_r["matches"]:
+            how = f"받아옴 {(sync_r['before'] or '?')[:8]} → {head}" if sync_r["pulled"] else f"이미 최신 {head}"
+            lines.append(f"| PC 프로젝트 | ✅ {how} (`{sync_r['branch']}`) |")
+        else:
+            why = sync_r["note"] or "PR 커밋과 다름"
+            want = f" · PR 커밋 {expect_sha[:8]}" if expect_sha else ""
+            lines.append(f"| PC 프로젝트 | ⚠️ **참고용 결과** — {one_line(why)} · PC 커밋 {head}{want} |")
     if compile_r is not None:
         lines.append(f"| 컴파일 | {'✅ 성공' if compile_r['ok'] else '❌ 실패 — ' + one_line(compile_r['note'])} |")
     if console_r is not None:
@@ -247,8 +341,9 @@ def report(compile_r, console_r, tests_r, groups, known, unreachable):
         failed = sum(len(v) for v in groups.values())
         passed = max(tests_r["total"] - failed, 0)
         mark = "✅" if not groups["new"] else "❌"
+        label = "EditMode 선택(" + ", ".join(f"`{n}`" for n in names) + ")" if names else "EditMode 전체"
         lines.append(
-            f"| EditMode 전체 | {mark} {tests_r['total']}개 중 통과 {passed} · 새 실패 {len(groups['new'])} · "
+            f"| {label} | {mark} {tests_r['total']}개 중 통과 {passed} · 새 실패 {len(groups['new'])} · "
             f"기존 실패 {len(groups['known'])} · 환경 문제 {len(groups['environment'])} ({tests_r['seconds']}초) |"
         )
     out = ["### Unity 검증 (tools/verify.py)", ""] + lines
@@ -275,30 +370,38 @@ def main():
     p.add_argument("--out", help="also write the Markdown report to this file")
     p.add_argument("--skip-compile", action="store_true")
     p.add_argument("--skip-tests", action="store_true")
+    p.add_argument("--tests", help="comma-separated test classes or test names (default: all EditMode tests)")
+    p.add_argument("--sync-branch", help="first update the PC project to this branch — only if it is already on it, "
+                                         "has no uncommitted changes, and can fast-forward")
+    p.add_argument("--expect-sha", help="the PR commit; results are marked as reference-only if the PC is elsewhere")
     args = p.parse_args()
+    names = [n.strip() for n in (args.tests or "").split(",") if n.strip()] or None
 
     def log(msg):
         print(f"[verify] {msg}", file=sys.stderr, flush=True)
 
     known = load_known()
-    compile_r = console_r = tests_r = None
+    compile_r = console_r = tests_r = sync_r = None
     groups = {"new": [], "known": [], "environment": []}
     unreachable = None
     try:
         unity = Unity(args.server, args.url)
         log(f"Unity MCP: {unity.url}")
+        if args.sync_branch:
+            sync_r = step_sync(unity, args.sync_branch, args.expect_sha, log)
+            log(f"sync: {sync_r['note'] or 'ok'} (head {sync_r['head'][:8]})")
         if not args.skip_compile:
             compile_r = step_compile(unity, log)
         console_r = step_console(unity, log)
         if not args.skip_tests:
-            tests_r = step_tests(unity, log)
+            tests_r = step_tests(unity, log, names)
             groups = classify(tests_r["failures"], known)
     except Unreachable as e:
         unreachable = str(e)
     except SystemExit as e:  # mcp.die() on a missing URL
         unreachable = f"MCP setup error (exit {e.code})"
 
-    text = report(compile_r, console_r, tests_r, groups, known, unreachable)
+    text = report(compile_r, console_r, tests_r, groups, known, unreachable, sync_r, names, args.expect_sha)
     print(text)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
@@ -307,7 +410,9 @@ def main():
     if unreachable or (tests_r is None and not args.skip_tests):
         return 3
     bad = (compile_r is not None and not compile_r["ok"]) or (console_r and console_r["errors"] > 0) or groups["new"]
-    return 1 if bad else 0
+    if bad:
+        return 1
+    return 4 if sync_r is not None and not sync_r["matches"] else 0
 
 
 if __name__ == "__main__":

@@ -1,0 +1,113 @@
+# "@claude review" in a pull-request comment -> specialist agents review the changes in parallel,
+# each runs its own EditMode tests on the developer PC through the Unity MCP tunnel (one at a time,
+# after a safe fast-forward of the PC project), the result is posted as one Korean PR review and mailed.
+# Only people with write access can start it. Needs secret CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`).
+name: Claude review
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
+
+concurrency:
+  group: claude-review-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: >
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '@claude review') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.issue.number }}
+    steps:
+      - name: Read the pull request
+        id: pr
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/comments/${{ github.event.comment.id }}/reactions" -f content=eyes >/dev/null || true
+          info=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          echo "head_ref=$(jq -r .head.ref <<<"$info")" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$(jq -r .head.sha <<<"$info")" >> "$GITHUB_OUTPUT"
+          echo "base_ref=$(jq -r .base.ref <<<"$info")" >> "$GITHUB_OUTPUT"
+          if [ "$(jq -r .head.repo.full_name <<<"$info")" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Pull requests from forks are not reviewed (the Unity tunnel must stay private)."; exit 1
+          fi
+
+      # The repository is several GB: commits and trees only, plus the folders the review reads.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.head_ref }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            .claude
+            .github
+            tools
+            Plan.md
+            TagOfChaos/Assets/02. Scripts
+            TagOfChaos/Assets/Editor
+            TagOfChaos/Packages
+
+      - name: Work out what to review
+        id: range
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          head='${{ steps.pr.outputs.head_sha }}'
+          # Continue from the last Claude review on this PR (hidden marker), else from the branch point.
+          last=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" \
+                 --jq '[.[] | .body | capture("<!-- claude-review sha=(?<s>[0-9a-f]{40})") | .s] | last // empty')
+          if [ -n "$last" ] && git merge-base --is-ancestor "$last" "$head" 2>/dev/null; then base="$last"
+          else base=$(git merge-base "origin/${{ steps.pr.outputs.base_ref }}" "$head"); fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          git -c core.quotepath=off diff --name-only --no-renames "$base" "$head" -- '*.cs' > "$RUNNER_TEMP/changed_cs.txt"
+          echo "count=$(wc -l < "$RUNNER_TEMP/changed_cs.txt")" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$COMMENT_BODY" > "$RUNNER_TEMP/request.md"
+
+      - name: Review with Claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: >-
+            --allowedTools "Task,Agent,Read,Write,Grep,Glob,Bash(python3 tools/verify.py:*),Bash(python3 tools/mcp.py ping:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(grep:*),Bash(cat:*),Bash(wc:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ env.PR }}/reviews:*)"
+          prompt: |
+            너는 TagOfChaos 저장소의 PR #${{ env.PR }} 코드 리뷰를 맡은 메인 세션이다. 모든 보고와 리뷰는 한국어로 쓴다(식별자만 영어).
+            먼저 `Claude.md`, `.claude/rules/03_Agents.md`, `.claude/rules/02_GitWorkflow.md`를 읽고 따른다.
+
+            - 브랜치: ${{ steps.pr.outputs.head_ref }} / PR 커밋: ${{ steps.pr.outputs.head_sha }}
+            - 리뷰 범위: `${{ steps.range.outputs.base }}..${{ steps.pr.outputs.head_sha }}` — 바뀐 C# 파일 ${{ steps.range.outputs.count }}개, 목록은 `${{ runner.temp }}/changed_cs.txt`
+            - 요청 댓글 원문: `${{ runner.temp }}/request.md` (`@claude review` 뒤에 범위·관점을 적었으면 따른다)
+
+            순서:
+            1. 바뀐 파일을 `03_Agents.md` 표로 담당자에 나누고, 해당 담당자들을 **리뷰 모드로 동시에** 띄운다. 각자 범위 안의 자기 파일 변경만 리뷰하고, 관련 시험 클래스 목록도 함께 돌려준다. 바뀐 C# 파일이 0개면 리뷰·시험을 건너뛰고 "리뷰할 C# 변경 없음"이라는 리뷰만 올린다.
+            2. `python3 tools/mcp.py ping`으로 Unity MCP 연결을 확인한다. 안 되면 시험은 건너뛰고 리뷰에 "Unity 시험 못 함(터널 연결 안 됨)"이라고 적는다.
+            3. 연결되면 리뷰한 담당자들을 **시험 모드로 한 명씩 차례로** 띄운다(동시에 띄우지 않는다). 첫 담당자는 `--sync-branch ${{ steps.pr.outputs.head_ref }} --expect-sha ${{ steps.pr.outputs.head_sha }}`를 붙여 PC 프로젝트를 안전하게 받아온 뒤 시험한다. 다음 담당자들은 받아오기 없이 자기 시험만 돌린다.
+            4. 결과를 모아 PR 리뷰 하나로 올린다. JSON 파일을 `${{ runner.temp }}/review.json`에 쓰고:
+               `gh api repos/${{ github.repository }}/pulls/${{ env.PR }}/reviews --input ${{ runner.temp }}/review.json`
+               - `event`는 반드시 `COMMENT`. 승인·변경 요청·병합은 하지 않는다.
+               - `body` 맨 앞 줄: `<!-- claude-review sha=${{ steps.pr.outputs.head_sha }} -->`
+               - `body`: 요약(심각도별 개수) → 담당자별 발견 → 담당자별 Unity 시험 결과 표(verify.py 표 그대로, "참고용 결과" 표시 유지) → 시험하지 못한 것 → 꼬리말 `_Generated by [Claude Code](https://claude.ai/code)_`
+               - `comments`: 줄을 짚을 수 있는 발견은 `{"path","line","side":"RIGHT","body"}`로 단다(이번 범위의 바뀐 줄만).
+            5. 응답의 리뷰 `id`를 `${{ runner.temp }}/review_id`에 숫자만 써 둔다(다음 단계가 메일을 보낸다).
+
+      - name: Mail the review
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_SMTP_HOST: ${{ secrets.MAIL_SMTP_HOST }}
+          MAIL_SMTP_PORT: ${{ secrets.MAIL_SMTP_PORT }}
+        run: |
+          if [ ! -s "$RUNNER_TEMP/review_id" ]; then echo "::warning::No review was posted — nothing to mail."; exit 0; fi
+          python3 tools/send_review_mail.py --pr "$PR" --review-id "$(tr -dc 0-9 < "$RUNNER_TEMP/review_id")"

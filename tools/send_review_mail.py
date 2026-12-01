@@ -69,16 +69,34 @@ def build(event, comments):
     return subject, text, body_html
 
 
+CLAUDE_MARKER = "<!-- claude-review"  # reviews from claude-review.yml; that workflow mails them itself
+
+
 def main():
+    import argparse
+    p = argparse.ArgumentParser()
+    p.add_argument("--pr", type=int, help="mail this PR's review instead of the triggering event")
+    p.add_argument("--review-id", type=int)
+    p.add_argument("--skip-claude-reviews", action="store_true",
+                   help="skip reviews posted by claude-review.yml (it sends its own mail)")
+    args = p.parse_args()
+
     user = os.environ.get("MAIL_USERNAME")
     password = os.environ.get("MAIL_APP_PASSWORD")
     if not user or not password:
         print("::notice::MAIL_USERNAME / MAIL_APP_PASSWORD secrets are not set — review mail skipped.")
         return 0
-    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
-        event = json.load(f)
     repo = os.environ["GITHUB_REPOSITORY"]
     token = os.environ["GITHUB_TOKEN"]
+    if args.pr and args.review_id:
+        base = f"https://api.github.com/repos/{repo}/pulls/{args.pr}"
+        event = {"pull_request": api(base, token), "review": api(f"{base}/reviews/{args.review_id}", token)}
+    else:
+        with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+            event = json.load(f)
+    if args.skip_claude_reviews and CLAUDE_MARKER in (event["review"].get("body") or ""):
+        print("Review from claude-review.yml — mailed by that workflow, skipped here.")
+        return 0
     comments = review_comments(repo, event["pull_request"]["number"], event["review"]["id"], token)
     subject, text, body_html = build(event, comments)
 
