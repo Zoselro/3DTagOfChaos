@@ -54,42 +54,48 @@ Editor/Lighting/**                                map-specialist
 Editor/Giant/**                                   monster-specialist
 Editor/Monster/**                                 monster-specialist
 
-# ---- escape mode: what you see --------------------------------------------
-02. Scripts/Escape/Hell/**                        escape-presentation
-02. Scripts/Escape/RoleCard/RoleCardRules.cs      escape-rules
-02. Scripts/Escape/RoleCard/**                    escape-presentation
-02. Scripts/Escape/Witch*.cs                      escape-presentation
-02. Scripts/Escape/*Presenter.cs                  escape-presentation
-02. Scripts/Escape/*View.cs                       escape-presentation
-02. Scripts/Escape/*Views.cs                      escape-presentation
-02. Scripts/Escape/*Fx.cs                         escape-presentation
-02. Scripts/Escape/*Hud.cs                        escape-presentation
-02. Scripts/Escape/*Marker*.cs                    escape-presentation
-02. Scripts/Escape/*Sparkle.cs                    escape-presentation
-02. Scripts/Escape/*Preview.cs                    escape-presentation
-02. Scripts/Escape/*Panel.cs                      escape-presentation
-02. Scripts/Escape/EscapeVisuals.cs               escape-presentation
-02. Scripts/Escape/EscapeCue.cs                   escape-presentation
-02. Scripts/Escape/HudCutsceneHider.cs            escape-presentation
-02. Scripts/Escape/IconBackdrop.cs                escape-presentation
-02. Scripts/Escape/KoreanText.cs                  escape-presentation
-02. Scripts/Escape/AlarmBeacon.cs                 escape-presentation
-02. Scripts/Escape/FallSign.cs                    escape-presentation
-02. Scripts/Escape/GroundCover.cs                 escape-presentation
-02. Scripts/Escape/Gum*Tint.cs                    escape-presentation
-02. Scripts/Escape/GumStuckStyle.cs               escape-presentation
-02. Scripts/Escape/SkyCannonSkin.cs               escape-presentation
-02. Scripts/Escape/MonsterRageVignette.cs         escape-presentation
-02. Scripts/Escape/MonsterJar*.cs                 escape-presentation
-02. Scripts/Escape/WaterTrapMotion.cs             escape-presentation
-02. Scripts/Escape/TwoHandGrip.cs                 escape-presentation
-02. Scripts/Escape/HammerClearance.cs             escape-presentation
-02. Scripts/Escape/ItemGripMeasure.cs             escape-presentation
-02. Scripts/Escape/StolenNotice.cs                escape-presentation
+# ---- escape mode: items, tools, throws, traps, vehicles, skills, AI (each with its own view/fx) ----
+02. Scripts/Escape/BulbGlowFx.cs                  escape-core
+02. Scripts/Escape/Projectile/**                  escape-items
+02. Scripts/Escape/DecoyAI/**                     escape-items
+02. Scripts/Escape/Decoy*.cs                      escape-items
+02. Scripts/Escape/CoughVoice.cs                  escape-items
+02. Scripts/Escape/Data/ItemSO.cs                 escape-items
+02. Scripts/Escape/Data/ToolSO.cs                 escape-items
+02. Scripts/Escape/Tool*.cs                       escape-items
+02. Scripts/Escape/*Fx.cs                         escape-items
+02. Scripts/Escape/StunReceiver.cs                escape-items
+02. Scripts/Escape/Bazooka*.cs                    escape-items
+02. Scripts/Escape/GloveCombo.cs                  escape-items
+02. Scripts/Escape/HammerClearance.cs             escape-items
+02. Scripts/Escape/TwoHandGrip.cs                 escape-items
+02. Scripts/Escape/ItemGripMeasure.cs             escape-items
+02. Scripts/Escape/HeldItemPresenter.cs           escape-items
+02. Scripts/Escape/PlayerInventory.cs             escape-items
+02. Scripts/Escape/ItemDropper.cs                 escape-items
+02. Scripts/Escape/GroundItem*.cs                 escape-items
+02. Scripts/Escape/SkateFeetView.cs               escape-items
+02. Scripts/Escape/SpeedBoostHud.cs               escape-items
+02. Scripts/Escape/SkillHud.cs                    escape-items
+02. Scripts/Escape/BalloonAimPreview.cs           escape-items
+02. Scripts/Escape/Water*.cs                      escape-items
+02. Scripts/Escape/Gum*.cs                        escape-items
+02. Scripts/Escape/NoiseBomb*.cs                  escape-items
+02. Scripts/Escape/Siren*.cs                      escape-items
+02. Scripts/Escape/ColaCannon*.cs                 escape-items
+02. Scripts/Escape/PumpkinCarriage*.cs            escape-items
+02. Scripts/Escape/SkyCannon*.cs                  escape-items
+02. Scripts/Escape/SkyFallRules.cs                escape-items
+02. Scripts/Escape/Fall*.cs                       escape-items
+02. Scripts/Escape/Hat*.cs                        escape-items
+02. Scripts/Escape/GliderFlight.cs                escape-items
+02. Scripts/Escape/MonsterWarp*.cs                escape-items
+02. Scripts/Escape/XRayMarker.cs                  escape-items
+02. Scripts/Escape/Voice*.cs                      escape-items
 
-# ---- escape mode: rules, state, items, AI ---------------------------------
-02. Scripts/Escape/**                             escape-rules
-Editor/Escape/**                                  escape-rules
+# ---- escape mode: round flow (judging, state, chests, buildings, rocket, exits, witch, role cards, HUD) ----
+02. Scripts/Escape/**                             escape-core
+Editor/Escape/**                                  escape-core
 
 # ---- player ----------------------------------------------------------------
 02. Scripts/Unit/**                               player-specialist

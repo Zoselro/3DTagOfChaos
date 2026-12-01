@@ -14,8 +14,8 @@ python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별
 | 담당자 | 맡는 곳(요약 — 정확한 배정은 OWNERS) | 주로 보는 것 |
 |---|---|---|
 | `net-specialist` | `Net/`, `Core/`의 네트워크 어댑터(`Net*`·`Room*`·`Authority*`·음성 등), `Lobby/`의 접속·지역·권한, `Dev/`, `Editor/Net`·`Editor/Dev` | 방장 권위, Photon ↔ Steam 스위치, `Claude.md` 네트워크 규칙 7가지 |
-| `escape-rules` | `Escape/`의 판정·상태 쪽(`EscapeAuthority`·`EscapeState`·`EscapeManager`·`EscapeNet`·`*Rules`·도구·인벤토리), `Projectile/`, `DecoyAI/`, `Loot/`, `Data/`, `Editor/Escape` | 요청 검증, 상태 형식(`FormatVersion`), 방장 교체 이어받기, AI |
-| `escape-presentation` | `Escape/`의 보이는 쪽(`*Presenter`·`*View`·`*Fx`·`*Hud`·`*Marker*`), 마녀 연출(`Witch*`), `RoleCard/`, `Hell/`, 아이템 들기 모습 | 화면은 읽기만, 연출 시각 맞추기, 프레임당 할당 |
+| `escape-core` | 탈출 모드 **판 흐름**: `EscapeAuthority`·`EscapeState`·`EscapeManager`·`EscapeNet`, 상자·건물 수리·로켓·탈출구·무지개 상자·스파이, 마녀 연출, 역할 카드, `Hell/`, 공용 HUD, `Editor/Escape` — 규칙·화면 함께 | 요청 검증, 상태 형식(`FormatVersion`), 방장 교체 이어받기, 판 연출 |
+| `escape-items` | 탈출 모드 **아이템 기능**: 인벤토리·들기, 도구·효과, 투척(`Projectile/`), 함정, 탈것, 괴물 스킬, 녹음기, AI(`DecoyAI/`) — 규칙·화면·효과 함께 | 아이템별 판정·궤적·효과, AI 경로 |
 | `monster-specialist` | `Monster/`, `Escape/Giant/`, `Editor/Giant`·`Editor/Monster` | 잡기·돌진 판정, 괴물 배정, 거대 괴물·파괴 |
 | `player-specialist` | `Unit/`, `Camera/`, `Interaction/`, `GameManager/`, `Core/`의 입력·설정·캐릭터 공용, `Editor/Characters`·`Cookie`·`Animation`·`Interaction` | 쿠키 조작·애니메이션·들기, 카메라, 상호작용, 스폰·ESC |
 | `ui-audio-specialist` | `UI/`, `Lobby/`의 화면 코드, `Audio/`, `Cinematic/`, `Editor/UI`·`Audio`·`Cinematic`·`Lobby` | UI 스킨·HUD·로비 화면, 소리·음악 |
@@ -23,6 +23,7 @@ python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별
 | `unity-verifier` | Unity MCP(사용자 PC의 에디터) | `tools/verify.py` 실행·결과 정리. 코드는 고치지 않는다 |
 
 - 시험 파일(`Editor/Tests/`, OWNERS의 `tests`)은 그 시험이 다루는 코드의 담당자가 맡는다.
+- **`EscapeAuthority`·`EscapeState`·`EscapeNet`·`EscapeManager`는 `escape-core`만 고친다.** `escape-items`의 기능에 새 요청 판정·상태 칸이 필요하면 `escape-core`가 먼저 그 부분을 넣고, 그 뒤 `escape-items`가 아이템 쪽을 고친다(같은 파일 동시 수정 충돌 방지). 근본 해결은 12차 X-03.
 - 두 담당자 범위에 걸친 일은 주된 쪽이 맡고, 다른 쪽 파일을 바꿔야 하면 멈추고 메인 세션에 알린다.
 - 3D 모델·애니메이션(Blender MCP) 담당은 Blender MCP를 다시 쓸 때 더한다.
 
