@@ -10,7 +10,7 @@ public sealed class FlashbangBehavior : ToolBehavior
     public override bool CanHitDecoy => true;
     public override bool UsesAimView => true;
 
-    public override void BeginUse(ToolUser user, int slot, ItemSO item) => user.ThrowHeld(slot, item);
+    public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.ThrowHeld(slot, item);
 
     protected override void PlayImpact(in ToolHit hit)
     {

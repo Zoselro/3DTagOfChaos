@@ -15,7 +15,7 @@ public sealed class CannonBoardHandler : EscapeRequestHandler
         int actor = request.Sender;
         int id = request.A;
         int aimYaw = request.B;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int i = state.CannonIndex(id);
         if (i < 0) return false;
         EscapeState.Cannon c = state.Cannons[i];
@@ -30,7 +30,7 @@ public sealed class CannonBoardHandler : EscapeRequestHandler
         c.Dest = dest;
         c.Flight = flight;
         c.Ceiling = ceiling;
-        state.Cannons[i] = c;
+        Writer.SetCannon(i, c);
         Host.ExemptMoveUntil(actor, Time.realtimeSinceStartup + ColaCannonRules.LandAt(flight) + 3f); // 들어감·비행은 이동 검사에서 뺀다
         Debug.Log($"[EscapeAuthority] Actor {actor} fired cola cannon {id} toward {aimYaw}° -> {dest} ({flight:F1}s).");
         return true;

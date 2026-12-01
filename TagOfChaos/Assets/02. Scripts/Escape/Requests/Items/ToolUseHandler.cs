@@ -15,7 +15,7 @@ public sealed class ToolUseHandler : EscapeRequestHandler
     protected override bool Apply(in EscapeRequest request)
     {
         int actor = request.Sender;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int item = state.HeldItemAt(actor, request.A);
         if (item < 0) return false;
         EscapeState.Item it = state.Items[item];
@@ -30,7 +30,7 @@ public sealed class ToolUseHandler : EscapeRequestHandler
         Host.StartToolCooldown(actor, def.Tool.CooldownSeconds);
         it.Charges--;
         if (it.Charges <= 0) it.Loc = ItemLocation.Gone;
-        state.Items[item] = it;
+        Writer.SetItem(item, it);
 
         double hitAt = Net.Clock.Time; // 던지는 도구(물풍선·섬광탄)는 위에서 막았다 — 투사체가 닿을 때 따로 알린다(§70.3)
         Host.ApplyDecoyHits(actor, def.Tool, targets); // AI도 맞는다(§76 A3) — 스턴건

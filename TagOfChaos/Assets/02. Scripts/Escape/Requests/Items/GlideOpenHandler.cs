@@ -11,13 +11,13 @@ public sealed class GlideOpenHandler : EscapeRequestHandler
     protected override bool Apply(in EscapeRequest request)
     {
         int actor = request.Sender;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         if (state.GlideIndex(actor) >= 0 || state.FlightIndex(actor) >= 0) return false;
         int item = state.HeldItemAt(actor, request.A);
         ItemSO def = item >= 0 ? Host.Catalog.Find(state.Items[item].Id) : null;
         if (def == null || !def.IsTool || def.Tool.Kind != ToolKind.Paraglider) return false;
         Host.UseUpTool(item);   // 1회용(펴면 없어진다)
-        state.Glides.Add(new EscapeState.Glide { Actor = actor, At = Net.Clock.Time });
+        Writer.AddGlide(new EscapeState.Glide { Actor = actor, At = Net.Clock.Time });
         return true;
     }
 }

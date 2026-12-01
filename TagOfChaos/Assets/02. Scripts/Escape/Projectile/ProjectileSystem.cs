@@ -8,7 +8,7 @@ using TagOfChaos.Networking;
 // 날아가는 투척물 전체(Request1009Plan.md §70.3.3). 모든 화면이 같은 목록을 갖고 같은 계산(BallisticSim)으로 그린다.
 // - 던진 사람: 손을 떠나는 순간 예측 투사체를 바로 띄우고 방장에게 EscapeOp.Throw를 보낸다.
 // - 방장(NetAuthority): 검증 뒤 ProjectileSpawn을 모두에게 보내고, 스텝마다 진행하며 닿음·시한을 판정해 ToolHit(투사체 번호 포함)으로 끝낸다.
-// - 모두: ToolHit이 오면 그 자리로 옮겨 지우고 효과는 ToolHitReceiver.Apply가 그대로 처리한다.
+// - 모두: ToolHit이 오면 그 자리로 옮겨 지우고 효과는 ToolHitReceiver.Handle이 받아 도구별 동작(IToolBehavior.PlayHit)으로 처리한다.
 // 진행 중인 목록은 모든 화면이 가지므로 방장이 바뀌어도 새 방장이 이어서 판정한다.
 public class ProjectileSystem : MonoBehaviour
 {
@@ -212,9 +212,10 @@ public class ProjectileSystem : MonoBehaviour
         IToolBehavior behavior = p.Item.Tool.Behavior;
         Vector3 at = p.State.Position;
         // 종류별 대상(바주카 폭발·껌·물풍선·그 밖 직접/둘레)과 껌 착지 처리는 도구별 JudgeLanding(Escape/Tools/)
+        int[] targets;
         landing.Begin(this, p, touched);
-        int[] targets = behavior.JudgeLanding(landing);
-        landing.End();
+        try { targets = behavior.JudgeLanding(landing); }
+        finally { landing.End(); }   // 예외가 나도 다음 착지에 지난 투사체가 남지 않게
         if (manager != null && !behavior.HandlesOwnDecoyHits) manager.ApplyDecoyHits(p.Owner, p.Item.Tool, targets); // AI도 맞는다(§76 A4) — 세워 두기·도망·갇힘 기록(바주카는 BazookaExplode가 직접)
         // ToolHit 형식(EscapeAuthority.ToolUse와 같음) 뒤에 투사체 번호를 덧붙인다.
         var payload = new object[] { p.Item.ItemId, p.Owner, targets, at, p.Color, NetAuthority.Time, false, p.Id };

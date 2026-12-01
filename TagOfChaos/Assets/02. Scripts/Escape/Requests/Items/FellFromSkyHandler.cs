@@ -14,7 +14,7 @@ public sealed class FellFromSkyHandler : EscapeRequestHandler
     protected override bool Apply(in EscapeRequest request)
     {
         int actor = request.Sender;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         if (!Host.MapHasSkyFall || state == null || RoomState.IsMonster(actor) || Host.IsFallJudged(actor)) return false;
         if (state.GlideIndex(actor) >= 0) return false;
         if (!Host.TryLastPosition(actor, out Vector3 at) || at.y > SkyFallRules.FloorY - SkyFallRules.LethalDrop) return false;

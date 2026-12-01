@@ -7,7 +7,7 @@ public sealed class HammerBehavior : ToolBehavior
     public override bool HitsOneTarget => true;
     public override SoundId UseSound => SoundId.HammerSwing;
 
-    public override void BeginUse(ToolUser user, int slot, ItemSO item) => user.SwingHammer(slot, item.Tool);
+    public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.SwingHammer(slot, item.Tool);
 
     public override void PlayUsePose(PlayerActionPose pose) => pose.Play(PlayerActionPose.OneShot.Swing);
 

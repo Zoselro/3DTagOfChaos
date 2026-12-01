@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using TagOfChaos.Networking;
 
@@ -7,7 +8,7 @@ public sealed class ColaCannonBehavior : ToolBehavior
     public override ToolKind Kind => ToolKind.ColaCannon;
     public override SoundId UseSound => SoundId.PortalOpen;
 
-    public override void BeginUse(ToolUser user, int slot, ItemSO item) => user.SummonCannon(slot);
+    public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.SummonCannon(slot);
 
     // 쓴 사람 앞 자리(Pos)에 Yaw(B) 방향으로. 발사는 E로 탄 뒤(CannonBoard)
     public override bool TryUse(IEscapeHost host, in EscapeRequest request, ToolSO tool, out int[] targets)
@@ -15,8 +16,8 @@ public sealed class ColaCannonBehavior : ToolBehavior
         targets = null;
         int actor = request.Sender;
         if (!CanSummon(host, actor, request.Pos)) return false;
-        EscapeState state = host.State;
-        state.Cannons.Add(new EscapeState.Cannon { Id = state.NextId++, Owner = actor, Pos = request.Pos, Yaw = request.B, SummonedAt = Net.Clock.Time });
+        EscapeStateWriter writer = host.Writer;
+        writer.AddCannon(new EscapeState.Cannon { Id = writer.TakeId(), Owner = actor, Pos = request.Pos, Yaw = request.B, SummonedAt = Net.Clock.Time });
         targets = new int[0];
         return true;
     }
@@ -28,7 +29,8 @@ public sealed class ColaCannonBehavior : ToolBehavior
         if (!host.IsActiveEscaper(actor) || RoomState.IsMonster(actor)) return false;
         EscapeRecipeSO recipe = host.Recipe;
         if (recipe != null && recipe.Excludes(ToolKind.ColaCannon)) return false;   // §89.25 Heaven Of Bakery: 섬 사이 하늘 대포가 대신한다
-        foreach (EscapeState.Cannon c in host.State.Cannons) if (c.Owner == actor && !c.IsSky) return false;   // §89.24 하늘 대포 탑승은 세지 않는다
+        IReadOnlyList<EscapeState.Cannon> cannons = host.View.Cannons;
+        for (int i = 0; i < cannons.Count; i++) if (cannons[i].Owner == actor && !cannons[i].IsSky) return false;   // §89.24 하늘 대포 탑승은 세지 않는다
         return host.IsNear(actor, pos, ColaCannonRules.SummonReach) && host.World.IsValidTeleport(pos);
     }
 }

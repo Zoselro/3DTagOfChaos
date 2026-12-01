@@ -44,7 +44,7 @@ public static class ToolTargets
 
     private static bool DecoyReachable(IEscapeHost host, int decoyId, Vector3 center, float limit)
     {
-        EscapeState state = host.State;
+        IEscapeStateView state = host.View;
         int i = state.DecoyIndex(decoyId);
         if (i < 0 || state.Decoys[i].Caught) return false;
         Vector3 at = host.World.Routes.PositionOf(state.Decoys[i], Net.Clock.Time);

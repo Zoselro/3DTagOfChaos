@@ -12,7 +12,7 @@ public sealed class StunGunBehavior : ToolBehavior
     public override bool FiresFromAim => true;
     public override SoundId UseSound => SoundId.StunFire;
 
-    public override void BeginUse(ToolUser user, int slot, ItemSO item) => user.FireStunGun(slot, item.Tool);
+    public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.FireStunGun(slot, item.Tool);
 
     public override void PlayUsePose(PlayerActionPose pose) => pose.Kick(); // 쏜 사람의 반동(§77 TP2)
 

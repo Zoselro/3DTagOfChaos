@@ -12,13 +12,13 @@ public sealed class RemoveBombHandler : EscapeRequestHandler
     protected override bool Apply(in EscapeRequest request)
     {
         int actor = request.Sender;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int i = state.BombIndex(request.A);
         if (i < 0 || state.Bombs[i].Owner != actor || state.Bombs[i].Spent || state.Bombs[i].Caged || !Host.IsNear(actor, state.Bombs[i].Pos, EscapeAuthority.InteractReach)) return false;
         EscapeState.Bomb bomb = state.Bombs[i];
         bomb.Spent = true;
         bomb.SpentAt = Net.Clock.Time; // 치워도 같은 쿨타임(§25.3.1 R7)
-        state.Bombs[i] = bomb;
+        Writer.SetBomb(i, bomb);
         return true;
     }
 }

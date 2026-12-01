@@ -4,5 +4,5 @@ public sealed class HeliHatBehavior : ToolBehavior
     public override ToolKind Kind => ToolKind.HeliHat;
     public override bool UsedByClick => false;
 
-    public override void PressUseKey(PlayerInventory inventory) => inventory.RequestHatFly();
+    public override void PressUseKey(IToolKeyContext inventory) => inventory.RequestHatFly();
 }

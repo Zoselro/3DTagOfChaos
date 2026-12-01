@@ -6,7 +6,7 @@ public sealed class SkatesBehavior : ToolBehavior
     public override ToolKind Kind => ToolKind.Skates;
     public override SoundId UseSound => SoundId.CookieDodge;   // 임시음(Request1009Plan.md §25.6 소리)
 
-    public override void BeginUse(ToolUser user, int slot, ItemSO item) => user.UseOnSelf(slot);
+    public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.UseOnSelf(slot);
 
     public override bool TryUse(IEscapeHost host, in EscapeRequest request, ToolSO tool, out int[] targets)
     {

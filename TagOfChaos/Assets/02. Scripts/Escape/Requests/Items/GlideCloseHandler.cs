@@ -10,10 +10,10 @@ public sealed class GlideCloseHandler : EscapeRequestHandler
     protected override bool Apply(in EscapeRequest request)
     {
         int actor = request.Sender;
-        EscapeState state = Host.State;
+        IEscapeStateView state = Host.View;
         int g = state.GlideIndex(actor);
         if (g < 0) return false;
-        state.Glides.RemoveAt(g);
+        Writer.RemoveGlideAt(g);
         if (Host.TryLastPosition(actor, out Vector3 at)) Host.ResetFallSample(actor, at.y);   // 내려선 높이부터 다시 잰다
         return true;
     }

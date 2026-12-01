@@ -31,11 +31,18 @@ public class ToolBehaviorTests
     [Test]
     public void UnlistedKind_FallsBackToDefaultBranch()
     {
-        IToolBehavior b = ToolBehaviors.Default.For((ToolKind)3);   // removed jail balloon
-        Assert.IsFalse(ToolBehaviors.Default.Has((ToolKind)3));
-        Assert.IsFalse(b.IsThrown || b.HitsArea || b.CanHitMonster || b.CanHitDecoy || b.UsesAimView);
-        Assert.IsTrue(b.UsedByClick);
-        Assert.AreEqual(SoundId.BalloonThrow, b.UseSound);
+        // 3 = removed jail balloon, 11 = removed boxing glove (numbers stay reserved in ToolKind)
+        foreach (int removed in new[] { 3, 11 })
+        {
+            var kind = (ToolKind)removed;
+            string n = removed.ToString();
+            Assert.IsFalse(Enum.IsDefined(typeof(ToolKind), kind), n);
+            IToolBehavior b = ToolBehaviors.Default.For(kind);
+            Assert.IsFalse(ToolBehaviors.Default.Has(kind), n);
+            Assert.IsFalse(b.IsThrown || b.HitsArea || b.CanHitMonster || b.CanHitDecoy || b.UsesAimView, n);
+            Assert.IsTrue(b.UsedByClick, n);
+            Assert.AreEqual(SoundId.BalloonThrow, b.UseSound, n);
+        }
     }
 
     [Test]
