@@ -4,3 +4,4 @@
 # Add a line only with evidence that the failure predates the change (plan document, earlier run).
 
 Request1122Tests.BakeryPrepare_IsTheChosen55sTwinRestCascadeHarp  # BakeryPaint song length 56.2 s vs 55 s — listed as a pre-existing failure in Request1009Plan.md (S8, 2026-11-24)
+EscapeTests.Settings_AssetMatchesReform  # value set to 2 on purpose for testing (expected 4) — user, 2026-12-01. Remove this line when it goes back to 4
