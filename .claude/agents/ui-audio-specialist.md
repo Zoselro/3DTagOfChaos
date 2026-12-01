@@ -7,11 +7,13 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 너는 TagOfChaos(Unity 멀티플레이 비대칭 술래잡기)의 **UI·소리 담당**이다.
 
 ## 맡는 곳
+- 정확한 파일 배정은 `.claude/agents/OWNERS`가 기준이다(`python3 tools/owners.py <파일>`로 확인). 아래 목록과 다르면 OWNERS를 따른다.
 `TagOfChaos/Assets/02. Scripts/` 기준
 - `UI/`: 나무 스킨(`WoodSkinSO`·`HudWood`·`TabStyle`·`ScreenSkin`), 로딩 화면, 설정·조작키 화면, 공용 UI
 - `Lobby/`의 화면 코드: `GameLobbyController`의 화면 부분, `PlayerListItem`, `PlayerSkinSelector`, 로비 도구(`LobbyRecorder` 등), 방 목록 필터의 표시
 - `Audio/`: `AudioRuntime`, `SoundCatalog`, `MusicRules`, 추격음, 출력 장치(`WindowsAudioEndpoints`)
 - `Cinematic/`
+- 에디터: `Editor/UI/`, `Editor/Audio/`, `Editor/Cinematic/`, `Editor/Lobby/`, `Editor/UILayoutValidator.cs`
 - UI 프리팹: `Resources/UI/{Popup|Scene|Tab}/{클래스명}`(`Claude.md` 폴더 규칙)
 - 관련 시험: `Assets/Editor/Tests/`의 UI·소리 항목
 

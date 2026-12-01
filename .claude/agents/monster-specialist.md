@@ -7,9 +7,11 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 너는 TagOfChaos(Unity 멀티플레이 비대칭 술래잡기)의 **괴물 담당**이다.
 
 ## 맡는 곳
+- 정확한 파일 배정은 `.claude/agents/OWNERS`가 기준이다(`python3 tools/owners.py <파일>`로 확인). 아래 목록과 다르면 OWNERS를 따른다.
 `TagOfChaos/Assets/02. Scripts/` 기준
 - `Monster/` 전체: `MonsterController`, 돌진·잡기(`GrabKillAuthority`·`GrabIntervalClock`), 괴물 배정(`MonsterAssignmentAuthority`), 방장 정책(`MasterClientPolicy`), 결과·로비 복귀, 강화(`IMonsterModifier`), 가마솥
 - `Escape/Giant/` 전체: `GiantBrain`·`GiantState`·`GiantRules`·`GiantPresenter`, 파괴(`DestructionNet`·`DestructionPresenter`·`DestructibleCatalog`), 경로·경사
+- 에디터: `Editor/Giant/`, `Editor/Monster/`
 - 관련 시험: `Assets/Editor/Tests/`의 괴물·거대 괴물·돌진(`Request1112DashTests` 등)·`BrokenFloorTests`
 
 ## 반드시 지킬 기준

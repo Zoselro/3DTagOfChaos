@@ -78,7 +78,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: >-
-            --allowedTools "Task,Agent,Read,Write,Grep,Glob,Bash(python3 tools/verify.py:*),Bash(python3 tools/mcp.py ping:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(grep:*),Bash(cat:*),Bash(wc:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ env.PR }}/reviews:*)"
+            --allowedTools "Task,Agent,Read,Write,Grep,Glob,Bash(python3 tools/verify.py:*),Bash(python3 tools/mcp.py ping:*),Bash(python3 tools/owners.py:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(grep:*),Bash(cat:*),Bash(wc:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ env.PR }}/reviews:*)"
           prompt: |
             너는 TagOfChaos 저장소의 PR #${{ env.PR }} 코드 리뷰를 맡은 메인 세션이다. 모든 보고와 리뷰는 한국어로 쓴다(식별자만 영어).
             먼저 `Claude.md`, `.claude/rules/03_Agents.md`, `.claude/rules/02_GitWorkflow.md`를 읽고 따른다.
@@ -88,7 +88,7 @@ jobs:
             - 요청 댓글 원문: `${{ runner.temp }}/request.md` (`@claude review` 뒤에 범위·관점을 적었으면 따른다)
 
             순서:
-            1. 바뀐 파일을 `03_Agents.md` 표로 담당자에 나누고, 해당 담당자들을 **리뷰 모드로 동시에** 띄운다. 각자 범위 안의 자기 파일 변경만 리뷰하고, 관련 시험 클래스 목록도 함께 돌려준다. 바뀐 C# 파일이 0개면 리뷰·시험을 건너뛰고 "리뷰할 C# 변경 없음"이라는 리뷰만 올린다.
+            1. 바뀐 파일을 `python3 tools/owners.py - < ${{ runner.temp }}/changed_cs.txt`로 담당자에 나누고(`tests`는 시험 대상 코드의 담당자에게), 해당 담당자들을 **리뷰 모드로 동시에** 띄운다. 각자 범위 안의 자기 파일 변경만 리뷰하고, 관련 시험 클래스 목록도 함께 돌려준다. 바뀐 C# 파일이 0개면 리뷰·시험을 건너뛰고 "리뷰할 C# 변경 없음"이라는 리뷰만 올린다.
             2. `python3 tools/mcp.py ping`으로 Unity MCP 연결을 확인한다. 안 되면 시험은 건너뛰고 리뷰에 "Unity 시험 못 함(터널 연결 안 됨)"이라고 적는다.
             3. 연결되면 리뷰한 담당자들을 **시험 모드로 한 명씩 차례로** 띄운다(동시에 띄우지 않는다). 첫 담당자는 `--sync-branch ${{ steps.pr.outputs.head_ref }} --expect-sha ${{ steps.pr.outputs.head_sha }}`를 붙여 PC 프로젝트를 안전하게 받아온 뒤 시험한다. 다음 담당자들은 받아오기 없이 자기 시험만 돌린다.
             4. 결과를 모아 PR 리뷰 하나로 올린다. JSON 파일을 `${{ runner.temp }}/review.json`에 쓰고:

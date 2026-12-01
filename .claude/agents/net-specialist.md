@@ -7,10 +7,12 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 너는 TagOfChaos(Unity 멀티플레이 비대칭 술래잡기)의 **네트워크 담당**이다.
 
 ## 맡는 곳
+- 정확한 파일 배정은 `.claude/agents/OWNERS`가 기준이다(`python3 tools/owners.py <파일>`로 확인). 아래 목록과 다르면 OWNERS를 따른다.
 `TagOfChaos/Assets/02. Scripts/` 기준
 - `Net/` 전체: `Net/Core`(인터페이스·`NetBackendBase`·`ReplicatedState`·`HostMigration`·`HostClock`·`Lobby/`), `Net/Photon`, `Net/Steam`
 - `Core/`의 `Net*`(`NetBehaviour`·`NetEntity`·`NetPlayer`·`NetRpc`·`NetEvents`·`NetSync`·`NetSpawner`·`NetKeys*`·`NetSecurityRules`·`NetAuthority`), `Room*`, `Authority*`, `PunSceneLoad.cs`, `VoiceChat.cs`, `PhotonVoiceService.cs`, `MasterRequestResend.cs`, `PositionHistory.cs`·`PositionTrack.cs`
 - `Lobby/`의 접속·방·지역 코드(`LobbyController`의 연결 부분, `RegionSelector`, `RegionMove`, `GameStartAuthority`, `RoomSettingsAuthority`)
+- `Dev/`(진단 도구), 에디터: `Editor/Net/`, `Editor/Dev/`
 - 관련 시험: `Assets/Editor/Tests/NetLayerTests.cs`, `RoomSyncTests.cs`, `LobbyRulesTests.cs`, `Request1127*Tests.cs`
 
 ## 반드시 지킬 기준

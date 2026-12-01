@@ -5,17 +5,26 @@ TagOfChaos는 영역마다 담당자를 둔다. 담당자 정의는 `.claude/age
 
 ## 담당자
 
-| 담당자 | 맡는 곳(`TagOfChaos/Assets/02. Scripts/` 기준) | 주로 보는 것 |
+**파일 하나하나의 주인은 `.claude/agents/OWNERS`가 정한다**(위에서부터 처음 맞는 규칙). 바뀐 파일의 담당자는 이렇게 고른다.
+```bash
+git diff --name-only <작업 전 커밋>..HEAD | python3 tools/owners.py -
+python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별 양 점검 — 새 폴더를 만들면 OWNERS에 규칙을 더한다
+```
+
+| 담당자 | 맡는 곳(요약 — 정확한 배정은 OWNERS) | 주로 보는 것 |
 |---|---|---|
-| `net-specialist` | `Net/`, `Core/Net*`·`Core/Room*`·`Core/Authority*`·`Core/PunSceneLoad.cs`·`Core/VoiceChat.cs`·`Core/PhotonVoiceService.cs`, `Lobby/`의 접속·방·지역 코드 | 방장 권위, Photon ↔ Steam 스위치, `Claude.md` 네트워크 규칙 7가지 |
-| `escape-specialist` | `Escape/`(`Escape/Giant/` 제외) | `EscapeAuthority`·`EscapeState`, 요청 검증, 아이템·도구, 투척, AI(`DecoyAI/`), 마녀 연출 |
-| `monster-specialist` | `Monster/`, `Escape/Giant/` | 잡기·돌진 판정, 괴물 배정, 거대 괴물·파괴 |
-| `player-specialist` | `Unit/`, `Camera/`, `Interaction/`, `Environment/`, `GameManager/` | 쿠키 조작·애니메이션·들기, 카메라, 상호작용, 문·놀이기구, 스폰·ESC |
-| `ui-audio-specialist` | `UI/`, `Lobby/`의 화면 코드, `Audio/`, `Cinematic/` | UI 스킨·HUD·로비 화면, 소리·음악 |
+| `net-specialist` | `Net/`, `Core/`의 네트워크 어댑터(`Net*`·`Room*`·`Authority*`·음성 등), `Lobby/`의 접속·지역·권한, `Dev/`, `Editor/Net`·`Editor/Dev` | 방장 권위, Photon ↔ Steam 스위치, `Claude.md` 네트워크 규칙 7가지 |
+| `escape-rules` | `Escape/`의 판정·상태 쪽(`EscapeAuthority`·`EscapeState`·`EscapeManager`·`EscapeNet`·`*Rules`·도구·인벤토리), `Projectile/`, `DecoyAI/`, `Loot/`, `Data/`, `Editor/Escape` | 요청 검증, 상태 형식(`FormatVersion`), 방장 교체 이어받기, AI |
+| `escape-presentation` | `Escape/`의 보이는 쪽(`*Presenter`·`*View`·`*Fx`·`*Hud`·`*Marker*`), 마녀 연출(`Witch*`), `RoleCard/`, `Hell/`, 아이템 들기 모습 | 화면은 읽기만, 연출 시각 맞추기, 프레임당 할당 |
+| `monster-specialist` | `Monster/`, `Escape/Giant/`, `Editor/Giant`·`Editor/Monster` | 잡기·돌진 판정, 괴물 배정, 거대 괴물·파괴 |
+| `player-specialist` | `Unit/`, `Camera/`, `Interaction/`, `GameManager/`, `Core/`의 입력·설정·캐릭터 공용, `Editor/Characters`·`Cookie`·`Animation`·`Interaction` | 쿠키 조작·애니메이션·들기, 카메라, 상호작용, 스폰·ESC |
+| `ui-audio-specialist` | `UI/`, `Lobby/`의 화면 코드, `Audio/`, `Cinematic/`, `Editor/UI`·`Audio`·`Cinematic`·`Lobby` | UI 스킨·HUD·로비 화면, 소리·음악 |
+| `map-specialist` | 맵 씬, `Editor/Maps`·`Gingerbread`·`WitchCookieHouse`·`Cauldron`·`Lighting`, `Environment/`, 맵 구조물(`Escape/Map/`·`MonsterRoom*`·`MonsterElevator*` 등), `Assets/Maps`·`09. Environment` | 맵 빌더·NavMesh·통과성 검사, 문·놀이기구, 씬·프리팹(에디터 작업 — 한 번에 한 명) |
 | `unity-verifier` | Unity MCP(사용자 PC의 에디터) | `tools/verify.py` 실행·결과 정리. 코드는 고치지 않는다 |
 
+- 시험 파일(`Editor/Tests/`, OWNERS의 `tests`)은 그 시험이 다루는 코드의 담당자가 맡는다.
 - 두 담당자 범위에 걸친 일은 주된 쪽이 맡고, 다른 쪽 파일을 바꿔야 하면 멈추고 메인 세션에 알린다.
-- `Core/`의 나머지(입력·설정 SO·공용 유틸)와 `Editor/` 도구·시험은 그 기능을 쓰는 담당자가 맡는다.
+- 3D 모델·애니메이션(Blender MCP) 담당은 Blender MCP를 다시 쓸 때 더한다.
 
 ## 동시에 해도 되는 일과 안 되는 일
 

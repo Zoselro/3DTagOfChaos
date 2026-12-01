@@ -1,0 +1,119 @@
+# Who owns which file. tools/owners.py reads this.
+# One rule per line: <pattern> <agent>. Patterns are relative to TagOfChaos/Assets/, use * (one path part)
+# and ** (any number of parts). The FIRST matching rule wins, so specific rules come before broad ones.
+# Owner "tests" = a test file: reviewed by the owner of the code it tests.
+
+# ---- tests -----------------------------------------------------------------
+Editor/Tests/**                                   tests
+
+# ---- network ---------------------------------------------------------------
+02. Scripts/Net/**                                net-specialist
+02. Scripts/Core/Net*.cs                          net-specialist
+02. Scripts/Core/Room*.cs                         net-specialist
+02. Scripts/Core/Authority*.cs                    net-specialist
+02. Scripts/Core/Arrival*.cs                      net-specialist
+02. Scripts/Core/PunSceneLoad.cs                  net-specialist
+02. Scripts/Core/MasterRequestResend.cs           net-specialist
+02. Scripts/Core/Position*.cs                     net-specialist
+02. Scripts/Core/SenderClock.cs                   net-specialist
+02. Scripts/Core/SceneSyncRules.cs                net-specialist
+02. Scripts/Core/RoundStartValues.cs              net-specialist
+02. Scripts/Core/*Voice*.cs                       net-specialist
+02. Scripts/Lobby/LobbyController.cs              net-specialist
+02. Scripts/Lobby/Region*.cs                      net-specialist
+02. Scripts/Lobby/*Authority.cs                   net-specialist
+02. Scripts/Lobby/LobbyKick.cs                    net-specialist
+02. Scripts/Dev/**                                net-specialist
+Editor/Net/**                                     net-specialist
+Editor/Dev/**                                     net-specialist
+
+# ---- maps & world ----------------------------------------------------------
+Editor/Maps/**                                    map-specialist
+Editor/Gingerbread/**                             map-specialist
+Editor/WitchCookieHouse/**                        map-specialist
+Editor/Cauldron/**                                map-specialist
+Editor/Lighting/**                                map-specialist
+02. Scripts/Environment/**                        map-specialist
+02. Scripts/Escape/Map/**                         map-specialist
+02. Scripts/Escape/MapArea.cs                     map-specialist
+02. Scripts/Escape/MapLayout.cs                   map-specialist
+02. Scripts/Escape/SubMapTheme.cs                 map-specialist
+02. Scripts/Escape/StairPlane.cs                  map-specialist
+02. Scripts/Escape/QuadrantBuilding.cs            map-specialist
+02. Scripts/Escape/MonsterRoom*.cs                map-specialist
+02. Scripts/Escape/MonsterElevator*.cs            map-specialist
+02. Scripts/Escape/MonsterCloset.cs               map-specialist
+02. Scripts/Escape/CookieHole.cs                  map-specialist
+02. Scripts/Escape/ExitBarrier.cs                 map-specialist
+02. Scripts/Escape/VehicleSpot.cs                 map-specialist
+02. Scripts/Escape/DoorOpenMotion.cs              map-specialist
+
+# ---- monster & giant -------------------------------------------------------
+02. Scripts/Monster/**                            monster-specialist
+02. Scripts/Escape/Giant/**                       monster-specialist
+Editor/Giant/**                                   monster-specialist
+Editor/Monster/**                                 monster-specialist
+
+# ---- escape mode: what you see --------------------------------------------
+02. Scripts/Escape/Hell/**                        escape-presentation
+02. Scripts/Escape/RoleCard/RoleCardRules.cs      escape-rules
+02. Scripts/Escape/RoleCard/**                    escape-presentation
+02. Scripts/Escape/Witch*.cs                      escape-presentation
+02. Scripts/Escape/*Presenter.cs                  escape-presentation
+02. Scripts/Escape/*View.cs                       escape-presentation
+02. Scripts/Escape/*Views.cs                      escape-presentation
+02. Scripts/Escape/*Fx.cs                         escape-presentation
+02. Scripts/Escape/*Hud.cs                        escape-presentation
+02. Scripts/Escape/*Marker*.cs                    escape-presentation
+02. Scripts/Escape/*Sparkle.cs                    escape-presentation
+02. Scripts/Escape/*Preview.cs                    escape-presentation
+02. Scripts/Escape/*Panel.cs                      escape-presentation
+02. Scripts/Escape/EscapeVisuals.cs               escape-presentation
+02. Scripts/Escape/EscapeCue.cs                   escape-presentation
+02. Scripts/Escape/HudCutsceneHider.cs            escape-presentation
+02. Scripts/Escape/IconBackdrop.cs                escape-presentation
+02. Scripts/Escape/KoreanText.cs                  escape-presentation
+02. Scripts/Escape/AlarmBeacon.cs                 escape-presentation
+02. Scripts/Escape/FallSign.cs                    escape-presentation
+02. Scripts/Escape/GroundCover.cs                 escape-presentation
+02. Scripts/Escape/Gum*Tint.cs                    escape-presentation
+02. Scripts/Escape/GumStuckStyle.cs               escape-presentation
+02. Scripts/Escape/SkyCannonSkin.cs               escape-presentation
+02. Scripts/Escape/MonsterRageVignette.cs         escape-presentation
+02. Scripts/Escape/MonsterJar*.cs                 escape-presentation
+02. Scripts/Escape/WaterTrapMotion.cs             escape-presentation
+02. Scripts/Escape/TwoHandGrip.cs                 escape-presentation
+02. Scripts/Escape/HammerClearance.cs             escape-presentation
+02. Scripts/Escape/ItemGripMeasure.cs             escape-presentation
+02. Scripts/Escape/StolenNotice.cs                escape-presentation
+
+# ---- escape mode: rules, state, items, AI ---------------------------------
+02. Scripts/Escape/**                             escape-rules
+Editor/Escape/**                                  escape-rules
+
+# ---- player ----------------------------------------------------------------
+02. Scripts/Unit/**                               player-specialist
+02. Scripts/Camera/**                             player-specialist
+02. Scripts/Interaction/**                        player-specialist
+02. Scripts/GameManager/**                        player-specialist
+Editor/Characters/**                              player-specialist
+Editor/Cookie/**                                  player-specialist
+Editor/Animation/**                               player-specialist
+Editor/Interaction/**                             player-specialist
+
+# ---- UI & audio ------------------------------------------------------------
+02. Scripts/UI/**                                 ui-audio-specialist
+02. Scripts/Audio/**                              ui-audio-specialist
+02. Scripts/Cinematic/**                          ui-audio-specialist
+02. Scripts/Lobby/**                              ui-audio-specialist
+02. Scripts/Core/PhaseCountdownDisplay.cs         ui-audio-specialist
+02. Scripts/Core/CanvasGroupVisibility.cs         ui-audio-specialist
+02. Scripts/Core/UiListBuilder.cs                 ui-audio-specialist
+Editor/UI/**                                      ui-audio-specialist
+Editor/Audio/**                                   ui-audio-specialist
+Editor/Cinematic/**                               ui-audio-specialist
+Editor/Lobby/**                                   ui-audio-specialist
+Editor/UILayoutValidator.cs                       ui-audio-specialist
+
+# ---- shared core (input, settings, character basics) -----------------------
+02. Scripts/Core/**                               player-specialist
