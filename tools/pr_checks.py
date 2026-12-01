@@ -20,6 +20,7 @@ Exit code: 0 = all checks passed, 1 = a check failed, 2 = bad usage.
 """
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -29,7 +30,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = "TagOfChaos/Assets/"
 SCRIPTS = "TagOfChaos/Assets/02. Scripts/"
 ALLOWLIST_SOURCE = "TagOfChaos/Assets/Editor/Tests/NetLayerTests.cs"
-SIZE_LIMIT_MB = 50
+SIZE_WARN_MB = 50   # the repository already has many 50~100 MB models — warn only
+SIZE_FAIL_MB = 95   # GitHub refuses pushes with files over 100 MB
 BODY_SECTIONS = [
     "작업 목적",
     "주요 변경사항",
@@ -127,15 +129,42 @@ def check_photon(tracked):
     return problems
 
 
-def check_size(changes):
-    problems = []
-    limit = SIZE_LIMIT_MB * 1024 * 1024
-    for status, path in changes:
-        if status == "D":
+def blob_sizes(repo):
+    """Sizes of every file at HEAD. In CI the clone has no file contents (blob:none), and asking git
+    for a size would download each blob — so read them from the GitHub tree API instead."""
+    if repo:
+        sha = git("rev-parse", "HEAD").strip()
+        out = subprocess.run(
+            ["gh", "api", f"repos/{repo}/git/trees/{sha}?recursive=1"],
+            check=True, capture_output=True, text=True, encoding="utf-8",
+        ).stdout
+        tree = json.loads(out)
+        if tree.get("truncated"):
+            raise RuntimeError("tree listing truncated — size check incomplete")
+        return {e["path"]: e.get("size", 0) for e in tree.get("tree", []) if e.get("type") == "blob"}
+    out = git("ls-tree", "-r", "-l", "-z", "HEAD")
+    sizes = {}
+    for entry in out.split("\0"):
+        if not entry:
             continue
-        size = int(git("cat-file", "-s", f"HEAD:{path}").strip())
-        if size > limit:
-            problems.append(f"{path}: {size / 1048576:.1f} MB (limit {SIZE_LIMIT_MB} MB)")
+        meta, path = entry.split("\t", 1)
+        parts = meta.split()
+        if parts[1] == "blob" and parts[3].isdigit():
+            sizes[path] = int(parts[3])
+    return sizes
+
+
+def check_size(changes, repo, warnings):
+    problems = []
+    sizes = blob_sizes(repo)
+    for status, path in changes:
+        if status == "D" or path not in sizes:
+            continue
+        mb = sizes[path] / 1048576
+        if mb > SIZE_FAIL_MB:
+            problems.append(f"{path}: {mb:.1f} MB (GitHub rejects files over 100 MB — use Git LFS or shrink it)")
+        elif mb > SIZE_WARN_MB:
+            warnings.append(f"{path}: {mb:.1f} MB (over {SIZE_WARN_MB} MB)")
     return problems
 
 
@@ -151,6 +180,8 @@ def main():
     p.add_argument("--base", required=True, help="base ref, e.g. origin/main")
     p.add_argument("--body-file", help="file with the pull-request body (omit to skip the body check)")
     p.add_argument("--only", help="comma-separated subset: meta,photon,size,body")
+    p.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"),
+                   help="owner/name — read file sizes from the GitHub API (default in CI); omit for a full local clone")
     args = p.parse_args()
 
     selected = set((args.only or "meta,photon,size,body").split(","))
@@ -170,7 +201,7 @@ def main():
     if "photon" in selected:
         results["photon"] = check_photon(tracked)
     if "size" in selected:
-        results["size"] = check_size(changes)
+        results["size"] = check_size(changes, args.repo, warnings)
     if "body" in selected:
         with open(args.body_file, encoding="utf-8") as f:
             results["body"] = check_body(f.read())

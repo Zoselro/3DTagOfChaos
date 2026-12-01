@@ -40,6 +40,8 @@ jobs:
         run: printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.md"
 
       - name: Run checks
+        env:
+          GH_TOKEN: ${{ github.token }} # file sizes come from the GitHub tree API (no blob downloads)
         run: >
           python3 tools/pr_checks.py
           --base "origin/${{ github.event.pull_request.base.ref }}"
