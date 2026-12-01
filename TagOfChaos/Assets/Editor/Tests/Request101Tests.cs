@@ -61,7 +61,8 @@ public class Request101Tests
     {
         EscapeState s = Held(7, "Mat", "Balloon", "Stun");
         var ctx = new FakeDropContext { Last = new Vector3(50f, 40f, 0f), Takeoff = new Vector3(10f, 0f, 5f) };
-        var d = new ItemDropper(() => s, ctx, p => p);
+        var w = new EscapeStateWriter(s);
+        var d = new ItemDropper(() => w, ctx, p => p);
         Assert.AreEqual(3, d.DropAll(7, DropSites.Takeoff));
         for (int i = 0; i < 3; i++)
         {

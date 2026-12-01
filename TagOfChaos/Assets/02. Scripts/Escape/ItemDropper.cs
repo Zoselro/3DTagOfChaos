@@ -75,26 +75,6 @@ public sealed class ItemDropper : IItemDropper
         this.safeGround = safeGround;
     }
 
-    // 예전 부르는 쪽(EscapeAuthority·시험)용: 상태를 주면 상태 객체마다 창구를 하나 만들어 다시 쓴다.
-    public ItemDropper(System.Func<EscapeState> state, IDropContext context, System.Func<Vector3, Vector3> safeGround)
-        : this(WriterFor(state), context, safeGround) { }
-
-    private static System.Func<EscapeStateWriter> WriterFor(System.Func<EscapeState> state)
-    {
-        EscapeState last = null;
-        EscapeStateWriter cached = null;
-        return () =>
-        {
-            EscapeState s = state();
-            if (!ReferenceEquals(s, last))
-            {
-                last = s;
-                cached = s != null ? new EscapeStateWriter(s) : null;
-            }
-            return cached;
-        };
-    }
-
     public bool DropOne(int actor, int slot, IDropSite site)
     {
         IEscapeStateView s = writer()?.View;
