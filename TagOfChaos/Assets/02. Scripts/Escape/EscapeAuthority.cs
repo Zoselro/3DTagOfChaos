@@ -15,9 +15,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public const float ChestShowHeight = 1.1f; // 연 상자 위로 아이템이 떠 있는 높이(§69 B2)
     public const float PickUpReach = 3.5f;        // 바닥 아이템을 줍는 최대 거리(m, 요청 검증)
     public const float InteractReach = 6f;        // 상자·로켓·무지개 상자 요청 검증 거리(m, 여유 포함)
-    private const float RepairReach = 5.5f;       // 건물 수리 자리까지(건물 반 크기 7 m 안쪽)
-    private const float ExitReach = 7f;           // 탈출구 트리거까지
-    private const float RepairFinishTolerance = 0.1f; // 누르는 사람 화면과 방장 계산의 차이(요청 왕복 지연)
+    internal const float RepairReach = 5.5f;       // 건물 수리 자리까지(건물 반 크기 7 m 안쪽)
     private const float HoldTolerance = 0.5f;          // 해체 20초 검사 여유
     public const int DecoysPerPlayer = 10;             // 쿠키·스파이 1인당 맵에 깔리는 AI(§25.5 L)
     public const int BombMaxCharges = 3;               // 사이렌 함정은 세 개까지(§69 F5 — 예전 하나) — 하나씩 치우거나 풀린 뒤 BombCooldown
@@ -47,7 +45,6 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     private readonly Dictionary<int, float> warpReadyAt = new Dictionary<int, float>();    // §90 T2 순간이동 쿨타임
     private readonly Dictionary<int, float> mashAt = new Dictionary<int, float>();       // 사이렌 철창 연타 간격(§68 GP5)
     private readonly Dictionary<int, Vector3> lastPositions = new Dictionary<int, Vector3>();
-    private readonly Dictionary<int, HoldStart> dismantleStarts = new Dictionary<int, HoldStart>();
     private readonly Dictionary<int, int> repairSlots = new Dictionary<int, int>(); // 수리 중인 사람이 든 인벤토리 칸
     private readonly Dictionary<int, Vector3> takeoffPositions = new Dictionary<int, Vector3>(); // 모자 이륙 자리(탈출하면 그 자리에 아이템을 둔다, §26 A)
     private float nextMaterialCheck;
@@ -60,13 +57,11 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     private const float SuspectSeconds = 1f;          // 불가능한 이동을 본 뒤 그 사람의 위치가 중요한 요청을 거부하는 시간(S-15, §26 H2: 3초 → 1초)
     private const float PlausibleSpeedFactor = 1.5f;
 
-    private struct HoldStart
-    {
-        public int Target;
-        public float At; // 방장 시계(Time.realtimeSinceStartup)
-    }
-
     public EscapeState State { get; private set; }
+
+    // 판 흐름 처리기(Requests/Core)가 빌려 쓰는 것(AgentPlan.md 10.2 ②). 같은 escape-core 소유라 internal로 연다.
+    internal EscapeManager Manager => manager;
+    internal DismantleTracker Dismantles { get; }   // 해체 누름 기록 — DismantleBegin·Dismantle 처리기가 함께 쓰고 ClearPersonal이 비운다
 
     public EscapeAuthority(EscapeManager manager, EscapeCatalogSO catalog, EscapeRecipeSO recipe)
     {
@@ -75,6 +70,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         this.recipe = recipe;
         dropper = new ItemDropper(() => State, new DropContext(this), pos => manager.SafeGroundPoint(pos, rng.Next()));
         BuildLoot();
+        Dismantles = new DismantleTracker();
         // 처리기 설치(AgentPlan.md 4.1·10.2 ①): 담당자별 설치기를 먼저, 그다음 아직 처리기가 없는 요청만 임시 처리기로 채운다.
         EscapeCoreHandlers.Install(this, this);
         EscapeItemHandlers.Install(this, this);
@@ -247,7 +243,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return string.Join(",", parts);
     }
 
-    private EscapeState.Item NewItem(ItemSO item) => new EscapeState.Item { Id = item.ItemId, Charges = item.IsTool ? item.Tool.Charges : 0 };
+    internal EscapeState.Item NewItem(ItemSO item) => new EscapeState.Item { Id = item.ItemId, Charges = item.IsTool ? item.Tool.Charges : 0 };
 
     // private ItemSO PickWeighted(IReadOnlyList<ItemSO> items, IReadOnlyList<int> weights)
     // {
@@ -717,7 +713,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     }
 
     // 탈출하는 사람이 든 것을 모두 바로 상자로(§110 R — 탈출 자리는 맵 밖이라 바닥에 두면 못 줍는다)
-    private void ReturnHeldToChests(int actor)
+    internal void ReturnHeldToChests(int actor)
     {
         for (int i = 0; i < State.Items.Count; i++)
         {
@@ -784,22 +780,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     // 끝내는 요청(떼기·떨어뜨리기·폭탄 치우기)은 이동이 의심스러워도 받는다(needsTrustedPosition = false) — 받지 않으면 수리가 끝나지 않는 등 화면과 방장이 어긋난다.
     private void InstallLegacyHandlers()
     {
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.OpenChest, true, r => OpenChest(r.Sender, r.A)));
         RegisterIfMissing(new LegacyRequestHandler(EscapeOp.PickUp, true, r => PickUp(r.Sender, r.A)));
         RegisterIfMissing(new LegacyRequestHandler(EscapeOp.Drop, false, r => Drop(r.Sender, r.A, r.Pos)));
         RegisterIfMissing(new LegacyRequestHandler(EscapeOp.DropAll, false, r => DropAll(r.Sender, r.Pos)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RocketInsert, true, r => RocketInsert(r.Sender, r.A)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RocketBoard, true, r => RocketBoard(r.Sender)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.Exit, true, r => Exit(r.Sender, r.A)));
         RegisterIfMissing(new LegacyRequestHandler(EscapeOp.ToolUse, true, r => ToolUse(r)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RepairBegin, true, r => RepairBegin(r.Sender, r.A, r.B)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RepairStop, false, r => RepairStop(r.Sender, r.A, finish: false)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RepairFinish, false, r => RepairStop(r.Sender, r.A, finish: true)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.DismantleBegin, true, r => { DismantleBegin(r.Sender, r.A); return false; }));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.Dismantle, true, r => Dismantle(r.Sender, r.A)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RainbowOpen, true, r => RainbowOpen(r.Sender)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RainbowBreak, true, r => RainbowBreak(r.Sender)));
-        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RainbowHit, true, r => RainbowHit(r.Sender)));   // §110 W
         RegisterIfMissing(new LegacyRequestHandler(EscapeOp.HatFly, false, r => HatFly(r.Sender, r.A)));
         RegisterIfMissing(new LegacyRequestHandler(EscapeOp.HatEscape, true, r => HatEscape(r.Sender)));
         RegisterIfMissing(new LegacyRequestHandler(EscapeOp.PlaceBomb, true, r => PlaceBomb(r.Sender, r.Pos)));
@@ -867,30 +851,6 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     void IEscapeHost.ResetFallSample(int actor, float y) { groundY[actor] = y; fallSampleY[actor] = y; }
     bool IEscapeHost.TryBoardSky(SkyCannonView gun, int owner, out float flight) => TryBoardSky(gun, owner, out flight);
     // ChestUnder·ItemsOnChest·LayoutChest·ApplyDecoyHits·BombCooldownNow는 원래 공개 멤버가 그대로 구현한다.
-
-    private bool OpenChest(int actor, int chest)
-    {
-        if (!IsActiveEscaper(actor) || chest < 0 || chest >= State.Chests.Count) return false;
-        if (State.FlightIndex(actor) >= 0) return false;                 // 모자로 나는 중에는 줍지 못한다(§26 A)
-        if (GamePhaseState.Current == GamePhase.Prepare) return false;   // 준비 시간에는 상자가 없다(§26 R2)
-        EscapeState.Chest c = State.Chests[chest];
-        if (c.Opened) return false;
-        if (c.Spy && !RoomState.IsSpy(actor)) return false; // 쿠키는 스파이 상자를 열 수 없다(D7)
-        if (!IsNear(actor, manager.ChestPosition(c.Anchor), InteractReach)) return false;
-
-        // §90 C8 열 때 내용을 정한다(이미 정했거나 다시 생긴 재료가 들어 있으면 그대로)
-        if (!c.Filled && State.ItemInChest(chest) < 0) FillChest(chest, actor);
-        c = State.Chests[chest];
-        c.Opened = true;
-        c.Filled = true;
-        State.Chests[chest] = c;
-        int item = State.ItemInChest(chest);
-        if (item < 0) return true;
-        // if (c.Spy) { Give(actor, item, manager.ChestFront(c.Anchor)); return true; } // 예전: 스파이 상자 재료는 스파이 손에 바로
-        // 일반·스파이 상자 모두(§110 C): 열린 상자 위에 떠서 무엇인지 보이고, 원하면 E로 줍고 아니면 그대로 둔다 — 누구나 주울 수 있다(§69 B2, 사용자 확정)
-        ShowOnChest(item, chest);
-        return true;
-    }
 
     // 열린 상자 위에 띄워 놓는다(줍기 전까지 바닥 아이템). 1분 규칙(§110 R)의 시작 시각도 여기서.
     public void ShowOnChest(int item, int chest)
@@ -1060,7 +1020,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     // ---------------- §90 C8 상자 내용·리셋 ----------------
 
     // §103.2 배정이 없는 상자만 여기로 온다 — 필요한 재료는 열 때 나오지 않는다(미리 배정됨). 일반 = 쿠키 아이템(가중치), 스파이 = 스파이 도구.
-    private void FillChest(int chest, int opener)
+    internal void FillChest(int chest, int opener)
     {
         EscapeState.Chest c = State.Chests[chest];
         string id = (c.Spy ? spyFiller : cookieFiller).Pick(State, rng);
@@ -1129,7 +1089,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     // ---------------- buildings (§25.5 E) ----------------
 
     // 그 건물 재료(또는 수리키트를 받는 건물이면 수리키트)를 지금 들고 있는 칸 → 아이템 번호. 없으면 -1.
-    private int HeldMaterialFor(int actor, int building)
+    internal int HeldMaterialFor(int actor, int building)
     {
         string want = State.Buildings[building].MaterialId;
         if (repairSlots.TryGetValue(actor, out int slot))
@@ -1146,51 +1106,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return -1;
     }
 
-    private bool RepairBegin(int actor, int b, int invSlot)
-    {
-        if (!IsActiveEscaper(actor) || b < 0 || b >= State.Buildings.Count) return RejectRepair(actor, b, "not playing");
-        EscapeState.Building building = State.Buildings[b];
-        if (!building.Active || building.Repaired) return RejectRepair(actor, b, "already running");
-        if (building.Repairer != 0 && building.Repairer != actor) return RejectRepair(actor, b, "busy"); // 한 건물에 한 사람
-        if (!IsNear(actor, manager.BuildingRepairPoint(b), RepairReach)) return RejectRepair(actor, b, "too far");
-        int item = State.HeldItemAt(actor, invSlot);
-        if (item < 0 || State.Items[item].Id != building.MaterialId) return RejectRepair(actor, b, "wrong item"); // 맞지 않는 재료는 넣을 수 없다(스파이 포함, §25 결정 2)
+    // 수리를 시작한 사람이 재료를 든 칸(RepairBegin 처리기가 적는다).
+    internal void RememberRepairSlot(int actor, int slot) => repairSlots[actor] = slot;
 
-        double now = Net.Clock.Time;
-        building.Progress = building.ProgressAtTime(now);
-        building.ProgressAt = now;
-        building.Repairer = actor;
-        State.Buildings[b] = building;
-        repairSlots[actor] = invSlot;
-        DetonateBombsAt(b, actor, now);
-        return true;
-    }
-
-    // 수리 시작을 받지 않은 이유를 남긴다(§26 H2 — "게이지가 안 찬다" 원인 확인용).
-    private static bool RejectRepair(int actor, int b, string reason)
-    {
-        Debug.Log($"[EscapeAuthority] RepairBegin from actor {actor} on building {b} rejected: {reason}.");
-        return false;
-    }
-
-    private bool RepairStop(int actor, int b, bool finish)
-    {
-        if (b < 0 || b >= State.Buildings.Count) return false;
-        EscapeState.Building building = State.Buildings[b];
-        if (building.Repairer != actor || building.Repaired) return false;
-        double now = Net.Clock.Time;
-        float progress = building.ProgressAtTime(now);
-        // 누르는 사람 화면에서 다 찼다(finish) — 방장 계산이 왕복 지연만큼 늦을 수 있어 여유를 둔다. 떼기만 했으면 지금 값에서 멈춘다.
-        if (progress >= 1f - (finish ? RepairFinishTolerance : 0f) && HeldMaterialFor(actor, b) >= 0)
-        {
-            CompleteRepair(b, now);
-            return true;
-        }
-        StopRepair(b, now);
-        return true;
-    }
-
-    private void StopRepair(int b, double now)
+    internal void StopRepair(int b, double now)
     {
         EscapeState.Building building = State.Buildings[b];
         building.Progress = building.ProgressAtTime(now);
@@ -1200,7 +1119,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         State.Buildings[b] = building;
     }
 
-    private void CompleteRepair(int b, double now)
+    internal void CompleteRepair(int b, double now)
     {
         EscapeState.Building building = State.Buildings[b];
         int actor = building.Repairer;
@@ -1244,109 +1163,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         Debug.Log($"[EscapeAuthority] All buildings running: exits {mask} open, decoys cleared.");
     }
 
-    // 스파이 해체 도구(§25.3 Q8): 누르기 시작한 건물·시각을 기억해 둔다.
-    private void DismantleBegin(int actor, int b)
-    {
-        if (!CanDismantle(actor, b)) return;
-        dismantleStarts[actor] = new HoldStart { Target = b, At = Time.realtimeSinceStartup };
-    }
-
-    private bool CanDismantle(int actor, int b)
-    {
-        if (!RoomState.IsSpy(actor) || !IsActiveEscaper(actor) || b < 0 || b >= State.Buildings.Count) return false;
-        EscapeState.Building building = State.Buildings[b];
-        if (!building.Active || building.ItemIndex < 0 || State.AnyExitOpen) return false; // 탈출구가 열린 뒤에는 뺄 수 없다
-        if (HoldsTwoHanded(actor)) return false; // 두 손으로 무언가를 들고 있으면 해체할 수 없다(뺀 재료를 받을 손이 없다, §26 R15)
-        return HeldTool(actor, ToolKind.Dismantle) >= 0 && IsNear(actor, manager.BuildingRepairPoint(b), RepairReach);
-    }
-
     // 같은 건물을 DismantleSeconds(여유 포함) 이상 누르고 있었는지(순수 계산, 시험용).
     public static bool HeldLongEnough(float startedAt, float now, float seconds) => now - startedAt >= seconds - HoldTolerance;
 
-    private bool Dismantle(int actor, int b)
-    {
-        if (!CanDismantle(actor, b)) return false;
-        if (!dismantleStarts.TryGetValue(actor, out HoldStart started) || started.Target != b
-            || !HeldLongEnough(started.At, Time.realtimeSinceStartup, EscapeState.DismantleSeconds)) return false;
-        dismantleStarts.Remove(actor);
-
-        EscapeState.Building building = State.Buildings[b];
-        int item = building.ItemIndex;
-        building.ItemIndex = -1;
-        building.Progress = 0f;
-        building.ProgressAt = Net.Clock.Time;
-        State.Buildings[b] = building;
-        UseUpTool(HeldTool(actor, ToolKind.Dismantle)); // 먼저 도구를 써서 칸을 비운다
-        Give(actor, item, manager.DropPointNear(manager.BuildingRepairPoint(b), rng.Next())); // 뺀 재료는 스파이 손으로(§26 R15)
-        AnnounceStolen(item);
-        return true;
-    }
-
     // ---------------- exits & rocket ----------------
-
-    // 쿠키가 열린 탈출구로 걸어 나갔다(§25.5 F). 스파이는 탈출구로 나갈 수 없다(§25.3.1 R10).
-    private bool Exit(int actor, int exit)
-    {
-        if (RoomState.IsSpy(actor) || RoomState.IsMonster(actor) || !IsActiveEscaper(actor)) return false;
-        if (!State.ExitOpen(exit) || exit >= manager.ExitCount) return false;
-        Vector3 at = manager.ExitPosition(exit);
-        if (!IsNear(actor, at, ExitReach)) return false;
-        // DropAll(actor, at);
-        ReturnHeldToChests(actor);   // §110 R 탈출하면 든 것은 바로 상자로
-        State.Escaped.Add(actor);
-        Debug.Log($"[EscapeAuthority] Actor {actor} escaped through exit {exit}.");
-        StartWitchTimerIfOthersLeft(at);
-        return true;
-    }
-
-    private bool RocketInsert(int actor, int invSlot)
-    {
-        if (!RoomState.IsSpy(actor) || !IsActiveEscaper(actor) || !IsNear(actor, manager.RocketPosition, InteractReach)) return false;
-        int item = State.HeldItemAt(actor, invSlot);
-        if (item < 0) return false;
-        EscapeState.Item it = State.Items[item];
-        if (catalog.RepairKit != null && it.Id == catalog.RepairKit.ItemId)
-        {
-            // 수리키트: 칸을 50%씩 채우고 없어진다(다시 생기지 않음, §26.3.3)
-            if (!EscapeState.ApplyRepairKit(State.RocketSlots, slot => SpyHoldsAny(actor, slot.Accepts))) return false;
-            it.Loc = ItemLocation.Gone;
-            State.Items[item] = it;
-            return true;
-        }
-        int rocketSlot = FindRocketSlotFor(it.Id);
-        if (rocketSlot < 0) return false;
-
-        EscapeState.Slot filled = State.RocketSlots[rocketSlot];
-        filled.RocketFilled = true;
-        State.RocketSlots[rocketSlot] = filled;
-
-        // 로켓에 넣은 재료는 다른 상자에 다시 생긴다(§25.3.1 R4 — 쿠키 재료가 모자라지 않게). 같은 지연 뒤 알린다.
-        bool onGround = RespawnInEmptyChest(item);
-        AnnounceRespawn(item, onGround);
-        return true;
-    }
-
-    private bool SpyHoldsAny(int actor, string[] ids)
-    {
-        if (ids == null) return false;
-        for (int s = 0; s < InventorySlots; s++)
-        {
-            int item = State.HeldItemAt(actor, s);
-            if (item >= 0 && System.Array.IndexOf(ids, State.Items[item].Id) >= 0) return true;
-        }
-        return false;
-    }
-
-    private bool RocketBoard(int actor)
-    {
-        if (!RoomState.IsSpy(actor) || !IsActiveEscaper(actor) || !State.RocketComplete) return false;
-        if (!IsNear(actor, manager.RocketPosition, InteractReach) || HoldsTwoHanded(actor)) return false;
-        // DropAll(actor, manager.RocketPosition);
-        ReturnHeldToChests(actor);   // §110 R 로켓에 타면(탈출) 든 것은 바로 상자로
-        State.Boarded.Add(actor);
-        TryLaunchRocket();
-        return true;
-    }
 
     // 남아 있는 스파이가 모두 탔으면 로켓이 떠난다(D21). 남은 사람이 있으면 마녀 타이머가 시작된다(첫 탈출, §25.5 G).
     public void TryLaunchRocket()
@@ -1408,53 +1228,12 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     // ---------------- rainbow chest & hat (§25.5 H) ----------------
 
-    private bool RainbowOpen(int actor)
-    {
-        if (State.Rainbow != RainbowState.Closed || !IsActiveEscaper(actor) || State.FlightIndex(actor) >= 0) return false;
-        if (!IsNear(actor, manager.RainbowPosition(State.RainbowAnchor), InteractReach) || catalog.HeliHat == null) return false;
-        State.Rainbow = RainbowState.Opened;
-        var hat = NewItem(catalog.HeliHat);
-        hat.Loc = ItemLocation.Ground;
-        hat.Pos = manager.RainbowPosition(State.RainbowAnchor);
-        State.Items.Add(hat);
-        Give(actor, State.Items.Count - 1, hat.Pos);
-        return true;
-    }
-
     // §110 W 술래 내려찍기: 간격을 지키면 맞은 횟수 +1, RainbowHitsToBreak번이면 부서진다(금은 남음 — 술래가 바뀌어도).
     public const int RainbowHitsToBreak = 3;
     public const float RainbowHitInterval = 1.5f;   // 동작 2초 — 같은 동작의 요청이 두 번 와도 한 번만
-    private double rainbowHitReadyAt;
 
     public static bool RainbowHitAccepted(RainbowState state, bool isMonster, bool near, double now, double readyAt) =>
         state == RainbowState.Closed && isMonster && near && now >= readyAt;
-
-    private bool RainbowHit(int actor)
-    {
-        double now = Net.Clock.Time;
-        if (!RainbowHitAccepted(State.Rainbow, RoomState.IsMonster(actor), IsNear(actor, manager.RainbowPosition(State.RainbowAnchor), InteractReach), now, rainbowHitReadyAt)) return false;
-        rainbowHitReadyAt = now + RainbowHitInterval;
-        State.RainbowHits++;
-        Debug.Log($"[EscapeAuthority] Rainbow chest hit {State.RainbowHits}/{RainbowHitsToBreak} by actor {actor}.");
-        if (State.RainbowHits >= RainbowHitsToBreak)
-        {
-            State.Rainbow = RainbowState.Broken;
-            Notice(EscapeNoticeKind.RainbowBroken, null);
-        }
-        return true;
-    }
-
-    private bool RainbowBreak(int actor)
-    {
-        return false;   // §110 W 술래 E 3초 부수기는 없앴다 — 내려찍기 3번(RainbowHit)으로만 부순다
-#pragma warning disable CS0162
-        if (State.Rainbow != RainbowState.Closed || !RoomState.IsMonster(actor)) return false;
-        if (!IsNear(actor, manager.RainbowPosition(State.RainbowAnchor), InteractReach)) return false;
-        State.Rainbow = RainbowState.Broken;
-        Notice(EscapeNoticeKind.RainbowBroken, null);
-        return true;
-#pragma warning restore CS0162
-    }
 
     private bool HatFly(int actor, int invSlot)
     {
@@ -1517,7 +1296,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     // 누군가 이 건물 수리를 시작했다: 근처에 놓인 사이렌 함정이 걸린다(§68 GP5 — 옛 소음폭탄의 기절 대신) — 사이렌·비상벨,
     // 건물 둘레가 빼빼로 철창에 갇히고(안의 사람은 연타로 부숨, SirenCage), 괴물 화면에 위치 표시.
-    private void DetonateBombsAt(int building, int repairer, double now)
+    internal void DetonateBombsAt(int building, int repairer, double now)
     {
         Vector3 point = manager.BuildingRepairPoint(building);
         for (int i = 0; i < State.Bombs.Count; i++)
@@ -2211,7 +1990,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         if (f >= 0) { State.Flights.RemoveAt(f); changed = true; }
         int gl = State.GlideIndex(actor);   // §90 P5
         if (gl >= 0) { State.Glides.RemoveAt(gl); changed = true; }
-        dismantleStarts.Remove(actor);
+        Dismantles.Forget(actor);
         takeoffPositions.Remove(actor);
         return changed;
     }
@@ -2260,7 +2039,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return def != null;
     }
 
-    private bool HoldsTwoHanded(int actor)
+    internal bool HoldsTwoHanded(int actor)
     {
         foreach (EscapeState.Item it in State.Items)
         {
@@ -2281,7 +2060,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return 0;
     }
 
-    private int FindRocketSlotFor(string itemId)
+    internal int FindRocketSlotFor(string itemId)
     {
         ItemSO def = catalog.Find(itemId);
         for (int i = 0; i < State.RocketSlots.Count; i++)
@@ -2295,7 +2074,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     // 로켓에 넣거나 해체로 뺀 재료는 열려 있던 빈 일반 상자 하나에 닫힌 모습으로 다시 생긴다(§1.4, Request1009Plan.md §18.3).
     // 빈 상자가 없으면 건물 옆 바닥에 놓는다. 바닥이면 true.
-    private bool RespawnInEmptyChest(int item)
+    internal bool RespawnInEmptyChest(int item)
     {
         int chest = PickRespawnChest(State, rng.Next());
         EscapeState.Item it = State.Items[item];
@@ -2371,7 +2150,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         NetEvents.ToPlayer(actor, NetEventCodes.EscapeNotice, new object[] { (byte)kind, text ?? string.Empty });
     }
 
-    private void Notice(EscapeNoticeKind kind, string itemId)
+    internal void Notice(EscapeNoticeKind kind, string itemId)
     {
         // PhotonNetwork.RaiseEvent(NetEventCodes.EscapeNotice, new object[] { (byte)kind, itemId ?? string.Empty },
         //     new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
@@ -2380,10 +2159,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     // 스파이가 건물에서 재료를 뺐다는 알림(Request1003bPlan.md §2): 괴물이 아닌 사람에게만, 설정한 초 뒤에 띄우도록 "보여 줄 시각"을 담아
     // 지금 보낸다. 그사이 재료가 다시 건물에 들어갔으면 받은 쪽이 띄우지 않는다.
-    private void AnnounceStolen(int item) =>
+    internal void AnnounceStolen(int item) =>
         SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.StolenFromDevice, State.Items[item].Id, item, StealNoticeTime() });
 
-    private void AnnounceRespawn(int item, bool onGround) =>
+    internal void AnnounceRespawn(int item, bool onGround) =>
         SendDelayedNoticeToCookies(new object[] { (byte)EscapeNoticeKind.Respawned, State.Items[item].Id, item, StealNoticeTime(), onGround });
 
     private static double StealNoticeTime() => Net.Clock.Time + GameSettings.Current.StealNoticeDelaySeconds;
