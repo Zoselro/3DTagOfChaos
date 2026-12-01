@@ -2,7 +2,7 @@
 
 > **이 문서에 대해**
 > - 목적: TagOfChaos를 **담당자 몇 명이 어떤 경계로** 맡아야 하는지 실제 코드로 정하고, 그 경계가 말로만이 아니라 **코드 구조로 지켜지도록** 객체지향 4특성(추상화·캡슐화·상속·다형성)에 맞춘 설계를 정한다.
-> - 상태: 📝 **계획**. 0단계(담당자 정의·`OWNERS`·규칙)는 이미 반영됐다. 1단계부터는 **사용자 승인 뒤** 단계마다 세부 계획을 다시 보여 주고 진행한다(`Claude.md`).
+> - 상태: ✅ **승인됨(2026-12-01)** — 담당자 상시 8명, 순서 1 → 2·3·5 → 4 → 6 → 7, 경계 지킴 장치 먼저. 0·0.5단계 끝남. 1단계부터는 단계마다 세부 계획을 다시 보여 주고 진행한다(`Claude.md`).
 > - 새 세션 적용: `.claude/rules/03_Agents.md`가 이 문서를 가리키고, 담당자 정의(`.claude/agents/*.md`)·파일 배정(`.claude/agents/OWNERS`)·배정 도구(`tools/owners.py`)는 저장소에 있다. 이 저장소로 여는 모든 세션이 같은 배치를 쓴다(8장).
 > - 경로는 따로 적지 않으면 `TagOfChaos/Assets/02. Scripts/` 기준, 줄 번호는 2026-12-01 작업 트리(`ac4eaf3b`) 기준이다. 근거 조사는 `Plan.md/research.md`(12차)와 이번 실측이다.
 
@@ -605,6 +605,7 @@ public class AgentBoundaryTests
 | 단계 | 내용 | 구현 담당 | 리뷰 담당(새 인스턴스) | 동시 작업 | 완료 조건 |
 |---|---|---|---|---|---|
 | 0 ✅ | 담당자 8명 정의·`OWNERS`·`owners.py`·규칙(`03_Agents.md`)·`@claude review` | 메인 세션 | — | — | 끝남(`ac4eaf3b`) |
+| 0.5 ✅ | 경계 지킴 장치(4.7) 앞부분 — `pr_checks.py`의 `owners` 검사(주인 없는 C# 파일 = 실패, 공유 탈출 파일 변경 = 경고). EditMode 지킴 시험 ①②③은 1·2단계에서 처리기·전략과 함께 넣는다 | 메인 세션 | — | — | 끝남(2026-12-01, 승인: 담당 8명·순서·지킴 장치 먼저) |
 | 1a | 처리기 계약(`IEscapeRequestHandler`·`EscapeRequestHandler`·`IPlayerScoped`·`IEscapeHost`)과 라우터. 아직 처리기는 `switch`를 감싼 임시 처리기 1개 | `escape-core` | `escape-items`, `net` | 혼자 | 컴파일 0 · EditMode 전체 · 동작 변화 없음 |
 | 1b | 판 흐름 처리기 12개 옮김 | `escape-core` | `escape-items` | 1c와 **동시**(각자 worktree) | 해당 `switch` 갈래 삭제 · `EscapeTests`·`RuleTests` |
 | 1c | 아이템 처리기 19개 옮김(사람별 표 이동) | `escape-items` | `escape-core`, `monster`(바주카·순간이동·AI 잡기) | 1b와 동시 | `DecoyAiTests`·`Request1112ThrowTests`·`Request1108*Tests` · 지킴 시험 ① |

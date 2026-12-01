@@ -11,6 +11,8 @@ Checks:
            NetLayerTests.PhotonAllowed, and no more lines than allowed
   size     no changed file is larger than the size limit
   body     the pull-request body has every section of the PR template
+  owners   every C# file under 02. Scripts and Editor has an owner in .claude/agents/OWNERS;
+           warns when the shared escape files (only escape-core edits them) change
 
 Usage:
   python3 tools/pr_checks.py --base origin/main [--body-file body.md]
@@ -168,6 +170,26 @@ def check_size(changes, repo, warnings):
     return problems
 
 
+SHARED_ESCAPE = {
+    SCRIPTS + "Escape/EscapeAuthority.cs",
+    SCRIPTS + "Escape/EscapeState.cs",
+    SCRIPTS + "Escape/EscapeNet.cs",
+    SCRIPTS + "Escape/EscapeManager.cs",
+}
+
+
+def check_owners(changes, warnings):
+    """Plan.md/AgentPlan.md 4.7: no C# file without an owner; flag edits to escape-core's shared files."""
+    out = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "owners.py"), "--report"],
+                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    problems = [m.group(1) + ": no owner — add a rule to .claude/agents/OWNERS"
+                for m in (re.match(r"^UNOWNED (TagOfChaos/\S.*)$", line) for line in out.stdout.splitlines()) if m]
+    for status, path in changes:
+        if path in SHARED_ESCAPE:
+            warnings.append(f"{path}: shared escape file changed — only escape-core edits it (.claude/rules/03_Agents.md)")
+    return problems
+
+
 def check_body(body):
     if body is None:
         return ["no pull-request body given (--body-file)"]
@@ -179,13 +201,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--base", required=True, help="base ref, e.g. origin/main")
     p.add_argument("--body-file", help="file with the pull-request body (omit to skip the body check)")
-    p.add_argument("--only", help="comma-separated subset: meta,photon,size,body")
+    p.add_argument("--only", help="comma-separated subset: meta,photon,size,owners,body")
     p.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"),
                    help="owner/name — read file sizes from the GitHub API (default in CI); omit for a full local clone")
     args = p.parse_args()
 
-    selected = set((args.only or "meta,photon,size,body").split(","))
-    unknown = selected - {"meta", "photon", "size", "body"}
+    selected = set((args.only or "meta,photon,size,owners,body").split(","))
+    unknown = selected - {"meta", "photon", "size", "owners", "body"}
     if unknown:
         print(f"unknown check(s): {', '.join(sorted(unknown))}", file=sys.stderr)
         return 2
@@ -202,6 +224,8 @@ def main():
         results["photon"] = check_photon(tracked)
     if "size" in selected:
         results["size"] = check_size(changes, args.repo, warnings)
+    if "owners" in selected:
+        results["owners"] = check_owners(changes, warnings)
     if "body" in selected:
         with open(args.body_file, encoding="utf-8") as f:
             results["body"] = check_body(f.read())

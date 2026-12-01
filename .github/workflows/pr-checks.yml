@@ -27,6 +27,7 @@ jobs:
           sparse-checkout: |
             tools
             .github
+            .claude
             TagOfChaos/Assets/02. Scripts
             TagOfChaos/Assets/Editor/Tests
 
