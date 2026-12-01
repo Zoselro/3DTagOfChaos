@@ -7,7 +7,8 @@ public interface IEscapeRequestHandler
     bool Handle(in EscapeRequest request);  // true = 상태가 바뀌었다(라우터가 Commit)
 }
 
-// 사람별 값(쿨타임·연타 간격 등)을 가진 처리기. 나간 사람·방장 교체 때 비운다.
+// 사람별 값(쿨타임·연타 간격 등)을 가진 처리기. 나간 사람만 비운다(OnPlayerLeft, AgentPlan.md 10.1 0b) — 잡힘·방장 교체 때는 그대로.
+// ForgetAll은 지금 부르는 곳이 없다(판을 통째로 비울 때를 위한 자리).
 public interface IPlayerScoped
 {
     void Forget(int actor);
@@ -24,7 +25,9 @@ public abstract class EscapeRequestHandler : IEscapeRequestHandler
 
     public abstract EscapeOp Op { get; }
     public virtual bool NeedsTrustedPosition => true;
-    protected virtual bool RequiresActiveEscaper => true; // 괴물 전용 요청은 false로 바꾼다
+    // 기본은 검사하지 않는다(AgentPlan.md 10.1 0a). 예전에 메서드 맨 앞에서 IsActiveEscaper를 보던 처리기만 true로 재정의한다
+    // (PickUp·ToolUse·HatFly·HatEscape·CageMash·CarriageBoard·CannonBoard·SkyCannonBoard·GlideOpen 등). 검사 순서가 바뀌면 거절 알림·로그가 달라질 수 있다.
+    protected virtual bool RequiresActiveEscaper => false;
 
     public bool Handle(in EscapeRequest request)
     {

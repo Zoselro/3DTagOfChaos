@@ -13,8 +13,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 {
     public const int InventorySlots = 4;
     public const float ChestShowHeight = 1.1f; // 연 상자 위로 아이템이 떠 있는 높이(§69 B2)
-    private const float PickUpReach = 3.5f;       // 바닥 아이템을 줍는 최대 거리(m, 요청 검증)
-    private const float InteractReach = 6f;       // 상자·로켓·무지개 상자 요청 검증 거리(m, 여유 포함)
+    public const float PickUpReach = 3.5f;        // 바닥 아이템을 줍는 최대 거리(m, 요청 검증)
+    public const float InteractReach = 6f;        // 상자·로켓·무지개 상자 요청 검증 거리(m, 여유 포함)
     private const float RepairReach = 5.5f;       // 건물 수리 자리까지(건물 반 크기 7 m 안쪽)
     private const float ExitReach = 7f;           // 탈출구 트리거까지
     private const float RepairFinishTolerance = 0.1f; // 누르는 사람 화면과 방장 계산의 차이(요청 왕복 지연)
@@ -75,6 +75,9 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         this.recipe = recipe;
         dropper = new ItemDropper(() => State, new DropContext(this), pos => manager.SafeGroundPoint(pos, rng.Next()));
         BuildLoot();
+        // 처리기 설치(AgentPlan.md 4.1·10.2 ①): 담당자별 설치기를 먼저, 그다음 아직 처리기가 없는 요청만 임시 처리기로 채운다.
+        EscapeCoreHandlers.Install(this, this);
+        EscapeItemHandlers.Install(this, this);
         InstallLegacyHandlers();
     }
 
@@ -749,6 +752,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     private readonly Dictionary<EscapeOp, IEscapeRequestHandler> handlers = new Dictionary<EscapeOp, IEscapeRequestHandler>();
     private readonly List<IPlayerScoped> playerScoped = new List<IPlayerScoped>(); // 1b·1c에서 사람별 표를 가진 처리기가 들어온다
 
+    // 설치는 생성자에서만 한다(EscapeCoreHandlers·EscapeItemHandlers.Install → InstallLegacyHandlers). 판 도중에 더하지 않는다.
     public void Register(IEscapeRequestHandler handler)
     {
         if (handler == null) throw new System.ArgumentNullException(nameof(handler));
@@ -760,41 +764,57 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     public bool HasHandler(EscapeOp op) => handlers.ContainsKey(op);
 
+    // 이 요청이 "방금 불가능한 이동을 한 사람"에게서 오면 막는지(Handle의 의심 이동 검사와 같은 값). 처리기가 없으면 true(예전 표의 default).
+    public bool NeedsTrusted(EscapeOp op) => !handlers.TryGetValue(op, out IEscapeRequestHandler handler) || handler.NeedsTrustedPosition;
+
+    // 임시 처리기 전용: 설치기(1b·1c)가 이미 맡은 요청은 건너뛴다 — 진짜 처리기를 더하면 그 요청의 임시 처리기가 저절로 빠진다.
+    private void RegisterIfMissing(IEscapeRequestHandler handler)
+    {
+        if (!handlers.ContainsKey(handler.Op)) Register(handler);
+    }
+
+    // 나간 사람의 사람별 표를 처리기마다 비운다(AgentPlan.md 10.1 0b — OnPlayerLeft에서만. 잡힘·방장 교체 때는 그대로 둔다).
+    private void ForgetPlayer(int actor)
+    {
+        for (int i = 0; i < playerScoped.Count; i++) playerScoped[i].Forget(actor);
+    }
+
     // 1a단계: 예전 switch의 갈래를 그대로 임시 처리기로 감싼다(동작 변화 없음). 1b·1c에서 진짜 처리기로 하나씩 바꾼다.
+    // 설치기가 먼저 돌므로 여기서는 아직 처리기가 없는 요청만 채운다(RegisterIfMissing).
     // 끝내는 요청(떼기·떨어뜨리기·폭탄 치우기)은 이동이 의심스러워도 받는다(needsTrustedPosition = false) — 받지 않으면 수리가 끝나지 않는 등 화면과 방장이 어긋난다.
     private void InstallLegacyHandlers()
     {
-        Register(new LegacyRequestHandler(EscapeOp.OpenChest, true, r => OpenChest(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.PickUp, true, r => PickUp(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.Drop, false, r => Drop(r.Sender, r.A, r.Pos)));
-        Register(new LegacyRequestHandler(EscapeOp.DropAll, false, r => DropAll(r.Sender, r.Pos)));
-        Register(new LegacyRequestHandler(EscapeOp.RocketInsert, true, r => RocketInsert(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.RocketBoard, true, r => RocketBoard(r.Sender)));
-        Register(new LegacyRequestHandler(EscapeOp.Exit, true, r => Exit(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.ToolUse, true, r => ToolUse(r)));
-        Register(new LegacyRequestHandler(EscapeOp.RepairBegin, true, r => RepairBegin(r.Sender, r.A, r.B)));
-        Register(new LegacyRequestHandler(EscapeOp.RepairStop, false, r => RepairStop(r.Sender, r.A, finish: false)));
-        Register(new LegacyRequestHandler(EscapeOp.RepairFinish, false, r => RepairStop(r.Sender, r.A, finish: true)));
-        Register(new LegacyRequestHandler(EscapeOp.DismantleBegin, true, r => { DismantleBegin(r.Sender, r.A); return false; }));
-        Register(new LegacyRequestHandler(EscapeOp.Dismantle, true, r => Dismantle(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.RainbowOpen, true, r => RainbowOpen(r.Sender)));
-        Register(new LegacyRequestHandler(EscapeOp.RainbowBreak, true, r => RainbowBreak(r.Sender)));
-        Register(new LegacyRequestHandler(EscapeOp.RainbowHit, true, r => RainbowHit(r.Sender)));   // §110 W
-        Register(new LegacyRequestHandler(EscapeOp.HatFly, false, r => HatFly(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.HatEscape, true, r => HatEscape(r.Sender)));
-        Register(new LegacyRequestHandler(EscapeOp.PlaceBomb, true, r => PlaceBomb(r.Sender, r.Pos)));
-        Register(new LegacyRequestHandler(EscapeOp.RemoveBomb, false, r => RemoveBomb(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.DecoyCatch, true, r => DecoyCatch(r.Sender, r.A, r.Pos, r.B)));
-        Register(new LegacyRequestHandler(EscapeOp.SearchBomb, true, r => false)); // 옛 즉시 수색 폭탄 — 이제 던진다(EscapeOp.Throw, §70.3)
-        Register(new LegacyRequestHandler(EscapeOp.Throw, true, r => Throw(r)));
-        Register(new LegacyRequestHandler(EscapeOp.CageMash, true, r => CageMash(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.CarriageBoard, true, r => CarriageBoard(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.CannonBoard, true, r => CannonBoard(r.Sender, r.A, r.B)));
-        Register(new LegacyRequestHandler(EscapeOp.SkyCannonBoard, true, r => SkyCannonBoard(r.Sender, r.A)));
-        Register(new LegacyRequestHandler(EscapeOp.MonsterWarp, true, r => MonsterWarp(r.Sender, r.A)));   // §90 T2
-        Register(new LegacyRequestHandler(EscapeOp.GlideOpen, true, r => GlideOpen(r.Sender, r.A)));       // §90 P5
-        Register(new LegacyRequestHandler(EscapeOp.GlideClose, true, r => GlideClose(r.Sender)));
-        Register(new LegacyRequestHandler(EscapeOp.FellFromSky, true, r => { FellFromSky(r.Sender); return false; })); // §91 허공으로 떨어짐(되돌리지 않고 부서짐)
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.OpenChest, true, r => OpenChest(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.PickUp, true, r => PickUp(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.Drop, false, r => Drop(r.Sender, r.A, r.Pos)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.DropAll, false, r => DropAll(r.Sender, r.Pos)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RocketInsert, true, r => RocketInsert(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RocketBoard, true, r => RocketBoard(r.Sender)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.Exit, true, r => Exit(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.ToolUse, true, r => ToolUse(r)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RepairBegin, true, r => RepairBegin(r.Sender, r.A, r.B)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RepairStop, false, r => RepairStop(r.Sender, r.A, finish: false)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RepairFinish, false, r => RepairStop(r.Sender, r.A, finish: true)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.DismantleBegin, true, r => { DismantleBegin(r.Sender, r.A); return false; }));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.Dismantle, true, r => Dismantle(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RainbowOpen, true, r => RainbowOpen(r.Sender)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RainbowBreak, true, r => RainbowBreak(r.Sender)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RainbowHit, true, r => RainbowHit(r.Sender)));   // §110 W
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.HatFly, false, r => HatFly(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.HatEscape, true, r => HatEscape(r.Sender)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.PlaceBomb, true, r => PlaceBomb(r.Sender, r.Pos)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.RemoveBomb, false, r => RemoveBomb(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.DecoyCatch, true, r => DecoyCatch(r.Sender, r.A, r.Pos, r.B)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.SearchBomb, true, r => false)); // 옛 즉시 수색 폭탄 — 이제 던진다(EscapeOp.Throw, §70.3)
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.Throw, true, r => Throw(r)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.CageMash, true, r => CageMash(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.CarriageBoard, true, r => CarriageBoard(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.CannonBoard, true, r => CannonBoard(r.Sender, r.A, r.B)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.SkyCannonBoard, true, r => SkyCannonBoard(r.Sender, r.A)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.MonsterWarp, true, r => MonsterWarp(r.Sender, r.A)));   // §90 T2
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.GlideOpen, true, r => GlideOpen(r.Sender, r.A)));       // §90 P5
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.GlideClose, true, r => GlideClose(r.Sender)));
+        RegisterIfMissing(new LegacyRequestHandler(EscapeOp.FellFromSky, true, r => { FellFromSky(r.Sender); return false; })); // §91 허공으로 떨어짐(되돌리지 않고 부서짐)
     }
 
     public void Handle(EscapeRequest r)
@@ -802,7 +822,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         if (State == null) return;
         if (!EscapeManager.ActionsAllowed) return; // 결과가 나온 뒤 늦게 도착한 요청은 받지 않는다
         handlers.TryGetValue(r.Op, out IEscapeRequestHandler handler);
-        bool needsTrusted = handler == null || handler.NeedsTrustedPosition; // 표에 없는 요청은 예전 표의 default(true)와 같다
+        bool needsTrusted = handler == null || handler.NeedsTrustedPosition; // NeedsTrusted(op)와 같은 값 — 이미 찾은 처리기로 한 번만 조회
         if (IsSuspect(r.Sender) && needsTrusted) // 방금 불가능한 이동을 했다(S-15) — 위치가 중요한 요청만 막는다(§26 H2)
         {
             Debug.Log($"[EscapeAuthority] {r.Op} from actor {r.Sender} ignored: suspicious move just now.");
@@ -822,6 +842,31 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     int IEscapeHost.HeldTool(int actor, ToolKind kind) => HeldTool(actor, kind);
     void IEscapeHost.UseUpTool(int item) => UseUpTool(item);
     void IEscapeHost.Give(int actor, int item, Vector3 fallbackGround) => Give(actor, item, fallbackGround);
+    EscapeRecipeSO IEscapeHost.Recipe => recipe;
+    NetPlayer IEscapeHost.FindPlayer(int actor) => FindPlayer(actor);
+    int IEscapeHost.NextRandom() => rng.Next();
+    void IEscapeHost.NoticeTo(int actor, EscapeNoticeKind kind, string text) => NoticeTo(actor, kind, text);
+    IItemDropper IEscapeHost.Dropper => dropper;
+    void IEscapeHost.RememberTakeoff(int actor, Vector3 at) => takeoffPositions[actor] = at;
+    bool IEscapeHost.TryTakeoff(int actor, out Vector3 at) => takeoffPositions.TryGetValue(actor, out at);
+    void IEscapeHost.ForgetTakeoff(int actor) => takeoffPositions.Remove(actor);
+    void IEscapeHost.ExemptMoveUntil(int actor, float realtimeUntil) => moveExemptUntil[actor] = realtimeUntil;
+    bool IEscapeHost.IsMoveExempt(int actor) => moveExemptUntil.TryGetValue(actor, out float until) && Time.realtimeSinceStartup < until;
+    bool IEscapeHost.ToolCoolingDown(int actor) => toolReadyAt.TryGetValue(actor, out float ready) && Time.time < ready;
+    bool IEscapeHost.ToolThrowTooSoon(in EscapeRequest request, float cooldown) => ThrowTooSoon(toolInterval, toolReadyAt, request, cooldown);
+    void IEscapeHost.RecordToolThrow(in EscapeRequest request)
+    {
+        if (request.Stamp != 0) toolInterval.Record(request.Sender, ThrowStamp(request));
+    }
+    void IEscapeHost.StartToolCooldown(int actor, float seconds) => toolReadyAt[actor] = Time.time + seconds;
+    bool IEscapeHost.TryDecoyJailedUntil(int decoyId, out double until) => decoyJailedUntil.TryGetValue(decoyId, out until);
+    void IEscapeHost.StartWitchTimerIfOthersLeft(Vector3 point) => StartWitchTimerIfOthersLeft(point);
+    bool IEscapeHost.MapHasSkyFall => MapHasSkyFall;
+    bool IEscapeHost.IsFallJudged(int actor) => fallJudged.Contains(actor);
+    void IEscapeHost.MarkFallJudged(int actor) => fallJudged.Add(actor);
+    void IEscapeHost.ResetFallSample(int actor, float y) { groundY[actor] = y; fallSampleY[actor] = y; }
+    bool IEscapeHost.TryBoardSky(SkyCannonView gun, int owner, out float flight) => TryBoardSky(gun, owner, out flight);
+    // ChestUnder·ItemsOnChest·LayoutChest·ApplyDecoyHits·BombCooldownNow는 원래 공개 멤버가 그대로 구현한다.
 
     private bool OpenChest(int actor, int chest)
     {
@@ -2109,6 +2154,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         bool changed = DropAll(player.ActorNumber, pos); // 나간 쿠키·스파이의 모든 아이템을 그 자리에(D28)
         changed |= ClearPersonal(player.ActorNumber);
         changed |= RemoveDecoysOf(player.ActorNumber); // 나간 사람(끊김·강제 종료·나가기)의 AI도 지운다(§74 P17 — 잡혔을 때와 같게)
+        ForgetPlayer(player.ActorNumber); // 처리기의 사람별 표(AgentPlan.md 10.1 0b — 나간 사람만)
         if (changed) Commit();
         TryLaunchRocket();
     }

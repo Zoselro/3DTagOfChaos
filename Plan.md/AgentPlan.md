@@ -154,7 +154,7 @@ public interface IEscapeRequestHandler
     bool Handle(in EscapeRequest request);  // true = 상태가 바뀌었다(라우터가 Commit)
 }
 
-// 사람별 값(쿨타임·연타 간격 등)을 가진 처리기. 나간 사람·방장 교체 때 비운다.
+// 사람별 값(쿨타임·연타 간격 등)을 가진 처리기. 나간 사람만 비운다(OnPlayerLeft, 10.1 0b).
 public interface IPlayerScoped
 {
     void Forget(int actor);
@@ -171,7 +171,7 @@ public abstract class EscapeRequestHandler : IEscapeRequestHandler
 
     public abstract EscapeOp Op { get; }
     public virtual bool NeedsTrustedPosition => true;
-    protected virtual bool RequiresActiveEscaper => true; // 괴물 전용 요청은 false로 바꾼다
+    protected virtual bool RequiresActiveEscaper => false; // 10.1 0a: 예전에 앞에서 IsActiveEscaper를 보던 처리기만 true로 재정의
 
     public bool Handle(in EscapeRequest r)
     {
@@ -273,9 +273,8 @@ public sealed partial class EscapeAuthority : IChestRoom, IEscapeHost
         if (h.Handle(r)) Commit();
     }
 
-    // 나간 사람·방장 교체: 처리기마다 자기 표를 비운다(지금 ClearPersonal :2145, Adopt :290)
+    // 나간 사람: 처리기마다 자기 표를 비운다(OnPlayerLeft에서만, 10.1 0b — 잡힘·방장 교체 때는 그대로)
     private void ForgetPlayer(int actor) { for (int i = 0; i < playerScoped.Count; i++) playerScoped[i].Forget(actor); }
-    private void ForgetEveryone() { for (int i = 0; i < playerScoped.Count; i++) playerScoped[i].ForgetAll(); }
 }
 ```
 
@@ -298,7 +297,7 @@ public static class EscapeItemHandlers
 
 - **네트워크 형식은 바뀌지 않는다.** `EscapeOp` 번호·`EscapeRequest` 페이로드·`EscapeState` 직렬화(`FormatVersion` 15) 그대로다 → 옛 빌드와 섞여도 같다.
 - **늦게 들어온 사람**: 처리기는 상태를 갖지 않는다(상태는 `EscapeState`) → 지금과 같이 공유 상태 스냅숏으로 받는다.
-- **방장 교체**: 새 방장은 `Adopt`에서 `ForgetEveryone()` — 지금 새 방장이 빈 표로 시작하는 것과 같다(쿨타임은 지금처럼 보낸 사람 시각 `Stamp` 기준 판정 유지).
+- **방장 교체·나간 사람**(10.1 0b 결정): 사람별 표는 **나간 사람만** `OnPlayerLeft`에서 `ForgetPlayer(actor)`로 비운다. 잡힘(`OnPlayerBroken`)·방장 교체(`Adopt`) 때는 비우지 않는다 — 지금 동작 그대로다. 새 방장은 자기 화면에서 따로 쌓아 둔 표(예: `NoteApprovedUse`가 적은 쿨타임)를 그대로 쓰고, 쿨타임은 지금처럼 보낸 사람 시각 `Stamp` 기준 판정을 유지한다.
 
 ### 4.2 [2단계] 도구 동작을 도구별 전략으로 (B2)
 
@@ -616,7 +615,7 @@ public class AgentBoundaryTests
 | 6 | 캐릭터 계약 넓히기 | `player-specialist` 뒤 `escape-items` | `monster` | 순서대로 | 다운캐스트 0곳 |
 | 7 | 다시 재기(2.1~2.3) | 메인 세션 | — | — | 3.3 기준으로 담당자 수 재판단 |
 
-**네트워크 규칙 7번(늦게 들어온 사람·방장 교체)**: 1~4단계는 요청·상태·전송 형식을 바꾸지 않는다. 방장 교체 때 처리기 표는 `Adopt`에서 비우고(지금과 같음), 늦게 들어온 사람은 지금처럼 공유 상태 스냅숏으로 받는다. 5단계는 Photon 개발 빌드에서만 쓰는 코드라 Steam 경로에 영향이 없다.
+**네트워크 규칙 7번(늦게 들어온 사람·방장 교체)**: 1~4단계는 요청·상태·전송 형식을 바꾸지 않는다. 처리기의 사람별 표는 나간 사람만 `OnPlayerLeft`에서 비우고 방장 교체 때는 그대로 두며(지금과 같음, 10.1 0b), 늦게 들어온 사람은 지금처럼 공유 상태 스냅숏으로 받는다. 5단계는 Photon 개발 빌드에서만 쓰는 코드라 Steam 경로에 영향이 없다.
 
 ---
 

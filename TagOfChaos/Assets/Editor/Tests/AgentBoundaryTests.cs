@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -36,6 +37,27 @@ public class AgentBoundaryTests
         {
             Assert.Throws<InvalidOperationException>(() =>
                 authority.Register(new LegacyRequestHandler(EscapeOp.OpenChest, true, r => false)));
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(catalog);
+        }
+    }
+
+    // 1b 준비(AgentPlan.md 10.2 ①): 의심 이동 검사를 건너뛰는 요청은 끝내는 요청 6종뿐이다(예전 NeedsTrustedPosition 표).
+    // 처리기를 옮길 때 NeedsTrustedPosition 값을 잘못 옮기면 여기서 잡힌다.
+    [Test]
+    public void NeedsTrusted_OnlyFinishingRequestsSkipSuspectCheck()
+    {
+        var finishing = new HashSet<EscapeOp>
+        {
+            EscapeOp.Drop, EscapeOp.DropAll, EscapeOp.RepairStop, EscapeOp.RepairFinish, EscapeOp.RemoveBomb, EscapeOp.HatFly,
+        };
+        EscapeAuthority authority = NewAuthority(out EscapeCatalogSO catalog);
+        try
+        {
+            foreach (EscapeOp op in (EscapeOp[])Enum.GetValues(typeof(EscapeOp)))
+                Assert.AreEqual(!finishing.Contains(op), authority.NeedsTrusted(op), "NeedsTrusted mismatch for " + op);
         }
         finally
         {
