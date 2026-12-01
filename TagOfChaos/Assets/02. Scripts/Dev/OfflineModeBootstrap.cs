@@ -1,12 +1,15 @@
 using System.Collections.Generic;
-using Photon.Pun;
+// using Photon.Pun; // AgentPlan.md 4.5: 오프라인 모드는 계약(OfflineRooms)으로 — 구현은 TagOfChaos.Photon
 using UnityEngine;
 using TagOfChaos.Networking;
 
 // 오프라인 개발 부트스트랩. 자동 시작 기능은 일단 방 생성까지만 남겨뒀다 — 게임 룰(가마솥→준비→추격)
 // 자동 시작은 §14.3 범위 밖의 별도 결정 사항.
-public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
+// public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
+public class OfflineModeBootstrap : NetBehaviour
 {
+    private static IOfflineRoom Offline => OfflineRooms.Current;
+
     [SerializeField] private string testRoomName = "OfflineTestRoom";
     [SerializeField] private bool autoCreateRoom = false;
     [SerializeField] private bool spawnAsMonster = false;
@@ -68,7 +71,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
 
     private void Awake()
     {
-        PhotonNetwork.OfflineMode = true;
+        Offline.Active = true; // 예전 PhotonNetwork.OfflineMode = true
         SpawnAsMonster = spawnAsMonster;
         GiantOverride = spawnGiant;
     }
@@ -77,7 +80,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
     // 마녀 시간(초)은 늘 이 값으로 정한다(§64 — 거대 괴물 속도 단계 = 마녀 시간 ÷ 10).
     public override void OnJoinedRoom()
     {
-        if (!PhotonNetwork.OfflineMode) return;
+        if (!Offline.Active) return;
         SetCharacter(startCharacter);
         var props = new NetProps { [NetKeys.TimeAttackDuration] = witchTimeSeconds };
         // if (spawnAsSpy && !spawnAsMonster)
@@ -132,7 +135,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
 #endif
         PositionHistory.DebugRemoteLatency = -1f;
         MonsterDashLedger.DebugIgnore = false;
-        if (PhotonNetwork.OfflineMode && !Net.Session.InRoom) PhotonNetwork.OfflineMode = false;
+        if (Offline.Active && !Net.Session.InRoom) Offline.Active = false;
     }
 
     // 사냥이 시작되면 마녀 타이머를 바로 시작한다(시험용 — 원래는 첫 탈출 때). 쿠키 자리를 앞 샷으로.
@@ -142,7 +145,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
         MonsterDashLedger.DebugIgnore = simulateRemoteMonster && ignoreDashIntent;
         if (itemTest) UpdateItemTest();
         UpdateCharacterTest();
-        if (!startWitchTimerOnHunt || witchTimerStarted || !PhotonNetwork.OfflineMode || !Net.Session.IsHost) return;
+        if (!startWitchTimerOnHunt || witchTimerStarted || !Offline.Active || !Net.Session.IsHost) return;
         if (GamePhaseState.Current != GamePhase.Hunt || EscapeManager.Instance == null || EscapeManager.Instance.State == null) return;
         witchTimerStarted = true;
         HideOrSeekPlayer cookie = FindFirstObjectByType<HideOrSeekPlayer>();
@@ -165,12 +168,12 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
     }
 
     private static int LocalCharacter() =>
-        PhotonNetwork.LocalPlayer != null ? PlayerSkinApplier.CharacterIndexOf(NetPlayer.Local) : 0;
+        Offline.HasLocalPlayer ? PlayerSkinApplier.CharacterIndexOf(NetPlayer.Local) : 0;
 
     // 내 캐릭터를 바꾼다: SkinIndex(본인 Player Prop). 오프라인 방에 판의 배정(CharacterAssignments)이 있으면 그 안의 내 칸도 같이 바꾼다.
     private void SetCharacter(int index)
     {
-        if (!PhotonNetwork.OfflineMode || PhotonNetwork.LocalPlayer == null) return;
+        if (!Offline.Active || !Offline.HasLocalPlayer) return;
         int count = CharacterCount();
         if (count > 0) index = Mathf.Clamp(index, 0, count - 1);
         Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index } });
@@ -185,7 +188,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
 
     private void UpdateCharacterTest()
     {
-        if (!PhotonNetwork.OfflineMode || !Net.Session.InRoom || SpawnAsMonster || !Input.GetKeyDown(nextCharacterKey)) return;
+        if (!Offline.Active || !Net.Session.InRoom || SpawnAsMonster || !Input.GetKeyDown(nextCharacterKey)) return;
         bool back = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         SetCharacter(NextCharacter(LocalCharacter(), back ? -1 : 1, CharacterCount()));
     }
@@ -218,7 +221,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
     {
         auth = null;
         actor = -1;
-        if (SpawnAsMonster || EscapeManager.Instance == null || EscapeManager.Instance.State == null || PhotonNetwork.LocalPlayer == null) return false;
+        if (SpawnAsMonster || EscapeManager.Instance == null || EscapeManager.Instance.State == null || !Offline.HasLocalPlayer) return false;
         GamePhase phase = GamePhaseState.Current;
         if (phase != GamePhase.Hunt && phase != GamePhase.TimeAttack) return false;
         auth = EscapeManager.Instance.OfflineAuthority;
@@ -278,7 +281,7 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
     private void OnGUI()
     {
         if (helpStyle == null) helpStyle = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.UpperLeft, fontSize = 13, richText = true };
-        if (showItemHelp && PhotonNetwork.OfflineMode && Net.Session.InRoom && !SpawnAsMonster)
+        if (showItemHelp && Offline.Active && Net.Session.InRoom && !SpawnAsMonster)
         {
             SkinCatalogSO catalog = GameSettings.Current != null ? GameSettings.Current.CharacterCatalog : null;
             int c = LocalCharacter();
@@ -297,8 +300,8 @@ public class OfflineModeBootstrap : MonoBehaviourPunCallbacks
     private void Start()
     {
         if (!autoCreateRoom) return;
-        if (!PhotonNetwork.OfflineMode) return;
+        if (!Offline.Active) return;
 
-        PhotonNetwork.CreateRoom(testRoomName);
+        Offline.CreateRoom(testRoomName);
     }
 }

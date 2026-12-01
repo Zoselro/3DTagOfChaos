@@ -1,11 +1,11 @@
 using System;
-using Photon.Pun;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 // Photon 지역 코드(EscapeVisualPlan.md §1.1, 2026-10-03 다시 살림). 방은 한 지역 서버 안에만 있으므로, 같은 지역에 접속한 사람끼리만 방이 보인다.
-public static class PhotonRegions
+// AgentPlan.md 4.5: 예전 이름 RegionCodes. 코드 표·저장 값만 남기고, 지금 접속한 지역은 지역 접속 계약(RegionServices)에 묻는다.
+public static class RegionCodes
 {
     public static readonly string[] Codes = { "kr", "jp", "asia", "us", "eu" };
     public const string Default = "kr";
@@ -28,7 +28,8 @@ public static class PhotonRegions
     public static bool IsValid(string code) => IndexOf(code) >= 0;
 
     // 지금 접속한 지역(접속 전이면 null).
-    public static string Current => PhotonNetwork.IsConnected ? Normalize(PhotonNetwork.CloudRegion) : null;
+    // public static string Current => PhotonNetwork.IsConnected ? Normalize(PhotonNetwork.CloudRegion) : null;
+    public static string Current => RegionServices.Current.ConnectedRegion;
 
     // 마지막으로 고른 지역(기기 저장).
     public static string Saved
@@ -53,33 +54,33 @@ public class RegionSelector : MonoBehaviour
     [SerializeField] private Button previousButton;
     [SerializeField] private Button nextButton;
     [SerializeField] private TMP_Text valueText;
-    [Tooltip("PhotonRegions.Codes와 같은 순서(kr, jp, asia, us, eu)")]
+    [Tooltip("RegionCodes.Codes와 같은 순서(kr, jp, asia, us, eu)")]
     [SerializeField] private string[] displayNames = { "Korea", "Japan", "Asia", "USA", "Europe" };
 
     private int index = -1;
 
     public event Action<string> Changed;
 
-    public string Code => PhotonRegions.Codes[Mathf.Max(0, index)];
+    public string Code => RegionCodes.Codes[Mathf.Max(0, index)];
 
     private void Awake()
     {
         if (previousButton != null) previousButton.onClick.AddListener(() => Step(-1));
         if (nextButton != null) nextButton.onClick.AddListener(() => Step(+1));
-        if (index < 0) SetCode(PhotonRegions.Default);
+        if (index < 0) SetCode(RegionCodes.Default);
     }
 
     // 코드로 값을 넣는다(Changed는 내지 않는다).
     public void SetCode(string code)
     {
-        int i = PhotonRegions.IndexOf(code);
+        int i = RegionCodes.IndexOf(code);
         index = i >= 0 ? i : 0;
         Refresh();
     }
 
     public void Step(int delta)
     {
-        int n = PhotonRegions.Codes.Length;
+        int n = RegionCodes.Codes.Length;
         index = ((Mathf.Max(0, index) + delta) % n + n) % n;
         Refresh();
         Changed?.Invoke(Code);
@@ -93,7 +94,7 @@ public class RegionSelector : MonoBehaviour
 
     public string DisplayName(string code)
     {
-        int i = PhotonRegions.IndexOf(code);
+        int i = RegionCodes.IndexOf(code);
         return i >= 0 && displayNames != null && i < displayNames.Length && !string.IsNullOrEmpty(displayNames[i]) ? displayNames[i] : code;
     }
 

@@ -1,12 +1,13 @@
 using System.Collections.Generic;
-using Photon.Pun;
-using Photon.Realtime;
+// using Photon.Pun; // AgentPlan.md 4.5: Photon 지역 접속은 지역 접속 계약(RegionServices)이 한다 — 구현은 TagOfChaos.Photon
+// using Photon.Realtime;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using TagOfChaos.Networking;
 
-public class LobbyController : MonoBehaviourPunCallbacks
+// public class LobbyController : MonoBehaviourPunCallbacks
+public class LobbyController : MonoBehaviour, IRegionListener
 {
     // 빌드 버전(Player Settings → Version, Application.version)이 다르면 Photon이 매치메이킹을 나눠 서로의 방이 보이지 않고 들어갈 수 없다(§71 Q4).
     // 새 빌드를 만들 때마다 Player Settings의 Version을 올린다. 예전 수동 번호의 마지막 값은 "6"이었다.
@@ -58,27 +59,32 @@ public class LobbyController : MonoBehaviourPunCallbacks
     private string targetRegion;
     private bool reconnectAfterDisconnect;
     private string pendingRoomName;
-    private RoomOptions pendingRoomOptions; // 지역 옮기기(RegionMove — Photon만)용
+    // private RoomOptions pendingRoomOptions; // 지역 옮기기(RegionMove — Photon만)용
+    private int pendingMaxPlayers;          // 지역 옮기기(RegionMove — Photon만)용
+    private NetProps pendingInitialState;
     private RoomSpec pendingRoomSpec;       // §115 S3: 다른 지역에 방 만들기(감싸는 층으로 만든다)
     private bool pendingJoinOrCreate; // true = 지역 옮기기(같은 이름의 방에 들어가거나 먼저 도착했으면 만든다)
 
-    private static string CurrentRegion => PhotonRegions.Current;
+    private static IRegionService Regions => RegionServices.Current;
+    private static string CurrentRegion => RegionCodes.Current;
 
     // §115 S3: 지역 고르기·옮기기는 Photon만 가진 기능이다(Steam은 Valve 중계가 길을 고른다)
-    private static bool HasRegions => (Net.Session.Capabilities & NetCapabilities.RegionSelect) != 0;
+    // AgentPlan.md 4.5: 지역 접속 구현(Photon 전용 어셈블리)이 없는 빌드에서도 지역 칸을 숨긴다
+    private static bool HasRegions => (Net.Session.Capabilities & NetCapabilities.RegionSelect) != 0 && Regions.Available;
 
     // §115 S3: 방 목록·입장·실패는 감싸는 층(Net.Lobby)의 알림으로 받는다
-    public override void OnEnable()
+    // 지역 접속 알림(예전 PUN 콜백 OnConnectedToMaster·OnDisconnected·OnJoinedLobby·OnLeftLobby)도 켜져 있는 동안만 받는다
+    private void OnEnable()
     {
-        base.OnEnable();
+        Regions.AddListener(this);
         Net.Lobby.RoomListUpdated += OnRoomList;
         Net.Lobby.Joined += OnLobbyJoined;
         Net.Lobby.JoinFailed += OnLobbyFailed;
     }
 
-    public override void OnDisable()
+    private void OnDisable()
     {
-        base.OnDisable();
+        Regions.RemoveListener(this);
         Net.Lobby.RoomListUpdated -= OnRoomList;
         Net.Lobby.Joined -= OnLobbyJoined;
         Net.Lobby.JoinFailed -= OnLobbyFailed;
@@ -87,8 +93,9 @@ public class LobbyController : MonoBehaviourPunCallbacks
     private void Awake()
     {
         // #Critical: LoadLevel()이 방 전체에 씬 전환을 자동 동기화하게 함 (PunBasics-Tutorial 관례)
-        PhotonNetwork.AutomaticallySyncScene = true;
-        PhotonNetwork.GameVersion = GameVersion;
+        // PhotonNetwork.AutomaticallySyncScene = true;
+        // PhotonNetwork.GameVersion = GameVersion;
+        Regions.Prepare(GameVersion); // AgentPlan.md 4.5: 위 두 줄은 지역 접속 구현이 한다
         // 마녀 타이머 줄은 없앴다(§79 — 10분 고정, RoomState.WitchTimerMinutes)
         // if (spyCountField != null) spyCountField.gameObject.SetActive(false); // §99.4 스파이는 늘 1명 — 고르는 칸을 숨긴다
         // §109 S1 방 목록 휠 스크롤이 느렸다(유니티 기본 1) — 설정 창과 같은 빠르기로
@@ -116,12 +123,14 @@ public class LobbyController : MonoBehaviourPunCallbacks
             return;
         }
 
-        string region = CurrentRegion ?? PhotonRegions.Saved;
+        string region = CurrentRegion ?? RegionCodes.Saved;
         if (RegionMove.HasPending) // 대기실에서 호스트가 지역을 바꿔 방을 옮기는 중
         {
             region = RegionMove.PendingRegion;
             pendingRoomName = RegionMove.PendingRoomName;
-            pendingRoomOptions = RegionMove.PendingOptions;
+            // pendingRoomOptions = RegionMove.PendingOptions;
+            pendingMaxPlayers = RegionMove.PendingMaxPlayers;
+            pendingInitialState = RegionMove.PendingInitialState;
             pendingJoinOrCreate = true;
         }
         if (viewRegion != null)
@@ -140,7 +149,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
 
     private void OnViewRegionChanged(string code)
     {
-        PhotonRegions.Saved = code;
+        RegionCodes.Saved = code;
         if (createRegion != null) createRegion.SetCode(code);
         SwitchRegion(code);
     }
@@ -150,41 +159,36 @@ public class LobbyController : MonoBehaviourPunCallbacks
     {
         Debug.Log($"[Lobby] Switch region {CurrentRegion ?? "-"} -> {region}" + (pendingRoomName != null ? $" (then room '{pendingRoomName}')" : ""));
         targetRegion = region;
-        if (PhotonNetwork.IsConnected && CurrentRegion == region)
+        if (Regions.Connected && CurrentRegion == region)
         {
-            if (PhotonNetwork.IsConnectedAndReady && !PhotonNetwork.InLobby && !Net.Session.InRoom)
+            if (Regions.Ready && !Regions.InLobby && !Net.Session.InRoom)
             {
-                if (!RunPendingRoom()) PhotonNetwork.JoinLobby();
+                if (!RunPendingRoom()) Regions.JoinLobby();
             }
             return; // 아직 마스터 서버로 돌아가는 중이면 OnConnectedToMaster가 이어서 한다
         }
         cachedRoomList.Clear();
         ClearRoomListView();
-        if (PhotonNetwork.IsConnected)
+        if (Regions.Connected)
         {
             reconnectAfterDisconnect = true;
-            PhotonNetwork.Disconnect();
+            Regions.Disconnect();
         }
         else
         {
-            ConnectToRegion(region);
+            Regions.Connect(region);
         }
     }
 
     // 설정 에셋은 건드리지 않고 사본에 지역만 넣어 접속한다(ConnectToRegion은 PUN에서 사용 중단 예정).
-    private static void ConnectToRegion(string region)
-    {
-        var settings = new AppSettings();
-        PhotonNetwork.PhotonServerSettings.AppSettings.CopyTo(settings);
-        settings.FixedRegion = region;
-        PhotonNetwork.ConnectUsingSettings(settings);
-    }
+    // private static void ConnectToRegion(string region) — AgentPlan.md 4.5: 지역 접속 구현(IRegionService.Connect)으로 옮겼다
 
-    public override void OnDisconnected(DisconnectCause cause)
+    // public override void OnDisconnected(DisconnectCause cause)
+    public void OnRegionDisconnected()
     {
         if (!reconnectAfterDisconnect) return;
         reconnectAfterDisconnect = false;
-        ConnectToRegion(targetRegion);
+        Regions.Connect(targetRegion);
     }
 
     // 기다리던 방 만들기·들어가기가 있으면 실행하고 true.
@@ -192,14 +196,19 @@ public class LobbyController : MonoBehaviourPunCallbacks
     {
         if (pendingRoomName == null) return false;
         string name = pendingRoomName;
-        RoomOptions options = pendingRoomOptions;
+        // RoomOptions options = pendingRoomOptions;
+        int maxPlayers = pendingMaxPlayers;
+        NetProps initialState = pendingInitialState;
         bool joinOrCreate = pendingJoinOrCreate;
         pendingRoomName = null;
-        pendingRoomOptions = null;
+        // pendingRoomOptions = null;
+        pendingMaxPlayers = 0;
+        pendingInitialState = null;
         pendingJoinOrCreate = false;
         RoomSpec spec = pendingRoomSpec;
         pendingRoomSpec = null;
-        if (joinOrCreate) PhotonNetwork.JoinOrCreateRoom(name, options, TypedLobby.Default); // 지역 옮기기(Photon만)
+        // if (joinOrCreate) PhotonNetwork.JoinOrCreateRoom(name, options, TypedLobby.Default); // 지역 옮기기(Photon만)
+        if (joinOrCreate) Regions.JoinOrCreate(name, maxPlayers, initialState); // 지역 옮기기(Photon만)
         // else PhotonNetwork.CreateRoom(name, options, TypedLobby.Default);
         else if (spec != null) Net.Lobby.CreateRoom(spec); // §115 S3
         return true;
@@ -209,7 +218,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
     {
         // bool connected = PhotonNetwork.IsConnectedAndReady && !reconnectAfterDisconnect;
         // Request1127: Steam·Local은 Photon에 접속하지 않는다 — 감싸는 층 로비 접속으로 새로고침 버튼을 켠다
-        bool connected = HasRegions ? PhotonNetwork.IsConnectedAndReady && !reconnectAfterDisconnect : Net.Lobby.IsConnected;
+        bool connected = HasRegions ? Regions.Ready && !reconnectAfterDisconnect : Net.Lobby.IsConnected;
         if (viewRegion != null) viewRegion.SetInteractable(connected && pendingRoomName == null && !RegionMove.HasPending);
         if (refreshButton == null) return;
         bool ready = Time.unscaledTime >= refreshReadyTime && connected && !rejoinLobbyAfterLeave;
@@ -226,34 +235,37 @@ public class LobbyController : MonoBehaviourPunCallbacks
             Net.Lobby.Connect();
             return;
         }
-        if (Time.unscaledTime < refreshReadyTime || !PhotonNetwork.IsConnectedAndReady || rejoinLobbyAfterLeave) return;
+        if (Time.unscaledTime < refreshReadyTime || !Regions.Ready || rejoinLobbyAfterLeave) return;
         refreshReadyTime = Time.unscaledTime + RefreshCooldown;
 
-        if (PhotonNetwork.InLobby)
+        if (Regions.InLobby)
         {
             rejoinLobbyAfterLeave = true;
-            PhotonNetwork.LeaveLobby(); // OnLeftLobby에서 다시 들어간다
+            Regions.LeaveLobby(); // OnRegionLobbyLeft에서 다시 들어간다
         }
         else
         {
-            PhotonNetwork.JoinLobby();
+            Regions.JoinLobby();
         }
     }
 
-    public override void OnLeftLobby()
+    // public override void OnLeftLobby()
+    public void OnRegionLobbyLeft()
     {
         if (!rejoinLobbyAfterLeave) return;
         rejoinLobbyAfterLeave = false;
-        PhotonNetwork.JoinLobby(); // OnJoinedLobby가 목록을 비우고, 곧 전체 목록이 OnRoomListUpdate로 온다
+        Regions.JoinLobby(); // OnRegionLobbyJoined가 목록을 비우고, 곧 전체 목록이 OnRoomList로 온다
     }
 
-    public override void OnConnectedToMaster()
+    // public override void OnConnectedToMaster()
+    public void OnRegionConnected(string serverRegion)
     {
-        Debug.Log($"[Lobby] Connected to region {PhotonNetwork.CloudRegion}.");
-        if (!RunPendingRoom()) PhotonNetwork.JoinLobby();
+        Debug.Log($"[Lobby] Connected to region {serverRegion}.");
+        if (!RunPendingRoom()) Regions.JoinLobby();
     }
 
-    public override void OnJoinedLobby()
+    // public override void OnJoinedLobby()
+    public void OnRegionLobbyJoined()
     {
         cachedRoomList.Clear();
         ClearRoomListView();
@@ -340,7 +352,7 @@ public class LobbyController : MonoBehaviourPunCallbacks
             // pendingRoomOptions = options;
             pendingRoomSpec = spec;
             pendingJoinOrCreate = false;
-            PhotonRegions.Saved = region;
+            RegionCodes.Saved = region;
             if (viewRegion != null) viewRegion.SetCode(region);
             SwitchRegion(region);
             return;
@@ -427,11 +439,13 @@ public class LobbyController : MonoBehaviourPunCallbacks
         if (RegionMove.HasPending && HasRegions)
         {
             // 옮겨 간 방이 맞는지(같은 이름의 남의 방이 아닌지) 표로 확인한다.
-            bool expected = RegionMove.IsExpectedRoom(PhotonNetwork.CurrentRoom);
+            // bool expected = RegionMove.IsExpectedRoom(PhotonNetwork.CurrentRoom);
+            bool expected = RegionMove.IsExpectedRoom();
             RegionMove.Clear();
             if (!expected)
             {
-                PhotonNetwork.LeaveRoom(); // 마스터 서버로 돌아가면 OnConnectedToMaster가 로비에 다시 들어간다
+                // PhotonNetwork.LeaveRoom(); // 마스터 서버로 돌아가면 OnConnectedToMaster가 로비에 다시 들어간다
+                Net.Lobby.LeaveRoom(); // 마스터 서버로 돌아가면 OnRegionConnected가 로비에 다시 들어간다
                 ShowError(regionMoveFailedMessage);
                 return;
             }
