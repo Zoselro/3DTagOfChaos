@@ -30,36 +30,40 @@ public interface ILootReach
 
 public interface ILootDemandSource
 {
-    IEnumerable<LootDemand> Demands(EscapeState s, ILootReach reach);
+    IEnumerable<LootDemand> Demands(IEscapeStateView s, ILootReach reach);
 }
 
 public abstract class LootDemandSourceBase : ILootDemandSource
 {
-    public abstract IEnumerable<LootDemand> Demands(EscapeState s, ILootReach reach);
+    public abstract IEnumerable<LootDemand> Demands(IEscapeStateView s, ILootReach reach);
     protected static bool AlreadyReachable(ILootReach reach, string id, bool forSpy) => reach.Reachable(id, forSpy) > 0;
 }
 
 // 쿠키: 활성·미수리 건물 재료마다 하나(이미 닿는 곳에 있으면 빼기), 일반 상자
 public sealed class CookieMaterialDemand : LootDemandSourceBase
 {
-    public override IEnumerable<LootDemand> Demands(EscapeState s, ILootReach reach)
+    public override IEnumerable<LootDemand> Demands(IEscapeStateView s, ILootReach reach)
     {
         var seen = new HashSet<string>();
-        foreach (EscapeState.Building b in s.Buildings)
+        for (int i = 0; i < s.Buildings.Count; i++)
+        {
+            EscapeState.Building b = s.Buildings[i];
             if (b.Active && !b.Repaired && !string.IsNullOrEmpty(b.MaterialId) && seen.Add(b.MaterialId) && !AlreadyReachable(reach, b.MaterialId, false))
                 yield return new LootDemand(b.MaterialId, ChestPool.Normal);
+        }
     }
 }
 
 // 스파이 로켓 빈 칸 부품 — 스파이 상자·일반 상자에 번갈아(개선안 §4.2: 부품 A = 스파이 상자, B = 일반 상자)
 public sealed class SpyRocketDemand : LootDemandSourceBase
 {
-    public override IEnumerable<LootDemand> Demands(EscapeState s, ILootReach reach)
+    public override IEnumerable<LootDemand> Demands(IEscapeStateView s, ILootReach reach)
     {
         if (!reach.SpyPlaying) yield break;
         int k = 0;
-        foreach (EscapeState.Slot slot in s.RocketSlots)
+        for (int i = 0; i < s.RocketSlots.Count; i++)
         {
+            EscapeState.Slot slot = s.RocketSlots[i];
             if (slot.Filled || slot.Accepts == null || slot.Accepts.Length == 0) continue;
             int found = 0;
             foreach (string id in slot.Accepts) found += reach.Reachable(id, true);
@@ -75,7 +79,7 @@ public sealed class SpyToolDemand : LootDemandSourceBase
     private readonly string dismantleId, kitId;
     public SpyToolDemand(string dismantleId, string kitId) { this.dismantleId = dismantleId; this.kitId = kitId; }
 
-    public override IEnumerable<LootDemand> Demands(EscapeState s, ILootReach reach)
+    public override IEnumerable<LootDemand> Demands(IEscapeStateView s, ILootReach reach)
     {
         if (!reach.SpyPlaying) yield break;
         if (!string.IsNullOrEmpty(dismantleId))
@@ -111,8 +115,10 @@ public sealed class ChestDealer
     }
 
     // essentialOnly: 안전장치(탈출에 필요한 것만). 판 시작·리셋 때는 도구까지.
-    public Result Deal(EscapeState s, ILootReach reach, System.Random rng, bool essentialOnly)
+    // 쓰기는 부를 때마다 받는 창구로만 한다(AgentPlan.md 4.3) — 방장이 바뀌어(Adopt) 상태가 새로 생겨도 그 상태에 쓴다.
+    public Result Deal(EscapeStateWriter writer, ILootReach reach, System.Random rng, bool essentialOnly)
     {
+        IEscapeStateView s = writer.View;
         var result = new Result();
         var used = new List<int>();
         foreach (ILootDemandSource src in sources)
@@ -125,11 +131,11 @@ public sealed class ChestDealer
                 if (chest < 0) { result.Leftovers.Add(d); continue; }
                 it.Loc = ItemLocation.Chest;
                 it.A = chest;
-                s.Items.Add(it);
+                writer.AddItem(it);
                 EscapeState.Chest c = s.Chests[chest];
                 c.Filled = true;
                 c.Opened = false;
-                s.Chests[chest] = c;
+                writer.SetChest(chest, c);
                 used.Add(chest);
                 result.Placed.Add(new Placement { Demand = d, Chest = chest });
             }
@@ -137,7 +143,7 @@ public sealed class ChestDealer
     }
 
     // 닫히고 빈 그 종류 상자 중 무작위 — 이번 배정에서 이미 고른 상자가 적은 구역, 그 상자들에서 SpreadMeters 넘게 떨어진 것을 먼저.
-    public int PickClosedEmpty(EscapeState s, ChestPool pool, List<int> used, System.Random rng)
+    public int PickClosedEmpty(IEscapeStateView s, ChestPool pool, List<int> used, System.Random rng)
     {
         var all = new List<int>();
         for (int c = 0; c < s.Chests.Count; c++)
@@ -171,7 +177,7 @@ public sealed class ChestDealer
 // 배정이 없는 상자를 열 때 나오는 것(다형성)
 public interface IFillerTable
 {
-    string Pick(EscapeState s, System.Random rng);
+    string Pick(IEscapeStateView s, System.Random rng);
 }
 
 // 일반 상자: 쿠키 아이템(가중치 — 지금 그대로). 리셋 뒤에는 수리 끝난 재료도 쿠키 아이템 한 종류와 같은 무게로(사용자가 말한 "다시 나올 수 있음", 확정 아님).
@@ -186,16 +192,19 @@ public sealed class CookieFillerTable : IFillerTable
         this.cookieKinds = Mathf.Max(1, cookieKinds);
     }
 
-    public static List<string> RepairedMaterials(EscapeState s)
+    public static List<string> RepairedMaterials(IEscapeStateView s)
     {
         var list = new List<string>();
         if (s == null || s.ChestResets <= 0) return list;
-        foreach (EscapeState.Building b in s.Buildings)
+        for (int i = 0; i < s.Buildings.Count; i++)
+        {
+            EscapeState.Building b = s.Buildings[i];
             if (b.Active && b.Repaired && !string.IsNullOrEmpty(b.MaterialId) && !list.Contains(b.MaterialId)) list.Add(b.MaterialId);
+        }
         return list;
     }
 
-    public string Pick(EscapeState s, System.Random rng)
+    public string Pick(IEscapeStateView s, System.Random rng)
     {
         List<string> repaired = RepairedMaterials(s);
         if (repaired.Count > 0 && rng.Next(cookieKinds + repaired.Count) < repaired.Count) return repaired[rng.Next(repaired.Count)];
@@ -208,5 +217,5 @@ public sealed class SpyFillerTable : IFillerTable
 {
     private readonly IReadOnlyList<string> tools;
     public SpyFillerTable(IReadOnlyList<string> tools) { this.tools = tools; }
-    public string Pick(EscapeState s, System.Random rng) => tools != null && tools.Count > 0 ? tools[rng.Next(tools.Count)] : null;
+    public string Pick(IEscapeStateView s, System.Random rng) => tools != null && tools.Count > 0 ? tools[rng.Next(tools.Count)] : null;
 }

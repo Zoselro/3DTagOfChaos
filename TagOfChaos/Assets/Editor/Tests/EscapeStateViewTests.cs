@@ -203,4 +203,48 @@ public class EscapeStateViewTests
             UnityEngine.Object.DestroyImmediate(catalog);
         }
     }
+
+    // 3b: 오래 사는 Loot 객체(ChestDealer·IdleItemReturner)는 창구를 부를 때마다 받는다 — 같은 객체가 방장 교체(Adopt) 뒤 새 상태에 쓴다.
+    [Test]
+    public void Loot_WritesThroughTheWriterPassedEachCall()
+    {
+        var dealer = new ChestDealer(new ILootDemandSource[] { new CookieMaterialDemand() }, id => new EscapeState.Item { Id = id }, null);
+        var reach = new NoReach();
+        var before = new EscapeState();
+        before.Buildings.Add(new EscapeState.Building { MaterialId = "M0", Active = true, ItemIndex = -1 });
+        before.Chests.Add(new EscapeState.Chest { Anchor = 0 });
+        EscapeState after = before.Clone();
+
+        dealer.Deal(NewWriter(before), reach, new System.Random(1), essentialOnly: true);
+        Assert.AreEqual(0, before.ItemInChest(0));
+        Assert.IsTrue(before.Chests[0].Filled && !before.Chests[0].Opened);
+        Assert.AreEqual(0, after.Items.Count, "the other state is untouched");
+
+        dealer.Deal(NewWriter(after), reach, new System.Random(1), essentialOnly: true);
+        Assert.AreEqual(0, after.ItemInChest(0), "same dealer writes into the new state");
+        Assert.AreEqual(1, before.Items.Count);
+
+        var returner = new IdleItemReturner(_ => false, _ => false);
+        after.Items.Add(new EscapeState.Item { Id = "G", Loc = ItemLocation.Ground, A = -1, B = -1, Pos = new Vector3(100f, 0f, 0f) });
+        Assert.IsTrue(returner.Tick(NewWriter(after), new NoRoom(), 5.0));
+        Assert.AreEqual(5.0, after.Items[1].GroundAt, "first time on the ground stamps the time through the writer");
+    }
+
+    private sealed class NoReach : ILootReach
+    {
+        public int Reachable(string itemId, bool forSpy) => 0;
+        public bool SpyPlaying => false;
+        public int ActiveSpies => 0;
+    }
+
+    private sealed class NoRoom : IChestRoom
+    {
+        public int ChestUnder(Vector3 pos) => -1;
+        public bool IsOpened(int chest) => false;
+        public bool CanTakeIn(int chest, int exceptItem) => false;
+        public int NearestOpenChest(bool spy, Vector3 from, int exceptItem) => -1;
+        public int PickClosedChest(bool spy) => -1;
+        public void PutInChest(int item, int chest) { }
+        public void ParkOnChest(int item, int chest) { }
+    }
 }

@@ -198,11 +198,14 @@ public class SpyRocket : MonoBehaviour, IHoldInteractable, IInteractionLabel
     }
 
     // 이 아이템을 로켓에 넣을 수 있는지: 빈 칸에 맞는 재료이거나, 빈 칸이 남은 동안의 수리키트(§26 H4 — 50%씩 채운다).
-    public static bool RocketNeeds(EscapeState s, EscapeCatalogSO catalog, string itemId)
+    public static bool RocketNeeds(IEscapeStateView s, EscapeCatalogSO catalog, string itemId)
     {
         bool kit = catalog.RepairKit != null && itemId == catalog.RepairKit.ItemId;
-        foreach (EscapeState.Slot slot in s.RocketSlots)
+        for (int i = 0; i < s.RocketSlots.Count; i++)
+        {
+            EscapeState.Slot slot = s.RocketSlots[i];
             if (!slot.Filled && (kit || slot.Allows(itemId))) return true;
+        }
         return false;
     }
 

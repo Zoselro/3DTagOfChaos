@@ -59,11 +59,14 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public EscapeState State
     {
         get => activeState;
-        private set
-        {
-            activeState = value;
-            activeWriter = value != null ? new EscapeStateWriter(value) : null;   // 상태가 바뀔 때(Initialize·Adopt)만 만든다
-        }
+        private set => Use(value, value != null ? new EscapeStateWriter(value) : null);   // 상태가 바뀔 때(Adopt)만 만든다
+    }
+
+    // 상태와 그 쓰기 창구를 함께 바꾼다. Initialize는 이미 만든 창구를 그대로 넘겨 두 번 만들지 않는다.
+    private void Use(EscapeState state, EscapeStateWriter writer)
+    {
+        activeState = state;
+        activeWriter = writer;
     }
 
     // 읽기 보기·쓰기 창구(AgentPlan.md 4.3). 같은 상태 객체를 가리킨다.
@@ -136,7 +139,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     private bool DealChests(bool essentialOnly, bool notify)
     {
         if (State == null || dealer == null) return false;
-        ChestDealer.Result r = dealer.Deal(State, reach, rng, essentialOnly);
+        ChestDealer.Result r = dealer.Deal(Writer, reach, rng, essentialOnly);
         foreach (LootDemand d in r.Leftovers) CreateMaterial(d.ItemId, d.Pool == ChestPool.Spy, notify);
         if (notify)
             foreach (ChestDealer.Placement p in r.Placed)
@@ -230,7 +233,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             }
         }
 
-        State = s;
+        Use(s, w);
         DealChests(essentialOnly: false, notify: false);   // §103.2 필요한 재료·부품·도구를 무작위 상자에 미리
         Commit();
         Debug.Log($"[EscapeAuthority] Initialized {recipe.MapName}: cookies={cookies} spies={spies} buildings={Summary(s)} chests={s.Chests.Count} " +
@@ -248,10 +251,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return false;
     }
 
-    private static string Summary(EscapeState s)
+    private static string Summary(IEscapeStateView s)
     {
         var parts = new List<string>();
-        foreach (EscapeState.Building b in s.Buildings) parts.Add((b.Active ? "" : "-") + b.MaterialId);
+        for (int i = 0; i < s.Buildings.Count; i++) parts.Add((s.Buildings[i].Active ? "" : "-") + s.Buildings[i].MaterialId);
         return string.Join(",", parts);
     }
 
@@ -467,7 +470,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         {
             nextMaterialCheck = Time.realtimeSinceStartup + MaterialCheckSeconds;
             changed |= TickChestReset(now);   // §90 C8
-            changed |= idleReturner.Tick(State, this, Net.Clock.Time); // §110 R 1분 동안 안 주운 것은 상자로(먼저 — 그 뒤 안전장치)
+            changed |= idleReturner.Tick(Writer, this, Net.Clock.Time); // §110 R 1분 동안 안 주운 것은 상자로(먼저 — 그 뒤 안전장치)
             changed |= RestoreMissingMaterials();
         }
 
@@ -1485,7 +1488,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     // 다시 생길 상자(순수 계산): 열려 있고 빈 일반 상자 중 하나 → 없으면 빈 일반 상자(처음부터 비어 닫힌 것) 중 하나 → 없으면 -1(바닥).
     // 스파이 상자는 빼고, roll로 후보 중 하나를 고른다.
-    public static int PickRespawnChest(EscapeState state, int roll)
+    public static int PickRespawnChest(IEscapeStateView state, int roll)
     {
         var opened = new List<int>();
         var empty = new List<int>();

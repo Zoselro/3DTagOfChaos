@@ -330,7 +330,7 @@ public class EscapeHud : MonoBehaviour
     private static bool RocketAccepts(IEscapeStateView s, string itemId)
     {
         if (s == null) return false;
-        foreach (EscapeState.Slot slot in s.RocketSlots) if (slot.Allows(itemId)) return true;
+        for (int i = 0; i < s.RocketSlots.Count; i++) if (s.RocketSlots[i].Allows(itemId)) return true;   // 인덱스로 돈다(IReadOnlyList foreach는 열거자 할당)
         return false;
     }
 

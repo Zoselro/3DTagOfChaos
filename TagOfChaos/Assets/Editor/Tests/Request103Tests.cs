@@ -94,6 +94,11 @@ public class Request103Tests
         return s;
     }
 
+    // 쓰기 창구(EscapeStateWriter)는 게임 어셈블리 안에서만 만든다 — 시험은 internal 생성자를 리플렉션으로 부른다(EscapeStateViewTests와 같다).
+    private static EscapeStateWriter W(EscapeState s) =>
+        (EscapeStateWriter)System.Activator.CreateInstance(typeof(EscapeStateWriter),
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new object[] { s }, null);
+
     private static ChestDealer Dealer(System.Func<EscapeState> s) => new ChestDealer(
         new ILootDemandSource[] { new CookieMaterialDemand(), new SpyRocketDemand(), new SpyToolDemand("Dismantle", "Kit") },
         id => new EscapeState.Item { Id = id }, c => new Vector3(c * 20f, 0f, 0f));
@@ -106,7 +111,7 @@ public class Request103Tests
     {
         EscapeState s = LootState();
         var reach = new FakeReach(() => s, Spy);
-        ChestDealer.Result r = Dealer(() => s).Deal(s, reach, new System.Random(3), essentialOnly: false);
+        ChestDealer.Result r = Dealer(() => s).Deal(W(s), reach, new System.Random(3), essentialOnly: false);
         foreach (string m in new[] { "M0", "M1", "M2", "M3" }) Assert.AreEqual(1, CountIn(s, m, false), m + " once, normal chest");
         Assert.AreEqual(1, CountIn(s, "R0", true), "rocket part A in a spy chest");
         Assert.AreEqual(1, CountIn(s, "R1", false), "rocket part B in a normal chest");
@@ -116,7 +121,7 @@ public class Request103Tests
         Assert.AreEqual(chests.Count, chests.Distinct().Count(), "one item per chest");
         Assert.IsTrue(chests.All(c => s.Chests[c].Filled && !s.Chests[c].Opened), "closed and decided");
         Assert.AreEqual(0, r.Leftovers.Count);
-        Assert.AreEqual(0, Dealer(() => s).Deal(s, reach, new System.Random(4), false).Placed.Count, "no duplicates: everything already reachable");
+        Assert.AreEqual(0, Dealer(() => s).Deal(W(s), reach, new System.Random(4), false).Placed.Count, "no duplicates: everything already reachable");
     }
 
     [Test]
@@ -127,7 +132,7 @@ public class Request103Tests
         {
             EscapeState s = LootState();
             var rng = new System.Random(1000 + g);
-            Dealer(() => s).Deal(s, new FakeReach(() => s, Spy), rng, essentialOnly: false);
+            Dealer(() => s).Deal(W(s), new FakeReach(() => s, Spy), rng, essentialOnly: false);
             var normal = Enumerable.Range(0, s.Chests.Count).Where(c => !s.Chests[c].Spy).OrderBy(_ => rng.Next()).Take(4);   // 쿠키가 무작위 순서로 연 첫 4개
             var got = new HashSet<string>(normal.Select(c => s.ItemInChest(c)).Where(i => i >= 0).Select(i => s.Items[i].Id).Where(id => id.StartsWith("M")));
             if (got.Count == 4) allFour++;
@@ -141,19 +146,19 @@ public class Request103Tests
         EscapeState s = LootState(normal: 6, spyChests: 2);
         var reach = new FakeReach(() => s, Spy);
         ChestDealer d = Dealer(() => s);
-        d.Deal(s, reach, new System.Random(5), false);
+        d.Deal(W(s), reach, new System.Random(5), false);
         // 스파이가 쿠키 재료 M0을, 쿠키(1)가 스파이 부품 R1을 들고 감
         int m0 = s.Items.FindIndex(it => it.Id == "M0"), r1 = s.Items.FindIndex(it => it.Id == "R1");
         var a = s.Items[m0]; a.Loc = ItemLocation.Held; a.A = Spy; s.Items[m0] = a;
         var b = s.Items[r1]; b.Loc = ItemLocation.Held; b.A = 1; s.Items[r1] = b;
-        ChestDealer.Result r = d.Deal(s, reach, new System.Random(6), essentialOnly: true);
+        ChestDealer.Result r = d.Deal(W(s), reach, new System.Random(6), essentialOnly: true);
         Assert.IsTrue(r.Placed.Any(p => p.Demand.ItemId == "M0") || r.Leftovers.Any(l => l.ItemId == "M0"), "M0 again for cookies");
         Assert.IsTrue(r.Placed.Any(p => p.Demand.ItemId == "R1") || r.Leftovers.Any(l => l.ItemId == "R1"), "R1 again for the spy");
         Assert.IsFalse(r.Placed.Any(p => !p.Demand.Essential), "safety net makes only essentials");
         // 모든 상자를 열어 버림 → 새 필요는 바닥으로(누락 없음)
         for (int c = 0; c < s.Chests.Count; c++) { var ch = s.Chests[c]; ch.Opened = true; s.Chests[c] = ch; }
         int m1 = s.Items.FindIndex(it => it.Id == "M1"); var x = s.Items[m1]; x.Loc = ItemLocation.Gone; s.Items[m1] = x;
-        r = d.Deal(s, reach, new System.Random(7), true);
+        r = d.Deal(W(s), reach, new System.Random(7), true);
         Assert.AreEqual(1, r.Leftovers.Count(l => l.ItemId == "M1"), "no closed chest -> leftover (caller puts it on the ground)");
     }
 
@@ -162,12 +167,12 @@ public class Request103Tests
     {
         EscapeState s = LootState();
         var reach = new FakeReach(() => s, Spy);
-        Dealer(() => s).Deal(s, reach, new System.Random(8), false);
+        Dealer(() => s).Deal(W(s), reach, new System.Random(8), false);
         // 리셋: 닫힌 상자 안 아이템 없앰 + 상자 닫힘·빔 → 다시 배정
         for (int i = 0; i < s.Items.Count; i++) if (s.Items[i].Loc == ItemLocation.Chest) { var it = s.Items[i]; it.Loc = ItemLocation.Gone; s.Items[i] = it; }
         for (int c = 0; c < s.Chests.Count; c++) { var ch = s.Chests[c]; ch.Opened = false; ch.Filled = false; s.Chests[c] = ch; }
         s.ChestResets++;
-        Dealer(() => s).Deal(s, reach, new System.Random(9), false);
+        Dealer(() => s).Deal(W(s), reach, new System.Random(9), false);
         foreach (string m in new[] { "M0", "M1", "M2", "M3" }) Assert.AreEqual(1, reach.Reachable(m, false), m);
         foreach (string r in new[] { "R0", "R1" }) Assert.AreEqual(1, reach.Reachable(r, true), r);
         EscapeState copy = s.Clone();   // 방장이 바뀌어도 같은 배정(방 속성)

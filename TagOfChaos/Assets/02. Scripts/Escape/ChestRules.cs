@@ -46,7 +46,7 @@ public static class ChestRules
     }
 
     // 일반 상자에서 줄 재료(없으면 null → 쿠키 아이템). reachable = 쿠키가 닿는 곳에 있는 수.
-    public static string NormalPick(EscapeState s, System.Func<string, int> reachable, System.Random rng)
+    public static string NormalPick(IEscapeStateView s, System.Func<string, int> reachable, System.Random rng)
     {
         if (s == null) return null;
         bool afterReset = s.ChestResets > 0;
@@ -55,8 +55,9 @@ public static class ChestRules
         bool bestRepaired = true;
         int ties = 0;
         var seen = new HashSet<string>();
-        foreach (EscapeState.Building b in s.Buildings)
+        for (int i = 0; i < s.Buildings.Count; i++)
         {
+            EscapeState.Building b = s.Buildings[i];
             if (!b.Active || string.IsNullOrEmpty(b.MaterialId) || !seen.Add(b.MaterialId)) continue;
             bool repaired = b.Repaired;
             if (repaired && !afterReset) continue;                       // 수리 끝난 재료는 더 나오지 않는다(리셋 전)
@@ -72,11 +73,12 @@ public static class ChestRules
     }
 
     // 로켓 빈 칸 재료 중 스파이가 닿는 곳(상자·바닥·스파이 손)에 없는 것. 없으면 null.
-    public static string MissingRocketPart(EscapeState s, System.Func<string, int> reachableForSpy)
+    public static string MissingRocketPart(IEscapeStateView s, System.Func<string, int> reachableForSpy)
     {
         if (s == null) return null;
-        foreach (EscapeState.Slot slot in s.RocketSlots)
+        for (int i = 0; i < s.RocketSlots.Count; i++)
         {
+            EscapeState.Slot slot = s.RocketSlots[i];
             if (slot.Filled || slot.Accepts == null || slot.Accepts.Length == 0) continue;
             int found = 0;
             foreach (string id in slot.Accepts) found += reachableForSpy != null ? reachableForSpy(id) : 0;
@@ -85,10 +87,10 @@ public static class ChestRules
         return null;
     }
 
-    public static bool RocketNeedsKit(EscapeState s)
+    public static bool RocketNeedsKit(IEscapeStateView s)
     {
         if (s == null) return false;
-        foreach (EscapeState.Slot slot in s.RocketSlots) if (!slot.Filled) return true;
+        for (int i = 0; i < s.RocketSlots.Count; i++) if (!s.RocketSlots[i].Filled) return true;
         return false;
     }
 
@@ -106,12 +108,13 @@ public static class ChestRules
     }
 
     // 상자가 모두 열렸는지 — 스파이 상자는 스파이가 아직 뛸 때만 센다(스파이가 없으면 열 수 없으니까).
-    public static bool AllOpened(EscapeState s, bool spyPlaying)
+    public static bool AllOpened(IEscapeStateView s, bool spyPlaying)
     {
         if (s == null || s.Chests.Count == 0) return false;
         bool any = false;
-        foreach (EscapeState.Chest c in s.Chests)
+        for (int i = 0; i < s.Chests.Count; i++)
         {
+            EscapeState.Chest c = s.Chests[i];
             if (c.Spy && !spyPlaying) continue;
             any = true;
             if (!c.Opened) return false;
@@ -119,11 +122,11 @@ public static class ChestRules
         return any;
     }
 
-    public static bool Reset8Due(EscapeState s, bool hasHuntStart, double huntStart, double now) =>
+    public static bool Reset8Due(IEscapeStateView s, bool hasHuntStart, double huntStart, double now) =>
         s != null && !s.ChestReset8Done && hasHuntStart && now >= huntStart + ResetSeconds;
 
     // 닫혀 있고 내용을 아직 정하지 않은 상자가 있는지(안전장치: 있으면 다음에 열리는 상자에서 필요한 재료가 먼저 나온다 — §90.14 R1).
-    public static bool HasClosedUnfilled(EscapeState s, bool spy)
+    public static bool HasClosedUnfilled(IEscapeStateView s, bool spy)
     {
         if (s == null) return false;
         for (int c = 0; c < s.Chests.Count; c++)
