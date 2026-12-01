@@ -98,6 +98,7 @@ Editor/Monster/**                                 monster-specialist
 
 # ---- escape mode: round flow (judging, state, chests, buildings, rocket, exits, witch, role cards, HUD) ----
 02. Scripts/Escape/Requests/**                    escape-core
+02. Scripts/AssemblyInfo.cs                       escape-core
 02. Scripts/Escape/**                             escape-core
 Editor/Escape/**                                  escape-core
 
