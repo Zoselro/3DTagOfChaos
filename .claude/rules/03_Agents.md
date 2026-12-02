@@ -15,8 +15,10 @@ TagOfChaos는 영역마다 담당자를 둔다. 담당자 정의는 `.claude/age
 **파일 하나하나의 주인은 `.claude/agents/OWNERS`가 정한다**(위에서부터 처음 맞는 규칙). 바뀐 파일의 담당자는 이렇게 고른다.
 ```bash
 git diff --name-only <작업 전 커밋>..HEAD | python3 tools/owners.py -
-python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별 양 점검 — 새 폴더를 만들면 OWNERS에 규칙을 더한다
+python3 tools/owners.py --report   # C# 표(주인 없는 C# = UNOWNED)·담당자별 양 + C#이 아닌 파일(씬·SO·프리팹·하네스) 담당별 수·주인 없는 상위 폴더 — 새 폴더를 만들면 OWNERS에 규칙을 더한다
 ```
+- OWNERS 문법: `/`로 시작하면 저장소 루트 기준(`/tools/**`), 아니면 `TagOfChaos/Assets/` 기준. `*` 한 칸, `**` 여러 칸, 처음 맞는 규칙이 이김. 파일 종류와 상관없이 맞으면 그 담당이고, `<파일>.meta`는 `<파일>`과 같은 담당.
+- 아직 주인이 없는 곳: `Assets` 밖 원본 아트(`ArtSource/`·`프로젝트 리소스/`·`transfer/`·`GinStaging/`) — 3D 모델·애니메이션(Blender) 담당을 채용할 때 배정한다. `.claude/rules`·`.claude/agents`·`.claude/skills`·`Plan.md/`는 메인 세션의 지시 문서다.
 
 | 담당자 | 맡는 곳(요약 — 정확한 배정은 OWNERS) | 주로 보는 것 |
 |---|---|---|

@@ -131,3 +131,54 @@ Editor/UILayoutValidator.cs                       ui-audio-specialist
 
 # ---- shared core (input, settings, character basics) -----------------------
 02. Scripts/Core/**                               player-specialist
+
+# ---- non-C# files & repository root (2026-12-02: main session only instructs, every file needs an owner) ----
+# Placed after the C# rules above, so existing C# assignments do not change. `.meta` follows its file.
+/tools/**                                         harness-specialist
+/.github/**                                       harness-specialist
+/.claude/hooks/**                                 harness-specialist
+/.claude/settings*.json                           harness-specialist
+Scenes/Maps/**                                    map-specialist
+Maps/**                                           map-specialist
+09. Environment/**                                map-specialist
+03. SO/Maps/**                                    map-specialist
+04. Prefabs/Environment/**                        map-specialist
+04. Prefabs/Maps/**                               map-specialist
+04. Prefabs/Carnival/**                           map-specialist
+04. Prefabs/ChocolateFactory/**                   map-specialist
+04. Prefabs/Twisted/**                            map-specialist
+Materials/Giant/**                                monster-specialist
+Textures/Giant/**                                 monster-specialist
+03. SO/Escape/Items/**                            escape-items
+03. SO/Escape/Tools/**                            escape-items
+03. SO/Escape/Projectiles/**                      escape-items
+04. Prefabs/Items/**                              escape-items
+04. Prefabs/Effects/**                            escape-items
+08. Resources/ItemIcons/**                        escape-items
+03. SO/Escape/**                                  escape-core
+04. Prefabs/Escape/**                             escape-core
+Resources/Escape/**                               escape-core
+03. SO/Unit/**                                    player-specialist
+04. Prefabs/Characters/**                         player-specialist
+04. Prefabs/Resources/**                          player-specialist
+05. Materials/Character/**                        player-specialist
+Animation/**                                      player-specialist
+Resources/Dance/**                                player-specialist
+Resources/InputBindings.asset                     player-specialist
+Resources/GameSettings.asset                      player-specialist
+InputSystem_Actions.inputactions                  player-specialist
+04. Prefabs/UI/**                                 ui-audio-specialist
+04. Prefabs/Scene/**                              ui-audio-specialist
+01. Sprites/**                                    ui-audio-specialist
+08. Resources/LobbyUI/**                          ui-audio-specialist
+08. Resources/*.png                               ui-audio-specialist
+10. Audio/**                                      ui-audio-specialist
+Fonts/**                                          ui-audio-specialist
+Resources/Audio/**                                ui-audio-specialist
+Resources/UI/**                                   ui-audio-specialist
+Resources/FX/**                                   ui-audio-specialist
+Scenes/Cinematic/**                               ui-audio-specialist
+Scenes/GameLobbyScene.unity                       ui-audio-specialist
+Scenes/LobbyScene.unity                           ui-audio-specialist
+Resources/VoiceChatSettings.asset                 net-specialist
+Photon/**                                         net-specialist
