@@ -176,7 +176,7 @@ public class OfflineModeBootstrap : NetBehaviour
         if (!Offline.Active || !Offline.HasLocalPlayer) return;
         int count = CharacterCount();
         if (count > 0) index = Mathf.Clamp(index, 0, count - 1);
-        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index } });
+        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index }, { NetKeys.SkinPickedAt, Net.Clock.Time } }); // Request1202 #7: 고른 시각도 함께
         if (Net.Session.InRoom && RoomState.TryGetIntArray(NetKeys.CharacterAssignments, out int[] assigned))
         {
             int[] copy = (int[])assigned.Clone();

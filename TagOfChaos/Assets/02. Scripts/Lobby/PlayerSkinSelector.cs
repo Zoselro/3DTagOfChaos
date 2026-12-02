@@ -12,6 +12,9 @@ using System.Collections.Generic;
 // Request1202Plan.md #7: 대기실에서는 남이 고른 캐릭터도 고를 수 있다 — 다른 사람이 고른 버튼은 모서리에 겹침 표시(TakenMarker)만 켠다.
 // 고를 때 고른 시각(SkinPickedAt, Net.Clock)도 본인 값으로 함께 쓰고, 판이 시작될 때 방장이 먼저 고른 사람에게 그 캐릭터를 주며
 // 밀리거나 고르지 않은 사람은 남은 캐릭터 중 무작위로 받는다(CharacterAssignment — 결과는 방 값 CharacterAssignments).
+// 고른 시각은 공용 시계가 맞은 뒤(Net.Clock.Synced)에만 쓴다 — 맞기 전에 고르면 SkinIndex만 먼저 쓰고 시각은 맞는 순간 쓴다(Steam).
+// SkinPickedAt은 방이 바뀌어도 남으므로, 방에 들어와 SkinIndex가 이미 있으면 그 방의 입장 시각으로 다시 쓴다(입장 순서 우선).
+// 이 판단은 PickStamp(순수 상태)에 있고, 방 입장·퇴장은 백엔드 알림(Joined·Left)에 정적으로 붙어 대기실 밖에서 나가도 놓치지 않는다.
 public class PlayerSkinSelector : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
 {
     [SerializeField] private SkinCatalogSO catalog;
@@ -23,6 +26,67 @@ public class PlayerSkinSelector : NetBehaviour /* §115 S7: 예전 MonoBehaviour
     private const string TakenMarkerName = "TakenMarker";
     private const float TakenMarkerSize = 14f;
     private static readonly Color TakenMarkerColor = new Color(1f, 0.55f, 0.1f, 1f);
+
+    // 고른 시각을 언제 쓸지 정하는 순수 상태(Request1202Plan.md #7). 네트워크·Unity와 분리해 시험한다.
+    public sealed class PickStamp
+    {
+        private bool stampedThisRoom;
+        private bool pendingPick;
+
+        // 아직 쓸 시각이 남았는지(매 프레임 값 조회를 줄이는 빠른 확인)
+        public bool Waiting => pendingPick || !stampedThisRoom;
+
+        // 방에 들어왔거나 나갔다: 이 방에서는 아직 시각을 쓰지 않았다
+        public void ResetRoom()
+        {
+            stampedThisRoom = false;
+            pendingPick = false;
+        }
+
+        // 캐릭터를 새로 골랐다(시각은 시계가 맞으면 쓴다)
+        public void Picked() => pendingPick = true;
+
+        // 같은 캐릭터를 다시 눌렀을 때 새로 쓸 필요가 없는지(이 방에서 이미 시각을 썼고 기다리는 것이 없다)
+        public bool Settled => stampedThisRoom && !pendingPick;
+
+        public bool ShouldWrite(bool inRoom, bool clockSynced, bool hasSkin) => inRoom && clockSynced && hasSkin && Waiting;
+
+        public void Written()
+        {
+            stampedThisRoom = true;
+            pendingPick = false;
+        }
+    }
+
+    private static readonly PickStamp stamp = new PickStamp();
+    private static INetBackend hookedBackend;
+
+    // 방 입장·퇴장을 정적으로 받는다(이 화면이 없는 판 중에 나가도 다음 방에서 새로 쓰게). 백엔드가 바뀌면 새로 붙고 처음부터.
+    private static void EnsureRoomHook()
+    {
+        INetBackend current = Net.Backend;
+        if (ReferenceEquals(current, hookedBackend)) return;
+        if (hookedBackend != null)
+        {
+            hookedBackend.Joined -= stamp.ResetRoom;
+            hookedBackend.Left -= stamp.ResetRoom;
+        }
+        hookedBackend = current;
+        stamp.ResetRoom();
+        current.Joined += stamp.ResetRoom;
+        current.Left += stamp.ResetRoom;
+    }
+
+    // 시계가 맞았고 SkinIndex가 있으면 지금 공용 시각을 SkinPickedAt으로 쓴다(본인 값만).
+    private static void TryWritePickTime()
+    {
+        if (!stamp.Waiting) return;
+        if (!stamp.ShouldWrite(RoomState.IsInRoom(), Net.Clock.Synced, MySelection() >= 0)) return;
+        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinPickedAt, Net.Clock.Time } });
+        stamp.Written();
+    }
+
+    private void Update() => TryWritePickTime();
 
     private void Awake()
     {
@@ -53,6 +117,7 @@ public class PlayerSkinSelector : NetBehaviour /* §115 S7: 예전 MonoBehaviour
     public override void OnEnable()
     {
         base.OnEnable();
+        EnsureRoomHook();
         Net.State.PlayerChanged += OnPlayerStateChanged; // §115 S2
         RefreshTaken();
     }
@@ -123,6 +188,7 @@ public class PlayerSkinSelector : NetBehaviour /* §115 S7: 예전 MonoBehaviour
         foreach (NetPlayer p in RoomState.Players)
         {
             if (p.ActorNumber == Net.Session.LocalSlot()) continue;
+            if (RoomState.IsMonster(p.ActorNumber)) continue; // 괴물은 캐릭터 배정 대상이 아니다
             if (RoomState.TryGetPlayerInt(p, NetKeys.SkinIndex, out int s) && s == index) return true;
         }
         return false;
@@ -133,7 +199,16 @@ public class PlayerSkinSelector : NetBehaviour /* §115 S7: 예전 MonoBehaviour
         // 누른 버튼이 UI 선택으로 남으면 스페이스(= UI 확인)가 다시 누른다 — 고르자마자 선택을 푼다(§69 A5)
         if (UnityEngine.EventSystems.EventSystem.current != null) UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
         // 같은 것을 다시 눌러도 고른 시각(먼저 고른 순서)은 그대로 둔다
-        if (index == MySelection() && Net.State.TryGetPlayer(Net.Session.Local, NetKeys.SkinPickedAt, out object at) && at is double) return;
-        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index }, { NetKeys.SkinPickedAt, Net.Clock.Time } });
+        if (index == MySelection() && stamp.Settled) return;
+        stamp.Picked();
+        if (stamp.ShouldWrite(RoomState.IsInRoom(), Net.Clock.Synced, true))
+        {
+            // 시계가 맞았으면 캐릭터와 시각을 한 번에 쓴다(방장이 그 사이 시작해도 둘이 어긋나지 않게)
+            Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index }, { NetKeys.SkinPickedAt, Net.Clock.Time } });
+            stamp.Written();
+            return;
+        }
+        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index } }); // 시각은 시계가 맞는 순간 Update에서
+
     }
 }

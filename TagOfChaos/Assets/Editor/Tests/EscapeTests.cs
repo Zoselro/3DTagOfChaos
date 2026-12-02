@@ -96,6 +96,31 @@ public class EscapeTests
         Assert.Greater(seen.Count, 1, "remaining characters are shuffled by the seed");
     }
 
+    // Request1202 #7: 고른 시각은 시계가 맞은 뒤에만, 새 방에 들어오면 SkinIndex가 있을 때 한 번(입장 시각), 고르면 다시
+    [Test]
+    public void PickStamp_WaitsForClock_RestampsOncePerRoom()
+    {
+        var st = new PlayerSkinSelector.PickStamp();
+        st.ResetRoom();
+        Assert.IsFalse(st.ShouldWrite(true, false, true), "clock not synced yet");
+        Assert.IsFalse(st.ShouldWrite(true, true, false), "no SkinIndex: nothing to stamp");
+        Assert.IsFalse(st.ShouldWrite(false, true, true), "not in a room");
+        Assert.IsTrue(st.ShouldWrite(true, true, true), "join stamp once the clock is synced");
+        st.Written();
+        Assert.IsFalse(st.ShouldWrite(true, true, true), "only once per room (returning to the lobby keeps the order)");
+        Assert.IsTrue(st.Settled);
+
+        st.Picked();
+        Assert.IsFalse(st.Settled);
+        Assert.IsFalse(st.ShouldWrite(true, false, true), "new pick waits for the clock");
+        Assert.IsTrue(st.ShouldWrite(true, true, true), "new pick is stamped when the clock syncs");
+        st.Written();
+        Assert.IsFalse(st.Waiting);
+
+        st.ResetRoom();
+        Assert.IsTrue(st.ShouldWrite(true, true, true), "a new room restamps the kept SkinIndex");
+    }
+
     // §25.5 D: 게임 제한시간 없음 — 끝은 모두 해결 / 마녀 타이머 끝(밟기 연출 뒤)
     private static EscapeRules.PlayerInfo P(bool monster = false, bool spy = false, bool escaped = false, bool broken = false) =>
         new EscapeRules.PlayerInfo { IsMonster = monster, IsSpy = spy, Escaped = escaped, Broken = broken };
