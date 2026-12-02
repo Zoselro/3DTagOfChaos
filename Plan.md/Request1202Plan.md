@@ -204,3 +204,4 @@
 - PC 에디터 확인: main 8 · SubMap_Almond/Chocolate/Flour/Butter 각 10.
 - Unity: `Request110Tests`(모두 부서져도 도달)·`Request1122Tests`(소품 3 m)·`Request103Tests`·`EscapeTests` 117개 중 115 통과·새 실패 0·기존 실패 2.
 - 판에 쓰는 상자 수 = (쿠키 + 스파이) × 8 → 5구역을 돌아가며 뽑음(32개면 구역마다 6~7, 40개면 8).
+- 통과성 검사(`Check Passability`, 배치 뒤): 쿠키 76248칸 중 59506칸 도달, 막힌 빈 땅 5덩어리는 모두 섬 가장자리 모서리(큰 섬 상자 8곳은 그 밖). **술래 쪽은 `monster reached 0`·`spawns on graph … monster False`** — 상자만 옮겨 상자 탓일 가능성은 낮으나 이전과 비교하지 않음(원래부터인지 미확인, 판 시작 때 NavMesh를 다시 굽는 맵이라 에디터 검사와 다를 수 있음). 따로 조사 필요.
