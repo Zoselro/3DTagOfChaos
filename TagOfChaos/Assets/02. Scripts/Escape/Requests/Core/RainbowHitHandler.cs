@@ -18,6 +18,7 @@ public sealed class RainbowHitHandler : EscapeRequestHandler
         IEscapeStateView state = Host.View;
         int actor = request.Sender;
         double now = Net.Clock.Time;
+        if (MonsterEffectRules.IsSealed(state, actor, now)) return false;   // Request1202 P1 #9 껌 봉인 중에는 내려찍기도 받지 않는다
         if (!EscapeAuthority.RainbowHitAccepted(state.Rainbow, RoomState.IsMonster(actor), Host.IsNear(actor, authority.Manager.RainbowPosition(state.RainbowAnchor), EscapeAuthority.InteractReach), now, readyAt)) return false;
         readyAt = now + EscapeAuthority.RainbowHitInterval;
         Writer.AddRainbowHit();

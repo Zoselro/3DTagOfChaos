@@ -160,6 +160,27 @@ public class Request1202P1Tests
         }
     }
 
+    [Test]
+    public void RainbowHit_RejectedWhileSealed()
+    {
+        EscapeCatalogSO catalog = ScriptableObject.CreateInstance<EscapeCatalogSO>();
+        try
+        {
+            var authority = new EscapeAuthority(null, catalog, null);
+            var s = new EscapeState { RainbowAnchor = 0, Rainbow = RainbowState.Closed };
+            s.Slows.Add(new EscapeState.Slow { Actor = 2, At = TagOfChaos.Networking.Net.Clock.Time, Kind = MonsterEffectKind.GumHit });
+            authority.Adopt(s);
+            var handler = new RainbowHitHandler(authority, authority);
+            // The seal check runs before the reach check (which needs the scene), so a sealed monster is turned away here.
+            Assert.IsFalse(handler.Handle(new EscapeRequest { Op = EscapeOp.RainbowHit, Sender = 2 }));
+            Assert.AreEqual(0, authority.State.RainbowHits);
+        }
+        finally
+        {
+            Object.DestroyImmediate(catalog);
+        }
+    }
+
     // ---------------- #13·#17 ----------------
 
     [Test]
