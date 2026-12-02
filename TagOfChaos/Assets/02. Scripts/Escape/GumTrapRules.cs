@@ -18,14 +18,18 @@ public static class GumTrapRules
 
     public static bool IsSlowed(IEscapeStateView s, int monsterActor, double now) => LatestHit(s, monsterActor) is double at && now >= at && now < at + SlowSeconds;
 
+    // 가장 최근 껌 기록(적중·웅덩이) 시각. AI 잡기(DecoyCatch)는 껌이 아니라 뺀다(Request1202 P1 #18 — 발에 껌을 그리지 않는다).
     public static double? LatestHit(IEscapeStateView s, int monsterActor)
     {
         if (s == null) return null;
         double best = -1;
         var slows = s.Slows;
-        for (int i = 0; i < slows.Count; i++) if (slows[i].Actor == monsterActor && slows[i].At > best) best = slows[i].At;
+        for (int i = 0; i < slows.Count; i++)
+            if (slows[i].Actor == monsterActor && IsGum(slows[i].Kind) && slows[i].At > best) best = slows[i].At;
         return best >= 0 ? best : (double?)null;
     }
+
+    public static bool IsGum(MonsterEffectKind kind) => kind != MonsterEffectKind.DecoyCatch;
 
     // 몸에 붙은 껌 크기: 맞은 순간 1 → SlowSeconds 뒤 0.
     public static float StickAmount(double hitAt, double now) => Mathf.Clamp01(1f - (float)(now - hitAt) / SlowSeconds);

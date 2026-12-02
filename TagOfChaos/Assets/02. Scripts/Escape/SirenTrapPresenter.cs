@@ -11,11 +11,18 @@ public class SirenTrapPresenter : MonoBehaviour
 {
     private const float SirenInterval = 1.4f;
     private const int ColliderSegments = 48;
+    // Request1202 P1 #11 술래 화면 가시성: 빛기둥 굵기 배율·투시 채움 세기(재질 기본 0.25)·방향 표시 높이
+    internal const float BeaconWidthScale = 1.6f;
+    internal const float BeaconXRayFill = 0.7f;
+    private const float MarkerHeight = 6f;
+    private static readonly Color MarkerColor = new Color(1f, 0.15f, 0.15f);
 
     private EscapeManager manager;
     private readonly Dictionary<int, GameObject> cages = new Dictionary<int, GameObject>();
     private readonly Dictionary<int, AlarmBeacon> beacons = new Dictionary<int, AlarmBeacon>(); // 괴물 화면: 철창이 선 건물 빛기둥(§74 P12)
+    private readonly Dictionary<int, Vector3> markerAt = new Dictionary<int, Vector3>(); // Request1202 P1 #11 술래 화면 방향 표시 자리(철창마다)
     private readonly List<int> stale = new List<int>();
+    private ScreenEdgeMarkers markers;
     private float nextSiren, lastMash;
     private Material biscuit, chocolate;
     private GameObject hud;
@@ -33,6 +40,7 @@ public class SirenTrapPresenter : MonoBehaviour
         if (manager != null) manager.StateChanged -= Sync;
         if (biscuit != null) Destroy(biscuit);
         foreach (AlarmBeacon beacon in beacons.Values) if (beacon != null) Destroy(beacon.gameObject);
+        if (markers != null) Destroy(markers.gameObject);
         if (chocolate != null) Destroy(chocolate);
     }
 
@@ -51,6 +59,7 @@ public class SirenTrapPresenter : MonoBehaviour
             cages.Remove(id);
             if (beacons.TryGetValue(id, out AlarmBeacon beacon) && beacon != null) Destroy(beacon.gameObject);
             beacons.Remove(id);
+            markerAt.Remove(id);
         }
         if (s == null) return;
         for (int bIndex = 0; bIndex < s.Bombs.Count; bIndex++)
@@ -59,8 +68,14 @@ public class SirenTrapPresenter : MonoBehaviour
             if (!b.Caged || cages.ContainsKey(b.Id)) continue;
             if (!SirenCage.Ring(manager.BuildingTransform(b.Building), out Vector3 c, out float r)) continue;
             cages[b.Id] = BuildCage(c, r);
+            cages[b.Id].AddComponent<SirenCageSlamTarget>().Init(manager, b.Id, c, r); // Request1202 P1 #10 술래 내려찍기 1회로 부숨
             GameAudio.PlayAt(SoundId.UiToastAlert, c); // 걸린 순간
-            if (RoomState.IsLocalMonster()) beacons[b.Id] = AlarmBeacon.Create(manager.BuildingRepairPoint(b.Building)); // 모든 괴물에게(§74 P12)
+            if (RoomState.IsLocalMonster())
+            {
+                Vector3 at = manager.BuildingRepairPoint(b.Building);
+                beacons[b.Id] = Emphasize(AlarmBeacon.Create(at)); // 모든 괴물에게(§74 P12)
+                markerAt[b.Id] = at + Vector3.up * MarkerHeight;
+            }
         }
     }
 
@@ -89,10 +104,43 @@ public class SirenTrapPresenter : MonoBehaviour
                 }
         }
         ShowHud(trapped, mash);
+        UpdateMarkers();
         if (!trapped || !PlayerInput.JumpPressed || Time.time - lastMash < SirenCage.MashMinInterval) return;
         lastMash = Time.time;
         manager.Request(EscapeOp.CageMash, trapId, 0, Vector3.zero);
     }
+
+    // Request1202 P1 #11 빛기둥 대비 보강(괴물 화면): 굵게 + 벽 너머 투시를 진하게. AlarmBeacon 모양은 그대로 두고 이 철창 빛기둥만.
+    private static AlarmBeacon Emphasize(AlarmBeacon beacon)
+    {
+        if (beacon == null) return null;
+        Vector3 scale = beacon.transform.localScale;
+        beacon.transform.localScale = new Vector3(scale.x * BeaconWidthScale, scale.y, scale.z * BeaconWidthScale);
+        XRayMarker xray = beacon.GetComponent<XRayMarker>();
+        if (xray != null) xray.SetFill(BeaconXRayFill);
+        return beacon;
+    }
+
+    // Request1202 P1 #11 철창이 서 있는 동안 술래 화면 밖이면 가장자리에 방향 표시(화면 안이면 빛기둥이 보이므로 끔). 철창이 부서지면 markerAt에서 빠진다.
+    private void UpdateMarkers()
+    {
+        if (markerAt.Count == 0)
+        {
+            if (markers != null) { markers.Begin(); markers.End(); }
+            return;
+        }
+        if (markers == null) markers = ScreenEdgeMarkers.Create("SirenCageMarkers", MarkerColor);
+        markers.Begin();
+        Camera cam = Camera.main;
+        if (cam != null && RoomState.IsLocalMonster())
+            foreach (Vector3 at in markerAt.Values)
+                if (!IsOnScreen(cam.WorldToViewportPoint(at))) markers.Add(at);
+        markers.End();
+    }
+
+    // 뷰포트 좌표가 화면 안(카메라 앞, 0~1)인지(순수 — 시험).
+    public static bool IsOnScreen(Vector3 viewport) =>
+        viewport.z > 0f && viewport.x >= 0f && viewport.x <= 1f && viewport.y >= 0f && viewport.y <= 1f;
 
     private static IGameCharacter LocalCookie()
     {
@@ -168,6 +216,8 @@ public class SirenTrapPresenter : MonoBehaviour
     private void BreakCage(GameObject cage)
     {
         GameAudio.PlayAt(SoundId.CakeCrack, cage.transform.position); // 철창이 부서짐
+        SirenCageSlamTarget slam = cage.GetComponent<SirenCageSlamTarget>();
+        if (slam != null) slam.enabled = false; // 더는 내려찍을 대상이 아니다(Request1202 P1 #10)
         Transform bars = cage.transform.Find("Bars");
         Mesh m = bars != null ? bars.GetComponent<MeshFilter>().sharedMesh : null;
         foreach (Collider c in cage.GetComponentsInChildren<Collider>()) c.enabled = false;

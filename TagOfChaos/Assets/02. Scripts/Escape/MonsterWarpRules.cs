@@ -86,4 +86,8 @@ public static class MonsterWarpRules
         if (now < readyAt) return false;
         return s.WarpIndex(actor) < 0;
     }
+
+    // Request1202 P1 #9 껌 적중 봉인(5초) 중이면 순간이동하지 않는다(clock = Net.Clock.Time). 방장 MonsterWarpHandler가 쓴다.
+    public static bool AllowsUnsealed(IEscapeStateView s, int actor, int building, bool isMonster, bool phaseOk, float now, float readyAt, double clock) =>
+        !MonsterEffectRules.IsSealed(s, actor, clock) && Allows(s, actor, building, isMonster, phaseOk, now, readyAt);
 }
