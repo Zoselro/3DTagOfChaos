@@ -39,30 +39,11 @@ public sealed class CannonBoardHandler : EscapeRequestHandler
     // 입구에서 보는 방향으로 맵 끝(경계에서 EdgeMargin 안쪽)을 찾고, 그 끝에서부터 RangeStep씩 안쪽으로:
     // 바닥이 있고, 맵 안·술래방 밖·빈 곳이고, 걸어서 이어진 첫 곳.
     // 위가 막힌 곳(진저브레드 지하 동굴)에서는 입구 위 천장을 재어 그 아래에서만 바닥을 찾는다(§69 E3).
+    // Request1202 P1 #16: 소환 때 자동 조준(CannonAimRules.TryAim)과 같은 계산을 한 곳(CannonAimRules)에서 쓴다.
     private bool TryCannonLanding(Vector3 pos, float aimYaw, out Vector3 dest, out float flight, out float ceiling)
     {
         IEscapeWorld world = Host.World;
-        Vector3 mouth = ColaCannonRules.Mouth(pos, aimYaw, ColaCannonRules.FirePitch);
-        Vector3 dir = ColaCannonRules.Rotation(aimYaw) * Vector3.forward;
-        if (!world.TryCeilingAbove(mouth, 80f, out ceiling)) ceiling = ColaCannonRules.NoCeiling; // 천장 y 0도 천장이다(§78 C2)
-        float edge = ColaCannonRules.MinRange;
-        for (float d = ColaCannonRules.MinRange; d <= ColaCannonRules.MaxRange; d += ColaCannonRules.EdgeStep)
-        {
-            if (world.IsOutsideMap(mouth + dir * d, -ColaCannonRules.EdgeMargin)) break;
-            edge = d;
-        }
-        for (float d = edge; d >= ColaCannonRules.MinRange; d -= ColaCannonRules.RangeStep)
-        {
-            Vector3 probe = mouth + dir * d;
-            probe.y = ColaCannonRules.HasCeiling(ceiling) ? Mathf.Min(mouth.y + 40f, ceiling - 0.6f) : mouth.y + 40f;
-            if (!world.TryGroundBelow(probe, 100f, out Vector3 ground) || ground.y > mouth.y + 20f) continue; // 바닥 없음·너무 높은 곳
-            if (!world.IsValidTeleport(ground) || !world.IsWalkableFromSpawn(ground)) continue;
-            dest = ground;
-            flight = ColaCannonRules.FlightSeconds(ItemRequestRules.Flat(ground - mouth));
-            return true;
-        }
-        dest = default;
-        flight = 0f;
-        return false;
+        float edge = CannonAimRules.EdgeDistance(world, pos, aimYaw);
+        return CannonAimRules.TryLanding(world, pos, aimYaw, edge, out dest, out flight, out ceiling);
     }
 }

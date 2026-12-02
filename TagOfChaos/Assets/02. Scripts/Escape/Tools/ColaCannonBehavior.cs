@@ -10,14 +10,15 @@ public sealed class ColaCannonBehavior : ToolBehavior
 
     public override void BeginUse(IToolUseContext user, int slot, ItemSO item) => user.SummonCannon(slot);
 
-    // 쓴 사람 앞 자리(Pos)에 Yaw(B) 방향으로. 발사는 E로 탄 뒤(CannonBoard)
+    // 쓴 사람 앞 자리(Pos)에, 방장이 고른 가장 먼 착지 방향으로(없으면 Yaw(B)). 발사는 E로 탄 뒤(CannonBoard)
     public override bool TryUse(IEscapeHost host, in EscapeRequest request, ToolSO tool, out int[] targets)
     {
         targets = null;
         int actor = request.Sender;
         if (!CanSummon(host, actor, request.Pos)) return false;
         EscapeStateWriter writer = host.Writer;
-        writer.AddCannon(new EscapeState.Cannon { Id = writer.TakeId(), Owner = actor, Pos = request.Pos, Yaw = request.B, SummonedAt = Net.Clock.Time });
+        // Request1202 P1 #16: 방장이 소환 자리에서 가장 먼 착지 방향을 골라 Yaw·AimYaw·Dest를 채운다(못 찾으면 요청 방향 그대로)
+        writer.AddCannon(host.AimCannon(new EscapeState.Cannon { Id = writer.TakeId(), Owner = actor, Pos = request.Pos, Yaw = request.B, SummonedAt = Net.Clock.Time }));
         targets = new int[0];
         return true;
     }

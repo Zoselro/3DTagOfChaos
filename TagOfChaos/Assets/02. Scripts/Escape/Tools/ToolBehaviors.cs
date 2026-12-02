@@ -9,7 +9,7 @@ public sealed class ToolBehaviors
         new HammerBehavior(), new StunGunBehavior(), new WaterBalloonBehavior(), new SkatesBehavior(),
         new PumpkinBehavior(), new RecorderBehavior(), new DismantleBehavior(), new HeliHatBehavior(),
         new NoiseBombBehavior(), new FlashbangBehavior(), new SearchBombBehavior(), new ColaCannonBehavior(),
-        new BazookaBehavior(), new GumTrapBehavior(), new ParagliderBehavior());
+        new BazookaBehavior(), new GumTrapBehavior(), new ParagliderBehavior(), new CloneBombBehavior());
 
     private static readonly IToolBehavior unlisted = new UnlistedToolBehavior();
 

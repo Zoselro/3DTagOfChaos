@@ -43,8 +43,10 @@ public class DecoyPresenter : MonoBehaviour
             if (v != null) v.Vanish();
         }
         if (s == null) return;
+        double now = Net.Clock.Time;
         foreach (EscapeState.Decoy d in s.Decoys)
         {
+            if (!Shows(d, now)) { Hide(d.Id); continue; }   // Request1202 P1 #14 사라진 AI(되살아나기 기다림)는 만들지 않는다 — 늦게 들어온 화면
             if (!views.TryGetValue(d.Id, out DecoyView view) || view == null)
             {
                 view = Create(d);
@@ -61,7 +63,23 @@ public class DecoyPresenter : MonoBehaviour
         if (s == null) return;
         double now = Net.Clock.Time;
         foreach (EscapeState.Decoy d in s.Decoys)
-            if (views.TryGetValue(d.Id, out DecoyView view) && view != null) view.Tick(d, now);
+        {
+            if (!views.TryGetValue(d.Id, out DecoyView view) || view == null) continue;
+            if (Shows(d, now)) view.Tick(d, now);
+            else Hide(d.Id);   // 잡는 동작이 끝난 순간(상태는 그대로 — 10초 뒤 새 번호로 되살아난다)
+        }
+    }
+
+    // Request1202 P1 #14: 잡힌 AI는 잡는 동작이 끝나면(DecoyRespawnRules.IsGone) 상태에 남아도 그리지 않는다.
+    // 잡히는 중(괴물 손에 들림)까지는 그린다 — 예전에 방장이 기록을 지우던 순간과 같다. 바주카는 곧바로 가루와 함께 사라진다(Vanish).
+    public static bool Shows(in EscapeState.Decoy d, double now) => !DecoyRespawnRules.IsGone(d, now);
+
+    // 상태에서 지워졌을 때와 같다: 이미 부서졌으면 조용히, 아니면(잡기 동작이 끊김) 가루와 함께 사라진다.
+    private void Hide(int id)
+    {
+        if (!views.TryGetValue(id, out DecoyView v)) return;
+        views.Remove(id);
+        if (v != null) v.Vanish();
     }
 
     private DecoyView Create(EscapeState.Decoy d)

@@ -53,6 +53,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 9bf14027720101340a49fbc33bb25acf, type: 2}
   - {fileID: 11400000, guid: bfd43954eef4edb47b2a23f9350fa2a1, type: 2}
   - {fileID: 11400000, guid: 5dbaf07477d7d6b4fb8ad62459b52ff6, type: 2}
+  - {fileID: 11400000, guid: 83beff063b1c4f3fb8de2ac737a12a5f, type: 2}
   recipes:
   - {fileID: 11400000, guid: 5ec41f19bf1fe8240a2d5e33037ae0f7, type: 2}
   - {fileID: 11400000, guid: 7d23371b31031bb48b3d0444964e31e9, type: 2}
@@ -74,7 +75,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 84b39c13bcd1a224bb25f218fc34ebd5, type: 2}
   - {fileID: 11400000, guid: 61ab8269b6744104cbc52545f46261d2, type: 2}
   - {fileID: 11400000, guid: b910dd3e988262440bc3d87c87ea4d5c, type: 2}
-  cookieItemWeights: 05000000030000000500000003000000040000000300000003000000
+  - {fileID: 11400000, guid: 83beff063b1c4f3fb8de2ac737a12a5f, type: 2}
+  cookieItemWeights: 0500000003000000050000000300000004000000030000000300000003000000
   heliHat: {fileID: 11400000, guid: 42ed759c32a74df40851e7e1326f4f77, type: 2}
   noiseBomb: {fileID: 11400000, guid: 6e0aff05b48051e4eab1d4c1536d4395, type: 2}
   searchBomb: {fileID: 11400000, guid: 59c2b4ca9f6f1a745b51f37b7f0c7f25, type: 2}
