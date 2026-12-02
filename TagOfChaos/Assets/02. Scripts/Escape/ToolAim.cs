@@ -3,7 +3,6 @@ using UnityEngine;
 // 도구 대상 고르기·물풍선 궤적의 순수 계산(Request1009Plan.md §45.5·§45.7) — 시험(Request1029Tests)으로 확인한다.
 public static class ToolAim
 {
-    public const float HammerHalfAngle = 30f;   // 뿅망치: 전방 60° 부채꼴
     public const float BalloonHalfAngle = 22.5f; // 물풍선: 전방 45° 부채꼴
 
     // 앞 방향 부채꼴(수평 거리 range, 반각 halfAngle) 안에서 가장 가까운 후보 번호. 없으면 -1. 같은 층(높이 차 4 m 안)만.

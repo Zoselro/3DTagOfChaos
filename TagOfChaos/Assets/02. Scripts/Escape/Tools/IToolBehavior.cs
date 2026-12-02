@@ -69,7 +69,6 @@ public interface IToolBehavior
 // ToolUser 참조로는 부를 수 없고, 이 좁은 창구를 받은 전략만 부른다(예전 ToolUser의 internal 메서드들).
 public interface IToolUseContext
 {
-    void SwingHammer(int slot, ToolSO tool);     // 뿅망치: 내려찍으며 머리가 지난 길을 훑는다
     void ThrowHeld(int slot, ItemSO item);       // 물풍선·섬광탄·껌 수류탄
     void FireStunGun(int slot, ToolSO tool);     // 조준한 방향 첫 대상
     void UseRecorder(int slot);                  // 조준한 내 AI에 녹음기

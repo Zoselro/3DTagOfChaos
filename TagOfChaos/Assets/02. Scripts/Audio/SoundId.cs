@@ -90,8 +90,8 @@ public enum SoundId
     StunHit = 602,
     BalloonThrow = 603,
     BalloonSplash = 604,
-    HammerSwing = 605,
-    HammerBonk = 606,
+    RemovedHammerSwing = 605, // Request1202 P2 #22: toy hammer removed — do not reuse this number (saved in SoundCatalog entries)
+    RemovedHammerBonk = 606,  // Request1202 P2 #22: toy hammer removed — do not reuse this number
     FlashBang = 607,  // 섬광탄 터지는 '펑' — 모두가 3D로 듣는다(§68 GP2)
     FlashRing = 608,  // 섬광 맞은 사람 본인에게만 '삐~' 귀울림(2D, §68 GP2)
     // GlovePunch = 609, // 권투 글러브가 맞았을 때 '퍽'(§68 GP3)

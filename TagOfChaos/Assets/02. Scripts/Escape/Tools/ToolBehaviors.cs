@@ -6,7 +6,7 @@ using System.Collections.Generic;
 public sealed class ToolBehaviors
 {
     public static readonly ToolBehaviors Default = new ToolBehaviors(
-        new HammerBehavior(), new StunGunBehavior(), new WaterBalloonBehavior(), new SkatesBehavior(),
+        new StunGunBehavior(), new WaterBalloonBehavior(), new SkatesBehavior(),
         new PumpkinBehavior(), new RecorderBehavior(), new DismantleBehavior(), new HeliHatBehavior(),
         new NoiseBombBehavior(), new FlashbangBehavior(), new SearchBombBehavior(), new ColaCannonBehavior(),
         new BazookaBehavior(), new GumTrapBehavior(), new ParagliderBehavior(), new CloneBombBehavior());

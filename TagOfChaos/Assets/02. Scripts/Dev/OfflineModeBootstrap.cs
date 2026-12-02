@@ -28,7 +28,7 @@ public class OfflineModeBootstrap : NetBehaviour
     [Header("Item test (offline room only)")]
     [Tooltip("Give items and enable the item test keys below.")]
     [SerializeField] private bool itemTest = true;
-    [Tooltip("Item IDs put in slots 1-4 when the hunt starts (empty = leave the slot). IDs: ColaCannon, Pumpkin, Flashbang, GumTrap, Paraglider, Skates, Recorder, HeliHat, StunGun, Hammer, WaterBalloon, Dismantle, RepairKit, ...")]
+    [Tooltip("Item IDs put in slots 1-4 when the hunt starts (empty = leave the slot). IDs: ColaCannon, Pumpkin, Flashbang, GumTrap, Paraglider, Skates, Recorder, HeliHat, StunGun, WaterBalloon, Dismantle, RepairKit, ...")]
     // [SerializeField] private string[] startItems = { "ColaCannon", "Pumpkin", "Flashbang", "BoxingGlove" }; // §90 G6 글러브 폐기
     [SerializeField] private string[] startItems = { "ColaCannon", "Pumpkin", "Flashbang", "GumTrap" };
     [Tooltip("A used-up item comes back in the same slot after a moment (endless testing).")]

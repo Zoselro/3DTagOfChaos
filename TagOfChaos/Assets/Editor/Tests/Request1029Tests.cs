@@ -41,16 +41,17 @@ public class Request1029Tests
     // ---------------- 대상 고르기 ----------------
 
     [Test]
-    public void Cone_HammerFiveMetersSixtyDegrees_PicksNearest()
+    public void Cone_FiveMetersSixtyDegrees_PicksNearest()
     {
+        const float HalfAngle = 30f; // the removed hammer's cone (was ToolAim.HammerHalfAngle, Request1202 P2 #22) — PickInCone itself stays
         Vector3 o = Vector3.zero, f = Vector3.forward;
-        Assert.AreEqual(0, ToolAim.PickInCone(o, f, new[] { new Vector3(0, 0, 4.9f) }, 5f, ToolAim.HammerHalfAngle));
-        Assert.AreEqual(-1, ToolAim.PickInCone(o, f, new[] { new Vector3(0, 0, 5.1f) }, 5f, ToolAim.HammerHalfAngle), "beyond 5 m");
+        Assert.AreEqual(0, ToolAim.PickInCone(o, f, new[] { new Vector3(0, 0, 4.9f) }, 5f, HalfAngle));
+        Assert.AreEqual(-1, ToolAim.PickInCone(o, f, new[] { new Vector3(0, 0, 5.1f) }, 5f, HalfAngle), "beyond 5 m");
         Vector3 inside = Quaternion.Euler(0, 29f, 0) * Vector3.forward * 3f, outside = Quaternion.Euler(0, 31f, 0) * Vector3.forward * 3f;
-        Assert.AreEqual(0, ToolAim.PickInCone(o, f, new[] { inside }, 5f, ToolAim.HammerHalfAngle));
-        Assert.AreEqual(-1, ToolAim.PickInCone(o, f, new[] { outside }, 5f, ToolAim.HammerHalfAngle), "outside the 60 deg cone");
-        Assert.AreEqual(1, ToolAim.PickInCone(o, f, new[] { new Vector3(0, 0, 4f), new Vector3(0.5f, 0, 2f) }, 5f, ToolAim.HammerHalfAngle), "nearest");
-        Assert.AreEqual(-1, ToolAim.PickInCone(o, f, new[] { new Vector3(0, 6f, 2f) }, 5f, ToolAim.HammerHalfAngle), "other floor");
+        Assert.AreEqual(0, ToolAim.PickInCone(o, f, new[] { inside }, 5f, HalfAngle));
+        Assert.AreEqual(-1, ToolAim.PickInCone(o, f, new[] { outside }, 5f, HalfAngle), "outside the 60 deg cone");
+        Assert.AreEqual(1, ToolAim.PickInCone(o, f, new[] { new Vector3(0, 0, 4f), new Vector3(0.5f, 0, 2f) }, 5f, HalfAngle), "nearest");
+        Assert.AreEqual(-1, ToolAim.PickInCone(o, f, new[] { new Vector3(0, 6f, 2f) }, 5f, HalfAngle), "other floor");
     }
 
     [Test]
@@ -86,12 +87,6 @@ public class Request1029Tests
     public void Tools_RangesStunsAndHold()
     {
         EscapeCatalogSO catalog = EscapeCatalogSO.Current;
-        // ItemSO hammer = catalog.Find("Hammer"), stun = catalog.Find("StunGun"), balloon = catalog.Find("WaterBalloon");
-        // Assert.AreEqual(5f, hammer.Tool.Range);
-        // Assert.AreEqual(3f, hammer.Tool.StunSecondsCookie, "hammer stun 3 s");
-        // Assert.AreEqual(3f, hammer.Tool.StunSecondsMonster);
-        // Assert.AreEqual(HoldType.TwoHanded, hammer.HoldType, "giant hammer in both hands");
-        // Assert.AreEqual(3f, hammer.HeldScale, "giant while held");
         ItemSO stun = catalog.Find("StunGun"), balloon = catalog.Find("WaterBalloon");   // Request1202 P2 #22 망치 제거
         Assert.AreEqual(20f, stun.Tool.Range);
         Assert.AreEqual(catalog.Find("Flashbang").Tool.Range, balloon.Tool.Range, "§104 throw range = flashbang (was 10 m)");
@@ -168,11 +163,10 @@ public class Request1029Tests
         foreach (ChildAnimatorState s in layers[PlayerActionPose.TrappedLayer].stateMachine.states) motions[s.state.name] = s.state.motion;
         AssertClip(motions, PlayerActionPose.StunAimState, true, 1f);
         AssertClip(motions, PlayerActionPose.ThrowState, false, PlayerActionPose.ThrowSeconds);
-        AssertClip(motions, PlayerActionPose.SwingState, false, PlayerActionPose.SwingSeconds);
         AssertClip(motions, PlayerActionPose.TrappedState, true, 1.6f);
         var names = new List<string>();
         foreach (AnimatorControllerLayer l in controller.layers) names.Add(l.name);
-        Assert.Greater(names.IndexOf(PlayerActionPose.ActionLayer), names.IndexOf("Carry"), "swing covers the two-handed carry pose");
+        Assert.Greater(names.IndexOf(PlayerActionPose.ActionLayer), names.IndexOf("Carry"), "action covers the two-handed carry pose");
     }
 
     private static void AssertClip(Dictionary<string, Motion> motions, string state, bool loop, float seconds)

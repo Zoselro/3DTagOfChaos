@@ -287,8 +287,8 @@ public static class SoundDefaults
             case SoundId.StunHit: falloff = SoundFalloff.Action; min = 2f; max = 20f; return;
             case SoundId.BalloonThrow: falloff = SoundFalloff.Action; min = 1.5f; max = 15f; return;
             case SoundId.BalloonSplash: falloff = SoundFalloff.Action; min = 2f; max = 22f; return;
-            case SoundId.HammerSwing: falloff = SoundFalloff.Action; min = 1.5f; max = 12f; return;
-            case SoundId.HammerBonk: falloff = SoundFalloff.Action; min = 2f; max = 20f; return;
+            // case SoundId.HammerSwing: falloff = SoundFalloff.Action; min = 1.5f; max = 12f; return;   // Request1202 P2 #22 뿅망치 삭제
+            // case SoundId.HammerBonk: falloff = SoundFalloff.Action; min = 2f; max = 20f; return;
             case SoundId.FlashBang: falloff = SoundFalloff.Heavy; min = 3f; max = 35f; return;
             case SoundId.GiantStep: falloff = SoundFalloff.Heavy; min = 6f; max = 80f; return;      // 거인 — 술래 발소리(30 m)보다 멀리
             case SoundId.GiantAttack: falloff = SoundFalloff.Heavy; min = 8f; max = 120f; return;   // 밟기 — 거리에 따라 작아지게(SfxReplacePlan.md Q3)

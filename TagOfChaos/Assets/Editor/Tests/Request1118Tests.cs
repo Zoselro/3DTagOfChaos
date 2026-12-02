@@ -5,7 +5,7 @@ using UnityEngine;
 // Request1009Plan.md §81 — 스킨 교체 때 동작 유지(AnimatorSnapshot)·거대 괴물이 큰 건물·계단 구역 밖에서만 나옴(GiantSpawnRules).
 public class Request1118Tests
 {
-    // S2: 들고 달리며 망치를 든 채(바닥 Run + Carry 층 1 + Action HammerHold) 모델을 바꿔도(쿠키 → 모델 → 다른 모델 → 쿠키) 그대로.
+    // S2: 들고 달리며 조준 자세로(바닥 Run + Carry 층 1 + Action StunAim — 뿅망치 HammerHold는 Request1202 P2 #22에서 없앴다) 모델을 바꿔도(쿠키 → 모델 → 다른 모델 → 쿠키) 그대로.
     [Test]
     public void SkinSwap_KeepsRunCarryAndActionPose()
     {
@@ -23,7 +23,7 @@ public class Request1118Tests
             a.SetLayerWeight(carry, 1f);
             a.Play("Carrying", carry, 0f);
             a.SetLayerWeight(action, 1f);
-            a.Play("HammerHold", action, 0f);
+            a.Play(PlayerActionPose.StunAimState, action, 0f);
             a.SetInteger("DanceId", 3);
             a.Update(0.05f);
             Assert.IsTrue(a.GetCurrentAnimatorStateInfo(0).IsName("Run"), "set up: running");
@@ -38,7 +38,7 @@ public class Request1118Tests
                 Assert.AreEqual(1f, a.GetLayerWeight(carry), 1e-4f, label + ": carry pose kept");
                 Assert.IsTrue(a.GetCurrentAnimatorStateInfo(carry).IsName("Carrying"), label + ": carry state");
                 Assert.AreEqual(1f, a.GetLayerWeight(action), 1e-4f, label + ": action layer kept");
-                Assert.IsTrue(a.GetCurrentAnimatorStateInfo(action).IsName("HammerHold"), label + ": hammer pose");
+                Assert.IsTrue(a.GetCurrentAnimatorStateInfo(action).IsName(PlayerActionPose.StunAimState), label + ": aim pose");
                 Assert.AreEqual(3, a.GetInteger("DanceId"), label + ": int parameter kept");
             }
         }
