@@ -6,7 +6,8 @@ using NUnit.Framework;
 // keep the exact values of the old kind comparisons.
 public class ToolBehaviorTests
 {
-    private static ToolKind[] AllKinds => (ToolKind[])Enum.GetValues(typeof(ToolKind));
+    // Live kinds only — RemovedHammer (0) keeps its number but has no behavior (Request1202 P2 #22).
+    private static ToolKind[] AllKinds => ((ToolKind[])Enum.GetValues(typeof(ToolKind))).Where(k => k != ToolKind.RemovedHammer).ToArray();
 
     [Test]
     public void EveryToolKind_HasExactlyOneBehavior()
@@ -25,18 +26,18 @@ public class ToolBehaviorTests
     [Test]
     public void DuplicateBehavior_IsRejected()
     {
-        Assert.Throws<ArgumentException>(() => new ToolBehaviors(new HammerBehavior(), new HammerBehavior()));
+        Assert.Throws<ArgumentException>(() => new ToolBehaviors(new StunGunBehavior(), new StunGunBehavior()));
     }
 
     [Test]
     public void UnlistedKind_FallsBackToDefaultBranch()
     {
-        // 3 = removed jail balloon, 11 = removed boxing glove (numbers stay reserved in ToolKind)
-        foreach (int removed in new[] { 3, 11 })
+        // 0 = removed hammer (name kept as RemovedHammer), 3 = removed jail balloon, 11 = removed boxing glove (numbers stay reserved in ToolKind)
+        foreach (int removed in new[] { 0, 3, 11 })
         {
             var kind = (ToolKind)removed;
             string n = removed.ToString();
-            Assert.IsFalse(Enum.IsDefined(typeof(ToolKind), kind), n);
+            Assert.AreEqual(removed == 0, Enum.IsDefined(typeof(ToolKind), kind), n);
             IToolBehavior b = ToolBehaviors.Default.For(kind);
             Assert.IsFalse(ToolBehaviors.Default.Has(kind), n);
             Assert.IsFalse(b.IsThrown || b.HitsArea || b.CanHitMonster || b.CanHitDecoy || b.UsesAimView, n);
@@ -54,7 +55,7 @@ public class ToolBehaviorTests
             string n = k.ToString();
             Assert.AreEqual(k == ToolKind.WaterBalloon || k == ToolKind.Flashbang || k == ToolKind.GumTrap, b.IsThrown, n);
             Assert.AreEqual(k == ToolKind.Flashbang || k == ToolKind.WaterBalloon, b.HitsArea, n);
-            bool oldOne = !b.HitsArea && (b.IsThrown || k == ToolKind.Hammer);
+            bool oldOne = !b.HitsArea && b.IsThrown;
             Assert.AreEqual(oldOne, b.HitsOneTarget, n);
             Assert.AreEqual(k == ToolKind.StunGun || k == ToolKind.Flashbang, b.CanHitMonster, n);
             Assert.AreEqual(k == ToolKind.StunGun || k == ToolKind.WaterBalloon || k == ToolKind.Flashbang || k == ToolKind.Bazooka, b.CanHitDecoy, n);
@@ -102,7 +103,6 @@ public class ToolBehaviorTests
     {
         switch (kind)
         {
-            case ToolKind.Hammer: return SoundId.HammerSwing;
             case ToolKind.StunGun: return SoundId.StunFire;
             case ToolKind.Skates: return SoundId.CookieDodge;
             case ToolKind.Pumpkin: return SoundId.PortalOpen;

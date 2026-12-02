@@ -32,7 +32,6 @@ public class Request1116Tests
         Assert.IsTrue(DecoyHit.CanHit(ToolKind.StunGun));
         Assert.IsTrue(DecoyHit.CanHit(ToolKind.WaterBalloon));
         Assert.IsTrue(DecoyHit.CanHit(ToolKind.Flashbang));
-        Assert.IsFalse(DecoyHit.CanHit(ToolKind.Hammer));
         // Assert.IsFalse(DecoyHit.CanHit(ToolKind.BoxingGlove));
         Assert.IsFalse(DecoyHit.CanHit(ToolKind.SearchBomb));
     }
@@ -78,7 +77,6 @@ public class Request1116Tests
         Assert.IsTrue(ToolUser.IsAimTool(ToolKind.StunGun));
         Assert.IsTrue(ToolUser.IsAimTool(ToolKind.WaterBalloon));
         Assert.IsTrue(ToolUser.IsAimTool(ToolKind.Flashbang));
-        Assert.IsFalse(ToolUser.IsAimTool(ToolKind.Hammer));
         Assert.AreEqual(0.85f, ToolUser.AimZoom, 1e-4f);
         Assert.AreEqual(0.5f, CookieAimCamera.BlendSeconds, 1e-4f);
     }

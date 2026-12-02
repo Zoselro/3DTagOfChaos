@@ -109,7 +109,6 @@ public class DistanceFadeTests
         Expect(catalog, SoundId.MonsterStep, SoundFalloff.Heavy, 3f, 30f);
         Expect(catalog, SoundId.StunFire, SoundFalloff.Action, 2f, 25f);
         Expect(catalog, SoundId.BalloonSplash, SoundFalloff.Action, 2f, 22f);
-        Expect(catalog, SoundId.HammerBonk, SoundFalloff.Action, 2f, 20f);
         Expect(catalog, SoundId.CarouselSpin, SoundFalloff.Landmark, 8f, 40f);
     }
 

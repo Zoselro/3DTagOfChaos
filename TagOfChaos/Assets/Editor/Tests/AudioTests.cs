@@ -373,8 +373,7 @@ public class AudioTests
     {
         var catalog = Resources.Load<SoundCatalogSO>(SoundCatalogSO.ResourcePath);
         SoundId[] world = { SoundId.ChestOpen, SoundId.ChestRespawn, SoundId.ItemPickup, SoundId.ItemDrop, SoundId.DeviceInsert, SoundId.DeviceComplete,
-            SoundId.RocketInsert, SoundId.RocketHatch, SoundId.StunFire, SoundId.StunHit, SoundId.BalloonThrow, SoundId.BalloonSplash,
-            SoundId.HammerSwing, SoundId.HammerBonk };
+            SoundId.RocketInsert, SoundId.RocketHatch, SoundId.StunFire, SoundId.StunHit, SoundId.BalloonThrow, SoundId.BalloonSplash };
         SoundId[] flat = { SoundId.HeartBeat, SoundId.EscapeSuccessSelf, SoundId.StunAimHum };
         foreach (SoundId id in world.Concat(flat))
         {
@@ -382,7 +381,6 @@ public class AudioTests
             Assert.IsTrue(e.HasClip, $"{id} has a clip");
             Assert.AreEqual(world.Contains(id) ? SoundSpace.World3D : SoundSpace.Flat2D, e.space, id.ToString());
         }
-        Assert.AreEqual(SoundId.HammerSwing, ToolUser.UseSound(ToolKind.Hammer));
         Assert.AreEqual(SoundId.StunFire, ToolUser.UseSound(ToolKind.StunGun));
         Assert.AreEqual(SoundId.BalloonThrow, ToolUser.UseSound(ToolKind.WaterBalloon));
     }

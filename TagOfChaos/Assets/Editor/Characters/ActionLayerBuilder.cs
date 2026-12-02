@@ -4,7 +4,7 @@ using UnityEngine;
 
 // 새 동작을 PlayerAnimator.controller에 넣는다(Request1009Plan.md §45.4 AN0~AN3, §74 P13, §75).
 // - "Hold" 층(오른팔 마스크 RightArm, Carry 층 위): ItemHold(반복) — 한 손 아이템을 가슴 옆 앞에(§75 D1).
-// - "Action" 층(상체 마스크 CarryUpperBody, Hold 층 위): StunAim·HammerHold·GloveGuard(반복)·Throw·Swing·PunchR·PunchL(한 번).
+// - "Action" 층(상체 마스크 CarryUpperBody, Hold 층 위): StunAim(반복)·Throw(한 번). 뿅망치(HammerHold·Swing)는 Request1202 P2 #22, 글러브는 §91에서 없앴다.
 // - "Trapped" 층(온몸): BalloonTrapped(반복).
 // - Base 층: 조준 방향을 본 채 걷는 옆걸음·뒷걸음(StrafeLeft·StrafeRight·WalkBack, §75 Q2 — 뒷걸음은 걷기를 거꾸로, §75.13) — 다른 이동 상태처럼 같은 이름의 트리거와 Any State 전환.
 // 층 무게는 코드(PlayerActionPose)가 정한다 — 빈 상태를 두지 않아 T-Pose로 덮일 일이 없다. 여러 번 실행해도 같은 결과.
@@ -28,7 +28,7 @@ public static class ActionLayerBuilder
     {
         var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(DanceStateBuilder.ControllerPath);
         var mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(MaskPath);
-        // 뿅망치를 들고 있을 때 두 손을 자루 위에 놓는 IK(HeldItemPresenter.OnAnimatorIK, §87) — Action 층이 손 IK를 받게 한다.
+        // 손 IK 마스크(예전 뿅망치 자루 IK, §87). 같은 마스크를 쓰는 층이 손 IK를 받을 수 있게 그대로 둔다.
         mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftHandIK, true);
         mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightHandIK, true);
         EditorUtility.SetDirty(mask);
@@ -43,12 +43,12 @@ public static class ActionLayerBuilder
         {
             (PlayerActionPose.StunAimState, "Cookie_StunAim"),
             (PlayerActionPose.ThrowState, "Cookie_ThrowBalloon"),
-            (PlayerActionPose.SwingState, "Cookie_HammerSwing"),       // 어깨 → 머리 위 → 내려찍기 → 어깨(§75 A2)
-            (PlayerActionPose.HammerHoldState, "Cookie_HammerHold"),   // 오른쪽 어깨에 걸친 자세(반복, §74 P13)
+            // ("Swing", "Cookie_HammerSwing"),        // Request1202 P2 #22 뿅망치 삭제
+            // ("HammerHold", "Cookie_HammerHold"),     // Request1202 P2 #22 뿅망치 삭제
             // (PlayerActionPose.GloveGuardState, "Cookie_GloveGuard"),   // 글러브 가드(반복, §75 C1)
             // (PlayerActionPose.PunchRState, "Cookie_PunchR"),
             // (PlayerActionPose.PunchLState, "Cookie_PunchL"),
-        }, ikPass: true);
+        }); // Request1202 P2 #22: 뿅망치 자루 IK가 없어져 Action 층 IK Pass는 끈다(예전 ikPass: true)
         AddLayer(controller, PlayerActionPose.TrappedLayer, null, new[] { (PlayerActionPose.TrappedState, "Cookie_BalloonTrapped") });
         int moves = BuildAimWalkStates(controller);
         EditorUtility.SetDirty(controller);

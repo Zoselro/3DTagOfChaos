@@ -3,7 +3,7 @@ using UnityEngine;
 public enum ToolKind
 {
     // 번호는 ToolSO 에셋에 저장되므로 고정한다. 3(감옥 풍선)은 없앴다(Request1009Plan.md §47 CL4) — 다시 쓰지 않는다.
-    Hammer = 0,
+    RemovedHammer = 0, // Request1202 P2 #22: toy hammer removed — do not reuse this number (saved in ToolSO assets; 0 is also the default)
     StunGun = 1,
     WaterBalloon = 2,
     Skates = 4,      // 인라인스케이트: 잠시 이동속도 +100%(§25.5 I)
