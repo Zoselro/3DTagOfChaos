@@ -63,7 +63,27 @@ namespace TagOfChaos.Networking
             if (!Transmit || !Net.Session.InRoom) return;
             writer.Reset();
             writer.WriteBytes(captured, 0, (int)written);
-            messenger.Send(NetTarget.Others, NetInternalCodes.Voice, writer, NetChannel.Voice);
+            SendToListeners();
+        }
+
+        // Request1202 #6: 들을 수 있는 사람에게만 보낸다(형식은 그대로, 대상만 좁힌다). 모두 들으면 지금처럼 한 번에.
+        private void SendToListeners()
+        {
+            INetSession session = Net.Session;
+            int me = session.LocalSlot();
+            IReadOnlyList<PlayerId> players = session.Players;
+            int heard = 0, others = 0;
+            for (int i = 0; i < players.Count; i++)
+            {
+                if (players[i] == session.Local) continue;
+                others++;
+                if (VoiceAudience.CanHear(me, session.ToSlot(players[i]))) heard++;
+            }
+            if (heard == 0) return;
+            if (heard == others) { messenger.Send(NetTarget.Others, NetInternalCodes.Voice, writer, NetChannel.Voice); return; }
+            for (int i = 0; i < players.Count; i++)
+                if (players[i] != session.Local && VoiceAudience.CanHear(me, session.ToSlot(players[i])))
+                    messenger.Send(NetTarget.Only(players[i]), NetInternalCodes.Voice, writer, NetChannel.Voice);
         }
 
         public void Handle(in MessageContext context, NetReader body)
@@ -71,6 +91,7 @@ namespace TagOfChaos.Networking
             if (context.IsLocal || body.Remaining <= 0) return;
             int slot = Net.Session.ToSlot(context.From);
             if (slot <= 0) return;
+            if (!VoiceAudience.CanHear(slot, Net.Session.LocalSlot())) return; // Request1202 #6: 받는 쪽도 한 번 더 거른다
             int length = Mathf.Min(body.Remaining, incoming.Length);
             for (int i = 0; i < length; i++) incoming[i] = body.ReadByte(); // 받을 때마다 새 배열을 만들지 않는다
             if (SteamUser.DecompressVoice(incoming, (uint)length, decoded, (uint)decoded.Length, out uint bytes, sampleRate) != EVoiceResult.k_EVoiceResultOK) return;

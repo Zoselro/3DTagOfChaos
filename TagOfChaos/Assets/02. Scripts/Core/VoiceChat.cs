@@ -9,6 +9,7 @@ using TagOfChaos.Networking;
 // 보내기: 누르면서 말하기(키 = KeyBindings.PushToTalk) / 항상 말하기(VoiceChatSettings). 녹음기(VoiceRecorderPanel)가 녹음하는 동안은
 // 마이크를 놓고 보내지 않으며, 들어오는 음성도 끈다(같은 마이크를 두 곳에서 열 수 없고, 남의 목소리가 녹음에 섞이지 않게).
 // 말하는 사람마다 소리(3D)가 생기고 매 프레임 그 사람 캐릭터 머리 위치로 옮긴다.
+// Request1202 #6: 듣는 범위는 VoiceAudience(산 사람끼리 거리 음성, 사망·탈출자끼리 2D 전체 대화, 사망·탈출자의 말은 산 사람에게 안 들림).
 public class VoiceChat : MonoBehaviour
 {
     private static VoiceChat instance;
@@ -108,15 +109,21 @@ public class VoiceChat : MonoBehaviour
     private void FollowSpeakers(bool muted)
     {
         float mouth = VoiceChatSettingsSO.Current.MouthHeight;
+        int me = Net.Session.LocalSlot();
         IReadOnlyList<VoiceSpeaker> speakers = voice.Speakers;
         for (int i = 0; i < speakers.Count; i++)
         {
             VoiceSpeaker s = speakers[i];
             if (s.Source == null) continue;
-            if (s.Source.mute != muted) s.Source.mute = muted;
+            // Request1202 #6: 들을 수 없는 사람(산 사람이 듣는 유령)의 목소리는 끈다 — Photon Voice는 받는 쪽에서만 거를 수 있다
+            bool mute = muted || (s.Slot > 0 && !VoiceAudience.CanHear(s.Slot, me));
+            if (s.Source.mute != mute) s.Source.mute = mute;
             if (s.Slot <= 0) continue;
             if (s.Source.TryGetComponent(out VoiceGain gain)) gain.Gain = VoiceChatSettingsSO.Current.RemoteGain * VoiceVolumes.Get(RoomState.PlayerOf(Net.Session.FromSlot(s.Slot)));
-            Transform body = BodyOf(s.Slot);
+            // 유령(사망·탈출)이거나 몸이 없으면 거리 없이(2D) 듣는다 — 유령끼리 전체 대화
+            Transform body = VoiceAudience.IsGhost(s.Slot) ? null : BodyOf(s.Slot);
+            float blend = body != null ? 1f : 0f;
+            if (s.Source.spatialBlend != blend) s.Source.spatialBlend = blend;
             if (body != null) s.Source.transform.position = body.position + Vector3.up * mouth;
         }
     }
