@@ -24,11 +24,11 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public static float BombCooldownFor(IEscapeStateView s) => MonsterModifiers.Cooldown(BombCooldown, s);
     public const float BombBuildingRadius = 12f;       // 폭탄이 이 거리 안 건물에 붙는다(수리 시작 때 터짐)
     public const float SearchCooldown = 3f;            // 술래 수색 폭탄(§68 GP5, §69 F6 — 예전 25초)
-    public const float SearchThrowRange = 10f;
     public const float HatRiseSeconds = HatFlight.CruiseHeight / HatFlight.RiseSpeed; // 모자: 40 m까지 떠오르는 시간(§25.3.1 R6, §69 B7 — 속도와 같은 값에서)
     private const float DecoyPlaceAttempts = 40;
     // public const float DecoyCatchSeconds = 2.63f;      // 괴물 잡는 동작(GrabKill 클립 길이) 뒤 AI를 지운다(§26 R10)
-    public const float DecoyCatchSeconds = GrabTiming.TotalSeconds;   // 괴물 잡는 동작 전체(선딜레이 + GrabKill + 후딜레이) 뒤 AI를 지운다(§26 R10, Request1202 P1 #8)
+    // CaughtAt은 선딜레이가 끝난 판정 시각에 찍히므로 그 뒤 남은 동작(GrabKill + 후딜레이)이 끝날 때 AI를 지운다(§26 R10, Request1202 P1 #8).
+    public const float DecoyCatchSeconds = GrabTiming.AfterStrikeSeconds;
     private const float MaterialCheckSeconds = 2f;      // D 안전장치 검사 간격(§26 R1)
 
     private readonly EscapeManager manager;
@@ -1187,7 +1187,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     // 처리기(EscapeOp.CageBreak, A = 함정 번호, Pos = 내려찍은 자리)가 부른다. 받으면 철창이 풀린 것과 같다(Spent — 함정 쿨타임 시작). Commit은 처리기가.
     public bool TryBreakCage(int monster, int bombId, Vector3 pos)
     {
-        if (State == null) return false;
+        if (State == null || !EscapeManager.ActionsAllowed) return false;   // 결과가 나온 뒤에는 받지 않는다(다른 요청과 같은 판 단계 검사)
         int i = State.BombIndex(bombId);
         if (i < 0) return false;
         EscapeState.Bomb bomb = State.Bombs[i];
@@ -1203,7 +1203,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return true;
     }
 
-    // 순수 판정(시험): 술래 · 봉인 아님 · 철창이 서 있음(Caged && !Spent) · 술래가 내려찍은 자리 가까이 · 그 자리가 철창 둘레에서 InteractReach 안.
+    // 순수 판정(시험): 술래 · 봉인 아님 · 철창이 서 있음(Caged && !Spent) · 요청 자리가 방장이 아는 술래 위치에서 InteractReach 안(무지개 상자와 같은 기준)
+    // · 그 자리가 철창 둘레에서 InteractReach 안.
     public static bool CageBreakAccepted(in EscapeState.Bomb bomb, bool isMonster, bool isSealed, bool monsterNear, float cageGap) =>
         isMonster && !isSealed && bomb.Caged && monsterNear && cageGap <= InteractReach;
 

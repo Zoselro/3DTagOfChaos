@@ -56,6 +56,30 @@ public class Request1202P1Tests
     }
 
     [Test]
+    public void DecoyCatchOverGumHit_SlowsOnce_GumSealKeepsItsOwnClock()
+    {
+        EscapeCatalogSO catalog = ScriptableObject.CreateInstance<EscapeCatalogSO>();
+        try
+        {
+            var authority = new EscapeAuthority(null, catalog, null);
+            authority.Adopt(new EscapeState());
+            authority.AddMonsterEffect(2, MonsterEffectKind.GumHit, 10);
+            authority.AddMonsterEffect(2, MonsterEffectKind.DecoyCatch, 11);
+            EscapeState s = authority.State;
+            Assert.AreEqual(0.5f, MonsterEffectRules.SlowFactor(s, 2, 12), "0.5 once, not 0.25");
+            Assert.IsFalse(MonsterEffectRules.ShouldRemove(s.Slows[0], 14.9), "GumHit record still there at 4.9 s");
+            Assert.AreEqual(MonsterEffectKind.GumHit, s.Slows[0].Kind);
+            Assert.IsTrue(MonsterEffectRules.IsSealed(s, 2, 14.9));
+            Assert.IsFalse(MonsterEffectRules.IsSealed(s, 2, 15.1));
+            Assert.AreEqual(0.5f, MonsterEffectRules.SlowFactor(s, 2, 15.1), "decoy catch slow runs to 16 s");
+        }
+        finally
+        {
+            Object.DestroyImmediate(catalog);
+        }
+    }
+
+    [Test]
     public void LifeOf_IsLongerOfSlowAndSeal()
     {
         Assert.AreEqual(5f, MonsterEffectRules.LifeOf(MonsterEffectKind.GumHit));
@@ -110,7 +134,7 @@ public class Request1202P1Tests
         Assert.AreEqual(0.3f + 2.63f + 0.5f, GrabTiming.TotalSeconds, 1e-4);
         Assert.AreEqual(GrabTiming.WindupSeconds, GrabTiming.StrikeAt);
         Assert.AreEqual(GrabTiming.TotalSeconds - GrabTiming.StrikeAt, GrabTiming.AfterStrikeSeconds, 1e-4);
-        Assert.AreEqual(GrabTiming.TotalSeconds, EscapeAuthority.DecoyCatchSeconds);
+        Assert.AreEqual(GrabTiming.AfterStrikeSeconds, EscapeAuthority.DecoyCatchSeconds, "AI CaughtAt is stamped at the strike");
     }
 
     // ---------------- #10 철창 부수기 ----------------
