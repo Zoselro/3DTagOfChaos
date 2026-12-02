@@ -27,13 +27,4 @@ public static class RainbowRules
     }
 
     public static bool ValidBox(IEscapeStateView s, int box) => s != null && box >= 0 && box < s.Rainbows.Count && s.Rainbows[box].Placed;
-
-    // 이 사람이 이미 헬리콥터 모자를 들고 있는지(상자마다 모자 하나 — 한 사람이 둘을 가져가지 않게).
-    public static bool HoldsHat(IEscapeStateView s, int actor, string hatId)
-    {
-        if (s == null || string.IsNullOrEmpty(hatId)) return false;
-        foreach (EscapeState.Item it in s.Items)
-            if (it.Loc == ItemLocation.Held && it.A == actor && it.Id == hatId) return true;
-        return false;
-    }
 }

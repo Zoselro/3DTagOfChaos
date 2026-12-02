@@ -14,10 +14,9 @@ public sealed class RainbowOpenHandler : EscapeRequestHandler
         int actor = request.Sender, box = request.A;
         // if (state.Rainbow != RainbowState.Closed || !Host.IsActiveEscaper(actor) || state.FlightIndex(actor) >= 0) return false;
         // return Host.IsNear(actor, authority.Manager.RainbowPosition(state.RainbowAnchor), EscapeAuthority.InteractReach) && Host.Catalog.HeliHat != null;
-        // Request1202 P2 #19: 상자 2개 — A = 칸 번호. 상자마다 모자 하나라 이미 모자를 든 사람은 다른 상자를 열지 못한다.
+        // Request1202 P2 #19: 상자 2개 — A = 칸 번호. 모자를 든 사람도 다른 상자를 열 수 있다(사용자 결정).
         if (!RainbowRules.ValidBox(state, box) || state.Rainbows[box].State != RainbowState.Closed) return false;
         if (!Host.IsActiveEscaper(actor) || state.FlightIndex(actor) >= 0 || Host.Catalog.HeliHat == null) return false;
-        if (RainbowRules.HoldsHat(state, actor, Host.Catalog.HeliHat.ItemId)) return false;
         return Host.IsNear(actor, authority.Manager.RainbowPosition(state.Rainbows[box].Anchor), EscapeAuthority.InteractReach);
     }
 

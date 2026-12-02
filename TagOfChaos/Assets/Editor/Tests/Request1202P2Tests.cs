@@ -66,7 +66,7 @@ public class Request1202P2Tests
     }
 
     [Test]
-    public void ValidBox_AndHatHolder()
+    public void ValidBox_PlacedAndInRange()
     {
         var s = new EscapeState();
         s.Rainbows[1] = new EscapeState.RainbowBox { Anchor = 2, State = RainbowState.Closed };
@@ -74,11 +74,6 @@ public class Request1202P2Tests
         Assert.IsTrue(RainbowRules.ValidBox(s, 1));
         Assert.IsFalse(RainbowRules.ValidBox(s, 2));
         Assert.IsFalse(RainbowRules.ValidBox(s, -1));
-        s.Items.Add(new EscapeState.Item { Id = "HeliHat", Loc = ItemLocation.Held, A = 4, B = 0 });
-        s.Items.Add(new EscapeState.Item { Id = "HeliHat", Loc = ItemLocation.Ground, A = 5 });
-        Assert.IsTrue(RainbowRules.HoldsHat(s, 4, "HeliHat"), "one hat per person — cannot open the other chest");
-        Assert.IsFalse(RainbowRules.HoldsHat(s, 5, "HeliHat"), "hat on the ground does not count");
-        Assert.IsFalse(RainbowRules.HoldsHat(s, 4, null));
     }
 
     [Test]
