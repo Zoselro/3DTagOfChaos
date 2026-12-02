@@ -82,7 +82,7 @@ public class Request1202Bundle2Tests
     [Test]
     public void State_v17_RoundTripsClone()
     {
-        Assert.AreEqual(17, EscapeState.FormatVersion);
+        Assert.GreaterOrEqual(EscapeState.FormatVersion, 17, "v17 added Decoy.Clone (v18 two rainbow chests)");
         var s = new EscapeState();
         s.Decoys.Add(CaughtAt(81.5, clone: true));
         s.Decoys.Add(new EscapeState.Decoy { Id = 6, Owner = 4, Pos = new Vector3(-1, 0, 3), Yaw = 10f });

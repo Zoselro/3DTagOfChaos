@@ -86,12 +86,13 @@ public class Request1029Tests
     public void Tools_RangesStunsAndHold()
     {
         EscapeCatalogSO catalog = EscapeCatalogSO.Current;
-        ItemSO hammer = catalog.Find("Hammer"), stun = catalog.Find("StunGun"), balloon = catalog.Find("WaterBalloon");
-        Assert.AreEqual(5f, hammer.Tool.Range);
-        Assert.AreEqual(3f, hammer.Tool.StunSecondsCookie, "hammer stun 3 s");
-        Assert.AreEqual(3f, hammer.Tool.StunSecondsMonster);
-        Assert.AreEqual(HoldType.TwoHanded, hammer.HoldType, "giant hammer in both hands");
-        Assert.AreEqual(3f, hammer.HeldScale, "giant while held");
+        // ItemSO hammer = catalog.Find("Hammer"), stun = catalog.Find("StunGun"), balloon = catalog.Find("WaterBalloon");
+        // Assert.AreEqual(5f, hammer.Tool.Range);
+        // Assert.AreEqual(3f, hammer.Tool.StunSecondsCookie, "hammer stun 3 s");
+        // Assert.AreEqual(3f, hammer.Tool.StunSecondsMonster);
+        // Assert.AreEqual(HoldType.TwoHanded, hammer.HoldType, "giant hammer in both hands");
+        // Assert.AreEqual(3f, hammer.HeldScale, "giant while held");
+        ItemSO stun = catalog.Find("StunGun"), balloon = catalog.Find("WaterBalloon");   // Request1202 P2 #22 망치 제거
         Assert.AreEqual(20f, stun.Tool.Range);
         Assert.AreEqual(catalog.Find("Flashbang").Tool.Range, balloon.Tool.Range, "§104 throw range = flashbang (was 10 m)");
         Assert.AreEqual(5f, balloon.Tool.StunSecondsCookie, "trapped 5 s");

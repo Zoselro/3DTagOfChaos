@@ -6,7 +6,7 @@ using System.Collections.Generic;
 // EscapeState가 구현한다 — 같은 객체를 그대로 보여 주므로 복사·할당이 없다. 직렬화 형식(FormatVersion)과 무관하다.
 public interface IEscapeStateView
 {
-    // 목록 16개
+    // 목록 17개
     IReadOnlyList<EscapeState.Item> Items { get; }
     IReadOnlyList<EscapeState.Chest> Chests { get; }
     IReadOnlyList<EscapeState.Building> Buildings { get; }
@@ -23,6 +23,7 @@ public interface IEscapeStateView
     IReadOnlyList<EscapeState.Slow> Slows { get; }
     IReadOnlyList<EscapeState.Glide> Glides { get; }
     IReadOnlyList<EscapeState.SpyGift> SpyGifts { get; }
+    IReadOnlyList<EscapeState.RainbowBox> Rainbows { get; }   // Request1202 P2 #19 무지개 상자 칸(늘 EscapeState.RainbowCount개)
 
     // 값 칸
     int Revision { get; }
@@ -32,9 +33,9 @@ public interface IEscapeStateView
     int RequiredBuildings { get; }
     int MaxRepairedCount { get; }
     double RageSince { get; }
-    int RainbowAnchor { get; }
-    RainbowState Rainbow { get; }
-    byte RainbowHits { get; }
+    // int RainbowAnchor { get; }
+    // RainbowState Rainbow { get; }
+    // byte RainbowHits { get; }
     int NextId { get; }
     int ChestResets { get; }
     bool ChestReset8Done { get; }
@@ -98,18 +99,13 @@ public sealed class EscapeStateWriter
         state.ExitsOpenedAt = at;
     }
 
-    // 무지개 상자가 그 자리에 나타난다(닫힘, 맞은 횟수 0).
-    public void PlaceRainbow(int anchor)
-    {
-        state.RainbowAnchor = anchor;
-        state.Rainbow = RainbowState.Closed;
-        state.RainbowHits = 0;
-    }
+    // 무지개 상자 box번 칸이 그 자리에 나타난다(닫힘, 맞은 횟수 0). Request1202 P2 #19: 칸이 2개라 칸 번호를 받는다.
+    public void PlaceRainbow(int box, int anchor) => state.Rainbows[box] = new EscapeState.RainbowBox { Anchor = anchor, State = RainbowState.Closed };
 
-    public void SetRainbow(RainbowState rainbow) => state.Rainbow = rainbow;
+    public void SetRainbow(int box, RainbowState rainbow) => state.Rainbows[box].State = rainbow;
 
-    // 맞은 횟수를 1 올리고 새 값을 돌려준다.
-    public byte AddRainbowHit() => ++state.RainbowHits;
+    // box번 칸의 맞은 횟수를 1 올리고 새 값을 돌려준다.
+    public byte AddRainbowHit(int box) => ++state.Rainbows[box].Hits;
 
     public void CountChestReset() => state.ChestResets++;
     public void MarkChestReset8Done() => state.ChestReset8Done = true;

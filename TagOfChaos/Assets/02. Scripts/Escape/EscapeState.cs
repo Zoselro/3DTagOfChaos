@@ -32,13 +32,15 @@ public sealed class EscapeState : IEscapeStateView
     // public const byte FormatVersion = 14;
     // public const byte FormatVersion = 15; // §110 R 아이템이 바닥·상자 위에 놓인 시각(Item.GroundAt — 1분 뒤 상자로)·W 무지개 상자 맞은 횟수(RainbowHits)
     // public const byte FormatVersion = 16; // Request1202 P1 #9·#18 술래 효과 종류(Slow.Kind — 껌 적중·껌 웅덩이·AI 잡기)
-    public const byte FormatVersion = 17; // Request1202 P1 #15 분신 AI(Decoy.Clone — 잡히면 되살아나지 않음)
+    // public const byte FormatVersion = 17; // Request1202 P1 #15 분신 AI(Decoy.Clone — 잡히면 되살아나지 않음)
+    public const byte FormatVersion = 18; // Request1202 P2 #19 무지개 상자 2개(Rainbows — 칸마다 자리·상태·맞은 횟수)
     // was 14: // §99.5 필요한 재료 수·넣은 최대 수·마지막 재료 강화 시각 // §90 상자 내용 지연(Chest.Filled)·껌 웅덩이(Puddles)·술래 순간이동(Warps)·껌 맞음(Slows)·패러글라이더(Glides)·스파이 상자 차례(SpyGifts)·상자 리셋
     public const int BuildingCount = 5;   // §99.5 맵마다 재료 건물 최대 5곳(5번째는 4명 판에서 쉰다). 실제 수 = 씬의 건물 수(EscapeManager.BuildingCount)
     public const int ExitCount = 4;
     public const float RepairSeconds = 10f;      // 재료 넣기(수리) 게이지가 다 차는 시간(§25.5 E)
     public const float RepairDecayPerSecond = 0.01f; // 멈추면 초당 1%씩 줄어든다(10초 게이지가 0이 되려면 100초 — "매우 천천히")
     public const float DismantleSeconds = 20f;   // 스파이 해체 도구(§25.3 Q8)
+    public const int RainbowCount = 2;           // Request1202 P2 #19 마녀 시간에 나타나는 무지개 상자 수(칸 번호 = 요청 A)
 
     public struct Item
     {
@@ -49,6 +51,17 @@ public sealed class EscapeState : IEscapeStateView
         public Vector3 Pos;
         public int Charges;
         public double GroundAt;   // §110 R 바닥·열린 상자 위에 놓인 시각(0 = 아님) — 1분 동안 아무도 안 주우면 상자로
+    }
+
+    // Request1202 P2 #19 무지개 상자 한 칸(§25.5 H). Anchor = 씬의 RainbowSpawn 번호(-1 = 놓지 않음 — 후보가 모자란 맵의 빈 칸).
+    public struct RainbowBox
+    {
+        public int Anchor;
+        public RainbowState State;
+        public byte Hits;   // §110 W 술래가 내려찍은 횟수(3이면 부서짐, 금은 남음)
+
+        public bool Placed => Anchor >= 0;
+        public static RainbowBox Empty => new RainbowBox { Anchor = -1 };
     }
 
     public struct Chest
@@ -221,9 +234,29 @@ public sealed class EscapeState : IEscapeStateView
     public double RageSince;         // §99.5 마지막 재료 하나 남음이 처음 된 시각(0 = 아직) — 술래 강화, 그 판 끝까지
     internal readonly List<int> Escaped = new List<int>(); // 탈출구·모자로 나간 쿠키·스파이
     internal readonly List<int> Boarded = new List<int>(); // 로켓에 탄 스파이
-    public int RainbowAnchor = -1;
-    public RainbowState Rainbow;
-    public byte RainbowHits;   // §110 W 술래가 내려찍은 횟수(3이면 부서짐, 금은 남음)
+    // public int RainbowAnchor = -1;
+    // public RainbowState Rainbow;
+    // public byte RainbowHits;   // §110 W 술래가 내려찍은 횟수(3이면 부서짐, 금은 남음)
+    internal readonly RainbowBox[] Rainbows = NewRainbows();   // Request1202 P2 #19 칸 RainbowCount개(고정 — 직렬화도 이 수)
+    // 0번 칸만 읽는 예전 이름 — EscapeAudioPresenter(ui-audio)가 Rainbows를 돌게 바뀔 때까지 남긴다. 새 코드는 Rainbows를 쓴다.
+    public int RainbowAnchor => Rainbows[0].Anchor;
+    public RainbowState Rainbow => Rainbows[0].State;
+    public byte RainbowHits => Rainbows[0].Hits;
+    private static RainbowBox[] NewRainbows()
+    {
+        var boxes = new RainbowBox[RainbowCount];
+        for (int i = 0; i < boxes.Length; i++) boxes[i] = RainbowBox.Empty;
+        return boxes;
+    }
+
+    public bool AnyRainbowPlaced
+    {
+        get
+        {
+            for (int i = 0; i < Rainbows.Length; i++) if (Rainbows[i].Placed) return true;
+            return false;
+        }
+    }
     internal readonly List<Flight> Flights = new List<Flight>();
     internal readonly List<Bomb> Bombs = new List<Bomb>();
     internal readonly List<Decoy> Decoys = new List<Decoy>();
@@ -339,9 +372,7 @@ public sealed class EscapeState : IEscapeStateView
     int IEscapeStateView.RequiredBuildings => RequiredBuildings;
     int IEscapeStateView.MaxRepairedCount => MaxRepairedCount;
     double IEscapeStateView.RageSince => RageSince;
-    int IEscapeStateView.RainbowAnchor => RainbowAnchor;
-    RainbowState IEscapeStateView.Rainbow => Rainbow;
-    byte IEscapeStateView.RainbowHits => RainbowHits;
+    IReadOnlyList<RainbowBox> IEscapeStateView.Rainbows => Rainbows;
     int IEscapeStateView.NextId => NextId;
     int IEscapeStateView.ChestResets => ChestResets;
     bool IEscapeStateView.ChestReset8Done => ChestReset8Done;
@@ -473,9 +504,8 @@ public sealed class EscapeState : IEscapeStateView
             w.Write(ExitsOpenedAt);
             WriteInts(w, Escaped);
             WriteInts(w, Boarded);
-            w.Write(RainbowAnchor);
-            w.Write((byte)Rainbow);
-            w.Write(RainbowHits);
+            w.Write((byte)Rainbows.Length);
+            foreach (RainbowBox x in Rainbows) { w.Write(x.Anchor); w.Write((byte)x.State); w.Write(x.Hits); }
             w.Write(Flights.Count);
             foreach (Flight f in Flights) { w.Write(f.Actor); w.Write(f.StartAt); }
             w.Write(Bombs.Count);
@@ -553,9 +583,12 @@ public sealed class EscapeState : IEscapeStateView
                 s.ExitsOpenedAt = r.ReadDouble();
                 ReadInts(r, s.Escaped);
                 ReadInts(r, s.Boarded);
-                s.RainbowAnchor = r.ReadInt32();
-                s.Rainbow = (RainbowState)r.ReadByte();
-                s.RainbowHits = r.ReadByte();
+                int rainbows = r.ReadByte();
+                for (int i = 0; i < rainbows; i++)
+                {
+                    var x = new RainbowBox { Anchor = r.ReadInt32(), State = (RainbowState)r.ReadByte(), Hits = r.ReadByte() };
+                    if (i < s.Rainbows.Length) s.Rainbows[i] = x;
+                }
                 int flights = r.ReadInt32();
                 for (int i = 0; i < flights; i++) s.Flights.Add(new Flight { Actor = r.ReadInt32(), StartAt = r.ReadDouble() });
                 int bombs = r.ReadInt32();

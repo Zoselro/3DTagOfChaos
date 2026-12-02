@@ -162,7 +162,7 @@ public class AgentBoundaryTests
     // 직렬화(Encode/Decode)는 EscapeState.cs만 한다. 목록은 internal이라 다른 어셈블리는 컴파일에서 막히고, 같은 어셈블리는 이 시험이 막는다.
     // 한계(3c 리뷰): 줄 단위 글자 검사라 목록을 지역 변수에 꺼내 쓰거나(var l = s.Items; l.Add) 줄을 나눠 쓰면 못 잡는다 — 리뷰가 함께 본다.
     private static readonly Regex StateListWrite = new Regex(
-        @"\.(Items|Chests|Buildings|RocketSlots|Escaped|Boarded|Flights|Bombs|Decoys|Carriages|Cannons|Warps|Puddles|Slows|Glides|SpyGifts)\s*" +
+        @"\.(Items|Chests|Buildings|RocketSlots|Escaped|Boarded|Flights|Bombs|Decoys|Carriages|Cannons|Warps|Puddles|Slows|Glides|SpyGifts|Rainbows)\s*" +
         @"(\.(Add|AddRange|Insert|InsertRange|Remove|RemoveAt|RemoveAll|RemoveRange|Clear|Sort|Reverse)\(|\[[^\]]*\]\s*(=[^=>]|\+\+|--|[-+*/|&]=))");
 
     private static readonly HashSet<string> StateWriteOwners = new HashSet<string> { "EscapeState.cs", "EscapeStateView.cs" };

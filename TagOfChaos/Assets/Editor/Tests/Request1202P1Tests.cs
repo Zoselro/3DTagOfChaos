@@ -191,7 +191,8 @@ public class Request1202P1Tests
         try
         {
             var authority = new EscapeAuthority(null, catalog, null);
-            var s = new EscapeState { RainbowAnchor = 0, Rainbow = RainbowState.Closed };
+            var s = new EscapeState();
+            s.Rainbows[0] = new EscapeState.RainbowBox { Anchor = 0, State = RainbowState.Closed };
             s.Slows.Add(new EscapeState.Slow { Actor = 2, At = TagOfChaos.Networking.Net.Clock.Time, Kind = MonsterEffectKind.GumHit });
             authority.Adopt(s);
             var handler = new RainbowHitHandler(authority, authority);

@@ -12,7 +12,8 @@ using TagOfChaos.Networking;
 public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 {
     public const int InventorySlots = 4;
-    public const float ChestShowHeight = 1.1f; // 연 상자 위로 아이템이 떠 있는 높이(§69 B2)
+    // public const float ChestShowHeight = 1.1f; // 연 상자 위로 아이템이 떠 있는 높이(§69 B2)
+    public const float ChestShowHeight = 1.1f * MaterialChest.SizeScale; // Request1202 P2 #21 상자가 커진 만큼 위로(뚜껑에 묻히지 않게)
     public const float PickUpReach = 3.5f;        // 바닥 아이템을 줍는 최대 거리(m, 요청 검증)
     public const float InteractReach = 6f;        // 상자·로켓·무지개 상자 요청 검증 거리(m, 여유 포함)
     internal const float RepairReach = 5.5f;       // 건물 수리 자리까지(건물 반 크기 7 m 안쪽)
@@ -491,19 +492,28 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         double now = Net.Clock.Time;
         bool changed = false;
 
+        bool repairOpen = BuildingRules.RepairOpen(WitchTimeline.Mode);   // Request1202 P2 #19 마녀 시간에는 하던 수리도 멈춘다(RepairStop과 같음)
         for (int b = 0; b < State.Buildings.Count; b++)
         {
             EscapeState.Building building = State.Buildings[b];
             if (building.Repairer == 0 || building.Repaired) continue;
             int actor = building.Repairer;
             bool stillThere = IsActiveEscaper(actor) && HeldMaterialFor(actor, b) >= 0;
-            if (!stillThere) { StopRepair(b, now); changed = true; continue; }
+            if (!stillThere || !repairOpen) { StopRepair(b, now); changed = true; continue; }
             if (building.ProgressAtTime(now) >= 1f) { CompleteRepair(b, now); changed = true; }
         }
 
-        if (State.RainbowAnchor < 0 && manager.RainbowAnchorCount > 0 && WitchTimerFlowing(now))
+        // if (State.RainbowAnchor < 0 && manager.RainbowAnchorCount > 0 && WitchTimerFlowing(now))
+        // {
+        //     Writer.PlaceRainbow(rng.Next(manager.RainbowAnchorCount));   // 닫힘·§110 W 새 상자는 금 없음(맞은 횟수 0)
+        //     Notice(EscapeNoticeKind.RainbowAppeared, null);
+        //     changed = true;
+        // }
+        // Request1202 P2 #19: 상자 2개를 서로 다른 후보 자리에(후보가 하나면 하나). 닫힘·금 없음. 칸이 하나라도 놓였으면 다시 놓지 않는다.
+        if (!State.AnyRainbowPlaced && manager.RainbowAnchorCount > 0 && WitchTimerFlowing(now))
         {
-            Writer.PlaceRainbow(rng.Next(manager.RainbowAnchorCount));   // 닫힘·§110 W 새 상자는 금 없음(맞은 횟수 0)
+            int[] anchors = RainbowRules.PickAnchors(manager.RainbowAnchorCount, EscapeState.RainbowCount, rng);
+            for (int box = 0; box < anchors.Length; box++) Writer.PlaceRainbow(box, anchors[box]);
             Notice(EscapeNoticeKind.RainbowAppeared, null);
             changed = true;
         }

@@ -7,7 +7,8 @@ using UnityEngine;
 public sealed class RainbowHitHandler : EscapeRequestHandler
 {
     private readonly EscapeAuthority authority;
-    private double readyAt;
+    // private double readyAt;
+    private readonly double[] readyAt = new double[EscapeState.RainbowCount];   // Request1202 P2 #19 상자마다
 
     public RainbowHitHandler(EscapeAuthority authority, IEscapeHost host) : base(host) { this.authority = authority; }
 
@@ -19,13 +20,16 @@ public sealed class RainbowHitHandler : EscapeRequestHandler
         int actor = request.Sender;
         double now = Net.Clock.Time;
         if (MonsterEffectRules.IsSealed(state, actor, now)) return false;   // Request1202 P1 #9 껌 봉인 중에는 내려찍기도 받지 않는다
-        if (!EscapeAuthority.RainbowHitAccepted(state.Rainbow, RoomState.IsMonster(actor), Host.IsNear(actor, authority.Manager.RainbowPosition(state.RainbowAnchor), EscapeAuthority.InteractReach), now, readyAt)) return false;
-        readyAt = now + EscapeAuthority.RainbowHitInterval;
-        Writer.AddRainbowHit();
-        Debug.Log($"[EscapeAuthority] Rainbow chest hit {state.RainbowHits}/{EscapeAuthority.RainbowHitsToBreak} by actor {actor}.");
-        if (state.RainbowHits >= EscapeAuthority.RainbowHitsToBreak)
+        int box = request.A;   // Request1202 P2 #19 상자 칸 번호
+        if (!RainbowRules.ValidBox(state, box)) return false;
+        EscapeState.RainbowBox target = state.Rainbows[box];
+        if (!EscapeAuthority.RainbowHitAccepted(target.State, RoomState.IsMonster(actor), Host.IsNear(actor, authority.Manager.RainbowPosition(target.Anchor), EscapeAuthority.InteractReach), now, readyAt[box])) return false;
+        readyAt[box] = now + EscapeAuthority.RainbowHitInterval;
+        byte hits = Writer.AddRainbowHit(box);
+        Debug.Log($"[EscapeAuthority] Rainbow chest {box} hit {hits}/{EscapeAuthority.RainbowHitsToBreak} by actor {actor}.");
+        if (hits >= EscapeAuthority.RainbowHitsToBreak)
         {
-            Writer.SetRainbow(RainbowState.Broken);
+            Writer.SetRainbow(box, RainbowState.Broken);
             authority.Notice(EscapeNoticeKind.RainbowBroken, null);
         }
         return true;

@@ -198,7 +198,8 @@ public class EscapeTests
     [Test]
     public void State_v6_EncodeDecode_RoundTrips()
     {
-        var s = new EscapeState { Revision = 9, RocketAnchor = 2, OpenExits = 0b0101, ExitsOpenedAt = 77.5, RainbowAnchor = 4, Rainbow = RainbowState.Opened, NextId = 31 };
+        var s = new EscapeState { Revision = 9, RocketAnchor = 2, OpenExits = 0b0101, ExitsOpenedAt = 77.5, NextId = 31 };
+        s.Rainbows[0] = new EscapeState.RainbowBox { Anchor = 4, State = RainbowState.Opened };   // Request1202 P2 #19 칸 0
         s.Items.Add(new EscapeState.Item { Id = "Gear", Loc = ItemLocation.Held, A = 2, B = 1, Pos = new Vector3(1, 2, 3), Charges = 3 });
         s.Items.Add(new EscapeState.Item { Id = "Battery", Loc = ItemLocation.Device, A = 1, Charges = 0 });
         s.Chests.Add(new EscapeState.Chest { Anchor = 7, Spy = true, Opened = true });
@@ -398,7 +399,8 @@ public class EscapeTests
         Assert.NotNull(c.DismantleTool, "dismantle");
         Assert.NotNull(c.HeliHat, "heli hat");
         Assert.NotNull(c.NoiseBomb, "noise bomb");
-        Assert.AreEqual(3, c.SpyRandomTools.Count, "stun gun, hammer, water balloon (jail balloon merged, §45.8 Q1)");
+        // Assert.AreEqual(3, c.SpyRandomTools.Count, "stun gun, hammer, water balloon (jail balloon merged, §45.8 Q1)");
+        Assert.AreEqual(2, c.SpyRandomTools.Count, "stun gun, water balloon (Request1202 P2 #22 hammer removed)");
         // Assert.AreEqual(6, c.CookieItems.Count, "skates, pumpkin, recorder + flashbang, boxing glove (§68 GP2·GP3) + cola cannon (§68.9)");
         // CollectionAssert.AreEqual(new[] { 5, 3, 5, 3, 4, 3 }, c.CookieItemWeights.ToArray());
         // Assert.AreEqual(7, c.CookieItems.Count, "skates, pumpkin, recorder, flashbang, gum grenade (§90 G6, glove retired), cola cannon, paraglider (§90 P5, Heaven Of Bakery only)");

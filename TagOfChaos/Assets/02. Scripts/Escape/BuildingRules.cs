@@ -12,4 +12,7 @@ public static class BuildingRules
     public static bool ExitsShouldOpen(IEscapeStateView s) => s != null && s.RequiredBuildings > 0 && s.RepairedCount >= s.RequiredBuildings;
     public static bool ReachedLastOne(IEscapeStateView s) => s != null && s.RequiredBuildings > 0 && s.RepairedCount >= s.RequiredBuildings - 1;
     public static bool RageActive(IEscapeStateView s) => s != null && s.RageSince > 0;
+
+    // Request1202 P2 #19 마녀 시간(타임어택)이 되면 새 수리를 받지 않고 하던 수리도 멈춘다. 이미 가동된 건물·열린 탈출구는 그대로.
+    public static bool RepairOpen(WitchMode mode) => mode != WitchMode.TimeAttack;
 }

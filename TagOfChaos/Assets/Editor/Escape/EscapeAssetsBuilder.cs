@@ -23,7 +23,7 @@ public static class EscapeAssetsBuilder
 
         // 도구(D23 — 첫 기본값, 플레이해 보고 조정)
         // §45(2026-10-29): 뿅망치 5 m, 스턴건 20 m, 물풍선 10 m·5초 갇힘
-        ToolSO hammerTool = Tool("Tool_Hammer", ToolKind.Hammer, 3, 5f, 1.2f, 3f, 3f, 3f); // 기절 3초(2026-10-29 사용자 지시)
+        // ToolSO hammerTool = Tool("Tool_Hammer", ToolKind.Hammer, 3, 5f, 1.2f, 3f, 3f, 3f); // 기절 3초(2026-10-29 사용자 지시) — Request1202 P2 #22 망치 제거
         ToolSO stunTool = Tool("Tool_StunGun", ToolKind.StunGun, 3, 20f, 0.35f, 2f, 1.5f, 3f);
         ToolSO balloonTool = Tool("Tool_WaterBalloon", ToolKind.WaterBalloon, 3, 10f, 1.5f, 5f, 5f, 3f);
 
@@ -67,9 +67,9 @@ public static class EscapeAssetsBuilder
             Mat("CandyCell_Yellow", "Candy Cell", new Color(1f, 0.9f, 0.15f)),
             Mat("CandyCell_Green", "Candy Cell", new Color(0.3f, 0.95f, 0.3f)),
         };
-        ItemSO hammer = ToolItem("Hammer", "Toy Hammer", new Color(1f, 0.4f, 0.6f), hammerTool);
-        hammer.EditorSetup("Hammer", hammer.DisplayName, new Color(1f, 0.4f, 0.6f), HoldType.TwoHanded, ItemCategory.Tool, hammerTool); // 두 손으로 드는 거대한 망치(§45.5)
-        hammer.EditorSetHeldScale(3f);
+        // ItemSO hammer = ToolItem("Hammer", "Toy Hammer", new Color(1f, 0.4f, 0.6f), hammerTool);
+        // hammer.EditorSetup("Hammer", hammer.DisplayName, new Color(1f, 0.4f, 0.6f), HoldType.TwoHanded, ItemCategory.Tool, hammerTool); // 두 손으로 드는 거대한 망치(§45.5)
+        // hammer.EditorSetHeldScale(3f);
         ItemSO stunGun = ToolItem("StunGun", "Stun Gun", new Color(0.3f, 0.7f, 1f), stunTool);
         ItemSO balloon = ToolItem("WaterBalloon", "Water Balloon", new Color(0.3f, 0.85f, 1f), balloonTool);
 
@@ -110,8 +110,10 @@ public static class EscapeAssetsBuilder
         SetBuildingMaterials(recipes, "CandyForest", cells);
 
         var catalog = LoadOrCreate<EscapeCatalogSO>(ResourcesRoot + "/EscapeCatalog.asset");
-        catalog.EditorSetup(items.ToArray(), recipes.ToArray(), hammer);
-        catalog.EditorSetupReform(repairKit, dismantle, new[] { stunGun, hammer, balloon } /* 감옥 풍선은 물풍선에 합쳤다(§45.8 Q1) */, new[] { skates, pumpkin, recorder }, new[] { 5, 3, 5 }, heliHat, noiseBomb);
+        // catalog.EditorSetup(items.ToArray(), recipes.ToArray(), hammer);
+        // catalog.EditorSetupReform(repairKit, dismantle, new[] { stunGun, hammer, balloon } /* 감옥 풍선은 물풍선에 합쳤다(§45.8 Q1) */, new[] { skates, pumpkin, recorder }, new[] { 5, 3, 5 }, heliHat, noiseBomb);
+        catalog.EditorSetup(items.ToArray(), recipes.ToArray());
+        catalog.EditorSetupReform(repairKit, dismantle, new[] { stunGun, balloon } /* Request1202 P2 #22 망치 제거 */, new[] { skates, pumpkin, recorder }, new[] { 5, 3, 5 }, heliHat, noiseBomb);
         // §68·§68.9에서 따로 더한 아이템(섬광탄·권투 글러브·콜라 대포 = 쿠키 상자, 수색 폭탄 = 술래 스킬)도 남긴다.
         // 예전에는 이 빌더를 다시 돌리면 목록에서 빠졌다(§89 HB4에서 찾음).
         // ItemSO flash = Existing("Item_Flashbang"), glove = Existing("Item_BoxingGlove"), cannon = Existing("Item_ColaCannon"), search = Existing("Item_SearchBomb");

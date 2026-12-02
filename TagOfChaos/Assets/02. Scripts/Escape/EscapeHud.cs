@@ -134,7 +134,11 @@ public class EscapeHud : MonoBehaviour
             case EscapeNoticeKind.ExitsOpened: Toast(t.exitsOpened, alert: true); break;
             case EscapeNoticeKind.MonsterRage: Toast(t.monsterRage, alert: true); break;   // §99.5 모두에게
             case EscapeNoticeKind.RainbowAppeared: Toast(t.rainbowAppeared, alert: true); break;
-            case EscapeNoticeKind.RainbowBroken: Toast(t.rainbowBroken, alert: true); break;
+            // case EscapeNoticeKind.RainbowBroken: Toast(t.rainbowBroken, alert: true); break;
+            case EscapeNoticeKind.RainbowBroken:   // Request1202 P2 #19 모두에게 글자 알림 + 경보음(사이렌 함정의 두 음 사이렌 한 바퀴, 2D)
+                Toast(t.rainbowBroken, alert: true);
+                GameAudio.Play(SoundId.SirenAlarm);
+                break;
             case EscapeNoticeKind.AllDecoysGone: instance.StartCoroutine(instance.ToastLater(t.allDecoysGone, DecoysGoneToastDelay)); break;
             case EscapeNoticeKind.MaterialRestored:
                 ItemSO restored = instance.manager.Catalog.Find(itemId);
