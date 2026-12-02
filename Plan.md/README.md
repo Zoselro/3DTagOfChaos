@@ -17,7 +17,7 @@
 | `Request1009Plan.md` §95 | 음원 110개 명세(ID·시점·길이·반복·2D/3D) + 2026-11-23 교체 기록 — 옛 `SoundReplacementList.md` | 기준 문서 |
 | `Request1009Plan.md` §97 (옛 `SfxReplacePlan.md`) | 2026-11-23 효과음 13개 교체(스턴건·던지기·물풍선·섬광탄·술래 발소리·돌진·공격) + 새 ID 6개(거대 괴물 발소리·공격 쿵, 헬리콥터 모자, 콜라·하늘 대포, 껌 수류탄) — 결정 Q1~Q5, 결과 §7 | ✅ P0~P5·P7 · P6 듣기 확인 대기 |
 | `Request1009Plan.md` §98 (옛 `FootstepPlan.md`) | 2026-11-23 발이 땅에 닿을 때마다 발소리 — 쿠키·AI 미끼·술래·거대 괴물을 `FootstepClock`(동작 진행도) 하나로. 박자 표 `FootGaits`, 측정 메뉴, `FootstepTests` | ✅ P0~P6 |
-| `research.md` | **11차(2026-11-23)** 아키텍처·코드 품질·Unity·Photon PUN2 종합 감사 — 문제 19건(High 1·Medium 9·Low 9) + Info 6, 번호 `V-xx`·`W-xx`. 9·10차 본문은 같은 파일 끝 「부록 Z」에 원문 보존(9차 번호 `N-xx`·`K-xx`) | 조사 완료 · 조치는 `Request1009Plan.md` §96 |
+| `research.md` | **13차(2026-12-02)** 구조 정리(AgentPlan 0~7) 뒤 전체 동작·Photon ↔ Steam 스위치·객체지향 4특성·하네스/에이전트 운영 — 새 발견 18건(High 0·Medium 9·Low 9, 번호 `Y-xx`)·하네스 9건(`H-xx`), 12차 `X-xx` 현황. 12차 원문은 `archive/research.12.md` | 조사 완료 · 조치는 따로 계획·승인 |
 | `Request1009Plan.md` §96 (옛 `V11FixPlan.md`) | research.md 11차 수정 계획·결과 — P0~P9: 거대 괴물 재판정(V-01)·결과 화면 복귀(V-02)·되살린 로드 동안 메시지 큐(V-05)·진단 도구 할당(V-03)·작은 정합성 4건·스폰 지점 캐시·바주카/밟기 보호(V-04)·죽은 코드·상태 크기 측정(V-07), 결정 Q1~Q5 | ✅ P0~P9·P11 (2026-11-23) · V-01·V-02·V-05·V-11 멀티 확인 대기 · V-07 줄이기·P10 구조 정리는 별도 계획 |
 | `images/` | 계획서에 쓰는 그림(`images/twisted/` — 개편 목업) | |
 
@@ -48,4 +48,4 @@
 | 탈출·게임 수정 | `EscapeVisualPlan.md`, `GameFixPlan.md`, `Request1003Plan.md`, `Request1003bPlan.md`, `Bug-fix-plan.md` |
 | 맵·씬 | `GameScenePlan.md`, `GameLobbyScene.md`, `MapReplacePlan.md`, `MapReplacePlan.v1.md`, `Cauldron.md` |
 | 캐릭터·구조 | `PlayerControllPlan.md`, `Monster-Rerig-Plan.md`, `GameManager.md`, `RoomItemPlan.md`, `architecture-review.md`, `architecture-review-plan.md` |
-| 처음 기획·옛 조사 | `UserPlan.md`(첫 요청), `Plan.md`(옛 조치 계획), `research.prev.md`(조사 4차 판), `research.2026-10-12.md`(조사 5~7차 판 — 코드 주석의 R·F 번호), `research.2026-10-23.md`(조사 8차 판 — A·U·D 번호) |
+| 처음 기획·옛 조사 | `UserPlan.md`(첫 요청), `Plan.md`(옛 조치 계획), `research.prev.md`(조사 4차 판), `research.2026-10-12.md`(조사 5~7차 판 — 코드 주석의 R·F 번호), `research.2026-10-23.md`(조사 8차 판 — A·U·D 번호), `research.12.md`(조사 12차 판 — X 번호) |
