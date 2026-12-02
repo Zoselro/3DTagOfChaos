@@ -1,38 +1,61 @@
 using System.Collections.Generic;
 
-// 캐릭터 4종 배정(Request1009Plan.md §25.5 B). 대기실에서 각자 고른 캐릭터(SkinIndex)는 겹칠 수 있으므로, 판이 시작될 때 방장이
-// 입장 순서(액터 번호)대로 고른 것을 인정하고, 고르지 않았거나 겹친 사람에게는 남은 캐릭터를 차례로 준다. 괴물은 대상이 아니다.
+// 캐릭터 배정(Request1009Plan.md §25.5 B, Request1202Plan.md #7). 대기실에서는 남이 고른 캐릭터도 고를 수 있으므로(겹침 표시만),
+// 판이 시작될 때 방장이 고른 시각(SkinPickedAt)이 빠른 사람부터(같으면 액터 번호 순) 고른 캐릭터를 인정하고, 고르지 않았거나
+// 밀린 사람에게는 남은 캐릭터 중 하나를 무작위로 준다(시드는 방장이 정한다 — 결과는 방 값이라 모두 같다). 괴물은 대상이 아니다.
 // 결과는 Room Prop CharacterAssignments([액터, 캐릭터, …])로 쓰고 모든 화면이 같은 값을 읽는다. 네트워크와 분리한 순수 계산.
 public static class CharacterAssignment
 {
     public const int Unselected = -1;
 
-    // actors: 배정할 사람(괴물 제외). preferences: 액터 → 고른 캐릭터(없으면 Unselected). count: 캐릭터 수.
-    // 캐릭터보다 사람이 많으면 남는 사람은 처음부터 다시 돌려 준다(정원 5명·캐릭터 4종이라 괴물을 빼면 생기지 않는다).
-    public static int[] Assign(IList<int> actors, IReadOnlyDictionary<int, int> preferences, int count)
+    // actors: 배정할 사람(괴물 제외). preferences: 액터 → 고른 캐릭터(없으면 Unselected). pickedAt: 액터 → 고른 시각
+    // (없으면 고르지 않은 것으로 본다). count: 캐릭터 수. seed: 남은 캐릭터를 나눌 난수 시드(같은 시드 → 같은 결과).
+    // 캐릭터보다 사람이 많으면 남는 사람은 아무 캐릭터나 무작위로 받는다(정원 5명·캐릭터 4종이라 괴물을 빼면 생기지 않는다).
+    public static int[] Assign(IList<int> actors, IReadOnlyDictionary<int, int> preferences, IReadOnlyDictionary<int, double> pickedAt, int count, int seed)
     {
         var sorted = new List<int>(actors);
         sorted.Sort();
-        var taken = new HashSet<int>();
         var result = new Dictionary<int, int>();
+        if (count <= 0) return new int[0];
+
+        var pickers = new List<int>();
         foreach (int actor in sorted)
         {
-            if (count <= 0) break;
-            if (!preferences.TryGetValue(actor, out int want) || want < 0 || want >= count || taken.Contains(want)) continue;
+            if (preferences == null || !preferences.TryGetValue(actor, out int want) || want < 0 || want >= count) continue;
+            if (pickedAt == null || !pickedAt.ContainsKey(actor)) continue;
+            pickers.Add(actor);
+        }
+        pickers.Sort((a, b) =>
+        {
+            int byTime = pickedAt[a].CompareTo(pickedAt[b]);
+            return byTime != 0 ? byTime : a.CompareTo(b);
+        });
+
+        var taken = new HashSet<int>();
+        foreach (int actor in pickers)
+        {
+            int want = preferences[actor];
+            if (taken.Contains(want)) continue;
             taken.Add(want);
             result[actor] = want;
         }
-        int next = 0;
+
+        var free = new List<int>(count);
+        for (int c = 0; c < count; c++) if (!taken.Contains(c)) free.Add(c);
+        var rng = new System.Random(seed);
         foreach (int actor in sorted)
         {
-            if (result.ContainsKey(actor) || count <= 0) continue;
-            int guard = 0;
-            while (taken.Contains(next % count) && guard++ < count) next++;
-            int pick = next % count;
-            taken.Add(pick);
-            result[actor] = pick;
-            next++;
+            if (result.ContainsKey(actor)) continue;
+            if (free.Count == 0)
+            {
+                result[actor] = rng.Next(count);
+                continue;
+            }
+            int slot = rng.Next(free.Count);
+            result[actor] = free[slot];
+            free.RemoveAt(slot);
         }
+
         var flat = new int[result.Count * 2];
         int i = 0;
         foreach (int actor in sorted)
