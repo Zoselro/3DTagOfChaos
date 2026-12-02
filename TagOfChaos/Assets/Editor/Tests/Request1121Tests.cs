@@ -113,9 +113,9 @@ public class Request1121Tests
     [Test]
     public void SkyFall_AndGlider()
     {
-        float g = SkyFallRules.UpdateGroundY(24f, 23f, -1f, false);
+        float g = SkyFallRules.UpdateGroundY(24f, 23f, -1f, false, false);
         Assert.AreEqual(23f, g);
-        g = SkyFallRules.UpdateGroundY(g, 15f, -9f, false);
+        g = SkyFallRules.UpdateGroundY(g, 15f, -9f, false, false);
         Assert.AreEqual(23f, g, "falling keeps last ground");
         Assert.IsTrue(SkyFallRules.Dies(true, g, 10f, false));
         Assert.IsFalse(SkyFallRules.Dies(true, g, 10f, true), "gliding is safe");
@@ -126,6 +126,22 @@ public class Request1121Tests
         Assert.AreEqual(new Vector2(11f, 1.6f), GliderFlight.Speeds(0f));
         Assert.AreEqual(new Vector2(14f, 3f), GliderFlight.Speeds(1f));
         Assert.AreEqual(new Vector2(7f, 1.2f), GliderFlight.Speeds(-1f));
+    }
+
+    // 1202 #3: skating down a ramp (grounded, faster than FallSpeed) keeps updating the ground height; mid-air does not.
+    [Test]
+    public void SkyFall_SkateDownRamp_GroundedUpdates()
+    {
+        float g = 30f;
+        for (float y = 29f; y >= 10f; y -= 1f)
+        {
+            g = SkyFallRules.UpdateGroundY(g, y, -5f, false, true);
+            Assert.AreEqual(y, g, "grounded on ramp updates ground height");
+            Assert.IsFalse(SkyFallRules.Dies(true, g, y, false), "skating down a ramp does not kill");
+        }
+        float air = SkyFallRules.UpdateGroundY(10f, 5f, -10f, false, false);
+        Assert.AreEqual(10f, air, "mid-air fall keeps last ground");
+        Assert.IsTrue(SkyFallRules.Dies(true, SkyFallRules.UpdateGroundY(air, -3f, -10f, false, false), -3f, false));
     }
 
     [Test]

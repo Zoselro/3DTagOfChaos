@@ -376,8 +376,9 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         bool skip = exempt || gliding || cookie.CurrentCarrierViewId >= 0 || EscapeManager.IsRidingVehicle(actor) || manager.IsNearCookieSpawn(pos)
                     || State.HasLeftMap(actor) || cookie.IsBroken;
         float last = groundY.TryGetValue(actor, out float g) ? g : pos.y;
-        float next = SkyFallRules.UpdateGroundY(last, pos.y, vy, skip);
-        if (next == pos.y && !skip && vy > -SkyFallRules.FallSpeed && OnGround(pos)) groundPos[actor] = pos;   // R2 마지막으로 디딘 자리(§104: 발밑에 땅이 있을 때만 — 가장자리에서 막 떨어지기 시작한 허공 자리를 적으면 아이템이 공중에 떴다)
+        bool grounded = !skip && OnGround(pos);
+        float next = SkyFallRules.UpdateGroundY(last, pos.y, vy, skip, grounded);
+        if (next == pos.y && grounded && vy > -SkyFallRules.FallSpeed) groundPos[actor] = pos;   // R2 마지막으로 디딘 자리(§104: 발밑에 땅이 있을 때만 — 가장자리에서 막 떨어지기 시작한 허공 자리를 적으면 아이템이 공중에 떴다)
         groundY[actor] = next;
         if (skip || fallJudged.Contains(actor)) return;
         if (!SkyFallRules.Dies(true, next, pos.y, gliding)) return;
