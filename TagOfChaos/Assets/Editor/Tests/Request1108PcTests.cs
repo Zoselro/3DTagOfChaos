@@ -35,13 +35,18 @@ public class Request1108PcTests
     }
 
     [Test]
-    public void Grab_AllowedUntilDoorClosed_ThenProtected()
+    public void Grab_ProtectedFromBoardUntilAfterArrival()
     {
         const double board = T0;
+        double arrive = board + PumpkinCarriageRules.TeleportAt;
         Assert.IsFalse(PumpkinCarriageRules.Protected(0, T0), "not boarded");
-        Assert.IsFalse(PumpkinCarriageRules.Protected(board, board + 0.5), "door still open — can be grabbed (default plan 3)");
+        Assert.IsFalse(PumpkinCarriageRules.Protected(board, board - 0.1), "before boarding");
+        Assert.IsTrue(PumpkinCarriageRules.Protected(board, board), "protected from E");
+        Assert.IsTrue(PumpkinCarriageRules.Protected(board, board + 0.1), "door still open but already protected (Request1202Plan #5)");
         Assert.IsTrue(PumpkinCarriageRules.Protected(board, board + PumpkinCarriageRules.DoorCloseEnd + 0.01));
-        Assert.IsFalse(PumpkinCarriageRules.Protected(board, board + PumpkinCarriageRules.TeleportAt + 1.0), "after arrival");
+        Assert.IsTrue(PumpkinCarriageRules.Protected(board, arrive + 0.9), "just arrived");
+        Assert.IsFalse(PumpkinCarriageRules.Protected(board, arrive + 1.1), "after arrival grace");
+        Assert.LessOrEqual(PumpkinCarriageRules.TeleportAt + PumpkinCarriageRules.ArrivalGrace, PumpkinCarriageRules.RemoveAt, "host must keep the record until protection ends");
         Assert.IsTrue(PumpkinCarriageRules.Riding(board, board + 0.1), "movement locked from E");
         Assert.IsFalse(PumpkinCarriageRules.Riding(board, board + PumpkinCarriageRules.TeleportAt), "free on arrival");
     }

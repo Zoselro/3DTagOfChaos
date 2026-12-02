@@ -70,15 +70,22 @@ public class Request1108CnTests
     }
 
     [Test]
-    public void Riding_LockedUntilLanding_ProtectedOnceHatchCloses()
+    public void Riding_LockedUntilLanding_ProtectedFromBoardUntilAfterLanding()
     {
         float f = 2f;
+        double land = T0 + ColaCannonRules.LandAt(f);
         Assert.IsTrue(ColaCannonRules.Riding(T0, f, T0 + 0.1));
         Assert.IsTrue(ColaCannonRules.Riding(T0, f, T0 + ColaCannonRules.FireAt + 1f), "in the air");
-        Assert.IsFalse(ColaCannonRules.Riding(T0, f, T0 + ColaCannonRules.LandAt(f)), "free on landing");
-        Assert.IsFalse(ColaCannonRules.Protected(T0, f, T0 + 0.5), "hatch still open — can be grabbed");
-        Assert.IsTrue(ColaCannonRules.Protected(T0, f, T0 + ColaCannonRules.HatchCloseEnd + 0.01));
+        Assert.IsFalse(ColaCannonRules.Riding(T0, f, land), "free on landing");
+        Assert.IsFalse(ColaCannonRules.Protected(0, f, T0), "not boarded");
+        Assert.IsFalse(ColaCannonRules.Protected(T0, f, T0 - 0.1), "before boarding");
+        Assert.IsTrue(ColaCannonRules.Protected(T0, f, T0), "protected from E");
+        Assert.IsTrue(ColaCannonRules.Protected(T0, f, T0 + 0.1), "hatch still open but already protected (Request1202Plan #5)");
         Assert.IsTrue(ColaCannonRules.Protected(T0, f, T0 + ColaCannonRules.FireAt + 1f), "flying");
+        Assert.IsTrue(ColaCannonRules.Protected(T0, f, land + 0.9), "just landed");
+        Assert.IsFalse(ColaCannonRules.Protected(T0, f, land + 1.1), "after landing grace");
+        Assert.LessOrEqual(ColaCannonRules.LandProtect, ColaCannonRules.LandGrace, "host must keep the record until protection ends");
+        Assert.LessOrEqual(ColaCannonRules.LandProtect, SkyCannonRules.Cooldown, "sky cannon record must outlive protection");
     }
 
     [Test]
