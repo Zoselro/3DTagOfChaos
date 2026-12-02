@@ -16,6 +16,8 @@ public static class GrabKillAuthority
     public static ISenderClock Clock = SkewCorrectedClock.Shared;
     public const int FutureSlackMs = 100;   // 받는 범위(−0.1초)와 같은 여유 — 시계 추정이 가장 빠른 전송만큼 늦게 읽혀 진짜 시각이 잘리지 않게 // §105.4 G1: 연속 잡기 간격 = 술래 화면 서버 시각 기준
     private static readonly Dictionary<int, int> catches = new Dictionary<int, int>();
+    // Request1202 P1 #8: 연속 잡기 최소 간격 = 잡기 동작 전체(GrabTiming) × 0.8 — 예전에는 방장 화면의 클립 길이 × 0.8이었다(모든 화면이 같은 상수).
+    public const float MinGrabInterval = GrabTiming.TotalSeconds * 0.8f;
     private static readonly HashSet<int> confirmedVictims = new HashSet<int>(); // 이번 씬에서 확정한 피해자 — 캐시 반영 전 이중 확정 방지(research.md V-11)
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -76,10 +78,13 @@ public static class GrabKillAuthority
         GameSettingsSO settings = GameSettings.Current;
         float reach = (trigger != null ? trigger.BodyFrontOffset : 0f) + settings.GrabReachFromFront;
 
-        verdict = NetSecurityRules.GrabPreconditions(RoomState.IsMonster(monsterActor), hunt, alive, onMap, since, monster.GrabKillDuration * 0.8f);
+        verdict = NetSecurityRules.GrabPreconditions(RoomState.IsMonster(monsterActor), hunt, alive, onMap, since, MinGrabInterval);
+        // Request1202 P1 #9: 껌에 맞아 봉인된 술래의 잡기는 거절한다(방장 상태 Slows, 공용 시계). 거절 이유 칸은 형식을 바꾸지 않으려고 WrongPhase로 보낸다.
+        bool sealedNow = MonsterEffectRules.IsSealed(EscapeSessions.Current.State, monsterActor, Net.Clock.Time);
+        verdict = SealedVerdict(verdict, sealedNow);
         string detail;
         if (verdict == NetSecurityRules.GrabVerdict.Confirmed) verdict = Judge(cookie, monster, claim, reach, settings.MaxGrabHeight, out detail);
-        else detail = $"phase {phase}, alive {alive}, onMap {onMap}, since {since:F1}s";
+        else detail = $"phase {phase}, alive {alive}, onMap {onMap}, sealed {sealedNow}, since {since:F1}s";
         if (verdict != NetSecurityRules.GrabVerdict.Confirmed && DebugJudgeSameActor)
         {
             NetSecurityRules.GrabVerdict would = Judge(cookie, monster, claim, reach, settings.MaxGrabHeight, out string judged);
@@ -106,6 +111,10 @@ public static class GrabKillAuthority
         AuthorityProps.SetPlayer(sender.ActorNumber, new NetProps { { NetKeys.CatchCount, next } });
         return true;
     }
+
+    // 공통 조건을 통과했어도 봉인 중이면 거절(Request1202 P1 #9).
+    public static NetSecurityRules.GrabVerdict SealedVerdict(NetSecurityRules.GrabVerdict preconditions, bool sealedNow) =>
+        preconditions == NetSecurityRules.GrabVerdict.Confirmed && sealedNow ? NetSecurityRules.GrabVerdict.WrongPhase : preconditions;
 
     // 위치 판정. 기록이 있으면 되돌림 판정, 없으면(입장 직후·옛 클라이언트) 방장 화면의 지금 위치 + 3 m.
     private static NetSecurityRules.GrabVerdict Judge(HideOrSeekPlayer cookie, MonsterController monster, GrabClaim claim,

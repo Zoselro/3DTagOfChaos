@@ -67,12 +67,15 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     // 이름 + normalizedTime으로 종료를 감지했는데, 같은 프레임 Update()가 곧바로 Idle/Walk로
     // 덮어써 GrabKill 트리거가 취소되고 종료 감지에 영원히 도달하지 못해 괴물이 한 판에 한 번만 처치할
     // 수 있었다(research.md §8.4). 클립 길이로 잰 타이머로 바꾸고, 재생 중에는 이동·상태 전환을 막는다.
-    private const string GrabKillClipKeyword = "GrabKill";
-    private const float FallbackGrabKillDuration = 2f;
-    private float grabKillDuration = FallbackGrabKillDuration;
-    private float grabKillRemaining;
+    // Request1202 P1 #8: 길이는 클립에서 읽지 않고 GrabTiming(선딜레이 + 클립 + 후딜레이) 상수 — 방장 간격 검사·모든 화면이 같은 값.
+    private readonly GrabActionClock grabAction = new GrabActionClock();
 
-    public bool IsGrabKilling => grabKillRemaining > 0f;
+    public bool IsGrabKilling => grabAction.IsActive;
+    public bool IsGrabWindingUp => grabAction.IsWindingUp; // 좌클릭 잡기 선딜레이(본인 화면) — 끝나는 순간 잡기를 요청한다
+
+    // Request1202 P1 #9 껌 적중 봉인: 잡기·돌진·내려찍기 입구가 묻는다(방장 상태 Slows, 공용 시계).
+    public bool IsSkillSealed => pv != null && pv.Owner != null
+        && MonsterEffectRules.IsSealed(EscapeSessions.Current.State, pv.Owner.ActorNumber, Net.Clock.Time);
     public MonsterActionGate Actions { get; } = new MonsterActionGate(); // §109 B 처형·바주카는 한 번에 하나(본인 화면)
 
     // 처형 연출(CookieLifeStatePresenter)이 쓰는 값. 진행도는 이 클라이언트 Animator 기준이라 원격 괴물에서도 그 화면의 손 움직임과 맞는다.
@@ -83,7 +86,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     public float GrabKillShrinkStart => grabKillShrinkStart;
     public float GrabKillCrumbTime => grabKillCrumbTime;
     public float GrabKillCrushNormalizedTime => grabKillCrushNormalizedTime;
-    public float GrabKillDuration => grabKillDuration;
+    public float GrabKillDuration => GrabTiming.TotalSeconds; // 잡기 동작 전체 길이(선딜레이 + 클립 + 후딜레이)
 
     // GrabKill 상태를 재생 중이면 진행도(0~1), 아니면 -1.
     public float GrabKillProgress
@@ -288,7 +291,6 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
             }
         }
 
-        grabKillDuration = FindClipLength(GrabKillClipKeyword, FallbackGrabKillDuration);
         tentacleDashAnimDuration = FindClipLength(TentacleDashClipKeyword, GameSettings.Current.TentacleDashDuration);
         cookieLayerMask = LayerMask.GetMask(CookieLayerName);
         if (cookieLayerMask == 0) Debug.LogWarning($"[MonsterController] Layer '{CookieLayerName}' not found. Tentacle dash cannot stop before cookies.");
@@ -326,11 +328,16 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
         if (IsGrabKilling)
         {
             // 처형 연출 중에는 제자리에서 GrabKill 상태를 유지한다 — 상태가 유지돼야 직렬화로 원격에도 전달된다.
+            // Request1202 P1 #8: 선딜레이(제자리 준비) → 끝나는 순간 GrabKill 클립과 잡기 요청 → 클립 뒤 후딜레이까지 묶는다.
             moveInput = Vector3.zero;
-            grabKillRemaining -= Time.deltaTime;
-            if (grabKillRemaining > 0f) return;
+            GrabActionClock.Step step = grabAction.Tick(Time.deltaTime);
+            if ((step & GrabActionClock.Step.Struck) != 0)
+            {
+                ChangeState(MonsterMoveState.GrabKill);
+                if (grabKillTrigger != null) grabKillTrigger.Strike();
+            }
+            if ((step & GrabActionClock.Step.Ended) == 0) return;
 
-            grabKillRemaining = 0f;
             if (grabKillTrigger != null) grabKillTrigger.ResetTrigger();
             Actions.Leave(MonsterActionKind.Grab, Time.time); // §109 B
             ChangeState(MonsterMoveState.Idle);
@@ -353,7 +360,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
             dashWindupRemaining -= Time.deltaTime;
             if (dashWindupRemaining > 0f && NetAuthority.Time < dashMoveStartsAt) return;
             dashWindupRemaining = 0f;
-            if (!IsStunned && tentacleDash.TryStartDash(dashWindupForward))
+            if (!IsStunned && !IsSkillSealed && tentacleDash.TryStartDash(dashWindupForward)) // Request1202 P1 #9 준비 중 봉인되면 나가지 않는다(기절과 같이 취소)
             {
                 if (passThrough != null) passThrough.Begin(rb.position, dashWindupForward, GameSettings.Current.TentacleDashDistance, bodyRadius, bodyHeight);
                 // 실제로 출발했다고 늘 알린다(§71 C1) — 다른 화면은 이것을 받은 뒤에만 길을 따라 움직인다(준비 중 기절·잡기로 취소되면 움직이지 않음).
@@ -403,7 +410,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
         // 입력 키는 좌Shift로 확정(사용자 확인, GameRule.md v3.4) — InputBindings의 TentacleDashKey에서 바꿀 수 있다.
         // 쿠키의 Shift(질주)와는 서로 다른 캐릭터 클래스에서 각자 로컬로 읽는 입력이라 충돌 없음.
         // 누르면 바로 나가지 않고 준비 자세(DashWindupSeconds) 뒤에 그때 보던 방향으로 나간다(§69 F2).
-        if (PlayerInput.TentacleDashPressed && tentacleDash.CooldownLeft <= 0f && !tentacleDash.IsDashing)
+        if (PlayerInput.TentacleDashPressed && tentacleDash.CooldownLeft <= 0f && !tentacleDash.IsDashing && !IsSkillSealed) // Request1202 P1 #9 봉인 중에는 돌진 못 함
         {
             dashWindupRemaining = DashWindupSeconds;
             dashWindupForward = viewSwitcher != null && viewSwitcher.IsFirstPerson ? viewSwitcher.YawRotation * Vector3.forward : transform.forward;
@@ -750,15 +757,29 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
         transform.position = position;
     }
 
-    // MonsterGrabKillTrigger가 근접 자동 처형 순간 호출 — 전원에게 GrabKill 애니메이션 재생.
+    // 이미 맞은 잡기(돌진 접촉·AI 잡힘 따라가기): 선딜레이 없이 바로 전원에게 GrabKill 애니메이션 재생(클립 + 후딜레이).
     public void PlayGrabKill()
     {
-        // 돌진 중이거나 돌진 마무리 동작 중에 처형이 시작되면 돌진을 끊고 GrabKill을 우선한다(§34).
+        StopDashForGrab();
+        grabAction.BeginAtStrike();
+        ChangeState(MonsterMoveState.GrabKill);
+    }
+
+    // Request1202 P1 #8 좌클릭 잡기: 선딜레이(GrabTiming.WindupSeconds) 동안 제자리에서 준비하고, 끝나는 순간 GrabKill 클립을 틀며
+    // MonsterGrabKillTrigger.Strike()가 그때 대상이 범위 안이면 잡기를 요청한다. 선딜레이 중 상태는 Idle(클립 진행도는 클립 구간 기준 그대로).
+    public void BeginGrabWindup()
+    {
+        StopDashForGrab();
+        grabAction.BeginWithWindup();
+        ChangeState(MonsterMoveState.Idle);
+    }
+
+    // 돌진 중이거나 돌진 마무리 동작 중에 처형이 시작되면 돌진을 끊고 GrabKill을 우선한다(§34).
+    private void StopDashForGrab()
+    {
         tentacleDash.Cancel();
         tentacleDashAnimRemaining = 0f;
         dashWindupRemaining = 0f;
-        grabKillRemaining = grabKillDuration;
-        ChangeState(MonsterMoveState.GrabKill);
     }
 
     // 방장이 잡기를 거절했다(§46.2 GK3, 괴물 본인만): 잡는 동작을 끊고 쿨다운을 돌려준다.
@@ -766,7 +787,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     public void CancelGrabKill(string reason = null)
     {
         if (!pv.IsMine || !IsGrabKilling) return;
-        grabKillRemaining = 0f;
+        grabAction.Stop();
         if (grabKillTrigger != null) grabKillTrigger.ResetTrigger();
         Actions.Leave(MonsterActionKind.Grab, Time.time); // §109 B 취소 — 0.3초 뒤에 다음 행동
         ChangeState(MonsterMoveState.Idle);
