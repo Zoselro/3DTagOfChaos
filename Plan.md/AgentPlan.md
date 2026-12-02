@@ -609,12 +609,12 @@ public class AgentBoundaryTests
 | 1b ✅ | 판 흐름 처리기 12개 옮김 | `escape-core` | `escape-items` | 1c와 **동시**(각자 worktree) | 끝남(2026-12-01, `967b2e27` — `Escape/Requests/Core` 12종, 해당 임시 처리기 줄·메서드 삭제) |
 | 1c ✅ | 아이템 처리기 19개 옮김(사람별 표 이동) | `escape-items` | `escape-core`, `monster`(바주카·순간이동·AI 잡기) | 1b와 동시 | 끝남(2026-12-01, `27ce8c60` — `Escape/Requests/Items` 19종, 사람별 표는 처리기 안 `IPlayerScoped`) |
 | 1 정리 ✅ | (10.2 ③) `EscapeAuthority`의 임시 처리기 등록·옮겨 간 아이템 메서드·정적 도우미·사람별 표 삭제, `NoteApprovedUse`는 `ThrowHandler`로 넘김, 지킴 시험 ③ | `escape-core` | `escape-items` | 혼자 | 끝남(2026-12-01 — `EscapeAuthority` 2198 → 1570줄, `AgentBoundaryTests`에 처리기 폴더·임시 처리기 없음 시험. `LegacyRequestHandler.cs`는 `EscapeItemHandlerTests` 참조 한 줄을 `escape-items`가 지운 뒤 삭제). Play Mode ✅(쿠키·괴물 판, 콘솔 오류 0) |
-| 2 | 도구 전략(`IToolBehavior` 15종) — `ToolUser`·`ToolHitReceiver`·`ProjectileSystem`·`ToolSO` 분기 제거 | `escape-items` | `escape-core`, `ui-audio`(소리·효과) | 3·5와 동시 가능 | `ToolKind` 분기 0곳(`ToolBehaviors` 밖) · 지킴 시험 ② · Play Mode 도구 12종 |
-| 3 | `IEscapeStateView`·`EscapeStateWriter`, 목록 `internal` | `escape-core` | `escape-items` | 2와 동시(파일 겹침 없음 — 2는 Tool 파일, 3은 State·Presenter) | 직접 쓰기 0곳 · 화면 코드는 보기만 |
-| 4 | `IEscapeSession` — 다른 영역 43개 파일 | 영역별 담당(`monster`·`player`·`map`·`ui-audio`) **한 번에 한 영역씩** 또는 각자 worktree | `escape-core` | 담당자별 동시 | `EscapeManager.Instance` 외부 사용 0곳(어댑터만) |
-| 5 | Photon 전용 어셈블리 | `net-specialist` | `ui-audio`(로비 화면) | 2·3과 동시 | 출시 정의 컴파일에 PUN 없음 · 개발 빌드 Photon 시험 그대로 |
-| 6 | 캐릭터 계약 넓히기 | `player-specialist` 뒤 `escape-items` | `monster` | 순서대로 | 다운캐스트 0곳 |
-| 7 | 다시 재기(2.1~2.3) | 메인 세션 | — | — | 3.3 기준으로 담당자 수 재판단 |
+| 2 ✅ | 도구 전략(`IToolBehavior` 15종) — `ToolUser`·`ToolHitReceiver`·`ProjectileSystem`·`ToolSO` 분기 제거 | `escape-items` | `escape-core`, `ui-audio`(소리·효과) | 3·5와 동시 가능 | `ToolKind` 분기 0곳(`ToolBehaviors` 밖) · 지킴 시험 ② · Play Mode 도구 12종 |
+| 3 ✅ | `IEscapeStateView`·`EscapeStateWriter`, 목록 `internal` | `escape-core` | `escape-items` | 2와 동시(파일 겹침 없음 — 2는 Tool 파일, 3은 State·Presenter) | 직접 쓰기 0곳 · 화면 코드는 보기만 — 끝남(3c `a745f88e`·`d4b5681d`: 목록 16개 `internal` + `InternalsVisibleTo`는 Editor·EditorTests만, `IEscapeHost.State` 삭제, 지킴 시험 `GameCode_WritesEscapeStateListsOnlyThroughWriter`) |
+| 4 ✅ | `IEscapeSession` — 다른 영역 43개 파일 | 영역별 담당(`monster`·`player`·`map`·`ui-audio`) **한 번에 한 영역씩** 또는 각자 worktree | `escape-core` | 담당자별 동시 | `EscapeManager.Instance` 외부 사용 0곳(어댑터만) — 끝남(`77e74cb6`: 15개 파일, 남은 4곳은 조립 자리·개발 도구, 지킴 시험 `OutsideEscape_UsesEscapeSessionNotManagerInstance`) |
+| 5 ✅ | Photon 전용 어셈블리 | `net-specialist` | `ui-audio`(로비 화면) | 2·3과 동시 | 출시 정의 컴파일에 PUN 없음 · 개발 빌드 Photon 시험 그대로 |
+| 6 ✅ | 캐릭터 계약 넓히기 | `player-specialist` 뒤 `escape-items` | `monster` | 순서대로 | 다운캐스트 0곳 — 끝남(`deabc54f`: `IsBroken`·`IsDodgeInvulnerable` 계약, 판정용 다운캐스트 6곳 제거. 쿠키 전용 값을 쓰는 다운캐스트 17곳은 범위 밖) |
+| 7 ✅ | 다시 재기(2.1~2.3) | 메인 세션 | — | — | 3.3 기준으로 담당자 수 재판단 — 끝남(10.7: **8명 유지**) |
 
 **네트워크 규칙 7번(늦게 들어온 사람·방장 교체)**: 1~4단계는 요청·상태·전송 형식을 바꾸지 않는다. 처리기의 사람별 표는 비우지 않으며(나간 사람·방장 교체 모두 지금과 같음, 10.1 0b 정정), 늦게 들어온 사람은 지금처럼 공유 상태 스냅숏으로 받는다. 5단계는 Photon 개발 빌드에서만 쓰는 코드라 Steam 경로에 영향이 없다.
 
@@ -724,8 +724,9 @@ public class AgentBoundaryTests
 |---|---|---|---|
 | 1 | 1 정리 리뷰 | 모자 탈출은 든 것을 이륙 자리에 떨어뜨리고(§26 A), 탈출구·로켓 탈출은 상자로 돌려보낸다(§110 R) — 의도 확인 필요. 원본과 같음 | `HatEscapeHandler`(예전 `DropAll(trusted: true)` = `DropSites.Fixed`) |
 | 2 | 1단계 Play Mode | 호박 마차 탑승 뒤 주인 화면이 목적지로 순간이동하지 않음. 방장 판정은 정상 — `PumpkinCarriageView` 범위. 시험 중 캐릭터를 transform으로 직접 옮긴 영향일 수 있어 사람이 직접 타서 확인 필요 | 1단계 Play Mode 시험(2026-12-01) |
+| 3 | 3c·4·6 Play Mode | 술래 순간이동(바닥 뚜껑 `Hatch`)에서 올라오기 시간이 지나 `WarpRelease`된 뒤 술래가 뚜껑 아래로 떨어져(y −4.7) `FallGuard`가 스폰 자리로 되돌림. 방장 판정(`MonsterWarpHandler`)·쿨타임·기록 지우기는 정상. `MonsterWarpPresenter.Rise`·뚜껑 충돌체 범위. 에디터가 뒤에 있어 프레임이 드물던 영향일 수 있어 사람이 직접 순간이동해서 확인 필요 | Play Mode(2026-12-01, CandyForest 건물 0·1) |
 
-### 10.6 진행 상황과 새 세션 이어받기(2026-12-01 기준, 브랜치 `feature/gameplay-overhaul` = PR #2)
+### 10.6 진행 상황과 새 세션 이어받기(2026-12-02 기준, 브랜치 `feature/gameplay-overhaul` = PR #2)
 
 > 새 세션은 이 절부터 읽는다. 사용량 때문에 **가벼운 방식**으로 이어 간다(`.claude/rules/03_Agents.md` "모델과 사용량 줄이기": 구현 Opus · 리뷰·검증 Sonnet, 리뷰 단계당 1명·diff만·작은 후속은 생략, Play Mode는 남은 일 끝에 한 번).
 
@@ -737,18 +738,56 @@ public class AgentBoundaryTests
 | ④ 3a 상태 보기·쓰기 창구(`IEscapeStateView`·`EscapeStateWriter`) | ✅ EditMode 891/889, 리뷰 High 0 |
 | ④ 5 Photon 전용 어셈블리(`02. Scripts/PhotonOnly/`, `TagOfChaos.Photon`) | ✅ 게임 어셈블리 Photon 참조 0. EditMode 892/890. **출시 정의(`NET_STEAM`만) 컴파일 오류 0, `TagOfChaos.Photon` 빠짐**(되돌림·git 깨끗 확인) |
 | Play Mode(2·3a·5) | ✅ 스파이 역할·시작 캐릭터·itemTest 시작 아이템, 스케이트·호박 마차·스턴건(AI 기절)·물풍선·섬광탄·껌(웅덩이)·수색 폭탄·바주카 던지기, 보기 값 일치. Console 경고 0, 오류 1건은 Unity 엔진 내부(`JobTempAlloc … leak`, 스크립트 경로 없음) |
-| 3b 판 흐름 쪽·아이템 쪽, 2·5단계 리뷰 후속, 괴물 `MonsterModifiers` 보기 인자 | ✅ 코드 커밋(`dcc2fd4e`까지 푸시) — **Unity 검증은 아직**(아래 첫 일) |
+| 3b 판 흐름 쪽·아이템 쪽, 2·5단계 리뷰 후속, 괴물 `MonsterModifiers` 보기 인자 | ✅ 코드 커밋(`dcc2fd4e`) — Unity 검증 ✅(`d4931e23`: EditMode 892/894, 새 실패 0) |
 
-**새 세션이 할 일(순서대로)**
-1. `python3 tools/mcp.py ping`(안 되면 사용자에게 새 터널 주소) → `unity-verifier`로 `dcc2fd4e` 이후 HEAD 검증(`verify.py --sync-branch feature/gameplay-overhaul --expect-sha <HEAD>`) → 새 `.meta`가 있으면 PC에서 바이트 그대로 가져와 커밋.
-2. **3c(escape-core)**: `EscapeAuthority`의 `new ItemDropper(() => State, …)`를 `Func<EscapeStateWriter>` 생성자(`() => Writer`)로, `BombCooldownFor` 인자를 `IEscapeStateView`로, `IEscapeHost.State` 제거, `EscapeState` 목록을 `internal`로 닫고 `InternalsVisibleTo`는 시험·에디터 어셈블리만(10.1 #8), `LegacyRequestHandler.cs`+`.meta` 삭제(주석 4곳 정리). 이어서 **escape-items**: `ItemDropper`의 옛 `Func<EscapeState>` 생성자 삭제(`Request101Tests` 함께), `DecoyBrain`·`DecoyPresenter`·`ProjectileSystem`·`GumTrapPresenter`·`SkillHud`·`NoiseBombPresenter`의 `EscapeState` 읽기를 보기로. → 검증 → 리뷰 1명(Sonnet, diff).
-3. **4단계 `IEscapeSession`**(10.1 #7: 탈출 모드 밖 파일만 — monster·player·map·ui-audio·net). → 검증 → 리뷰 1명.
-4. **6단계 캐릭터 계약**(player → escape-items): `IGameCharacter`에 `IsBroken`·`IsDodgeInvulnerable`, `is HideOrSeekPlayer` 다운캐스트 제거. → 검증 → 리뷰 1명.
-5. **Play Mode 한 번**(3c·4·6 전체, CandyForest 오프라인 쿠키·괴물 판 — EditorPrefs NetMode가 `steam`이면 그동안만 `photon`, 끝나면 되돌림).
-6. **7단계 다시 재기**(2.1~2.3: `tools/owners.py --report`, 결합도, 변경 기록) → 이 문서 5장·10장 갱신 → PR #2 본문 시험 표 갱신 → 사용자에게 병합 요청.
+| 3c(상태 쓰기 잠금) · 4(`IEscapeSession`) · 6(캐릭터 계약) | ✅ 2026-12-02 — 아래 표 |
+| 7 다시 재기 | ✅ 10.7 — **8명 유지** |
+
+**이번 세션(2026-12-01~02) 결과**
+| 단계 | 커밋 | 내용 | 리뷰(Sonnet 1명, diff) |
+|---|---|---|---|
+| 3c escape-core | `a745f88e` | `EscapeState` 목록 16개 `internal`(새 `02. Scripts/AssemblyInfo.cs` — `InternalsVisibleTo`는 `TagOfChaos.Editor`·`TagOfChaos.EditorTests`만), `IEscapeHost.State` 삭제(처리기는 `Host.View`), `BombCooldownFor(IEscapeStateView)`, `ItemDropper`는 `() => Writer`, `LegacyRequestHandler` 삭제, 지킴 시험 `GameCode_WritesEscapeStateListsOnlyThroughWriter` | `escape-items`: High·Medium 0, Low 3(별칭·줄바꿈 쓰기 못 잡음 → 시험 주석에 한계 기록, 흔한 이름 오탐 가능, 옛 처리기 이름 검사는 형식만) |
+| 3c escape-items | `d4b5681d` | `ItemDropper`의 옛 `Func<EscapeState>` 생성자 삭제(`Request101Tests`는 Writer를 넘김). 게임 코드의 직접 쓰기는 이미 0곳이었다 | 위와 함께 |
+| 4 | `77e74cb6` | `IEscapeSession`·`EscapeSessions`(빈 세션 Null Object)·`EscapeManagerSession`(sealed 어댑터 — `EscapeManager`에 같은 이름의 정적 창구가 있어 계약은 감싸는 객체가 구현). 탈출 모드 밖 15개 파일 전환. 남은 `EscapeManager.Instance` 4곳은 조립 자리(`HideOrSeekPlayer.AttachEscapeMode`·`RuntimeNavMeshBaker`)와 `Dev/` 2개. 지킴 시험 2개 | `escape-core`: High·Medium 0, Low 3. 정적 질의 우회 → 지킴 시험 넓힘(`b4a7880d`, 리뷰 생략(작은 후속)). **동작 변화 예외 1**: 판이 없을 때 `GameRuleController.UpdateEscape`의 NRE가 사라짐(의도한 개선) |
+| 6 | `deabc54f` | `IGameCharacter.IsBroken`·`IsDodgeInvulnerable`, `MonsterController`는 둘 다 `false`, 판정용 다운캐스트 6곳(`ToolUser` 2·`ProjectileSystem`·`KillRules`·`FallGuard` 2) 제거 | `monster`: High·Medium 0, Low 1(앞으로 `IRespawnable`이면서 `IGameCharacter`가 아닌 클래스가 생기면 `FallGuard` 부서짐 판정에서 빠짐) |
+| 후속 | `50d8f7df`·`f257c38c`·`b9d232c9` | `Request1031Tests` 소스 문자열 기대값, `OWNERS`에 `AssemblyInfo.cs`, PC가 만든 `.meta` 2개(바이트 그대로) | 리뷰 생략(작은 후속) |
+
+- **Unity 검증**: `50d8f7df` — 컴파일 ✅ · Console 오류 0·경고 0 · EditMode 897개 중 895 통과 · 새 실패 0 · 기존 실패 2(`known_failures.txt`). `b9d232c9` 받아오기·컴파일 ✅(시험 생략 — 코드 변경 없음).
+- **Play Mode(CandyForest 오프라인, Photon 방식 잠깐 — 끝나고 `steam`으로 되돌림, 씬 저장 안 함)**: 쿠키 판 — 떨어뜨리기·줍기·모두 떨어뜨리기(쓰기 창구), 호박 마차(`ToolUser.Use`), 섬광탄 던지기(`ThrowHandler`) 승인, 세션·계약 질의 값 정상. 괴물 판 — 계약(`IsBroken`·`IsDodgeInvulnerable` = false), 순간이동 승인·쿨타임 거절, 건물 옆 폭탄 놓기 승인(남은 횟수 3→2). 판이 끝나면 `EscapeSessions.Current`가 `NoEscapeSession`으로 돌아옴. Console 스크립트 오류·경고 0(엔진 내부 `JobTempAlloc` 1건만). 기존 버그 후보 1건 → 10.5 #3.
+- **검증·리뷰 담당**: Sonnet 사용량 한도로 마지막 재검증(`50d8f7df`)·Play Mode는 메인 세션이 `verify.py`·`tools/mcp.py`로 직접 했다.
+
+**다음에 할 일**
+1. 사용자: PR #2 병합(`feature/gameplay-overhaul` → `main`) — 그래야 어느 브랜치로 새 세션을 열어도 같은 담당자·규칙을 읽는다.
+2. 10.5의 기존 버그 3건 — 사람이 직접 확인한 뒤 따로 계획·승인.
+3. 리뷰 Low 정리(원하면): `AgentBoundaryTests`의 조립 자리 허용을 파일 단위 → 메서드 단위로, `EscapeSessions_WithoutMatch_IsInertNullSession`의 `Assert.Ignore` 대신 시험 전용 초기화.
 
 **알아 둘 것**
 - 작업 공간: 담당자 worktree는 **코드만 담은 가벼운 worktree**로 메인 세션이 만든다(전체 worktree는 11 GB라 디스크가 찬다): `git worktree add --no-checkout -b wt-<이름> .claude/worktrees/<이름> <커밋>` → `git -C … sparse-checkout set --no-cone '/.claude/' '/tools/' '/Plan.md/' '/Claude.md' '/.github/' '/TagOfChaos/Assets/02. Scripts/' '/TagOfChaos/Assets/Editor/' '/TagOfChaos/Packages/'` → `git -C … checkout wt-<이름>`. 담당자에게는 `isolation` 대신 그 경로만 쓰라고 지시한다.
 - 새 파일의 `.meta`는 담당자가 만들지 않고, 검증으로 PC Unity가 만든 것을 바이트 그대로 가져온다(파일 끝 줄바꿈까지 그대로 — 다르면 PC 받아오기가 멈춤).
 - 리뷰 결정 대기(사용자): `PhotonOnly/PhotonLeaveDefaults`는 값을 바꾸는 코드가 원래 없어 사실상 하는 일이 없음(남길지·지울지). 대기실 설정 창의 지역 칸이 Steam·Local에서도 보임(기존, 10.5에 추가 후보).
 - 10.5 기존 버그: 모자 탈출 떨어뜨리는 자리, 호박 마차 주인 화면 순간이동(사람이 직접 확인 필요).
+
+### 10.7 7단계 다시 재기(2026-12-02, 3.3 기준)
+
+같은 방법으로 1단계 전(`ac4eaf3b`)과 지금(`b9d232c9`)을 쟀다. 결합도는 `02. Scripts`·`Editor`의 `.cs`(시험 제외)에서 파일마다 "다른 파일에 선언된 형 이름을 쓰는 (파일, 형) 쌍"을 센다 — 2.2의 숫자와는 방법이 달라 절댓값이 아닌 전후 비교로 본다.
+
+| 담당자 | 파일(전→후) | 줄(후) | 비율(후) | 자기 참조 비율(전→후) |
+|---|---:|---:|---:|---:|
+| `map-specialist` | 97 → 97 | 21,438 | 20.8% | 46.7% → 43.9% |
+| `escape-core` | 78 → 95 | 15,144 | 14.7% | 42.5% → **51.4%** |
+| `escape-items` | 80 → 121 | 12,359 | 12.0% | 23.8% → 28.2% |
+| `ui-audio-specialist` | 88 → 88 | 11,051 | 10.7% | 52.7% → 50.6% |
+| `net-specialist` | 95 → 104 | 10,902 | 10.6% | 80.4% → 81.7% |
+| `monster-specialist` | 76 → 76 | 9,465 | 9.2% | 31.1% → 30.8% |
+| `player-specialist` | 73 → 73 | 7,298 | 7.1% | 43.9% → 42.3% |
+
+- `escape-core → escape-items` 103 → 108(남은 것은 `ItemSO`·`ToolSO`·`ToolKind` 같은 데이터 형 — 판정 코드는 0). `escape-items → escape-core` 180 → 368: 파일이 41개 늘었고, 늘어난 참조의 대부분이 **계약**(`IEscapeHost` 27·`IEscapeStateView` 30·`EscapeRequestHandler` 19·`EscapeOp` 32·`EscapeRequest` 26)이다 — 아래(아이템)가 위(판 흐름)의 추상화를 부르는 바른 방향.
+- 경계 지표: `EscapeAuthority` 2,360 → 1,587줄 · `ToolKind` 비교 약 100곳 → 22곳(전략 밖은 데이터·연출) · `EscapeState` 목록 직접 쓰기(게임 코드) 0 · 탈출 모드 밖 `EscapeManager.Instance` 36 → 4(조립 자리·개발 도구) · 판정용 `HideOrSeekPlayer` 다운캐스트 6 → 0(쿠키 전용 값 17곳은 남음) · 게임 어셈블리의 Photon 참조 0.
+- 변경 기록(1단계 뒤 C# 커밋 25개, 시험만 바꾼 8개 제외 17개): 담당자 1명 11 · 2명 4 · 4명 2. 함께 바뀐 쌍 `escape-core`+`escape-items` 4(17개 중 24%), 그다음 각 2 이하. 단 이 기간 커밋은 구조 정리라 기능 요청의 대표값은 아니다.
+
+**판단(3.3)**: **8명(B안) 유지.**
+- C1: 모두 1만 5천 줄 안팎 이하(맵 빌더 제외) — `escape-items` 12,359줄이라 C안(도구/탈것·AI 분리) 검토 조건(1만 5천 줄) 미달.
+- C2: `escape-items` 자기 참조 비율은 50% 아래지만, 다른 영역 참조가 구체 클래스가 아니라 계약으로 바뀌었다. `escape-core`는 처음으로 50%를 넘었다.
+- C3·C4: `escape-core`+`escape-items` 함께 바뀜이 절반 아래(24%). 공유 뜨거운 파일(`EscapeAuthority`)의 아이템 코드는 0.
+- 다음에 다시 잴 때: 기능 요청 커밋이 30개쯤 쌓이면 같은 스크립트(방법은 위)로 재고, `escape-items`가 1만 5천 줄을 넘으면 C안을 검토한다.
+
