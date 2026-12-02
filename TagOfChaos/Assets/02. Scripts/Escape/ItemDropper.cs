@@ -63,20 +63,21 @@ public sealed class ItemDropper : IItemDropper
 {
     public const float Spread = 0.6f;   // 여러 개를 놓을 때 자리에서 떨어진 거리(90°씩 돌려 놓는다)
 
-    private readonly System.Func<EscapeState> state;
+    private readonly System.Func<EscapeStateWriter> writer;   // read each call: the host swaps state on Initialize/Adopt
     private readonly IDropContext ctx;
     private readonly System.Func<Vector3, Vector3> safeGround;   // 술래방 안·맵 밖·닿지 않는 높이면 가까운 안전한 땅으로(EscapeManager.SafeGroundPoint)
 
-    public ItemDropper(System.Func<EscapeState> state, IDropContext context, System.Func<Vector3, Vector3> safeGround)
+    // 3단계(AgentPlan.md 4.3): 쓰기는 EscapeStateWriter로만, 읽기는 그 창구의 View로.
+    public ItemDropper(System.Func<EscapeStateWriter> writer, IDropContext context, System.Func<Vector3, Vector3> safeGround)
     {
-        this.state = state;
+        this.writer = writer;
         ctx = context;
         this.safeGround = safeGround;
     }
 
     public bool DropOne(int actor, int slot, IDropSite site)
     {
-        EscapeState s = state();
+        IEscapeStateView s = writer()?.View;
         int item = s != null ? s.HeldItemAt(actor, slot) : -1;
         if (item < 0) return false;
         PutOnGround(item, site.Resolve(ctx, actor));
@@ -85,7 +86,7 @@ public sealed class ItemDropper : IItemDropper
 
     public int DropAll(int actor, IDropSite site)
     {
-        EscapeState s = state();
+        IEscapeStateView s = writer()?.View;
         if (s == null) return 0;
         Vector3 origin = site.Resolve(ctx, actor);
         int n = 0;
@@ -99,11 +100,11 @@ public sealed class ItemDropper : IItemDropper
 
     public void PutOnGround(int item, Vector3 pos)
     {
-        EscapeState s = state();
-        EscapeState.Item it = s.Items[item];
+        EscapeStateWriter w = writer();
+        EscapeState.Item it = w.View.Items[item];
         it.Loc = ItemLocation.Ground;
         it.Pos = safeGround(pos);
-        s.Items[item] = it;
+        w.SetItem(item, it);
     }
 
     public static Vector3 SpreadPoint(Vector3 origin, int index) => origin + Quaternion.Euler(0f, index * 90f, 0f) * Vector3.forward * Spread;

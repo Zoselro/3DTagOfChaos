@@ -57,14 +57,15 @@ public class FallWarningHud : MonoBehaviour
 
     private bool HoldsGlider(HideOrSeekPlayer me)
     {
-        EscapeState s = manager.State;
+        IEscapeStateView s = manager.State;
         if (s == null || me.View == null || me.View.Owner == null) return false;
         int actor = me.View.Owner.ActorNumber;
-        foreach (EscapeState.Item it in s.Items)
+        for (int itIndex = 0; itIndex < s.Items.Count; itIndex++)
         {
+            EscapeState.Item it = s.Items[itIndex];
             if (it.Loc != ItemLocation.Held || it.A != actor) continue;
             ItemSO def = manager.Catalog.Find(it.Id);
-            if (def != null && def.IsTool && def.Tool.Kind == ToolKind.Paraglider) return true;
+            if (def != null && def.IsTool && def.Tool.Behavior.SavesFromFall) return true; // 패러글라이더
         }
         return false;
     }

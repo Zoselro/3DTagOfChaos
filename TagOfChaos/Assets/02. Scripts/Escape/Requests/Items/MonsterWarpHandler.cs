@@ -1,0 +1,30 @@
+using System.Collections.Generic;
+using UnityEngine;
+using TagOfChaos.Networking;
+
+// 술래 순간이동(EscapeOp.MonsterWarp, §90 T2). 예전 EscapeAuthority.MonsterWarp와 같다. 주인: escape-items
+// 쿨타임 표(warpReadyAt)는 이 처리기 안에 둔다.
+public sealed class MonsterWarpHandler : EscapeRequestHandler, IPlayerScoped
+{
+    private readonly Dictionary<int, float> warpReadyAt = new Dictionary<int, float>();
+
+    public MonsterWarpHandler(IEscapeHost host) : base(host) { }
+
+    public override EscapeOp Op => EscapeOp.MonsterWarp;
+
+    protected override bool Apply(in EscapeRequest request)
+    {
+        int actor = request.Sender;
+        int building = request.A;
+        IEscapeStateView state = Host.View;
+        float ready = warpReadyAt.TryGetValue(actor, out float r) ? r - EscapeAuthority.CooldownSlack : 0f;
+        if (!MonsterWarpRules.Allows(state, actor, building, RoomState.IsMonster(actor), MonsterElevator.PhaseAllows(GamePhaseState.Current), Time.time, ready)) return false;
+        warpReadyAt[actor] = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown, Host.View);   // §99.5
+        Writer.AddWarp(new EscapeState.Warp { Actor = actor, Building = (byte)building, At = Net.Clock.Time + MonsterWarpRules.Lead });
+        Debug.Log($"[EscapeAuthority] Monster {actor} warps to building {building}.");
+        return true;
+    }
+
+    public void Forget(int actor) => warpReadyAt.Remove(actor);
+    public void ForgetAll() => warpReadyAt.Clear();
+}

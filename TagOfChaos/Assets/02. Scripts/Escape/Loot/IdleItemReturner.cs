@@ -94,18 +94,20 @@ public sealed class IdleItemReturner
     }
 
     // 방장 Tick: 놓인 시각을 맞추고(처음 바닥에 놓인 순간 = 지금, 바닥을 떠나거나 닫힌 상자 위면 0), 1분 지난 것을 규칙대로. 바뀌었으면 true.
-    public bool Tick(EscapeState s, IChestRoom room, double now, List<Vector3> returnedAt = null)
+    // 쓰기는 부를 때마다 받는 창구로만 한다(AgentPlan.md 4.3) — 방장이 바뀌어(Adopt) 상태가 새로 생겨도 그 상태에 쓴다.
+    public bool Tick(EscapeStateWriter writer, IChestRoom room, double now, List<Vector3> returnedAt = null)
     {
+        IEscapeStateView s = writer.View;
         bool changed = false;
         for (int i = 0; i < s.Items.Count; i++)
         {
             EscapeState.Item it = s.Items[i];
             if (it.Loc != ItemLocation.Ground || isExempt(it.Id) || IsParked(room, it))
             {
-                if (it.GroundAt != 0) { it.GroundAt = 0; s.Items[i] = it; changed = true; }
+                if (it.GroundAt != 0) { it.GroundAt = 0; writer.SetItem(i, it); changed = true; }
                 continue;
             }
-            if (it.GroundAt <= 0) { it.GroundAt = now; s.Items[i] = it; changed = true; continue; }
+            if (it.GroundAt <= 0) { it.GroundAt = now; writer.SetItem(i, it); changed = true; continue; }
             if (!IsIdle(it, now)) continue;
             Vector3 from = it.Pos;
             if (Return(room, i, it)) { returnedAt?.Add(from); changed = true; }

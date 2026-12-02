@@ -13,16 +13,17 @@ public static class GumTrapRules
     public const int MaxPuddlesPerOwner = 4;
 
     // 술래 이동속도 배율: 최근 껌(맞음·밟음)에서 SlowSeconds 안이면 SlowFactor.
-    public static float SpeedFactor(EscapeState s, int monsterActor, double now) =>
+    public static float SpeedFactor(IEscapeStateView s, int monsterActor, double now) =>
         IsSlowed(s, monsterActor, now) ? SlowFactor : 1f;
 
-    public static bool IsSlowed(EscapeState s, int monsterActor, double now) => LatestHit(s, monsterActor) is double at && now >= at && now < at + SlowSeconds;
+    public static bool IsSlowed(IEscapeStateView s, int monsterActor, double now) => LatestHit(s, monsterActor) is double at && now >= at && now < at + SlowSeconds;
 
-    public static double? LatestHit(EscapeState s, int monsterActor)
+    public static double? LatestHit(IEscapeStateView s, int monsterActor)
     {
         if (s == null) return null;
         double best = -1;
-        foreach (EscapeState.Slow x in s.Slows) if (x.Actor == monsterActor && x.At > best) best = x.At;
+        var slows = s.Slows;
+        for (int i = 0; i < slows.Count; i++) if (slows[i].Actor == monsterActor && slows[i].At > best) best = slows[i].At;
         return best >= 0 ? best : (double?)null;
     }
 
@@ -49,7 +50,7 @@ public static class GumTrapRules
     }
 
     // 새 웅덩이를 깔기 전에 지울 웅덩이(그 주인의 밟히지 않은 웅덩이가 이미 최대 수면 가장 오래된 것), 없으면 -1.
-    public static int OldestToRemove(EscapeState s, int owner)
+    public static int OldestToRemove(IEscapeStateView s, int owner)
     {
         if (s == null) return -1;
         int count = 0, oldest = -1;

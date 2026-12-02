@@ -156,10 +156,10 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
     // 맡는다 — 예전에는 채팅이 이 값을 직접 켜 쿠키만 잠겼고, 잠긴 동안 Update가 멈춰 걷기 애니메이션이 남았다(Bug-fix-plan.md §41 ㊵).
     // 탈출·로켓 탑승한 몸은 숨겨지고 물리가 멈추므로(EscapeCharacterState) 이동도 잠근다.
     public bool IsMovementLocked => IsBroken || awaitingDeathUntil > 0f || (carryFollower != null && carryFollower.IsCarried) || (stun != null && stun.IsStunned)
-                                    || (pv != null && pv.Owner != null && EscapeManager.HasLeftMap(pv.Owner.ActorNumber))
+                                    || (pv != null && pv.Owner != null && EscapeSessions.Current.HasLeftMap(pv.Owner.ActorNumber))
                                     || IsFlying // 헬리콥터 모자 비행은 HatFlight가 움직인다(§25.5 H)
                                     || IsGliding // §90 P5 패러글라이더는 GliderFlight가 움직인다
-                                    || (pv != null && pv.Owner != null && EscapeManager.IsRidingVehicle(pv.Owner.ActorNumber)); // 호박 마차·콜라 대포에 타는 중(§68.7·§68.9)
+                                    || (pv != null && pv.Owner != null && EscapeSessions.Current.IsRidingVehicle(pv.Owner.ActorNumber)); // 호박 마차·콜라 대포에 타는 중(§68.7·§68.9)
     private StunReceiver stun; // 도구에 맞아 기절(EscapePlan.md §1.8)
     private readonly IMotionOverride flightMotion = new FlightIdleOverride(); // §109 H1
     private PlayerActionPose actionPose;
@@ -174,7 +174,7 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
     public NetEntity View => pv;
     // 괴물에게 붙잡혀 부서지는 중인 쿠키도 부서지는 순간까지 관전 대상으로 남긴다 — 파괴 판정은 잡힌 즉시 기록되지만 관전자도
     // 잡힌 본인처럼 분쇄 연출을 끝까지 보게 한다(Bug-fix-plan.md §38).
-    public bool IsSpectatable => pv != null && pv.Owner != null && !EscapeManager.HasLeftMap(pv.Owner.ActorNumber) // 탈것에 탔거나 탈출한 쿠키는 숨겨진다
+    public bool IsSpectatable => pv != null && pv.Owner != null && !EscapeSessions.Current.HasLeftMap(pv.Owner.ActorNumber) // 탈것에 탔거나 탈출한 쿠키는 숨겨진다
         && (!RoomState.IsBroken(pv.Owner) || (lifePresenter != null && lifePresenter.IsBeingGrabKilled));
     public bool CanInteract => !IsMovementLocked; // 파괴·들림 중에는 상호작용 불가(채팅 중에는 InteractPressed가 억제된다)
     public float CameraTargetHeight => Camera_Ctrl.CookieTargetHeight;
@@ -185,7 +185,7 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
     // 조작된 클라이언트는 잡혀도 죽지 않을 수 있었다.
     // 파괴는 맵에서만 의미가 있다 — 대기실로 돌아온 직후에는 이전 판 HitCount가 방장의 초기화(RoundStateResetter)가 도착할 때까지
     // 잠깐 남아 있어, 대기실 쿠키가 잠기고 관전으로 넘어가던 문제(2026-10-12 멀티 시험)를 막는다.
-    public bool IsBroken => EscapeManager.IsActive && pv != null && pv.Owner != null && RoomState.IsBroken(pv.Owner);
+    public bool IsBroken => EscapeSessions.Current.IsActive && pv != null && pv.Owner != null && RoomState.IsBroken(pv.Owner);
 
     // 본인: 붙잡혀 처형 연출을 시작했지만 방장의 확정(HitCount)을 기다리는 중 — 이 시각까지 확정이 없으면(방장이 거절) 풀린다.
     private const float GrabKillConfirmTimeout = 4f;
@@ -222,7 +222,7 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
         float distance = carrierView != null ? Vector3.Distance(carrierView.transform.position, transform.position) : float.MaxValue;
         float range = grabController != null ? grabController.GrabRange : 1.5f;
         if (!NetSecurityRules.CanAcceptCarry(IsBroken || awaitingDeathUntil > 0f, carryFollower.IsCarried, IsCarryingSomeone, senderOwnsCarrier, distance, range)
-            || EscapeManager.HasLeftMap(pv.Owner.ActorNumber))
+            || EscapeSessions.Current.HasLeftMap(pv.Owner.ActorNumber))
         {
             if (carrierView != null && info.Sender != null) NetRpc.ToPlayer(info.Sender, carrierView.ViewID, OpOnGrabRejected, pv.ViewID); // §115 S4a
             return;
@@ -717,7 +717,7 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
     private StaminaModel stamina;
     private bool runningNow;
     // 대기실(GameLobbyScene 등 탈출 모드가 아닌 씬)에서는 무한 — 스태미나를 쓰지 않는다(2026-10-31 사용자 요청).
-    public StaminaModel Stamina => EscapeManager.IsActive ? stamina : null;
+    public StaminaModel Stamina => EscapeSessions.Current.IsActive ? stamina : null;
 
     private bool TickStamina(bool wantsRun, bool moving)
     {

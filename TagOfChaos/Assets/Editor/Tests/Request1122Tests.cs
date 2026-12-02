@@ -261,7 +261,10 @@ public class Request1122Tests
     [Test]
     public void ImpactFx_ReplacesTheOldHitSpheres()
     {
-        string hit = System.IO.File.ReadAllText("Assets/02. Scripts/Escape/ToolHitReceiver.cs");
+        // string hit = System.IO.File.ReadAllText("Assets/02. Scripts/Escape/ToolHitReceiver.cs");
+        // AgentPlan.md 4.2: hit effects moved from ToolHitReceiver.Apply into the per-tool behaviors (Escape/Tools/).
+        string hit = System.IO.File.ReadAllText("Assets/02. Scripts/Escape/ToolHitReceiver.cs")
+                     + string.Concat(System.IO.Directory.GetFiles("Assets/02. Scripts/Escape/Tools", "*.cs").Select(f => System.IO.File.ReadAllText(f)));
         Assert.IsFalse(hit.Split('\n').Any(l => l.Contains("ToolFx.Play") && !l.TrimStart().StartsWith("//")), "stun gun and hammer leave no hit effect");
         Assert.IsTrue(hit.Contains("ImpactFx.BalloonPop("));
         string gum = System.IO.File.ReadAllText("Assets/02. Scripts/Escape/GumTrapPresenter.cs");

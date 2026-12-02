@@ -229,7 +229,7 @@ public class CookieLifeStatePresenter : NetBehaviour /* §115 S7: 예전 MonoBeh
     // 본인 쿠키가 방장 확정으로 부서졌으면 관전으로 넘어간다(같은 이유로 여러 번 불러도 SpectatorController가 한 번만 처리).
     private void EnterSpectatorIfConfirmed()
     {
-        if (!EscapeManager.IsActive) return; // 대기실: 이전 판 HitCount가 초기화 전에 잠깐 남아 있어도 관전으로 넘어가지 않는다
+        if (!EscapeSessions.Current.IsActive) return; // 대기실: 이전 판 HitCount가 초기화 전에 잠깐 남아 있어도 관전으로 넘어가지 않는다
         if (pv == null || !pv.IsMine || pv.Owner == null || !RoomState.IsBroken(pv.Owner)) return;
         if (TryGetComponent(out SpectatorController spectator)) spectator.EnterSpectatorMode(SpectatorKind.Broken);
     }
@@ -280,7 +280,7 @@ public class CookieLifeStatePresenter : NetBehaviour /* §115 S7: 예전 MonoBeh
         if (IsBeingGrabKilled) return; // 붙잡힘 동안에는 부서지는 순간(FinishGrabKill)까지 숨기기를 미룬다
         if (fallBreaking) return;      // §91 낙하: 땅(또는 허공 끝)에 닿는 순간(FallBreak)까지 몸을 보이며 떨어진다
         // 대기실에서는 늘 살아 있는 모습 — 이전 판 HitCount가 방장의 초기화 전에 잠깐 남아 있다(2026-10-12 멀티 시험).
-        LifeState desired = EscapeManager.IsActive && RoomState.IsBroken(pv.Owner) ? LifeState.Broken : LifeState.Alive;
+        LifeState desired = EscapeSessions.Current.IsActive && RoomState.IsBroken(pv.Owner) ? LifeState.Broken : LifeState.Alive;
         bool fallStarting = desired == LifeState.Broken && reason == "callback" && DiedFromFall() && !visualsHidden && appliedState != LifeState.Broken;
         // §104 떨어져 부서짐: 확정은 떨어지는 도중에 온다 — 여기서 관전으로 바꾸면 카메라가 그 자리에 멈춰 몸이 화면 밖으로 떨어진다(사용자 보고).
         // 관전 전환은 땅(또는 허공 끝)에 닿아 부서진 뒤 FallBreak 끝에서 한다.

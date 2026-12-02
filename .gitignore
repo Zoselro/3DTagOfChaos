@@ -107,3 +107,6 @@ InitTestScene*.unity*
 
 # Python bytecode from tools/*.py
 __pycache__/
+
+# Agent worktrees (temporary workspaces for parallel owners)
+.claude/worktrees/

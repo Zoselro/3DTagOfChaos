@@ -62,14 +62,17 @@ public static class EscapeRules
 
     // 그 재료 건물(site)에 함정을 놓을 수 있는지: 이번 판에 쓰는 건물이고, 재료가 꽂혀 있지 않고, 그 건물에 놓인 함정(철창 포함)이 없다.
     // 스파이가 재료를 빼면(ItemIndex = -1) 다시 놓을 수 있다.
-    public static BombPlace CanPlaceBomb(EscapeState s, int site)
+    public static BombPlace CanPlaceBomb(IEscapeStateView s, int site)
     {
         if (s == null || site < 0 || site >= s.Buildings.Count) return BombPlace.NoBuilding;
         EscapeState.Building b = s.Buildings[site];
         if (!b.Active) return BombPlace.InactiveBuilding;
         if (b.ItemIndex >= 0 || b.Repaired) return BombPlace.MaterialInstalled;
-        foreach (EscapeState.Bomb other in s.Bombs)
+        for (int i = 0; i < s.Bombs.Count; i++)
+        {
+            EscapeState.Bomb other = s.Bombs[i];
             if (!other.Spent && other.Site == site) return BombPlace.AlreadyThere;
+        }
         return BombPlace.Ok;
     }
 

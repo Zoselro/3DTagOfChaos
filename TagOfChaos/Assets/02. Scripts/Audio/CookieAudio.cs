@@ -65,7 +65,7 @@ public class CookieAudio : MonoBehaviour
         {
             var owner = cookie.View != null ? cookie.View.Owner : null;
             if (owner == null) return true;
-            return !EscapeManager.HasLeftMap(owner.ActorNumber) && !RoomState.IsBroken(owner);
+            return !EscapeSessions.Current.HasLeftMap(owner.ActorNumber) && !RoomState.IsBroken(owner);
         }
     }
 

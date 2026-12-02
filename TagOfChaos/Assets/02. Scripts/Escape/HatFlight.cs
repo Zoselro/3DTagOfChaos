@@ -42,7 +42,7 @@ public class HatFlight : MonoBehaviour
 
     private void Update()
     {
-        EscapeState s = manager != null ? manager.State : null;
+        IEscapeStateView s = manager != null ? manager.State : null;
         int f = s != null ? s.FlightIndex(Actor) : -1;
         bool nowFlying = f >= 0;
         if (nowFlying != flying)

@@ -298,7 +298,7 @@ public class Request1031Tests
         Assert.IsFalse(EscapeManager.IsActive, "edit mode / lobby has no active escape manager");
         string root = Path.Combine(Application.dataPath, "02. Scripts");
         string player = File.ReadAllText(Path.Combine(root, "Unit/HideOrSeekPlayer.cs"));
-        StringAssert.Contains("Stamina => EscapeManager.IsActive ? stamina : null", player);
+        StringAssert.Contains("Stamina => EscapeSessions.Current.IsActive ? stamina : null", player);
         string lobby = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes/GameLobbyScene.unity"));
         string guid = UnityEditor.AssetDatabase.AssetPathToGUID("Assets/02. Scripts/Escape/EscapeManager.cs");
         Assert.IsFalse(lobby.Contains(guid), "GameLobbyScene must not contain an EscapeManager");

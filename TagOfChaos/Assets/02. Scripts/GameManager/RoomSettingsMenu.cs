@@ -39,7 +39,7 @@ public class RoomSettingsMenu : MonoBehaviour
         // 지금 방의 값으로 채운다
         if (playersField != null) playersField.SubmitText(Net.Lobby.RoomMaxPlayers.ToString());
         if (spyCountField != null) spyCountField.SubmitText(RoomState.SpyCount().ToString());
-        if (regionField != null) regionField.SetCode(PhotonRegions.Current ?? PhotonRegions.Saved);
+        if (regionField != null) regionField.SetCode(RegionCodes.Current ?? RegionCodes.Saved);
     }
 
     public void Close()

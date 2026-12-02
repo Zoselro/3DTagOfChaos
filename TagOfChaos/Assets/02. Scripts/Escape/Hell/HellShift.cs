@@ -19,7 +19,7 @@ public static class HellShift
     }
 
     // 지금 목표(가장 큰 원천의 정도와 그 원천의 전환 빠르기)
-    public static HellTarget Evaluate(EscapeState s)
+    public static HellTarget Evaluate(IEscapeStateView s)
     {
         if (s == null) return new HellTarget(0f, CookieBuildingTrigger.StepSeconds);
         HellTarget best = Triggers[0].Evaluate(s);
@@ -31,7 +31,7 @@ public static class HellShift
         return best;
     }
 
-    public static float Level(EscapeState s) => Evaluate(s).Level;
+    public static float Level(IEscapeStateView s) => Evaluate(s).Level;
 }
 
 // 지옥 목표: 정도(0~1)와 0 → 1을 가는 데 걸리는 시간(전환 빠르기).
@@ -45,14 +45,14 @@ public readonly struct HellTarget
 // 지옥 정도를 정하는 원천(추상화). 새 원천이 생겨도 HellShift.Evaluate는 고치지 않는다.
 public interface IHellTrigger
 {
-    HellTarget Evaluate(EscapeState s);
+    HellTarget Evaluate(IEscapeStateView s);
 }
 
 // 쿠키가 건물에 넣은 재료(예전 규칙, §99.18 한 단계 12초).
 public sealed class CookieBuildingTrigger : IHellTrigger
 {
     public const float StepSeconds = 12f;
-    public HellTarget Evaluate(EscapeState s) =>
+    public HellTarget Evaluate(IEscapeStateView s) =>
         new HellTarget(HellShift.Level(s.MaxRepairedCount, s.RequiredBuildings), StepSeconds * Mathf.Max(1, s.RequiredBuildings - 1));
 }
 
@@ -60,7 +60,7 @@ public sealed class CookieBuildingTrigger : IHellTrigger
 public sealed class RocketCompleteTrigger : IHellTrigger
 {
     public const float RushSeconds = 4f;
-    public HellTarget Evaluate(EscapeState s) => new HellTarget(s.RocketComplete ? 1f : 0f, RushSeconds);
+    public HellTarget Evaluate(IEscapeStateView s) => new HellTarget(s.RocketComplete ? 1f : 0f, RushSeconds);
 }
 
 // 지옥 색(상수). 화면을 보며 정한 값.

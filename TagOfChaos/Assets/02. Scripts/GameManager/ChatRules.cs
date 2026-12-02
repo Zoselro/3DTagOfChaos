@@ -6,9 +6,9 @@ public static class ChatRules
 {
     public static bool IsVisible(bool roundActive, bool senderOut, bool viewerOut) => !roundActive || !senderOut || viewerOut;
 
-    public static bool RoundActive => EscapeManager.IsActive && GamePhaseState.Current != GamePhase.Result;
+    public static bool RoundActive => EscapeSessions.Current.IsActive && GamePhaseState.Current != GamePhase.Result;
 
     // 탈출(탈출구·모자·로켓)했거나 부서진 사람.
     public static bool IsOut(NetPlayer player) =>
-        player != null && (EscapeManager.HasLeftMap(player.ActorNumber) || RoomState.IsBroken(player));
+        player != null && (EscapeSessions.Current.HasLeftMap(player.ActorNumber) || RoomState.IsBroken(player));
 }

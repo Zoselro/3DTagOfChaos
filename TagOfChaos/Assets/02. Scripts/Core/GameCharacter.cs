@@ -30,6 +30,10 @@ public interface IGameCharacter : ICameraFollowTarget
 
     // 지금 상호작용 키로 사물(IInteractable)을 쓸 수 있는지(예: 파괴·들림·채팅 중인 쿠키, 처형 중인 괴물은 false).
     bool CanInteract { get; }
+
+    // 6단계(AgentPlan.md 4.6): 판정 코드가 쿠키 구체 클래스로 내려가지 않게 계약에 올린다. 괴물은 둘 다 false.
+    bool IsBroken { get; }              // 파괴된 쿠키(탈출 모드)
+    bool IsDodgeInvulnerable { get; }   // 구르기 무적(§69 C3)
 }
 
 // 현재 씬에 활성화된 캐릭터 목록. 캐릭터가 OnEnable/OnDisable에서 스스로 등록·해제한다 —

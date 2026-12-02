@@ -130,6 +130,8 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     public CharacterRole Role => CharacterRole.Monster;
     public NetEntity View => pv;
     public bool IsSpectatable => true;
+    public bool IsBroken => false;              // IGameCharacter(6단계): 괴물은 부서지지 않는다
+    public bool IsDodgeInvulnerable => false;   // IGameCharacter(6단계): 괴물은 구르기 무적이 없다
     public bool CanInteract => !IsGrabKilling && !IsTentacleDashing && !IsStunned && !IsSlamming; // 처형·돌진 연출·기절·내려찍기 중에는 상호작용 불가
 
     // ---------------- §110 W 내려찍기(무지개 상자) ----------------
@@ -223,7 +225,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
         stun = gameObject.AddComponent<StunReceiver>();
         stun.Init(5.2f);
         gameObject.AddComponent<MonsterAudio>().Init(this); // 괴물 소리(SoundPlan.md S4)
-        if (EscapeManager.IsActive) gameObject.AddComponent<MonsterEscapeState>().Init(this);
+        if (EscapeSessions.Current.IsActive) gameObject.AddComponent<MonsterEscapeState>().Init(this);
         gameObject.AddComponent<BazookaSkill>().Init(this);   // §90 B3 바주카포(탈출 모드 사냥 시간에만 쓴다)
         if (!pv.IsMine) return;
 

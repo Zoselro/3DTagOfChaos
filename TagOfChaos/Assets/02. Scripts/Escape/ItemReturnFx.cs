@@ -16,7 +16,7 @@ public sealed class ItemReturnFx
 
     private static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
 
-    public void Observe(EscapeState s)
+    public void Observe(IEscapeStateView s)
     {
         if (s == null) return;
         if (primed)

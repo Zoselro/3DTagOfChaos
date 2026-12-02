@@ -129,11 +129,12 @@ public class SpectatorController : MonoBehaviour
     // 스파이 로켓이 날아오르는 동안(약 7초)은 관전 중인 모두가 로켓을 본다(§26 H15). 그 밖에는 null.
     private static Transform VehicleFocus()
     {
-        EscapeManager manager = EscapeManager.Instance;
-        if (manager == null || manager.State == null) return null;
-        if (manager.Rocket != null && RoomState.TryGetDouble(NetKeys.SpyEscapedAt, out double launchedAt)
+        IEscapeSession escape = EscapeSessions.Current;
+        if (escape.State == null) return null;
+        Transform rocket = escape.RocketTransform;
+        if (rocket != null && RoomState.TryGetDouble(NetKeys.SpyEscapedAt, out double launchedAt)
             && Net.Clock.Time < launchedAt + EscapeManager.RocketLaunchShowSeconds + 1f)
-            return manager.Rocket.transform;
+            return rocket;
         return null;
     }
 

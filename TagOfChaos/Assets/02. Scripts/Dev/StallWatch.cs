@@ -1,8 +1,8 @@
 using TagOfChaos.Networking;
 using System.Text;
 using System.Threading;
-using ExitGames.Client.Photon;
-using Photon.Pun;
+// using ExitGames.Client.Photon; // AgentPlan.md 4.5: 받은 이벤트는 Photon 전용 어셈블리가 CountEvent로 알려 준다
+// using Photon.Pun;
 using UnityEngine;
 using UnityEngine.LowLevel;
 
@@ -84,19 +84,21 @@ public static class StallWatch
             root.subSystemList[i] = stage;
         }
         PlayerLoop.SetPlayerLoop(root);
-        PhotonNetwork.NetworkingClient.EventReceived += OnEvent;
+        // PhotonNetwork.NetworkingClient.EventReceived += OnEvent; — AgentPlan.md 4.5: TagOfChaos.Photon이 CountEvent를 부른다
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, m) => lastScene = s.name;
         stopping = false;
         lastScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-        Application.quitting += () => { stopping = true; watcher = null; PhotonNetwork.NetworkingClient.EventReceived -= OnEvent; }; // 에디터 Play 끝
+        Application.quitting += () => { stopping = true; watcher = null; }; // 에디터 Play 끝
         watcher = new Thread(Watch) { IsBackground = true, Name = nameof(StallWatch) };
         watcher.Start();
     }
 
-    private static void OnEvent(EventData e)
+    // private static void OnEvent(EventData e)
+    // 받은 네트워크 이벤트 하나(코드). 전송 구현이 부른다(지금은 Photon 전용 어셈블리).
+    public static void CountEvent(byte code)
     {
-        Interlocked.Increment(ref eventCounts[e.Code]);
-        lastEventCode = e.Code;
+        Interlocked.Increment(ref eventCounts[code]);
+        lastEventCode = code;
     }
 
     private static void Watch()
@@ -114,7 +116,7 @@ public static class StallWatch
             {
                 if (reported)
                     Debug.LogWarning($"[Stall] main thread resumed after {since.Elapsed.TotalSeconds:F1}s (scene {lastScene}); " +
-                                     $"Photon events during the stall: {Diff(atStart)}; marks passed: {MarksSince(stallStart)}");
+                                     $"network events during the stall: {Diff(atStart)}; marks passed: {MarksSince(stallStart)}");
                 seen = now;
                 since.Restart();
                 reported = false;
@@ -125,7 +127,7 @@ public static class StallWatch
             stallStart = clock.Elapsed.TotalSeconds - since.Elapsed.TotalSeconds;
             for (int i = 0; i < 256; i++) atStart[i] = Volatile.Read(ref eventCounts[i]);
             Debug.LogWarning($"[Stall] main thread has not moved for {since.Elapsed.TotalSeconds:F1}s — stuck in {phase} (scene {lastScene}, " +
-                             $"last mark {LastMark()}, last Photon event {lastEventCode}, message queue {(!Net.Scenes.MessagesPaused ? "on" : "off")})");
+                             $"last mark {LastMark()}, last network event {lastEventCode}, message queue {(!Net.Scenes.MessagesPaused ? "on" : "off")})");
         }
     }
 

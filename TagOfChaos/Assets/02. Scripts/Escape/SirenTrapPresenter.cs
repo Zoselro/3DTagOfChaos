@@ -38,7 +38,7 @@ public class SirenTrapPresenter : MonoBehaviour
 
     private void Sync()
     {
-        EscapeState s = manager.State;
+        IEscapeStateView s = manager.State;
         stale.Clear();
         foreach (var kv in cages)
         {
@@ -53,8 +53,9 @@ public class SirenTrapPresenter : MonoBehaviour
             beacons.Remove(id);
         }
         if (s == null) return;
-        foreach (EscapeState.Bomb b in s.Bombs)
+        for (int bIndex = 0; bIndex < s.Bombs.Count; bIndex++)
         {
+            EscapeState.Bomb b = s.Bombs[bIndex];
             if (!b.Caged || cages.ContainsKey(b.Id)) continue;
             if (!SirenCage.Ring(manager.BuildingTransform(b.Building), out Vector3 c, out float r)) continue;
             cages[b.Id] = BuildCage(c, r);
@@ -65,7 +66,7 @@ public class SirenTrapPresenter : MonoBehaviour
 
     private void Update()
     {
-        EscapeState s = manager != null ? manager.State : null;
+        IEscapeStateView s = manager != null ? manager.State : null;
         bool trapped = false;
         int trapId = -1, mash = 0;
         if (s != null && cages.Count > 0)
@@ -73,13 +74,14 @@ public class SirenTrapPresenter : MonoBehaviour
             if (Time.time >= nextSiren)
             {
                 nextSiren = Time.time + SirenInterval;
-                foreach (EscapeState.Bomb b in s.Bombs)
-                    if (b.Caged) GameAudio.PlayAt(SoundId.SirenAlarm, manager.BuildingRepairPoint(b.Building)); // 두 음 사이렌(한 바퀴 1.4 s)
+                for (int bIndex = 0; bIndex < s.Bombs.Count; bIndex++)
+                    if (s.Bombs[bIndex].Caged) GameAudio.PlayAt(SoundId.SirenAlarm, manager.BuildingRepairPoint(s.Bombs[bIndex].Building)); // 두 음 사이렌(한 바퀴 1.4 s)
             }
             IGameCharacter me = LocalCookie();
             if (me != null)
-                foreach (EscapeState.Bomb b in s.Bombs)
+                for (int bIndex = 0; bIndex < s.Bombs.Count; bIndex++)
                 {
+                    EscapeState.Bomb b = s.Bombs[bIndex];
                     if (!b.Caged || !SirenCage.Ring(manager.BuildingTransform(b.Building), out Vector3 c, out float r)) continue;
                     if (!SirenCage.Inside(me.gameObject.transform.position, c, r)) continue;
                     trapped = true; trapId = b.Id; mash = b.Mash;

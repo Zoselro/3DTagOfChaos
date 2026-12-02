@@ -23,11 +23,15 @@ public static class MonsterWarpRules
 
     // Request1127 14부 C1: 이 술래가 지금 순간이동 중인가(신청 시각부터 다 나올 때까지 + 여유) — 순간이동 기록 도구가 정상 이동으로 본다
     public const double WarpProbeSlack = 1.0;
-    public static bool Warping(EscapeState s, int actor, double now)
+    public static bool Warping(IEscapeStateView s, int actor, double now)
     {
         if (s == null) return false;
-        foreach (EscapeState.Warp w in s.Warps)
+        var warps = s.Warps;
+        for (int i = 0; i < warps.Count; i++)
+        {
+            EscapeState.Warp w = warps[i];
             if (w.Actor == actor && now >= w.At - WarpProbeSlack && now <= System.Math.Max(DoneAt(w), RiseEndAt(w)) + WarpProbeSlack) return true;
+        }
         return false;
     }
 
@@ -72,11 +76,11 @@ public static class MonsterWarpRules
     }
 
     // 고를 수 있는 건물: 이번 판 활성(수리 끝난 것 포함).
-    public static bool CanPick(EscapeState s, int building) =>
+    public static bool CanPick(IEscapeStateView s, int building) =>
         s != null && building >= 0 && building < s.Buildings.Count && s.Buildings[building].Active;
 
     // 방장 검사(순수): 술래·사냥 시간·쿨타임·진행 중 아님·고를 수 있는 건물.
-    public static bool Allows(EscapeState s, int actor, int building, bool isMonster, bool phaseOk, float now, float readyAt)
+    public static bool Allows(IEscapeStateView s, int actor, int building, bool isMonster, bool phaseOk, float now, float readyAt)
     {
         if (!isMonster || !phaseOk || !CanPick(s, building)) return false;
         if (now < readyAt) return false;

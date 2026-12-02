@@ -20,7 +20,8 @@ Usage:
   python3 tools/verify.py --sync-branch <branch> --expect-sha <PR sha>  # update the PC project first
 
 PC sync (--sync-branch): the PC project is fast-forwarded to origin/<branch> only when it is
-already on <branch> and has no uncommitted changes to tracked files. It never switches branch,
+already on <branch> and has no uncommitted changes to tracked files. Untracked PC files that the
+pull would add are removed first only when byte-identical (e.g. Unity-generated .meta files). It never switches branch,
 stashes, resets or forces. Otherwise the tests still run and the report marks them reference-only.
 
 Exit code: 0 = verified, 1 = compile errors or new test failures,
@@ -29,6 +30,7 @@ Exit code: 0 = verified, 1 = compile errors or new test failures,
 """
 
 import argparse
+import http.client
 import importlib.util
 import json
 import os
@@ -110,6 +112,11 @@ class Unity:
                 raise
             except urllib.error.URLError as e:
                 raise Unreachable(f"cannot reach {self.url}: {e.reason}")
+            except (ConnectionError, TimeoutError, http.client.HTTPException) as e:
+                # The tunnel drops long-lived connections now and then (e.g. during a long test poll) — retry.
+                last = {"error": f"{type(e).__name__}: {e}"}
+                time.sleep(min(5 + attempt * 2, 20))
+                continue
             except mcp.RpcError as e:
                 raise Unreachable(f"MCP error from {tool}: {e}")
             payload = parse_payload(result)
@@ -173,6 +180,22 @@ if (branch != target) return result + "\nskip=other-branch";
 if (dirty.Length > 0) return result + "\nskip=uncommitted-changes\ndirty=" + dirty.Replace("\n", " ; ");
 string fetch = git("fetch origin " + target);
 if (fetch.StartsWith("!ERR")) return result + "\nskip=fetch-failed\nerror=" + fetch;
+// Files the pull adds may already sit untracked on the PC (e.g. .meta files Unity generated before they
+// were committed). Remove such a file only when it is byte-identical to the incoming one; otherwise stop.
+string added = git("diff --name-only --diff-filter=A HEAD FETCH_HEAD");
+if (added.StartsWith("!ERR")) return result + "\nskip=fetch-failed\nerror=" + added;
+var identical = new System.Collections.Generic.List<string>();
+foreach (string rel in added.Split('\n')) {
+    string f = rel.Trim();
+    if (f.Length == 0) continue;
+    string full = System.IO.Path.Combine(root, f);
+    if (!System.IO.File.Exists(full)) continue;
+    string mine = git("hash-object -- \"" + f + "\"");
+    string theirs = git("rev-parse \"FETCH_HEAD:" + f + "\"");
+    if (mine.StartsWith("!ERR") || mine != theirs) return result + "\nskip=untracked-differs\nerror=" + f;
+    identical.Add(full);
+}
+foreach (string full in identical) System.IO.File.Delete(full);
 string merge = git("merge --ff-only FETCH_HEAD");
 if (merge.StartsWith("!ERR")) return result + "\nskip=not-fast-forward\nerror=" + merge;
 return result + "\nafter=" + git("rev-parse HEAD") + "\npulled=yes";
@@ -182,6 +205,7 @@ SKIP_KO = {
     "uncommitted-changes": "PC에 저장(커밋) 안 한 변경이 있음",
     "fetch-failed": "PC에서 GitHub fetch 실패",
     "not-fast-forward": "빨리 감기로 받을 수 없음(PC에만 있는 커밋)",
+    "untracked-differs": "받을 파일과 내용이 다른 git 밖 파일이 PC에 있음",
 }
 
 
@@ -216,12 +240,15 @@ def step_sync(unity, branch, expect_sha, log):
             "pulled": info.get("pulled") == "yes", "skip": skip, "note": note, "matches": matches}
 
 
-def step_compile(unity, log):
+def step_compile(unity, log, pulled=False):
     unity.wait_idle(log, "compile")
     # Old entries (earlier runs, play sessions) would count as errors; Unity keeps compile errors after a clear.
     unity.call("read_console", {"action": "clear"})
-    log("compile: refresh_unity (scripts, compile request)")
-    r = unity.call("refresh_unity", {"mode": "if_dirty", "scope": "scripts", "compile": "request", "wait_for_ready": True})
+    # After a pull the PC has new files and folders: a scripts-only refresh imports them late, and the
+    # compile then misses new types (CS0246). Force a full refresh in that case.
+    mode, scope = ("force", "all") if pulled else ("if_dirty", "scripts")
+    log(f"compile: refresh_unity ({scope}, {mode}, compile request)")
+    r = unity.call("refresh_unity", {"mode": mode, "scope": scope, "compile": "request", "wait_for_ready": True})
     if not r.get("success"):
         # Not a compile error — the request itself was refused (e.g. tests running). Keep the raw answer.
         raise Unreachable("refresh_unity refused: " + json.dumps(r, ensure_ascii=False)[:300])
@@ -234,6 +261,7 @@ def step_console(unity, log):
     log("console: read_console (errors, warnings)")
     counts = {}
     samples = []
+    compile_lines = []
     for kind in ("error", "warning"):
         r = unity.call("read_console", {"action": "get", "types": [kind], "count": "200", "format": "json"})
         entries = []
@@ -243,8 +271,11 @@ def step_console(unity, log):
                 entries.append(text)
         counts[kind] = len(entries)
         if kind == "error":
+            compile_lines = [t for t in entries if re.search(r"error CS\d{4}", t)]
+        if kind == "error":
             samples += [t.splitlines()[0][:200] for t in entries[:5] if t]
-    return {"errors": counts.get("error", 0), "warnings": counts.get("warning", 0), "samples": samples}
+    return {"errors": counts.get("error", 0), "warnings": counts.get("warning", 0), "samples": samples,
+            "compile_errors": sum(1 for s in compile_lines if s)}
 
 
 def test_filter(names):
@@ -391,8 +422,10 @@ def main():
             sync_r = step_sync(unity, args.sync_branch, args.expect_sha, log)
             log(f"sync: {sync_r['note'] or 'ok'} (head {sync_r['head'][:8]})")
         if not args.skip_compile:
-            compile_r = step_compile(unity, log)
+            compile_r = step_compile(unity, log, pulled=bool(sync_r and sync_r["pulled"]))
         console_r = step_console(unity, log)
+        if compile_r is not None and console_r["compile_errors"]:
+            compile_r = {"ok": False, "note": f"컴파일 오류 {console_r['compile_errors']}개 (Console)"}
         if not args.skip_tests:
             tests_r = step_tests(unity, log, names)
             groups = classify(tests_r["failures"], known)

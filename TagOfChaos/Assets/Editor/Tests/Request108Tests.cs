@@ -121,8 +121,10 @@ public class Request108Tests
         clock.Record(1, 1000);
         Assert.IsFalse(CooldownRules.TooSoon(clock.SecondsSinceLast(1, 11050), cooldown, slack), "thrower's own stamps: 10.05 s → allowed");
         Assert.IsTrue(CooldownRules.TooSoon(clock.SecondsSinceLast(1, 6000), cooldown, slack), "really 5 s later → still Cooldown");
-        string auth = File.ReadAllText(Path.Combine(Application.dataPath, "02. Scripts/Escape/EscapeAuthority.cs"));
-        StringAssert.Contains("if (ThrowTooSoon(bazooka ? bazookaInterval : searchInterval, readyMap, r, cooldown)) return RejectThrow(r, ThrowReject.Cooldown);", auth);
-        StringAssert.Contains("if (r.Stamp != 0) usedClock.Record(r.Sender, ThrowStamp(r));", auth);
+        // AgentPlan.md 10.2 ③: 던지기 판정은 EscapeAuthority에서 던지기 처리기(ThrowHandler)로 옮겨 갔다.
+        string thrower = File.ReadAllText(Path.Combine(Application.dataPath, "02. Scripts/Escape/Requests/Items/ThrowHandler.cs"));
+        StringAssert.Contains("if (ItemRequestRules.ThrowTooSoon(bazooka ? bazookaInterval : searchInterval, readyMap, request, cooldown)) return RejectThrow(request, ThrowReject.Cooldown);", thrower);
+        StringAssert.Contains("if (request.Stamp != 0) (bazooka ? bazookaInterval : searchInterval).Record(actor, ItemRequestRules.ThrowStamp(request));", thrower);
+        StringAssert.Contains("Host.RecordToolThrow(request);", thrower);
     }
 }

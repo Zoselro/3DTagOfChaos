@@ -9,7 +9,7 @@ public static class BuildingRules
     public static int Required(int cookies, int buildings) => Mathf.Clamp(cookies + 1, 1, Mathf.Max(1, buildings));
     public static int ActiveCount(int required, int buildings) => Mathf.Clamp(required + 1, 1, Mathf.Max(1, buildings));
 
-    public static bool ExitsShouldOpen(EscapeState s) => s != null && s.RequiredBuildings > 0 && s.RepairedCount >= s.RequiredBuildings;
-    public static bool ReachedLastOne(EscapeState s) => s != null && s.RequiredBuildings > 0 && s.RepairedCount >= s.RequiredBuildings - 1;
-    public static bool RageActive(EscapeState s) => s != null && s.RageSince > 0;
+    public static bool ExitsShouldOpen(IEscapeStateView s) => s != null && s.RequiredBuildings > 0 && s.RepairedCount >= s.RequiredBuildings;
+    public static bool ReachedLastOne(IEscapeStateView s) => s != null && s.RequiredBuildings > 0 && s.RepairedCount >= s.RequiredBuildings - 1;
+    public static bool RageActive(IEscapeStateView s) => s != null && s.RageSince > 0;
 }

@@ -107,7 +107,7 @@ public class EscapeHud : MonoBehaviour
         for (int i = pendingStolen.Count - 1; i >= 0; i--)
         {
             StolenNotice n = pendingStolen[i];
-            EscapeState state = manager.State;
+            IEscapeStateView state = manager.State;
             StolenNotice.Decision d = n.Decide(Net.Clock.Time, state != null && n.ItemIndex >= 0 && n.ItemIndex < state.Items.Count ? state.Items[n.ItemIndex].Loc : ItemLocation.Held);
             if (d == StolenNotice.Decision.Wait) continue;
             pendingStolen.RemoveAt(i);
@@ -327,10 +327,10 @@ public class EscapeHud : MonoBehaviour
     // §110 S 스파이도 물건 그림·이름은 안다(어느 건물에 필요한지만 모름 — SpyKnowledge). 예전: 스파이 화면 재료는 "?"·회색 칸.
     private bool IsUnknownToLocal(ItemSO item) => !SpyKnowledge.KnowsItem(item);
 
-    private static bool RocketAccepts(EscapeState s, string itemId)
+    private static bool RocketAccepts(IEscapeStateView s, string itemId)
     {
         if (s == null) return false;
-        foreach (EscapeState.Slot slot in s.RocketSlots) if (slot.Allows(itemId)) return true;
+        for (int i = 0; i < s.RocketSlots.Count; i++) if (s.RocketSlots[i].Allows(itemId)) return true;   // 인덱스로 돈다(IReadOnlyList foreach는 열거자 할당)
         return false;
     }
 

@@ -1,0 +1,24 @@
+{
+    "name": "TagOfChaos.Photon",
+    "rootNamespace": "",
+    "references": [
+        "TagOfChaos.Scripts",
+        "TagOfChaos.Net",
+        "PhotonUnityNetworking",
+        "PhotonRealtime",
+        "PhotonVoice",
+        "PhotonVoice.API",
+        "PhotonVoice.PUN"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "NET_PHOTON"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

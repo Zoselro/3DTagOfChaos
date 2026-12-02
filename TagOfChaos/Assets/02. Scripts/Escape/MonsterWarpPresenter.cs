@@ -93,7 +93,7 @@ public class MonsterWarpPresenter : MonoBehaviour
     // 지도에 그릴 값만 모아 뷰에 넘긴다(뷰는 EscapeState를 모른다).
     private void RefreshMap(MonsterController me)
     {
-        EscapeState s = manager.State;
+        IEscapeStateView s = manager.State;
         if (view == null || s == null) return;
         buildingInfos.Clear();
         for (int i = 0; i < EscapeState.BuildingCount; i++)
@@ -112,13 +112,14 @@ public class MonsterWarpPresenter : MonoBehaviour
 
     private void UpdateWarps()
     {
-        EscapeState s = manager != null ? manager.State : null;
+        IEscapeStateView s = manager != null ? manager.State : null;
         double now = Net.Clock.Time;
         var keep = new HashSet<int>();
         holding.Clear();
         if (s != null)
-            foreach (EscapeState.Warp w in s.Warps)
+            for (int wIndex = 0; wIndex < s.Warps.Count; wIndex++)
             {
+                EscapeState.Warp w = s.Warps[wIndex];
                 MonsterCloset closet = MonsterCloset.For(manager.BuildingTransform(w.Building));
                 MonsterWarpRules.Phase phase = MonsterWarpRules.PhaseAt(w, now);
                 if (phase == MonsterWarpRules.Phase.Before) continue;

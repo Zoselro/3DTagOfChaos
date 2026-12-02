@@ -47,7 +47,7 @@ public class GliderFlight : MonoBehaviour
 
     private void Update()
     {
-        EscapeState s = manager != null ? manager.State : null;
+        IEscapeStateView s = manager != null ? manager.State : null;
         bool now = s != null && s.GlideIndex(Actor) >= 0;
         if (now != gliding)
         {

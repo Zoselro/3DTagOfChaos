@@ -12,9 +12,10 @@ using TagOfChaos.Networking;
 // 개편(Request1009Plan.md §25): 사분면 건물 4곳 + 동서남북 탈출구 4개 + 후보 자리(로켓·무지개 상자) — 테스트 맵 이름 규칙(§25.5 O)을 쓴다.
 // public class EscapeManager : MonoBehaviourPunCallbacks, IOnEventCallback
 // §115 S1: 이벤트는 IOnEventCallback 대신 NetEventListener(감싸는 층 Net)로 받는다
-public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
+public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */, IEscapeWorld
 {
     public static EscapeManager Instance { get; private set; }
+    private IEscapeSession session;
 
     [SerializeField] private Transform[] chestAnchors = new Transform[0];
     [SerializeField] private QuadrantBuilding[] buildings = new QuadrantBuilding[0];
@@ -212,6 +213,8 @@ public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
     private void Awake()
     {
         Instance = this;
+        session = new EscapeManagerSession(this);
+        EscapeSessions.Bind(session);   // 4단계(AgentPlan.md 4.4): 탈출 모드 밖은 EscapeSessions.Current로 묻는다
         chestAnchors = ChestRules.Compact(chestAnchors);   // 지워진 상자 자리(빈 칸)는 뺀다 — 모든 화면이 같은 순서로 빼므로 번호가 맞다
         catalog = EscapeCatalogSO.Current;
         string map = SceneNames.MapOf(SceneManager.GetActiveScene().name);
@@ -243,6 +246,7 @@ public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        EscapeSessions.Unbind(session);
     }
 
     private void Start()

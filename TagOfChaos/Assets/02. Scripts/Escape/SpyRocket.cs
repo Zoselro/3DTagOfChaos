@@ -86,7 +86,7 @@ public class SpyRocket : MonoBehaviour, IHoldInteractable, IInteractionLabel
     public void Refresh(EscapeManager owner)
     {
         manager = owner;
-        EscapeState s = owner.State;
+        IEscapeStateView s = owner.State;
         if (s == null) return;
         // 스파이는 자기 로켓 위치를 투시로 본다(§25.5 J). 멀리서도 로켓 모양으로 보이게 안쪽을 진하게 채운다(§42).
         if (xray == null) { xray = gameObject.AddComponent<XRayMarker>(); xray.Init(new Color(1f, 0.55f, 0.2f), RocketXRayFill); xray.HideWithin(RocketXRayHideWithin); }
@@ -198,11 +198,14 @@ public class SpyRocket : MonoBehaviour, IHoldInteractable, IInteractionLabel
     }
 
     // 이 아이템을 로켓에 넣을 수 있는지: 빈 칸에 맞는 재료이거나, 빈 칸이 남은 동안의 수리키트(§26 H4 — 50%씩 채운다).
-    public static bool RocketNeeds(EscapeState s, EscapeCatalogSO catalog, string itemId)
+    public static bool RocketNeeds(IEscapeStateView s, EscapeCatalogSO catalog, string itemId)
     {
         bool kit = catalog.RepairKit != null && itemId == catalog.RepairKit.ItemId;
-        foreach (EscapeState.Slot slot in s.RocketSlots)
+        for (int i = 0; i < s.RocketSlots.Count; i++)
+        {
+            EscapeState.Slot slot = s.RocketSlots[i];
             if (!slot.Filled && (kit || slot.Allows(itemId))) return true;
+        }
         return false;
     }
 

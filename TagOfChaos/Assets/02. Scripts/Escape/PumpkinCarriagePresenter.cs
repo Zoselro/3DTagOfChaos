@@ -28,7 +28,7 @@ public class PumpkinCarriagePresenter : MonoBehaviour
 
     private void Sync()
     {
-        EscapeState s = manager.State;
+        IEscapeStateView s = manager.State;
         stale.Clear();
         foreach (var kv in views)
             if (s == null || s.CarriageIndex(kv.Key) < 0) stale.Add(kv.Key);
@@ -38,8 +38,9 @@ public class PumpkinCarriagePresenter : MonoBehaviour
             views.Remove(id);
         }
         if (s == null || prefab == null) return;
-        foreach (EscapeState.Carriage c in s.Carriages)
+        for (int cIndex = 0; cIndex < s.Carriages.Count; cIndex++)
         {
+            EscapeState.Carriage c = s.Carriages[cIndex];
             if (views.TryGetValue(c.Id, out PumpkinCarriageView view) && view != null) { view.Apply(c); continue; }
             var go = Instantiate(prefab, c.Pos, PumpkinCarriageRules.Rotation(c.Yaw));
             go.name = "PumpkinCarriage_" + c.Id;

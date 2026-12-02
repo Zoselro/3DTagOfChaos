@@ -8,7 +8,7 @@ using TagOfChaos.Networking;
 // 날아가는 투척물 전체(Request1009Plan.md §70.3.3). 모든 화면이 같은 목록을 갖고 같은 계산(BallisticSim)으로 그린다.
 // - 던진 사람: 손을 떠나는 순간 예측 투사체를 바로 띄우고 방장에게 EscapeOp.Throw를 보낸다.
 // - 방장(NetAuthority): 검증 뒤 ProjectileSpawn을 모두에게 보내고, 스텝마다 진행하며 닿음·시한을 판정해 ToolHit(투사체 번호 포함)으로 끝낸다.
-// - 모두: ToolHit이 오면 그 자리로 옮겨 지우고 효과는 ToolHitReceiver.Apply가 그대로 처리한다.
+// - 모두: ToolHit이 오면 그 자리로 옮겨 지우고 효과는 ToolHitReceiver.Handle이 받아 도구별 동작(IToolBehavior.PlayHit)으로 처리한다.
 // 진행 중인 목록은 모든 화면이 가지므로 방장이 바뀌어도 새 방장이 이어서 판정한다.
 public class ProjectileSystem : MonoBehaviour
 {
@@ -209,20 +209,53 @@ public class ProjectileSystem : MonoBehaviour
         p.Done = true;
         p.DoneAt = Time.time;
         // int[] targets = p.Config.burstOnImpact ? DirectTarget(p, touched) : AreaTargets(p);
-        bool gum = p.Item.Tool.Kind == ToolKind.GumTrap;
-        bool rocket = p.Item.Tool.Kind == ToolKind.Bazooka;   // §90 B3
+        IToolBehavior behavior = p.Item.Tool.Behavior;
         Vector3 at = p.State.Position;
-        int[] targets = rocket ? (manager != null ? manager.BazookaExplode(p.Owner, at, touched) : new int[0])
-                      : gum ? GumTargets(p)
-                      : p.Item.Tool.Kind == ToolKind.WaterBalloon ? BalloonTargets(p, touched)   // §104 직접 맞은 사람 + 터진 자리 5 m 안 모두
-                      : p.Config.burstOnImpact ? DirectTarget(p, touched) : AreaTargets(p);
-        if (gum && manager != null) manager.GumLanded(p.Owner, at, targets);   // §90 G6 맞은 술래 느려짐 또는 웅덩이
-        if (manager != null && !rocket) manager.ApplyDecoyHits(p.Owner, p.Item.Tool, targets); // AI도 맞는다(§76 A4) — 세워 두기·도망·갇힘 기록(바주카는 BazookaExplode가 직접)
+        // 종류별 대상(바주카 폭발·껌·물풍선·그 밖 직접/둘레)과 껌 착지 처리는 도구별 JudgeLanding(Escape/Tools/)
+        int[] targets;
+        landing.Begin(this, p, touched);
+        try { targets = behavior.JudgeLanding(landing); }
+        finally { landing.End(); }   // 예외가 나도 다음 착지에 지난 투사체가 남지 않게
+        if (manager != null && !behavior.HandlesOwnDecoyHits) manager.ApplyDecoyHits(p.Owner, p.Item.Tool, targets); // AI도 맞는다(§76 A4) — 세워 두기·도망·갇힘 기록(바주카는 BazookaExplode가 직접)
         // ToolHit 형식(EscapeAuthority.ToolUse와 같음) 뒤에 투사체 번호를 덧붙인다.
         var payload = new object[] { p.Item.ItemId, p.Owner, targets, at, p.Color, NetAuthority.Time, false, p.Id };
         // PhotonNetwork.RaiseEvent(NetEventCodes.ToolHit, payload, new RaiseEventOptions { Receivers = ReceiverGroup.All }, SendOptions.SendReliable);
         NetEvents.ToAll(NetEventCodes.ToolHit, payload); // §115 S1
         Debug.Log($"[Projectile] {p.Item.ItemId} #{p.Id} by actor {p.Owner} ended at {at} after {p.State.Age:F2}s ({p.State.Bounces} bounce(s)): {targets.Length} target(s).");
+    }
+
+    // 투사체가 끝난 자리의 대상 계산 창구(IToolBehavior.JudgeLanding이 고른다). 한 개를 다시 쓰므로 할당이 없다.
+    private readonly Landing landing = new Landing();
+
+    private sealed class Landing : IProjectileLanding
+    {
+        private ProjectileSystem system;
+        private Live p;
+        private Collider touched;
+
+        public void Begin(ProjectileSystem owner, Live projectile, Collider hit)
+        {
+            system = owner;
+            p = projectile;
+            touched = hit;
+        }
+
+        public void End()
+        {
+            system = null;
+            p = null;
+            touched = null;
+        }
+
+        public int[] RocketTargets() => system.manager != null ? system.manager.BazookaExplode(p.Owner, p.State.Position, touched) : new int[0];   // §90 B3
+        public int[] GumTargets() => system.GumTargets(p);
+        public int[] BalloonTargets() => system.BalloonTargets(p, touched);   // §104 직접 맞은 사람 + 터진 자리 5 m 안 모두
+        public int[] ImpactOrAreaTargets() => p.Config.burstOnImpact ? system.DirectTarget(p, touched) : system.AreaTargets(p);
+
+        public void GumLanded(int[] targets)
+        {
+            if (system.manager != null) system.manager.GumLanded(p.Owner, p.State.Position, targets);   // §90 G6 맞은 술래 느려짐 또는 웅덩이
+        }
     }
 
     // §104 물풍선: 몸에 직접 닿은 사람(있으면) + 터진 자리 둘레 HitRadius(5 m) 안의 쿠키·AI(술래·던진 사람 제외 — 지금 규칙 그대로)
@@ -264,7 +297,7 @@ public class ProjectileSystem : MonoBehaviour
     {
         targetBuffer.Clear();
         ToolSO tool = p.Item.Tool;
-        bool search = tool.Kind == ToolKind.SearchBomb;
+        bool search = tool.Behavior.SearchesPeople; // 수색 폭탄
         foreach (IGameCharacter c in CharacterRegistry.All)
         {
             if (search ? c.Role == CharacterRole.Monster : !IsValidTarget(c, p, tool.CanHitMonster)) continue;
@@ -289,10 +322,10 @@ public class ProjectileSystem : MonoBehaviour
     {
         if (c == null || !CharacterRegistry.IsAlive(c) || c.View == null || c.View.Owner == null) return false;
         int actor = c.View.Owner.ActorNumber;
-        if (actor == p.Owner && p.Item.Tool.Kind != ToolKind.SearchBomb) return false; // 던진 사람 본인은 맞지 않는다
+        if (actor == p.Owner && !p.Item.Tool.Behavior.HitsThrower) return false; // 던진 사람 본인은 맞지 않는다
         if (!includeMonsters && c.Role == CharacterRole.Monster) return false;
         if (EscapeManager.HasLeftMap(actor) || EscapeManager.IsVehicleProtected(actor) || RoomState.IsBroken(c.View.Owner)) return false;
-        return !(c is HideOrSeekPlayer cookie && (cookie.IsBroken || cookie.IsDodgeInvulnerable)); // 구르는 중 무적(§69 C3)
+        return !(c.IsBroken || c.IsDodgeInvulnerable); // 구르는 중 무적(§69 C3)
     }
 
     // ---------------- 모습 ----------------
@@ -314,9 +347,8 @@ public class ProjectileSystem : MonoBehaviour
         {
             GameObject m = Instantiate(model != null ? model : p.Item.ModelPrefab, go.transform, false);
             m.transform.localScale *= c.modelScale;
-            if (p.Item.Tool.Kind == ToolKind.WaterBalloon && model == null) m.transform.localScale *= BalloonFlightScale;
+            p.Item.Tool.Behavior.DressFlyingModel(go.transform, m.transform, model == null, c.modelScale);   // 물풍선 크기(§92-4)·바주카 꼬리 불꽃(§90 B3)
             foreach (Collider col in m.GetComponentsInChildren<Collider>()) Destroy(col);
-            if (p.Item.Tool.Kind == ToolKind.Bazooka) BazookaFx.AttachTrail(go.transform, 1.34f * c.modelScale);   // §90 B3 꼬리 불꽃·연기
         }
         else
         {
@@ -332,7 +364,7 @@ public class ProjectileSystem : MonoBehaviour
     private static void Draw(Live p)
     {
         p.View.position = p.State.Position;
-        if (p.Item.Tool.Kind == ToolKind.Bazooka && p.State.Velocity.sqrMagnitude > 0.01f) p.View.rotation = Quaternion.LookRotation(p.State.Velocity);   // §90 B3 로켓은 나는 방향을 본다
+        if (p.Item.Tool.Behavior.FacesVelocity && p.State.Velocity.sqrMagnitude > 0.01f) p.View.rotation = Quaternion.LookRotation(p.State.Velocity);   // §90 B3 로켓은 나는 방향을 본다
         if (!p.State.Resting && p.Config.spinSpeed != 0f)
         {
             Vector3 v = p.State.Velocity;
@@ -359,9 +391,10 @@ public class ProjectileSystem : MonoBehaviour
     // 다른 사람이 던졌다: 그 사람의 던지는 동작과 소리(쓴 사람은 누를 때 이미 들었다).
     private static void PlayThrowPresentation(ItemSO item, Transform thrower, Vector3 origin)
     {
-        GameAudio.PlayAt(ToolUser.UseSound(item.Tool.Kind), origin);
+        IToolBehavior behavior = item.Tool.Behavior;
+        GameAudio.PlayAt(behavior.UseSound, origin);
         if (thrower != null && thrower.TryGetComponent(out PlayerActionPose pose)) pose.Play(PlayerActionPose.OneShot.Throw);
-        if (item.Tool.Kind == ToolKind.Bazooka && thrower != null && thrower.TryGetComponent(out BazookaSkill bz)) bz.PlayFireRemote(origin, Vector3.zero);   // §90 B3 발사 동작·포구 불꽃
+        behavior.PlayRemoteThrow(thrower, origin);   // §90 B3 바주카 발사 동작·포구 불꽃
     }
 
     // 시험용: 지금 날고 있는 투사체(번호, 위치).
