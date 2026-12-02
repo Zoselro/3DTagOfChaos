@@ -137,12 +137,35 @@ public class Request1202Bundle2ItemTests
     [Test]
     public void Cannon_SummonGoesThroughAutoAim_BoardSharesLanding()
     {
-        StringAssert.Contains("writer.AddCannon(host.AimCannon(new EscapeState.Cannon", Src("Escape/Tools/ColaCannonBehavior.cs"));
+        string summon = Src("Escape/Tools/ColaCannonBehavior.cs");
+        StringAssert.Contains("EscapeState.Cannon aimed = host.AimCannon(plain);", summon);
+        StringAssert.Contains("writer.AddCannon(PickPlacement(plain, aimed, !turned || FitsAt(host.World, aimed.Pos, aimed.Yaw)));", summon);
         string board = Src("Escape/Requests/Items/CannonBoardHandler.cs");
         StringAssert.Contains("CannonAimRules.EdgeDistance(", board);
         StringAssert.Contains("CannonAimRules.TryLanding(", board);
         StringAssert.DoesNotContain("world.IsOutsideMap", board, "landing search lives in CannonAimRules only");
         StringAssert.Contains("Host.CannonBoardYaw(id, request.B)", board);
+    }
+
+    // 리뷰 Medium: 돌린 방향에 몸체·뒤 계단이 놓이지 않으면 미리 조준하지 않은 원래 대포(탑승 때 카메라 방향, 예전 그대로)
+    [Test]
+    public void Cannon_AimedYawThatDoesNotFit_FallsBackToRequestedYaw()
+    {
+        var plain = new EscapeState.Cannon { Id = 1, Owner = 2, Pos = Vector3.zero, Yaw = 30f };
+        var aimed = plain;
+        aimed.Yaw = 210f;
+        aimed.AimYaw = 210f;
+        aimed.Dest = new Vector3(0, 0, -40);
+        EscapeState.Cannon fits = ColaCannonBehavior.PickPlacement(plain, aimed, true);
+        Assert.AreEqual(210f, fits.Yaw);
+        Assert.IsTrue(CannonAimRules.IsPreAimed(fits));
+        EscapeState.Cannon blocked = ColaCannonBehavior.PickPlacement(plain, aimed, false);
+        Assert.AreEqual(30f, blocked.Yaw, "summoned the way the user placed it");
+        Assert.IsFalse(CannonAimRules.IsPreAimed(blocked), "no destination yet");
+        Assert.AreEqual(77, CannonAimRules.BoardYaw(blocked, 77), "boarding uses the camera direction again");
+        Assert.IsTrue(ColaCannonBehavior.StepsHeightFits(2f, 3.5f));
+        Assert.IsFalse(ColaCannonBehavior.StepsHeightFits(2f, 3.6f), "steps on a ledge");
+        Assert.IsFalse(ColaCannonBehavior.StepsHeightFits(2f, 0.4f), "steps over a drop");
     }
 
     [Test]
