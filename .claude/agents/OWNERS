@@ -1,6 +1,9 @@
 # Who owns which file. tools/owners.py reads this.
-# One rule per line: <pattern> <agent>. Patterns are relative to TagOfChaos/Assets/, use * (one path part)
+# One rule per line: <pattern> <agent>. Patterns are relative to TagOfChaos/Assets/; a pattern that starts
+# with "/" is relative to the repository root (e.g. /tools/**, /.github/**). Use * (one path part)
 # and ** (any number of parts). The FIRST matching rule wins, so specific rules come before broad ones.
+# Any file type may match (scenes, prefabs, SO assets, scripts). <file>.meta has the owner of <file>.
+# No match: C# under Assets = UNOWNED (fails pr_checks owners), anything else = "-".
 # Owner "tests" = a test file: reviewed by the owner of the code it tests.
 
 # ---- tests -----------------------------------------------------------------
