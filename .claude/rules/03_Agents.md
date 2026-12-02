@@ -22,7 +22,7 @@ python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별
 | `player-specialist` | `Unit/`, `Camera/`, `Interaction/`, `GameManager/`, `Core/`의 입력·설정·캐릭터 공용, `Editor/Characters`·`Cookie`·`Animation`·`Interaction` | 쿠키 조작·애니메이션·들기, 카메라, 상호작용, 스폰·ESC |
 | `ui-audio-specialist` | `UI/`, `Lobby/`의 화면 코드, `Audio/`, `Cinematic/`, `Editor/UI`·`Audio`·`Cinematic`·`Lobby` | UI 스킨·HUD·로비 화면, 소리·음악 |
 | `map-specialist` | 맵 씬, `Editor/Maps`·`Gingerbread`·`WitchCookieHouse`·`Cauldron`·`Lighting`, `Environment/`, 맵 구조물(`Escape/Map/`·`MonsterRoom*`·`MonsterElevator*` 등), `Assets/Maps`·`09. Environment` | 맵 빌더·NavMesh·통과성 검사, 문·놀이기구, 씬·프리팹(에디터 작업 — 한 번에 한 명) |
-| `unity-verifier` | Unity MCP(사용자 PC의 에디터) | `tools/verify.py` 실행·결과 정리. 코드는 고치지 않는다 |
+| `unity-verifier` | Unity MCP(사용자 PC의 에디터) | **실패 분석 전용**: `verify.py` 결과에 실패가 많거나 원인이 불분명할 때만 부른다. 검증 실행 자체는 메인 세션이 한다(아래 "검증"). 코드는 고치지 않는다 |
 
 - 시험 파일(`Editor/Tests/`, OWNERS의 `tests`)은 그 시험이 다루는 코드의 담당자가 맡는다.
 - **`EscapeAuthority`·`EscapeState`·`EscapeNet`·`EscapeManager`는 `escape-core`만 고친다.** `escape-items`의 기능에 새 요청 판정·상태 칸이 필요하면 `escape-core`가 먼저 그 부분을 넣고, 그 뒤 `escape-items`가 아이템 쪽을 고친다(같은 파일 동시 수정 충돌 방지). 근본 해결은 12차 X-03.
@@ -35,12 +35,13 @@ python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별
 |---|---|---|
 | 구현(수정 모드) | Opus — 담당자 정의 `model: opus` | 정의 그대로 띄운다 |
 | 리뷰(리뷰 모드) | **Sonnet** | 담당자 정의로 띄우되 Agent 호출에 **`model: "sonnet"`**을 넘긴다(정의의 opus를 덮어씀) |
-| 검증 `unity-verifier` | Sonnet — 정의 `model: sonnet` | 정의 그대로 |
+| 검증 실행 | (LLM 없음) | 메인 세션이 `tools/verify.py`를 Bash 백그라운드로 직접 돌리고 결과 표(`verify.md`)만 읽는다 |
+| 실패 분석 `unity-verifier` | Sonnet — 정의 `model: sonnet` | 실패가 많거나 원인이 불분명할 때만 |
 
 - **리뷰는 단계당 1명.** 바뀐 파일의 주된 영역 담당자 하나만(구현한 담당자는 제외 — 새 인스턴스). 영역이 둘 이상 걸쳐도 1명이 본다.
 - **리뷰는 바뀐 부분(diff)만** 본다: 리뷰어에게 `git diff <작업 전 커밋>..HEAD -- <바뀐 파일>`과 승인된 계획 요지만 넘긴다. 원본 전체를 줄 단위로 대조하라고 하지 않는다.
 - **작은 후속 수정은 리뷰를 생략**한다(리뷰 지적을 반영한 수정, 수십 줄 이하의 정리). 메인 세션이 diff를 직접 확인하고 보고에 "리뷰 생략(작은 후속)"이라고 적는다.
-- **Play Mode는 남은 일의 끝에 한 번.** 단계마다는 `verify.py`(컴파일·Console·EditMode 전체)만 한다. 단, 동작을 바꾸는 작업(기능 추가·버그 수정)은 그 작업 끝에 Play Mode를 한다.
+- **Play Mode는 남은 일의 끝에 한 번.** 단계마다는 메인 세션이 직접 돌리는 `verify.py`(컴파일·Console·EditMode 전체)만 한다. 단, 동작을 바꾸는 작업(기능 추가·버그 수정)은 그 작업 끝에 Play Mode를 한다.
 - 담당자 보고는 짧게(20줄 안팎)로 요청한다.
 
 ## 지시 작성 규칙(읽는 양 줄이기, 2026-12-01 사용자 결정)
@@ -66,6 +67,14 @@ python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별
 
 **남는 위험과 그물**: 좁은 범위로 놓친 연결은 컴파일·Console·EditMode 전체(약 890개)·지킴 시험·PR 검사·리뷰 1명·끝의 Play Mode가 잡는다. 시험이 없는 동작(멀티·방장 교체·연출)은 Play Mode와 두 대 시험이 맡는다.
 
+## 검증(메인 세션이 직접, 2026-12-02 사용자 결정 — `AgentPlan.md` 11장)
+
+- 메인 세션이 `python3 tools/verify.py …`를 **Bash 백그라운드**로 돌리고, 끝나면 결과 표(`--out`으로 쓴 `verify.md`)와 종료 코드만 읽는다. 검증에 LLM 담당자를 띄우지 않는다.
+- 담당자(리뷰·수정)는 Unity 시험을 돌리지 않는다. 관련 시험 클래스 목록만 보고에 적고, 메인 세션이 목록을 합쳐 `--tests A,B,C`로 **한 번** 돌린다.
+- **검증하는 동안 금지**: (1) PC 받아오기가 끝날 때까지(로그 `sync: 받아옴`) 푸시하지 않는다 — PC가 다른 커밋을 받아 결과가 참고용이 된다. (2) 검증이 끝날 때까지 에디터를 바꾸는 MCP 호출(`execute_code` 쓰기·Play Mode·씬 저장)을 하지 않는다.
+- 실패가 많거나 원인이 불분명하면 그때 `unity-verifier`(Sonnet)에게 결과 파일 경로를 주고 분석만 맡긴다.
+- 사용량 한도로 담당자를 못 띄울 때도 검증·Play Mode는 메인 세션이 스크립트(`verify.py`·`tools/mcp.py`)로 계속할 수 있다.
+
 ## 동시에 해도 되는 일과 안 되는 일
 
 | 일 | 동시 실행 | 방법 |
@@ -73,7 +82,7 @@ python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별
 | 리뷰·조사(읽기만) | ✅ 여러 담당자 동시 | 담당자에게 "리뷰 모드"로 맡긴다. 파일을 바꾸지 않는다 |
 | 코드 수정(저장소 파일) | ⚠️ 따로 작업 공간일 때만 | 담당자를 `isolation: "worktree"`로 띄운다. 작업 공간 없이 고치는 일은 **한 번에 한 담당자만** |
 | Unity 에디터 변경(MCP로 씬·프리팹·에셋·`execute_code` 쓰기) | ❌ 한 번에 한 명 | 에디터는 사용자 PC의 프로젝트 하나라 작업 공간으로 나눌 수 없다 |
-| Unity 검증(`tools/verify.py`) | ❌ 한 번에 하나 | `unity-verifier`만 돌린다. 다른 담당자가 MCP로 에디터를 바꾸는 동안에는 돌리지 않는다 |
+| Unity 검증(`tools/verify.py`) | ❌ 한 번에 하나 | **메인 세션만** 돌린다(담당자는 시험을 돌리지 않고 관련 시험 클래스 목록만 돌려준다). 다른 담당자가 MCP로 에디터를 바꾸는 동안에는 돌리지 않는다 |
 | Unity MCP 읽기(`read_console`·`manage_scene get_*` 등) | ✅ | 바꾸지 않는 호출만 |
 
 ## 일 나누는 절차(메인 세션)
@@ -82,7 +91,7 @@ python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별
 2. 수정이 필요하면 `Claude.md`대로 **계획을 먼저 사용자에게 보여 주고 승인**을 받는다. 담당자는 승인된 계획만 수행한다.
 3. 수정 담당자가 둘 이상이면 각자 worktree로 띄운다. 하나뿐이면 worktree 없이 써도 되지만 그동안 다른 담당자에게 수정을 맡기지 않는다.
 4. 담당자는 자기 작업 공간에서 커밋까지만 한다. 메인 세션이 결과를 작업 브랜치로 합치고(충돌은 메인 세션이 해결) 푸시한다.
-5. 합친 결과를 **먼저 커밋·푸시**한 뒤 `unity-verifier`로 검증한다. 검증 대상은 **사용자 PC의 Unity 프로젝트**이므로 `verify.py --sync-branch <브랜치> --expect-sha <푸시한 커밋>`으로 PC를 받아오게 한다. 받아오지 못했으면(종료 코드 4) 결과는 참고용이고 보고에 그렇게 적는다.
+5. 합친 결과를 **먼저 커밋·푸시**한 뒤 메인 세션이 검증한다(아래 "검증"). 검증 대상은 **사용자 PC의 Unity 프로젝트**이므로 `verify.py --sync-branch <브랜치> --expect-sha <푸시한 커밋>`으로 PC를 받아오게 한다. 받아오지 못했으면(종료 코드 4) 결과는 참고용이고 보고에 그렇게 적는다.
 6. PR은 `02_GitWorkflow.md`대로 메인 세션이 만들고, 아래 "코드 리뷰 절차"대로 **새 리뷰어**가 리뷰한다.
 
 ## 코드 리뷰 절차(메인 세션)
@@ -105,7 +114,7 @@ python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별
 
 ## 구현 요청 전체 흐름
 
-계획 승인(사용자) → 담당자 구현(따로 작업 공간 또는 한 번에 한 명) → 메인 세션이 합쳐 커밋·푸시 → `unity-verifier`가 PC를 받아오고 검증 → PR(검증이 0이 아니면 Draft) → 새 리뷰어들이 리뷰 → PR 리뷰로 올림 → 메일.
+계획 승인(사용자) → 담당자 구현(따로 작업 공간 또는 한 번에 한 명) → 메인 세션이 합쳐 커밋·푸시 → 메인 세션이 `verify.py`로 PC를 받아오고 검증 → PR(검증이 0이 아니면 Draft) → 새 리뷰어들이 리뷰 → PR 리뷰로 올림 → 메일.
 단계별 명령은 `02_GitWorkflow.md` "작업 완료 후 PR 생성"에 있다.
 
 ## GitHub에서 `@claude review`(`.github/workflows/claude-review.yml`)
@@ -113,9 +122,9 @@ python3 tools/owners.py --report   # 주인 없는 파일(UNOWNED)·담당자별
 PR 댓글에 `@claude review`(뒤에 범위·관점을 적어도 된다)를 쓰면 GitHub 서버에서 Claude가 돈다. 저장소 쓰기 권한이 있는 사람의 댓글만 받는다. 그 밖의 때(푸시 등)에는 돌지 않는다.
 
 1. 범위: 이 PR의 마지막 Claude 리뷰(본문의 `<!-- claude-review sha=… -->`) 이후 바뀐 C# 파일. 처음이면 기준 브랜치와 갈라진 지점부터.
-2. 담당자들이 리뷰 모드로 **동시에** 리뷰하고, 각자 관련 시험 클래스를 고른다.
-3. Unity MCP 터널(`.mcp.json`)로 사용자 PC의 Unity에 붙어, 담당자들이 시험 모드로 **한 명씩 차례로** 자기 시험을 돌린다. 첫 차례에 PC 프로젝트를 PR 커밋으로 받아온다(아래 "PC 자동 받아오기").
-4. 결과를 한국어 PR 리뷰 하나(`COMMENT`)로 올리고, 같은 워크플로가 메일로 보낸다(`review-mail.yml`은 봇이 올린 이 리뷰를 건너뛰어 메일이 두 번 가지 않는다. 세션에서 사용자 계정으로 올린 리뷰는 `review-mail.yml`이 보낸다).
+2. 담당자들이 리뷰 모드(Sonnet)로 **동시에** 리뷰하고, 각자 관련 시험 클래스 목록을 돌려준다(시험은 돌리지 않는다).
+3. Unity MCP 터널(`.mcp.json`)로 사용자 PC의 Unity에 붙어, 메인 세션이 담당자들의 목록을 합쳐 `verify.py --sync-branch <PR 브랜치> --expect-sha <PR 커밋> --tests <합친 목록>`을 **한 번** 돌린다(아래 "PC 자동 받아오기").
+4. 결과를 한국어 PR 리뷰 하나(`COMMENT`)로 올린다. 본문에 "담당자 | 고른 시험 클래스 | 결과(✅ 통과 / ❌ 실패한 시험 이름)" 표를 넣고 그 아래에 `verify.py` 결과 표를 붙인다. 같은 워크플로가 메일로 보내고, 같은 워크플로가 메일로 보낸다(`review-mail.yml`은 봇이 올린 이 리뷰를 건너뛰어 메일이 두 번 가지 않는다. 세션에서 사용자 계정으로 올린 리뷰는 `review-mail.yml`이 보낸다).
 
 필요한 것: 저장소 Secret `CLAUDE_CODE_OAUTH_TOKEN`(PC에서 `claude setup-token`으로 만든 구독 토큰), 메일 Secrets(`02_GitWorkflow.md`). 시험까지 하려면 PC가 켜져 있고 Unity·MCP·터널이 떠 있으며 `.mcp.json` 주소가 지금 주소여야 한다. 아니면 리뷰만 올라가고 "Unity 시험 못 함"이 적힌다.
 
@@ -127,10 +136,11 @@ PR 댓글에 `@claude review`(뒤에 범위·관점을 적어도 된다)를 쓰�
 ## 한국어 강제(훅, `.claude/settings.json`)
 
 - `PreToolUse`(`.claude/hooks/korean-review.mjs`): GitHub에 리뷰·댓글을 올리는 `gh api …/reviews`·`…/comments`·`gh pr review|comment`, 그리고 `/code-review`의 결과 보고(`ReportFindings`)를 검사한다. 코드 블록·`백틱 식별자`·URL을 뺀 설명이 한국어가 아니면 막는다.
-- `SubagentStop`: 담당자의 최종 보고·리뷰가 한국어가 아니면 다시 쓰게 한다.
+- `UserPromptSubmit`(`.claude/hooks/korean-context.mjs`): 사용자 메시지마다 한국어 규칙을 덧붙인다.
+- 답변·담당자 보고를 LLM이 판정하던 `Stop`·`SubagentStop` 훅은 오탐 반복과 판정 비용 때문에 없앴다(2026-12-02, `AgentPlan.md` 11장). 담당자 보고의 한국어는 정의 파일의 규칙으로 지킨다.
 
 ## 담당자 보고 형식
 
 - 한국어로 쓴다. 클래스·메서드·파일 이름 같은 식별자만 영어로 둔다.
-- 리뷰: 발견마다 `파일:줄`, 심각도(High·Medium·Low), 무엇이 문제인지, 어떤 상황에서 터지는지, 권장 조치.
-- 수정: 바꾼 파일, 커밋, 확인한 것과 확인하지 못한 것.
+- 리뷰: 발견마다 `파일:줄`, 심각도(High·Medium·Low), 무엇이 문제인지, 어떤 상황에서 터지는지, 권장 조치. 끝에 관련 시험 클래스 목록.
+- 수정: 바꾼 파일, 커밋, 확인한 것과 확인하지 못한 것, 관련 시험 클래스 목록.
