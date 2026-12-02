@@ -196,12 +196,45 @@ public class Request103Tests
     [Test]
     public void RoundRobinAnchors_SpreadEvenlyAcrossRegions()
     {
-        var regions = new List<int>();
-        for (int r = 1; r <= 4; r++) for (int k = 0; k < 12; k++) regions.Add(r);
+        var regions = new List<int>();   // Request1202 #20: main island (region 0) 8 + 4 sky islands x 10
+        for (int r = 0; r < HobChestSpots.Islands.Length; r++) for (int k = 0; k < HobChestSpots.Islands[r].count; k++) regions.Add(r);
         List<int> order = ChestRules.RoundRobinAnchors(regions, new System.Random(11));
         Assert.AreEqual(48, order.Distinct().Count());
         var first32 = order.Take(32).GroupBy(a => regions[a]).ToDictionary(g => g.Key, g => g.Count());
-        Assert.IsTrue(first32.Values.All(n => n == 8), "3 cookies + 1 spy = 32 chests -> 8 per island");
+        Assert.AreEqual(5, first32.Count, "every island gets chests");
+        Assert.IsTrue(first32.Values.All(n => n == 6 || n == 7), "3 cookies + 1 spy = 32 chests -> 6~7 per island");
+        var first40 = order.Take(40).GroupBy(a => regions[a]).ToDictionary(g => g.Key, g => g.Count());
+        Assert.IsTrue(first40.Values.All(n => n == 8), "40 chests -> 8 per island (main island used up)");
+    }
+
+    [Test]
+    public void HobChestSpots_MainIsland8_SkyIslands10_Total48()
+    {
+        Assert.AreEqual(48, HobChestSpots.Total);
+        Assert.AreEqual(5, HobChestSpots.Islands.Length);
+        Assert.AreEqual((HobChestSpots.MainIsland, 8), HobChestSpots.Islands[0]);
+        CollectionAssert.AreEquivalent(HeavenOfBakeryMapBuilder.SubMapNames, HobChestSpots.Islands.Skip(1).Select(i => i.island));
+        Assert.IsTrue(HobChestSpots.Islands.Skip(1).All(i => i.count == 10), "10 per sky island");
+        Assert.Less(HobChestSpots.MainMaxR, HeavenOfBakeryMapBuilder.FieldRadius - 8f, "main island chests stay inside the exits");
+        // main island chests have no SubMap_ ancestor -> region 0; each sky island its own region
+        var root = new GameObject(EscapeMapSetup.RootName);
+        try
+        {
+            var main = new GameObject("CHEST_Slot_00").transform; main.SetParent(root.transform);
+            Assert.AreEqual(0, ChestRules.RegionOf(main));
+            var regions = new HashSet<int>();
+            foreach (string n in HeavenOfBakeryMapBuilder.SubMapNames)
+            {
+                var island = new GameObject(n).transform; island.SetParent(root.transform);
+                var group = new GameObject("Chests").transform; group.SetParent(island);
+                var chest = new GameObject("CHEST_Slot_X").transform; chest.SetParent(group);
+                int r = ChestRules.RegionOf(chest);
+                Assert.AreNotEqual(0, r, n);
+                regions.Add(r);
+            }
+            Assert.AreEqual(4, regions.Count, "sky islands are distinct regions");
+        }
+        finally { Object.DestroyImmediate(root); }
     }
 
     // ---------------- §103.3 빵집 경사로 입구·z-fighting ----------------
