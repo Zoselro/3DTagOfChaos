@@ -44,6 +44,9 @@ namespace TagOfChaos.Networking
             if (Enabled) Write(message);
         }
 
+        // Request1202 #4: 출시 빌드에도 남기는 요약 한 줄(방 목록 결과 등 — 드물게만 부른다)
+        public static void Summary(string message) => Write(message);
+
         private static void Write(string message)
         {
             Count++;
