@@ -237,6 +237,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
         if (b.Repaired)
             return spy && held.IsTool && held.Tool.Kind == ToolKind.Dismantle && b.ItemIndex >= 0 && !manager.State.AnyExitOpen ? Mode.Dismantle : Mode.None;
         if (held.Category != ItemCategory.Material) return Mode.None;
+        if (!BuildingRules.RepairOpen(WitchTimeline.Mode)) return Mode.None;   // Request1202 P2 #19 마녀 시간에는 수리 E를 띄우지 않는다(방장도 받지 않음)
         bool fits = held.ItemId == b.MaterialId;
         if (!fits) return spy ? Mode.WrongMaterial : Mode.None; // 쿠키에게는 맞는 건물에서만 E가 뜬다
         int me = NetPlayer.Local != null ? Net.Session.LocalSlot() : 0;
