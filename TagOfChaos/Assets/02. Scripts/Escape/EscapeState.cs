@@ -381,10 +381,10 @@ public sealed class EscapeState : IEscapeStateView
         return -1;
     }
 
-    // 이 사람이 탄 마차(BoardAt이 있는 것) 번호, 없으면 -1.
+    // 이 사람이 탄 마차(BoardAt이 있는 것) 번호, 없으면 -1. 가장 최근 것부터(Request1202 #5: 옛 기록이 3초 남아 다시 탄 마차를 가리지 않게).
     public int RiddenCarriageOf(int actor)
     {
-        for (int i = 0; i < Carriages.Count; i++) if (Carriages[i].Owner == actor && Carriages[i].Boarded) return i;
+        for (int i = Carriages.Count - 1; i >= 0; i--) if (Carriages[i].Owner == actor && Carriages[i].Boarded) return i;
         return -1;
     }
 
