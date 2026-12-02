@@ -370,4 +370,14 @@ public class Request1031Tests
         string decoy = File.ReadAllText(Path.Combine(root, "Escape/DecoyView.cs"));
         StringAssert.Contains("SetMotion(PlayerMoveState.Held, 0)", decoy, "caught AI plays the same Held motion as a caught cookie");
     }
+
+    // Request1202 추가: 구조물 쪽으로 W를 누른 채 점프하면 막 뜬 몇 프레임은 아직 grounded라 벽 마찰이 상승을 깎았다.
+    [Test]
+    public void JumpAgainstWall_DropsWallPushWhileRising()
+    {
+        Assert.IsTrue(HideOrSeekPlayer.DropsWallPush(false, false, -1f), "airborne: drop the push into the wall");
+        Assert.IsTrue(HideOrSeekPlayer.DropsWallPush(true, true, 6f), "just jumped (still grounded by the probe margin): drop it");
+        Assert.IsFalse(HideOrSeekPlayer.DropsWallPush(true, false, 0f), "standing and pushing a wall: keep it (slope friction)");
+        Assert.IsFalse(HideOrSeekPlayer.DropsWallPush(true, true, -0.5f), "landing (falling, grounded): keep it");
+    }
 }
