@@ -174,12 +174,28 @@ System.Func<string, string> git = delegate (string args) {
 string target = "__BRANCH__";
 string branch = git("rev-parse --abbrev-ref HEAD");
 string before = git("rev-parse HEAD");
-string dirty = git("status --porcelain --untracked-files=no");
+string dirty = git("status --porcelain -z --untracked-files=no");
 string result = "branch=" + branch + "\nbefore=" + before;
 if (branch != target) return result + "\nskip=other-branch";
-if (dirty.Length > 0) return result + "\nskip=uncommitted-changes\ndirty=" + dirty.Replace("\n", " ; ");
 string fetch = git("fetch origin " + target);
 if (fetch.StartsWith("!ERR")) return result + "\nskip=fetch-failed\nerror=" + fetch;
+// Tracked files the editor changed on the PC (scenes, prefabs, meshes) whose bytes were already copied into the
+// incoming commit: stage them only when every one is byte-identical to the incoming version, so the fast-forward
+// keeps them. Any other change stops the sync (nothing is overwritten or lost).
+if (dirty.Length > 0) {
+    var same = new System.Collections.Generic.List<string>();
+    foreach (string entry in dirty.Split('\0')) {
+        if (entry.Length < 4) continue;
+        string code = entry.Substring(0, 2); string f = entry.Substring(3);
+        if (code.Trim() != "M") return result + "\nskip=uncommitted-changes\ndirty=" + code + " " + f;
+        string mine = git("hash-object -- \"" + f + "\"");
+        string theirs = git("rev-parse \"FETCH_HEAD:" + f + "\"");
+        if (mine.StartsWith("!ERR") || mine != theirs) return result + "\nskip=uncommitted-changes\ndirty=" + f;
+        same.Add(f);
+    }
+    foreach (string f in same) { string add = git("add -- \"" + f + "\""); if (add.StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\nerror=" + add; }
+    result += "\nstaged-identical=" + same.Count;
+}
 // Files the pull adds may already sit untracked on the PC (e.g. .meta files Unity generated before they
 // were committed). Remove such a file only when it is byte-identical to the incoming one; otherwise stop.
 string added = git("diff --name-only --diff-filter=A HEAD FETCH_HEAD");
@@ -202,7 +218,7 @@ return result + "\nafter=" + git("rev-parse HEAD") + "\npulled=yes";
 '''
 SKIP_KO = {
     "other-branch": "PC 프로젝트가 다른 브랜치에 있음",
-    "uncommitted-changes": "PC에 저장(커밋) 안 한 변경이 있음",
+    "uncommitted-changes": "PC에 저장(커밋) 안 한 변경이 있음(받을 커밋과 내용이 다름)",
     "fetch-failed": "PC에서 GitHub fetch 실패",
     "not-fast-forward": "빨리 감기로 받을 수 없음(PC에만 있는 커밋)",
     "untracked-differs": "받을 파일과 내용이 다른 git 밖 파일이 PC에 있음",
@@ -210,8 +226,9 @@ SKIP_KO = {
 
 
 def step_sync(unity, branch, expect_sha, log):
-    """Safely update the PC project to the PR commit: same branch, no uncommitted changes, fast-forward only.
-    Never switches branch, stashes, resets or forces."""
+    """Safely update the PC project to the PR commit: same branch, fast-forward only. Uncommitted changes stop the
+    sync unless every changed tracked file is byte-identical to the incoming commit (editor output already copied
+    into it). Never switches branch, stashes, resets or forces."""
     if not re.fullmatch(r"[A-Za-z0-9._/-]+", branch) or ".." in branch:
         raise Unreachable(f"bad branch name: {branch!r}")
     unity.wait_idle(log, "sync")
