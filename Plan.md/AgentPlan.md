@@ -791,3 +791,57 @@ public class AgentBoundaryTests
 - C3·C4: `escape-core`+`escape-items` 함께 바뀜이 절반 아래(24%). 공유 뜨거운 파일(`EscapeAuthority`)의 아이템 코드는 0.
 - 다음에 다시 잴 때: 기능 요청 커밋이 30개쯤 쌓이면 같은 스크립트(방법은 위)로 재고, `escape-items`가 1만 5천 줄을 넘으면 C안을 검토한다.
 
+
+---
+
+## 11. 하네스 운영 개선(2026-12-02 사용자 인터뷰, 승인 대기)
+
+> 근거: `Plan.md/research.md` 13차 8장(H-01~H-09). 이번 범위는 A·B·C·F이고, D(담당자 정의 정리)와 E(계획 문서 색인)는 하지 않는다.
+
+### 11.1 결정 사항
+| # | 항목 | 결정 |
+|---|---|---|
+| Q1 | A. 종료 언어 검사 | `.claude/settings.json`에서 LLM 판정 프롬프트 훅 `Stop`·`SubagentStop`을 **삭제**한다. 질문할 때 한국어 안내를 넣는 `UserPromptSubmit`(`korean-context.mjs`)과 GitHub 리뷰 글을 검사하는 `PreToolUse`(`korean-review.mjs`)는 그대로 둔다. **새 스크립트는 만들지 않는다**(사용자: 한국어 번역은 크게 중요하지 않음) |
+| Q2 | A. 적용 시점 | 이 브랜치에서 고친다. 이번 세션에는 적용되지 않고 다음 세션부터 적용된다(훅은 세션 시작 때 읽힘) |
+| Q3 | B. 검증 담당 | 메인 세션이 `tools/verify.py`를 **Bash 백그라운드로 직접** 돌리고 결과 표(`verify.md`)만 읽는다. `unity-verifier` 정의는 "실패가 많거나 원인이 불분명할 때 분석하는 담당(Sonnet)"으로 줄여 남긴다 |
+| Q4 | B. 검증 중 금지 | 검증하는 동안 (1) PC 받아오기 단계(`sync: 받아옴` 로그)가 끝날 때까지 푸시하지 않고, (2) 검증이 끝날 때까지 에디터를 바꾸는 MCP 호출(`execute_code` 쓰기·Play Mode·씬 저장)을 하지 않는다 |
+| Q5 | B·C. 시험 모드 | 담당자의 "시험 모드"를 없앤다. 담당자는 리뷰할 때 **관련 시험 클래스 목록만** 돌려주고, 메인 세션이 목록을 합쳐 `verify.py --tests A,B,C`를 **한 번** 돌린다. 로컬과 원격(`@claude review`)에 똑같이 적용한다 |
+| Q6 | C. 원격 리뷰 모델 | `claude-review.yml` 프롬프트에서 리뷰 담당자 호출에 `model: sonnet`을 명시한다. 메인(통합) 세션은 기본 모델 |
+| Q7 | C. 리뷰 본문 | 리뷰 본문에 "담당자 \| 고른 시험 클래스 \| 결과(✅ 통과 / ❌ 실패한 시험 이름)" 표를 넣고, 그 아래에 `verify.py` 결과 표를 그대로 붙인다 |
+| Q8 | F. 병합 절차 | 11.4대로 한다. 병합 방식은 **병합 커밋**(`merge_method=merge`) — 계획 문서가 개별 커밋 해시를 근거로 적기 때문에 스쿼시하지 않는다 |
+| Q9 | F. 병합 시점 | A·B·C를 이 브랜치에 넣고 확인한 **뒤**. C는 병합 뒤 첫 `@claude review`로 확인한다 |
+| Q10 | 문서 | 이 11장 |
+| Q11 | 확인 방법 | C# 변경이 없으므로 Unity 검증과 코드 리뷰 담당자는 생략한다(`02_GitWorkflow.md` 8단계 "문서·설정만"). 메인 세션이 옛 문장 grep 0곳·JSON/YAML 문법·`pr_checks.py`로 확인한다 |
+
+### 11.2 바꿀 파일
+| 파일 | 바꾸는 것 |
+|---|---|
+| `.claude/settings.json` | `Stop`·`SubagentStop` 훅 삭제(A) |
+| `.claude/rules/02_GitWorkflow.md` | 4단계 "`unity-verifier`가 한다" → 메인 세션 직접 실행 + 검증 중 금지(Q4), 8단계 리뷰어는 시험 클래스 목록을 돌려줌 → 메인이 한 번 실행(Q5) |
+| `.claude/rules/03_Agents.md` | 모델 표의 검증 줄, "Play Mode/검증" 문장, 동시 작업 표의 "Unity 검증 — `unity-verifier`만", 일 나누는 절차 5번, 구현 요청 전체 흐름, `@claude review` 절(시험 모드 → 목록 합쳐 한 번), "남는 위험과 그물", 한국어 강제 절(`SubagentStop` 삭제 반영) |
+| `.claude/agents/unity-verifier.md` | 역할을 "실패 분석"으로 줄임 |
+| `.claude/agents/*.md`(담당자 7개) | "Unity 시험(시험 모드)" 절 → "리뷰할 때 관련 시험 클래스 목록을 보고에 적는다"(시험을 고르는 방법 1·2는 유지, 실행 3·4는 삭제). 공통 규칙의 "`unity-verifier`의 일·시험 모드" 문장 정리 |
+| `.github/workflows/claude-review.yml` | 1단계: 리뷰 담당자를 `model: sonnet`으로, 시험 클래스 목록을 돌려받음. 3단계: 담당자별 시험 모드 → 메인이 합친 목록으로 `verify.py --sync-branch … --expect-sha … --tests …` 한 번. 4단계: 리뷰 본문에 Q7 표 |
+| `.github/pull_request_template.md`, `.github/workflows/pr-checks.yml` | `unity-verifier` 언급이 있으면 표현만 맞춤 |
+
+### 11.3 단계와 확인
+1. 위 파일 수정(메인 세션).
+2. 확인: `grep -rn "unity-verifier만\|시험 모드\|Stop\b" .claude .github` 결과를 읽어 옛 규칙이 남지 않았는지 본다. `python3 -m json.tool .claude/settings.json`, YAML 읽기 검사, `python3 tools/pr_checks.py --base origin/main --body-file <PR 본문>`.
+3. 커밋·푸시 → PR #2 본문 갱신(리뷰 생략 사유, C는 병합 뒤 확인).
+4. 사용자 승인 뒤 11.4로 병합.
+
+### 11.4 병합 절차(메인 세션이 할 때)
+1. **병합 전 확인**: HEAD 기준 `verify.py` 전체 0(컴파일·Console·EditMode) — 이번 변경은 C#이 없으므로 마지막 C# 커밋(`50d8f7df`)의 통과 결과를 쓰고 그 뒤 커밋이 문서·설정뿐임을 `git diff --stat`으로 보인다 · `pr_checks.py` 통과 · PR #2 본문 시험 표 최신 · 열린 리뷰 지적 중 High 0.
+2. **사용자 명시 승인**: 채팅으로 "PR #2 병합해"를 받는다(`02_GitWorkflow.md` 금지 사항 — 승인 없이 병합하지 않는다).
+3. **병합**: `gh api -X PUT repos/Zoselro/3DTagOfChaos/pulls/2/merge -f merge_method=merge`.
+4. **병합 뒤**: `main`을 받아 병합 커밋 확인. 작업 브랜치 `feature/gameplay-overhaul`은 지우지 않는다(PC 프로젝트가 이 브랜치에 있음). 이후 이 브랜치의 새 커밋은 **새 PR**로 올린다.
+5. **다음 세션 확인**: `main`에서 연 새 세션에서 담당자 8명이 이름으로 불리는지, `Stop` 훅이 없어졌는지, 첫 `@claude review`가 Sonnet 리뷰 + 시험 한 번 + 시험 목록 표로 도는지 확인한다.
+
+### 11.5 위험
+| 위험 | 대응 |
+|---|---|
+| 담당자 보고가 영어로 와도 다시 쓰게 하지 않는다(`SubagentStop` 삭제) | `UserPromptSubmit` 안내와 담당자 정의의 "한국어로 보고" 문장이 남는다. GitHub 리뷰 글은 `korean-review.mjs`가 계속 막는다 |
+| 규칙 문장 하나가 옛 내용으로 남아 담당자가 시험을 직접 돌림 | 11.3의 grep 확인 |
+| 원격 리뷰 YAML·프롬프트 실수는 병합 전에 확인할 수 없음 | 병합 뒤 첫 `@claude review`로 확인. 실패하면 새 PR로 고친다 |
+| 시험을 합쳐 돌리면 실패 책임이 흐려짐 | Q7 표 |
+| `main` 보호 규칙을 확인하지 못함(권한 403) | 병합 API가 거절하면 이유를 보고하고 사용자가 GitHub에서 병합 |
