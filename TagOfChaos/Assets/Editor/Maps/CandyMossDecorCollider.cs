@@ -7,15 +7,16 @@ using UnityEngine;
 // 사탕 숲 풀밭 타일(CF_Tile_Moss) 위 수풀·버섯에 충돌체(Request1009Plan.md §104 — 사용자 보고: 버린 아이템이 수풀·버섯 속에 가려진다).
 // 타일은 메시 하나(10 × 9 m, 장식 높이 최대 0.9 m × 1.4배)이고 충돌체가 없어, 바닥 아이템이 땅(0 m)에 놓여 장식 속에 묻혔다.
 // 타일 메시에서 바닥보다 DecorHeight 넘게 솟은 삼각형만 뽑은 메시를 프리팹 Model 아래 COL_Decor(MeshCollider)로 붙인다 —
-// 아이템은 그 위에 놓이고(EscapeManager.SnapToGround가 맨 윗면을 고른다) 0.6 m 넘는 수풀·버섯(COL_Decor)은 플레이어·술래·AI 모두에게 단단한 장애물,
+// 아이템은 그 위에 놓이고(EscapeManager.SnapToGround가 맨 윗면을 고른다) 1.0 m 넘는 수풀·버섯(COL_Decor)은 플레이어·술래·AI 모두에게 단단한 장애물,
 // 그보다 낮은 풀 혹(COL_DecorLow)은 아이템만 올라앉고 캐릭터는 지나간다(카메라는 둘 다 무시).
 // 건물 밑 바닥 메움(FloorPatch)의 이끼 사본은 평소 꺼져 있으므로 충돌체를 뺀다(숨은 혹이 생기지 않게).
 public static class CandyMossDecorCollider
 {
     public const float DecorHeight = 0.12f;   // 이보다 솟은 장식에 아이템이 올라앉는다(타일 모델 높이 — 맵에서 × 1.4)
-    // 이보다 솟은 수풀·버섯만 캐릭터를 막는다(타일 모델 높이 — 맵에서 × 1.4 = 0.6 m). 타일 덩어리 높이는 맵 0.35·0.36·0.41·0.70·1.18 m —
-    // 0.25(맵 0.35 m)였을 때 무릎 높이 덤불까지 쿠키를 막아 걸렸다(Request1202Plan.md #1). 이제 0.41 m 이하는 아이템만 받치고 0.70 m 이상만 막는다.
-    public const float SolidHeight = 0.43f;
+    // 이보다 솟은 수풀·버섯만 캐릭터를 막는다(타일 모델 높이 — 맵에서 × 1.4 ≈ 1.0 m). 타일 덩어리 높이는 맵 0.35·0.36·0.41·0.70·1.18 m —
+    // 0.25(맵 0.35 m)였을 때 무릎 높이 덤불까지 쿠키를 막아 걸렸다(Request1202Plan.md #1). 사용자 결정: 0.70 m 덤불도 지나가고 가장 큰 1.18 m 덤불만 막는다.
+    // 삼각형 단위라 큰 덤불은 윗부분(맵 약 0.77~1.18 m)만 막는 껍데기가 되지만, 키 2 m 캡슐은 그 옆면에 걸린다.
+    public const float SolidHeight = 0.72f;
     public const string ChildName = "COL_Decor", LowChildName = "COL_DecorLow", BushPrefix = "COL_Bush_";
     public const string MeshPath = CandyForestAssets.Root + "/Models/CF_Tile_Moss_DecorCol.asset";
     public const string LowMeshPath = CandyForestAssets.Root + "/Models/CF_Tile_Moss_DecorLowCol.asset";
