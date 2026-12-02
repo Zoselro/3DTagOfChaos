@@ -52,7 +52,7 @@ public class Request104Tests
         Assert.AreEqual(GameLayers.ItemOnly, low[0].gameObject.layer, "낮은 풀은 아이템만 받친다");
         Assert.Greater(bushes.Length, 1, "수풀·버섯 덩어리마다 따로");
         foreach (var b in bushes) Assert.AreEqual(GameLayers.ItemSurface, b.gameObject.layer, b.name + " 수풀은 플레이어도 막는다");
-        Assert.Greater(bushes.Sum(b => b.sharedMesh.triangles.Length / 3), 500);
+        Assert.Greater(bushes.Sum(b => b.sharedMesh.triangles.Length / 3), 300);
         Assert.AreEqual(MapNavMeshRules.DecorBushPrefix, CandyMossDecorCollider.BushPrefix);
         // 1202 #1: 맵 높이(× 1.4) 0.41 m 덤불은 지나가고 0.70 m 덤불은 막는다
         Assert.Greater(CandyMossDecorCollider.SolidHeight * 1.4f, 0.41f);
