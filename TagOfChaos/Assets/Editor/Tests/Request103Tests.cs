@@ -337,6 +337,7 @@ public class Request103Tests
         {
             Assert.IsNotNull(q.transform.Find(HobPlinthFill.GroupName), q.name + " fill");
             Assert.AreEqual(0, HobPlinthFill.Sunk(q).Count, q.name + " no sunk cells");
+            Assert.AreEqual(0, HobPlinthFill.RampFlanks(q).Count, q.name + " no pits beside entry ramps");
         }
         var filled = new List<HobPlinthFill.Column> { new HobPlinthFill.Column { I = 0, J = 0, Top = 1.8f }, new HobPlinthFill.Column { I = 3, J = 0, Top = 1.9f }, new HobPlinthFill.Column { I = 0, J = 5, Top = 1.8f }, new HobPlinthFill.Column { I = 10, J = 5, Top = 1.8f } };
         var empty = new HashSet<(int, int)> { (1, 0), (2, 0) };
@@ -344,6 +345,23 @@ public class Request103Tests
         var add = HobPlinthFill.CloseGaps(filled, empty);
         Assert.AreEqual(2, add.Count, "1 m slot between ledges closed, 4.5 m passage left open");
         Assert.IsTrue(add.All(c => c.J == 0 && Mathf.Approximately(c.Top, 1.8f)));
+    }
+
+    // 1202 #2 버터 공장 문 앞: 경사판 옆이 벽으로 둘러싸인 구덩이면 경사판 높이로 채우고, 바깥으로 열린 쪽은 두다
+    [Test]
+    public void HobPlinthFill_FlankPits_FillsEnclosedOnly()
+    {
+        var cells = new Dictionary<(int, int), HobPlinthFill.FlankCell>();
+        for (int j = 0; j < 2; j++)
+            for (int i = 1; i <= 10; i++)
+            {
+                float lateral = (i - 0.5f) * HobPlinthFill.Cell;
+                cells[(i, j)] = new HobPlinthFill.FlankCell { Ramp = 2.5f, Floor = i == 5 ? 3.2f : 0f, Lateral = lateral };   // 한쪽: 2 m 밖에 받침대 벽
+                cells[(-i, j)] = new HobPlinthFill.FlankCell { Ramp = 2.5f, Floor = 0f, Lateral = lateral };                // 다른 쪽: 열린 땅
+            }
+        var add = HobPlinthFill.FlankPits(cells);
+        Assert.AreEqual(8, add.Count, "enclosed side filled up to the wall, open side left");
+        Assert.IsTrue(add.All(c => c.I >= 1 && c.I <= 4 && Mathf.Approximately(c.Top, 2.5f)));
     }
 
     [Test]
