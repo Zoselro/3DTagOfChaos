@@ -193,7 +193,8 @@ public class ColaCannonView : MonoBehaviour, IHoldInteractable, IInteractionLabe
 
     public float HoldSecondsFor(IGameCharacter character) => 0f;
 
-    // 그 순간 카메라가 보는 수평 방향이 날아갈 방향이다.
+    // 그 순간 카메라가 보는 수평 방향을 보낸다. 소환 때 방장이 조준해 둔 대포(Request1202 P1 #16)는 그 방향을 무시하고
+    // 상태의 AimYaw(= Yaw)로 날아가므로 회전대가 카메라 쪽으로 돌지 않는다(TurretYawAt의 차이가 0).
     public void Interact(IGameCharacter character)
     {
         requestedAt = Time.time;

@@ -51,6 +51,10 @@ public class DecoyBrain : MonoBehaviour
         // §89.24 하늘 대포로 다른 섬에 가려고 대포 계단 앞으로 걷는 중(대포 번호, −1 = 아님). HopUntil까지 바쁘면 기다린다.
         public int Hop = -1;
         public double HopUntil;
+        // Request1202 P1 #15 분신: 처음 경로를 흩어질 목표(ScatterTo)로 달린다. ScatterUntil까지 길을 못 찾으면 보통 판단으로.
+        public bool Scatter;
+        public Vector3 ScatterTo;
+        public double ScatterUntil;
         public bool Flying(double now) => HasRoute && Route.Gait == DecoyGait.Fly && now < Route.EndsAt;
     }
 
@@ -165,6 +169,13 @@ public class DecoyBrain : MonoBehaviour
                 Rng = new System.Random(d.Id * 7919 + d.Owner),
             };
             a.DecideAt = now + a.Rng.NextDouble() * StartSpread;
+            if (DecoyRules.ScattersFirst(d))
+            {
+                a.Scatter = true;
+                a.ScatterTo = DecoyRules.ScatterTarget(d);
+                a.ScatterUntil = now + DecoyRules.ScatterRetrySeconds;
+                a.DecideAt = now;
+            }
             a.Stamina = new StaminaModel(StaminaSettings(), float.MaxValue);
             a.StaminaAt = now;
             agents[d.Id] = a;
@@ -260,6 +271,11 @@ public class DecoyBrain : MonoBehaviour
                 continue;
             }
             a.FleeAfterHit = false;
+            if (a.Scatter)
+            {
+                if (Scatter(a, pos, now) || now > a.ScatterUntil) a.Scatter = false;
+                continue;
+            }
 
             if (!prepare && a.Act != DecoyRules.Activity.Dance && monsters.Count > 0)
             {
@@ -423,6 +439,23 @@ public class DecoyBrain : MonoBehaviour
         a.NextZigzag = now + DecoyRules.Range(a.Rng.NextDouble(), 1, 2);
         if (bestScore > float.MinValue && TryRoute(a, pos, bestPoint, DecoyGait.Run, now, 0f, float.NaN)) return;
         a.DecideAt = now + 0.5; // 길이 없으면 잠시 뒤 다시
+    }
+
+    // Request1202 P1 #15 분신: 흩어질 목표(막히면 더 가까운 점)까지 달린다. 길을 썼으면 true.
+    private bool Scatter(Agent a, Vector3 pos, double now)
+    {
+        float[] fractions = DecoyRules.ScatterFractions;
+        for (int k = 0; k < fractions.Length; k++)
+        {
+            if (pathsThisFrame >= PathBudget) return false;
+            Vector3 c = Vector3.Lerp(pos, a.ScatterTo, fractions[k]);
+            if (manager.IsOutsideMap(c, -3f) || manager.InMonsterRoom(c)) continue;
+            if (!NavMesh.SamplePosition(c, out NavMeshHit hit, 4f, DecoyNavMesh.Filter)) continue;
+            if (!TryRoute(a, pos, hit.position, DecoyGait.Run, now, (float)DecoyRules.Range(a.Rng.NextDouble(), 1, 3), float.NaN)) continue;
+            a.Act = DecoyRules.Activity.Wander;
+            return true;
+        }
+        return false;
     }
 
     // ---------------- 하늘 대포(§89.24) ----------------

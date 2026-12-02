@@ -30,13 +30,17 @@ public sealed class EscapeState : IEscapeStateView
     // public const byte FormatVersion = 12; // §89.24 하늘 대포 탑승(Cannon.Sky)
     // public const byte FormatVersion = 13; // §90
     // public const byte FormatVersion = 14;
-    public const byte FormatVersion = 15; // §110 R 아이템이 바닥·상자 위에 놓인 시각(Item.GroundAt — 1분 뒤 상자로)·W 무지개 상자 맞은 횟수(RainbowHits)
+    // public const byte FormatVersion = 15; // §110 R 아이템이 바닥·상자 위에 놓인 시각(Item.GroundAt — 1분 뒤 상자로)·W 무지개 상자 맞은 횟수(RainbowHits)
+    // public const byte FormatVersion = 16; // Request1202 P1 #9·#18 술래 효과 종류(Slow.Kind — 껌 적중·껌 웅덩이·AI 잡기)
+    // public const byte FormatVersion = 17; // Request1202 P1 #15 분신 AI(Decoy.Clone — 잡히면 되살아나지 않음)
+    public const byte FormatVersion = 18; // Request1202 P2 #19 무지개 상자 2개(Rainbows — 칸마다 자리·상태·맞은 횟수)
     // was 14: // §99.5 필요한 재료 수·넣은 최대 수·마지막 재료 강화 시각 // §90 상자 내용 지연(Chest.Filled)·껌 웅덩이(Puddles)·술래 순간이동(Warps)·껌 맞음(Slows)·패러글라이더(Glides)·스파이 상자 차례(SpyGifts)·상자 리셋
     public const int BuildingCount = 5;   // §99.5 맵마다 재료 건물 최대 5곳(5번째는 4명 판에서 쉰다). 실제 수 = 씬의 건물 수(EscapeManager.BuildingCount)
     public const int ExitCount = 4;
     public const float RepairSeconds = 10f;      // 재료 넣기(수리) 게이지가 다 차는 시간(§25.5 E)
     public const float RepairDecayPerSecond = 0.01f; // 멈추면 초당 1%씩 줄어든다(10초 게이지가 0이 되려면 100초 — "매우 천천히")
     public const float DismantleSeconds = 20f;   // 스파이 해체 도구(§25.3 Q8)
+    public const int RainbowCount = 2;           // Request1202 P2 #19 마녀 시간에 나타나는 무지개 상자 수(칸 번호 = 요청 A)
 
     public struct Item
     {
@@ -47,6 +51,17 @@ public sealed class EscapeState : IEscapeStateView
         public Vector3 Pos;
         public int Charges;
         public double GroundAt;   // §110 R 바닥·열린 상자 위에 놓인 시각(0 = 아님) — 1분 동안 아무도 안 주우면 상자로
+    }
+
+    // Request1202 P2 #19 무지개 상자 한 칸(§25.5 H). Anchor = 씬의 RainbowSpawn 번호(-1 = 놓지 않음 — 후보가 모자란 맵의 빈 칸).
+    public struct RainbowBox
+    {
+        public int Anchor;
+        public RainbowState State;
+        public byte Hits;   // §110 W 술래가 내려찍은 횟수(3이면 부서짐, 금은 남음)
+
+        public bool Placed => Anchor >= 0;
+        public static RainbowBox Empty => new RainbowBox { Anchor = -1 };
     }
 
     public struct Chest
@@ -147,7 +162,8 @@ public sealed class EscapeState : IEscapeStateView
     }
 
     // 맵에 깔린 AI(미끼, §25.5 L): 그 사람 모습으로 서 있다. 녹음기가 붙으면 VoiceAt부터 5~20초마다 주인의 녹음 목소리를 낸다(간격 = Seed, §26).
-    // 괴물이 잡으면 CaughtBy·CaughtAt이 기록되고, 잡는 동작(GrabKill)이 끝난 뒤 방장이 지운다.
+    // 괴물이 잡으면 CaughtBy·CaughtAt이 기록되고, 잡는 동작(GrabKill)이 끝나면 사라진다. Request1202 P1 #14: 사라진 뒤에도 기록은 남고
+    // 10초 뒤 방장이 새 번호로 다시 깐다(DecoyRespawnRules). 분신(Clone, #15)은 되살아나지 않고 사라질 때 지운다.
     public struct Decoy
     {
         public int Id;
@@ -158,6 +174,7 @@ public sealed class EscapeState : IEscapeStateView
         public int Seed;
         public int CaughtBy;   // 잡은 괴물 액터(0 = 아직)
         public double CaughtAt;
+        public bool Clone;     // Request1202 P1 #15 분신술 폭탄으로 생긴 AI(잡히면 되살아나지 않음)
 
         public bool Caught => CaughtBy != 0;
         // §109 B1 바주카 폭발로 잡힘은 CaughtBy를 음수(-괴물)로 쓴다(형식 그대로) — 손에 붙는 처형 연출 없이 그 자리에서 부서진다.
@@ -182,6 +199,7 @@ public sealed class EscapeState : IEscapeStateView
 
     // 콜라 대포 탈것(§68.9): 주인이 쓰면 Pos에 Yaw 방향으로 설치된다. 주인이 E를 누르면 BoardAt·AimYaw(그때 보던 방향),
     // 방장이 착지 지점(Dest)과 비행 시간(Flight)을 정한다. 시간표는 ColaCannonRules.
+    // Request1202 P1 #16: 소환 때 방장이 가장 먼 착지 방향을 골라 Yaw·AimYaw·Dest를 미리 채울 수 있다(CannonAimRules — 형식 그대로).
     public struct Cannon
     {
         public int Id;
@@ -216,9 +234,29 @@ public sealed class EscapeState : IEscapeStateView
     public double RageSince;         // §99.5 마지막 재료 하나 남음이 처음 된 시각(0 = 아직) — 술래 강화, 그 판 끝까지
     internal readonly List<int> Escaped = new List<int>(); // 탈출구·모자로 나간 쿠키·스파이
     internal readonly List<int> Boarded = new List<int>(); // 로켓에 탄 스파이
-    public int RainbowAnchor = -1;
-    public RainbowState Rainbow;
-    public byte RainbowHits;   // §110 W 술래가 내려찍은 횟수(3이면 부서짐, 금은 남음)
+    // public int RainbowAnchor = -1;
+    // public RainbowState Rainbow;
+    // public byte RainbowHits;   // §110 W 술래가 내려찍은 횟수(3이면 부서짐, 금은 남음)
+    internal readonly RainbowBox[] Rainbows = NewRainbows();   // Request1202 P2 #19 칸 RainbowCount개(고정 — 직렬화도 이 수)
+    // 0번 칸만 읽는 예전 이름 — EscapeAudioPresenter(ui-audio)가 Rainbows를 돌게 바뀔 때까지 남긴다. 새 코드는 Rainbows를 쓴다.
+    public int RainbowAnchor => Rainbows[0].Anchor;
+    public RainbowState Rainbow => Rainbows[0].State;
+    public byte RainbowHits => Rainbows[0].Hits;
+    private static RainbowBox[] NewRainbows()
+    {
+        var boxes = new RainbowBox[RainbowCount];
+        for (int i = 0; i < boxes.Length; i++) boxes[i] = RainbowBox.Empty;
+        return boxes;
+    }
+
+    public bool AnyRainbowPlaced
+    {
+        get
+        {
+            for (int i = 0; i < Rainbows.Length; i++) if (Rainbows[i].Placed) return true;
+            return false;
+        }
+    }
     internal readonly List<Flight> Flights = new List<Flight>();
     internal readonly List<Bomb> Bombs = new List<Bomb>();
     internal readonly List<Decoy> Decoys = new List<Decoy>();
@@ -232,7 +270,8 @@ public sealed class EscapeState : IEscapeStateView
     // 사이렌 함정(Bombs)과 따로 둔다 — 사이렌 규칙(칸 수·철창·건물)이 껌을 세지 않게.
     public struct Puddle { public int Id; public int Owner; public Vector3 Pos; public double PlacedAt; public double TriggeredAt; public int Victim; public bool Triggered => TriggeredAt > 0; }
     // §90 G6 껌에 맞은(또는 웅덩이를 밟은) 술래: At부터 GumTrapRules.SlowSeconds 동안 이동속도 50%.
-    public struct Slow { public int Actor; public double At; }
+    // Request1202 P1 #9·#18: 종류(Kind)에 따라 느려짐·스킬 봉인 길이가 다르다(MonsterEffectRules). 같은 술래·같은 종류는 하나만.
+    public struct Slow { public int Actor; public double At; public MonsterEffectKind Kind; }
     // §90 P5 패러글라이더를 편 사람과 시각(펴는 동안 낙하 사망 없음, 6.5 m 아래에서만 잡힘).
     public struct Glide { public int Actor; public double At; }
     // §90 C8 스파이 상자 차례(스파이마다): 첫 상자 = 해체 도구, 그 뒤 로켓 부품 2 : 수리키트 1.
@@ -333,9 +372,7 @@ public sealed class EscapeState : IEscapeStateView
     int IEscapeStateView.RequiredBuildings => RequiredBuildings;
     int IEscapeStateView.MaxRepairedCount => MaxRepairedCount;
     double IEscapeStateView.RageSince => RageSince;
-    int IEscapeStateView.RainbowAnchor => RainbowAnchor;
-    RainbowState IEscapeStateView.Rainbow => Rainbow;
-    byte IEscapeStateView.RainbowHits => RainbowHits;
+    IReadOnlyList<RainbowBox> IEscapeStateView.Rainbows => Rainbows;
     int IEscapeStateView.NextId => NextId;
     int IEscapeStateView.ChestResets => ChestResets;
     bool IEscapeStateView.ChestReset8Done => ChestReset8Done;
@@ -381,10 +418,10 @@ public sealed class EscapeState : IEscapeStateView
         return -1;
     }
 
-    // 이 사람이 탄 마차(BoardAt이 있는 것) 번호, 없으면 -1.
+    // 이 사람이 탄 마차(BoardAt이 있는 것) 번호, 없으면 -1. 가장 최근 것부터(Request1202 #5: 옛 기록이 3초 남아 다시 탄 마차를 가리지 않게).
     public int RiddenCarriageOf(int actor)
     {
-        for (int i = 0; i < Carriages.Count; i++) if (Carriages[i].Owner == actor && Carriages[i].Boarded) return i;
+        for (int i = Carriages.Count - 1; i >= 0; i--) if (Carriages[i].Owner == actor && Carriages[i].Boarded) return i;
         return -1;
     }
 
@@ -467,15 +504,14 @@ public sealed class EscapeState : IEscapeStateView
             w.Write(ExitsOpenedAt);
             WriteInts(w, Escaped);
             WriteInts(w, Boarded);
-            w.Write(RainbowAnchor);
-            w.Write((byte)Rainbow);
-            w.Write(RainbowHits);
+            w.Write((byte)Rainbows.Length);
+            foreach (RainbowBox x in Rainbows) { w.Write(x.Anchor); w.Write((byte)x.State); w.Write(x.Hits); }
             w.Write(Flights.Count);
             foreach (Flight f in Flights) { w.Write(f.Actor); w.Write(f.StartAt); }
             w.Write(Bombs.Count);
             foreach (Bomb b in Bombs) { w.Write(b.Id); w.Write(b.Owner); WriteVector(w, b.Pos); w.Write(b.Spent); w.Write(b.SpentAt); w.Write(b.Building); w.Write(b.CagedAt); w.Write(b.Mash); w.Write(b.Site); }
             w.Write(Decoys.Count);
-            foreach (Decoy d in Decoys) { w.Write(d.Id); w.Write(d.Owner); WriteVector(w, d.Pos); w.Write(d.Yaw); w.Write(d.VoiceAt); w.Write(d.Seed); w.Write(d.CaughtBy); w.Write(d.CaughtAt); }
+            foreach (Decoy d in Decoys) { w.Write(d.Id); w.Write(d.Owner); WriteVector(w, d.Pos); w.Write(d.Yaw); w.Write(d.VoiceAt); w.Write(d.Seed); w.Write(d.CaughtBy); w.Write(d.CaughtAt); w.Write(d.Clone); }
             w.Write(Carriages.Count);
             foreach (Carriage c in Carriages) { w.Write(c.Id); w.Write(c.Owner); WriteVector(w, c.Pos); w.Write(c.Yaw); w.Write(c.SummonedAt); w.Write(c.BoardAt); WriteVector(w, c.Dest); }
             w.Write(Cannons.Count);
@@ -486,7 +522,7 @@ public sealed class EscapeState : IEscapeStateView
             w.Write(Puddles.Count);
             foreach (Puddle x in Puddles) { w.Write(x.Id); w.Write(x.Owner); WriteVector(w, x.Pos); w.Write(x.PlacedAt); w.Write(x.TriggeredAt); w.Write(x.Victim); }
             w.Write(Slows.Count);
-            foreach (Slow x in Slows) { w.Write(x.Actor); w.Write(x.At); }
+            foreach (Slow x in Slows) { w.Write(x.Actor); w.Write(x.At); w.Write((byte)x.Kind); }
             w.Write(Glides.Count);
             foreach (Glide x in Glides) { w.Write(x.Actor); w.Write(x.At); }
             w.Write(SpyGifts.Count);
@@ -547,9 +583,12 @@ public sealed class EscapeState : IEscapeStateView
                 s.ExitsOpenedAt = r.ReadDouble();
                 ReadInts(r, s.Escaped);
                 ReadInts(r, s.Boarded);
-                s.RainbowAnchor = r.ReadInt32();
-                s.Rainbow = (RainbowState)r.ReadByte();
-                s.RainbowHits = r.ReadByte();
+                int rainbows = r.ReadByte();
+                for (int i = 0; i < rainbows; i++)
+                {
+                    var x = new RainbowBox { Anchor = r.ReadInt32(), State = (RainbowState)r.ReadByte(), Hits = r.ReadByte() };
+                    if (i < s.Rainbows.Length) s.Rainbows[i] = x;
+                }
                 int flights = r.ReadInt32();
                 for (int i = 0; i < flights; i++) s.Flights.Add(new Flight { Actor = r.ReadInt32(), StartAt = r.ReadDouble() });
                 int bombs = r.ReadInt32();
@@ -557,7 +596,7 @@ public sealed class EscapeState : IEscapeStateView
                     s.Bombs.Add(new Bomb { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), Spent = r.ReadBoolean(), SpentAt = r.ReadDouble(), Building = r.ReadInt32(), CagedAt = r.ReadDouble(), Mash = r.ReadInt32(), Site = r.ReadInt32() });
                 int decoys = r.ReadInt32();
                 for (int i = 0; i < decoys; i++)
-                    s.Decoys.Add(new Decoy { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), Yaw = r.ReadSingle(), VoiceAt = r.ReadDouble(), Seed = r.ReadInt32(), CaughtBy = r.ReadInt32(), CaughtAt = r.ReadDouble() });
+                    s.Decoys.Add(new Decoy { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), Yaw = r.ReadSingle(), VoiceAt = r.ReadDouble(), Seed = r.ReadInt32(), CaughtBy = r.ReadInt32(), CaughtAt = r.ReadDouble(), Clone = r.ReadBoolean() });
                 int carriages = r.ReadInt32();
                 for (int i = 0; i < carriages; i++)
                     s.Carriages.Add(new Carriage { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), Yaw = r.ReadSingle(), SummonedAt = r.ReadDouble(), BoardAt = r.ReadDouble(), Dest = ReadVector(r) });
@@ -570,7 +609,7 @@ public sealed class EscapeState : IEscapeStateView
                 int puddles = r.ReadInt32();
                 for (int i = 0; i < puddles; i++) s.Puddles.Add(new Puddle { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), PlacedAt = r.ReadDouble(), TriggeredAt = r.ReadDouble(), Victim = r.ReadInt32() });
                 int slows = r.ReadInt32();
-                for (int i = 0; i < slows; i++) s.Slows.Add(new Slow { Actor = r.ReadInt32(), At = r.ReadDouble() });
+                for (int i = 0; i < slows; i++) s.Slows.Add(new Slow { Actor = r.ReadInt32(), At = r.ReadDouble(), Kind = (MonsterEffectKind)r.ReadByte() });
                 int glides = r.ReadInt32();
                 for (int i = 0; i < glides; i++) s.Glides.Add(new Glide { Actor = r.ReadInt32(), At = r.ReadDouble() });
                 int gifts = r.ReadInt32();

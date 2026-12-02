@@ -83,6 +83,7 @@ namespace TagOfChaos.Networking
     public sealed class LobbyDirectory
     {
         private readonly LobbyListFilter[] filters;
+        private readonly int[] hiddenBy;
         private readonly string mode;
 
         public LobbyDirectory(string mode) : this(mode,
@@ -92,32 +93,38 @@ namespace TagOfChaos.Networking
         {
             this.mode = mode;
             this.filters = filters ?? new LobbyListFilter[0];
+            hiddenBy = new int[this.filters.Length];
         }
 
         public int LastHidden { get; private set; } // 시험·로그용
+        public int FilterCount => filters.Length;
+        public string ReasonOf(int filter) => filters[filter].Reason;
+        public int LastHiddenBy(int filter) => hiddenBy[filter]; // Request1202 #4: 조건별 숨긴 수(진단 한 줄용)
 
         public void Build(IReadOnlyList<LobbyCandidate> raw, in LobbyFilterContext context, List<RoomListing> output)
         {
             output.Clear();
             LastHidden = 0;
+            for (int f = 0; f < hiddenBy.Length; f++) hiddenBy[f] = 0;
             for (int i = 0; i < raw.Count; i++)
             {
-                LobbyListFilter rejected = FirstRejecting(raw[i], context);
-                if (rejected != null)
+                int rejected = FirstRejecting(raw[i], context);
+                if (rejected >= 0)
                 {
                     LastHidden++;
-                    LobbyTrace.Note("Hid lobby '" + raw[i].Name + "' (" + rejected.Reason + ")");
+                    hiddenBy[rejected]++;
+                    LobbyTrace.Note("Hid lobby '" + raw[i].Name + "' (" + filters[rejected].Reason + ")");
                     continue;
                 }
                 output.Add(new RoomListing(raw[i].Key, raw[i].Name, raw[i].Members, raw[i].MaxMembers, raw[i].Open, mode));
             }
         }
 
-        private LobbyListFilter FirstRejecting(in LobbyCandidate candidate, in LobbyFilterContext context)
+        private int FirstRejecting(in LobbyCandidate candidate, in LobbyFilterContext context)
         {
             for (int f = 0; f < filters.Length; f++)
-                if (!filters[f].Accept(candidate, context)) return filters[f];
-            return null;
+                if (!filters[f].Accept(candidate, context)) return f;
+            return -1;
         }
     }
 }

@@ -136,7 +136,10 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
     // 쿠키(스파이 제외)에게만 필요한 재료가 보인다.
     private static bool LocalSeesMaterials => SpyKnowledge.LocalKnowsWhereNeeded; // §110 S 어느 건물에 필요한지는 쿠키만
     // 지붕 표시는 쿠키와 술래 모두에게(§69 D3 — 술래도 어디를 지킬지 안다). 스파이 화면에는 보이지 않는다.
-    private static bool LocalSeesRoof => !RoomState.IsLocalSpy();
+    // private static bool LocalSeesRoof => !RoomState.IsLocalSpy();
+    // Request1202 P1 #17: 스파이도 지붕 빛기둥·재료 종류를 본다. 완료 표시와 꽂힌 재료 모델은 스파이에게 숨긴다.
+    private static bool LocalSeesRoof => true;
+    private static bool LocalKnowsProgress => SpyKnowledge.LocalKnowsProgress;
 
     // ---------------- view ----------------
 
@@ -146,7 +149,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
         ItemSO material = manager.Catalog.Find(b.MaterialId);
         bool repaired = b.Active && b.ItemIndex >= 0;
         if (glow != null && glow.activeSelf) glow.SetActive(false); // 재료를 꽂아도 빛기둥은 켜지 않는다(§74 P2 — 꽂은 모습·지붕 표시로 충분)
-        if (roof != null) roof.Show(LocalSeesRoof && b.Active && material != null, material, b.Repaired);
+        if (roof != null) roof.Show(LocalSeesRoof && b.Active && material != null, material, b.Repaired && LocalKnowsProgress);
         ShowVariant(LocalSeesMaterials && material != null && b.Active ? material.ItemId : null);
 
         // 받침 색: 쿠키에게는 재료 색(룬·캔디 꽂는 자리 색), 그 밖에는 어두운 받침
@@ -156,8 +159,8 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
             EscapeVisuals.Tint(socket.gameObject, c, LocalSeesMaterials && b.Active ? 0.4f : 0f);
         }
 
-        // 넣은 재료(모두에게 보인다 — 건물이 가동된 모습)
-        string wantPlaced = repaired ? b.MaterialId : null;
+        // 넣은 재료(스파이 말고 모두에게 보인다 — 건물이 가동된 모습)
+        string wantPlaced = repaired && LocalKnowsProgress ? b.MaterialId : null;
         if (wantPlaced != placedId)
         {
             if (placed != null) Destroy(placed);
@@ -234,6 +237,7 @@ public class QuadrantBuilding : MonoBehaviour, IHoldInteractable, IHoldStartList
         if (b.Repaired)
             return spy && held.IsTool && held.Tool.Kind == ToolKind.Dismantle && b.ItemIndex >= 0 && !manager.State.AnyExitOpen ? Mode.Dismantle : Mode.None;
         if (held.Category != ItemCategory.Material) return Mode.None;
+        if (!BuildingRules.RepairOpen(WitchTimeline.Mode)) return Mode.None;   // Request1202 P2 #19 마녀 시간에는 수리 E를 띄우지 않는다(방장도 받지 않음)
         bool fits = held.ItemId == b.MaterialId;
         if (!fits) return spy ? Mode.WrongMaterial : Mode.None; // 쿠키에게는 맞는 건물에서만 E가 뜬다
         int me = NetPlayer.Local != null ? Net.Session.LocalSlot() : 0;

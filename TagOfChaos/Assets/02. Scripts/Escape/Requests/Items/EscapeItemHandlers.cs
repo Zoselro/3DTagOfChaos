@@ -20,6 +20,7 @@ public static class EscapeItemHandlers
         authority.Register(new PlaceBombHandler(host));
         authority.Register(new RemoveBombHandler(host));
         authority.Register(new CageMashHandler(host));
+        authority.Register(new CageBreakHandler(host));   // Request1202 P1 #10 술래 내려찍기로 철창 부수기
         // 괴물: AI 잡기·순간이동
         authority.Register(new DecoyCatchHandler(host));
         authority.Register(new MonsterWarpHandler(host));

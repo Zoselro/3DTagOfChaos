@@ -9,15 +9,15 @@ public class EscapeCatalogSO : ScriptableObject
 
     [SerializeField] private ItemSO[] items = new ItemSO[0];
     [SerializeField] private EscapeRecipeSO[] recipes = new EscapeRecipeSO[0];
-    [Tooltip("일반 상자에 넣는 뿅망치.")]
-    [SerializeField] private ItemSO hammer;
+    // [Tooltip("일반 상자에 넣는 뿅망치.")]
+    // [SerializeField] private ItemSO hammer;   // Request1202 P2 #22 망치 완전 제거
 
     [Header("Request1009Plan.md §25")]
     [Tooltip("수리키트(스파이 만능 재료, 공구함과 같은 아이템).")]
     [SerializeField] private ItemSO repairKit;
     [Tooltip("스파이 상자 고정: 해체 도구.")]
     [SerializeField] private ItemSO dismantleTool;
-    [Tooltip("스파이 상자 나머지 3개를 겹치지 않게 고르는 도구(스턴건·망치·색깔 물풍선·감옥 풍선).")]
+    [Tooltip("스파이 상자 무작위 도구(스턴건·물풍선 — Request1202 P2 #22 망치 제거).")]
     [SerializeField] private ItemSO[] spyRandomTools = new ItemSO[0];
     [Tooltip("재료가 없는 일반 상자에 들어가는 쿠키 아이템과 비율(스케이트 5 : 호박마차 3 : 녹음기 5, §25.3.2 S1).")]
     [SerializeField] private ItemSO[] cookieItems = new ItemSO[0];
@@ -70,7 +70,7 @@ public class EscapeCatalogSO : ScriptableObject
     public ItemSO HeliHat => heliHat;
     public ItemSO NoiseBomb => noiseBomb;
     public ItemSO SearchBomb => searchBomb;
-    public ItemSO Hammer => hammer;
+    // public ItemSO Hammer => hammer;
     public ItemSO Bazooka => bazooka;
     public GameObject BazookaModel => bazookaModel;
     public GameObject GumPuddleModel => gumPuddleModel;
@@ -166,11 +166,11 @@ public class EscapeCatalogSO : ScriptableObject
 
     public void EditorSetBazookaSocket(Vector3 pos, Quaternion rot, Vector3 scale) { bazookaChestPos = pos; bazookaChestRot = rot; bazookaChestScale = scale; }
 
-    public void EditorSetup(ItemSO[] allItems, EscapeRecipeSO[] allRecipes, ItemSO hammerItem)
+    // public void EditorSetup(ItemSO[] allItems, EscapeRecipeSO[] allRecipes, ItemSO hammerItem)
+    public void EditorSetup(ItemSO[] allItems, EscapeRecipeSO[] allRecipes)
     {
         items = allItems;
         recipes = allRecipes;
-        hammer = hammerItem;
         byId = null;
     }
 #endif

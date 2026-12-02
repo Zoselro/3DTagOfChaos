@@ -12,7 +12,8 @@ using TagOfChaos.Networking;
 public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 {
     public const int InventorySlots = 4;
-    public const float ChestShowHeight = 1.1f; // 연 상자 위로 아이템이 떠 있는 높이(§69 B2)
+    // public const float ChestShowHeight = 1.1f; // 연 상자 위로 아이템이 떠 있는 높이(§69 B2)
+    public const float ChestShowHeight = 1.1f * MaterialChest.SizeScale; // Request1202 P2 #21 상자가 커진 만큼 위로(뚜껑에 묻히지 않게)
     public const float PickUpReach = 3.5f;        // 바닥 아이템을 줍는 최대 거리(m, 요청 검증)
     public const float InteractReach = 6f;        // 상자·로켓·무지개 상자 요청 검증 거리(m, 여유 포함)
     internal const float RepairReach = 5.5f;       // 건물 수리 자리까지(건물 반 크기 7 m 안쪽)
@@ -24,10 +25,11 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public static float BombCooldownFor(IEscapeStateView s) => MonsterModifiers.Cooldown(BombCooldown, s);
     public const float BombBuildingRadius = 12f;       // 폭탄이 이 거리 안 건물에 붙는다(수리 시작 때 터짐)
     public const float SearchCooldown = 3f;            // 술래 수색 폭탄(§68 GP5, §69 F6 — 예전 25초)
-    public const float SearchThrowRange = 10f;
     public const float HatRiseSeconds = HatFlight.CruiseHeight / HatFlight.RiseSpeed; // 모자: 40 m까지 떠오르는 시간(§25.3.1 R6, §69 B7 — 속도와 같은 값에서)
     private const float DecoyPlaceAttempts = 40;
-    public const float DecoyCatchSeconds = 2.63f;      // 괴물 잡는 동작(GrabKill 클립 길이) 뒤 AI를 지운다(§26 R10)
+    // public const float DecoyCatchSeconds = 2.63f;      // 괴물 잡는 동작(GrabKill 클립 길이) 뒤 AI를 지운다(§26 R10)
+    // CaughtAt은 선딜레이가 끝난 판정 시각에 찍히므로 그 뒤 남은 동작(GrabKill + 후딜레이)이 끝날 때 AI를 지운다(§26 R10, Request1202 P1 #8).
+    public const float DecoyCatchSeconds = GrabTiming.AfterStrikeSeconds;
     private const float MaterialCheckSeconds = 2f;      // D 안전장치 검사 간격(§26 R1)
 
     private readonly EscapeManager manager;
@@ -251,6 +253,84 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return false;
     }
 
+    // ---------------- Request1202 P1 #14 AI 되살아남 · #15 분신 ----------------
+
+    // 잡힌 AI(방장 Tick): 분신은 사라질 때 지우고, 보통 AI는 사라진 지 RespawnDelaySeconds 뒤 사람에게서 먼 자리에 새 번호로 되살린다.
+    // 주인이 방에 없거나 부서졌으면(잡히는 중에 주인이 잡힌 경우 등) 되살리지 않고 지운다. 시각은 CaughtAt에서 나오므로 방장이 바뀌어도 이어진다.
+    private bool TickCaughtDecoys(double now)
+    {
+        bool changed = false;
+        for (int i = State.Decoys.Count - 1; i >= 0; i--)
+        {
+            EscapeState.Decoy d = State.Decoys[i];
+            if (!d.Caught) continue;
+            if (DecoyRespawnRules.RemoveDue(d, now)) { Writer.RemoveDecoyAt(i); changed = true; continue; }
+            if (!DecoyRespawnRules.RespawnDue(d, now)) continue;
+            if (!OwnerKeepsDecoys(d.Owner)) { Writer.RemoveDecoyAt(i); changed = true; continue; }
+            Vector3 at = TryRespawnSpot(out Vector3 spot) ? spot : d.Pos;   // 자리를 못 찾으면 처음 깔린 자리(AI 수를 줄이지 않는다)
+            Writer.SetDecoy(i, DecoyRespawnRules.Respawned(d, Writer.TakeId(), at, (float)(rng.NextDouble() * 360.0)));
+            changed = true;
+        }
+        return changed;
+    }
+
+    // 주인이 아직 AI를 가질 수 있는지: 방에 있고 부서지지 않았다(방 밖 — 시험 — 이면 막지 않는다).
+    private static bool OwnerKeepsDecoys(int owner)
+    {
+        if (!RoomState.IsInRoom()) return true;
+        NetPlayer p = NetPlayer.Find(owner);
+        return p != null && !RoomState.IsBroken(p);
+    }
+
+    // 되살아날 자리: 맵 무작위 지점 중 방장이 아는 사람 위치(괴물 포함)에서 AvoidPeopleRadius 넘게 떨어진 곳. 없으면 처음 찾은 지점.
+    private bool TryRespawnSpot(out Vector3 at)
+    {
+        at = default;
+        if (manager == null) return false;
+        bool any = false;
+        for (int i = 0; i < DecoyRespawnRules.PlaceAttempts; i++)
+        {
+            if (!manager.TryRandomMapPoint(rng, out Vector3 p)) continue;
+            if (DecoyRespawnRules.FarFromAll(p, lastPositions.Values, DecoyRespawnRules.AvoidPeopleRadius)) { at = p; return true; }
+            if (!any) { at = p; any = true; }
+        }
+        return any;
+    }
+
+    // 분신술 폭탄(방장, 도구 동작이 부른다): 쓴 사람 자리에 그 사람 모습의 분신 AI(Clone) 3마리를 120°씩 + 무작위 회전 방향을 보게 깐다.
+    // 흩어지는 경로는 AI 두뇌가 정한다(분신의 처음 Yaw = 흩어질 방향, CloneBombRules.ScatterPoint). 받았으면 true(커밋은 요청 처리 쪽).
+    public bool SpawnClones(int owner, Vector3 at)
+    {
+        if (State == null || !EscapeManager.ActionsAllowed) return false;
+        bool ok = CloneBombRules.Accepted(IsActiveEscaper(owner) && !RoomState.IsMonster(owner), IsNear(owner, at, CloneBombRules.UseReach),
+                                          State.AnyExitOpen, WitchTimeline.Mode == WitchMode.TimeAttack);
+        if (!ok) return false;
+        float baseYaw = (float)(rng.NextDouble() * 360.0);
+        for (int k = 0; k < CloneBombRules.Count; k++)
+            Writer.AddDecoy(new EscapeState.Decoy { Id = Writer.TakeId(), Owner = owner, Pos = at, Yaw = CloneBombRules.ScatterYaw(baseYaw, k), Clone = true });
+        Debug.Log($"[EscapeAuthority] Actor {owner} used a clone bomb at {at}: {CloneBombRules.Count} clones.");
+        return true;
+    }
+
+    // ---------------- Request1202 P1 #16 콜라 대포 자동 조준 ----------------
+
+    // 소환할 대포 기록에 가장 먼 착지 방향을 채운다(Yaw·AimYaw·Dest). 착지점이 없으면 소환 방향 그대로 돌려준다.
+    public EscapeState.Cannon AimCannon(EscapeState.Cannon c)
+    {
+        if (c.IsSky || manager == null || !CannonAimRules.TryAim(manager, c.Pos, out float yaw, out Vector3 dest)) return c;
+        c.Yaw = yaw;
+        c.AimYaw = yaw;
+        c.Dest = dest;
+        return c;
+    }
+
+    // 탑승 요청의 방향: 소환 때 정해 둔 대포면 그 방향(요청의 카메라 방향은 무시), 아니면 요청 방향.
+    public int CannonBoardYaw(int cannonId, int requestedYaw)
+    {
+        int i = State != null ? State.CannonIndex(cannonId) : -1;
+        return i < 0 ? requestedYaw : CannonAimRules.BoardYaw(State.Cannons[i], requestedYaw);
+    }
+
     private static string Summary(IEscapeStateView s)
     {
         var parts = new List<string>();
@@ -376,8 +456,9 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         bool skip = exempt || gliding || cookie.CurrentCarrierViewId >= 0 || EscapeManager.IsRidingVehicle(actor) || manager.IsNearCookieSpawn(pos)
                     || State.HasLeftMap(actor) || cookie.IsBroken;
         float last = groundY.TryGetValue(actor, out float g) ? g : pos.y;
-        float next = SkyFallRules.UpdateGroundY(last, pos.y, vy, skip);
-        if (next == pos.y && !skip && vy > -SkyFallRules.FallSpeed && OnGround(pos)) groundPos[actor] = pos;   // R2 마지막으로 디딘 자리(§104: 발밑에 땅이 있을 때만 — 가장자리에서 막 떨어지기 시작한 허공 자리를 적으면 아이템이 공중에 떴다)
+        bool grounded = !skip && OnGround(pos);
+        float next = SkyFallRules.UpdateGroundY(last, pos.y, vy, skip, grounded);
+        if (next == pos.y && grounded && vy > -SkyFallRules.FallSpeed) groundPos[actor] = pos;   // R2 마지막으로 디딘 자리(§104: 발밑에 땅이 있을 때만 — 가장자리에서 막 떨어지기 시작한 허공 자리를 적으면 아이템이 공중에 떴다)
         groundY[actor] = next;
         if (skip || fallJudged.Contains(actor)) return;
         if (!SkyFallRules.Dies(true, next, pos.y, gliding)) return;
@@ -411,19 +492,28 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         double now = Net.Clock.Time;
         bool changed = false;
 
+        bool repairOpen = BuildingRules.RepairOpen(WitchTimeline.Mode);   // Request1202 P2 #19 마녀 시간에는 하던 수리도 멈춘다(RepairStop과 같음)
         for (int b = 0; b < State.Buildings.Count; b++)
         {
             EscapeState.Building building = State.Buildings[b];
             if (building.Repairer == 0 || building.Repaired) continue;
             int actor = building.Repairer;
             bool stillThere = IsActiveEscaper(actor) && HeldMaterialFor(actor, b) >= 0;
-            if (!stillThere) { StopRepair(b, now); changed = true; continue; }
+            if (!stillThere || !repairOpen) { StopRepair(b, now); changed = true; continue; }
             if (building.ProgressAtTime(now) >= 1f) { CompleteRepair(b, now); changed = true; }
         }
 
-        if (State.RainbowAnchor < 0 && manager.RainbowAnchorCount > 0 && WitchTimerFlowing(now))
+        // if (State.RainbowAnchor < 0 && manager.RainbowAnchorCount > 0 && WitchTimerFlowing(now))
+        // {
+        //     Writer.PlaceRainbow(rng.Next(manager.RainbowAnchorCount));   // 닫힘·§110 W 새 상자는 금 없음(맞은 횟수 0)
+        //     Notice(EscapeNoticeKind.RainbowAppeared, null);
+        //     changed = true;
+        // }
+        // Request1202 P2 #19: 상자 2개를 서로 다른 후보 자리에(후보가 하나면 하나). 닫힘·금 없음. 칸이 하나라도 놓였으면 다시 놓지 않는다.
+        if (!State.AnyRainbowPlaced && manager.RainbowAnchorCount > 0 && WitchTimerFlowing(now))
         {
-            Writer.PlaceRainbow(rng.Next(manager.RainbowAnchorCount));   // 닫힘·§110 W 새 상자는 금 없음(맞은 횟수 0)
+            int[] anchors = RainbowRules.PickAnchors(manager.RainbowAnchorCount, EscapeState.RainbowCount, rng);
+            for (int box = 0; box < anchors.Length; box++) Writer.PlaceRainbow(box, anchors[box]);
             Notice(EscapeNoticeKind.RainbowAppeared, null);
             changed = true;
         }
@@ -462,9 +552,10 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         changed |= TickGum(now);   // §90 G6
         changed |= Writer.RemoveAllWarps(w => now >= MonsterWarpRules.RemoveAt(w)) > 0;   // §90 T2
 
-        // 괴물에게 잡힌 AI: 잡는 동작이 끝나면 지운다(§26 R10)
-        for (int i = State.Decoys.Count - 1; i >= 0; i--)
-            if (State.Decoys[i].Caught && now >= State.Decoys[i].CaughtAt + DecoyCatchSeconds) { Writer.RemoveDecoyAt(i); changed = true; }
+        // 괴물에게 잡힌 AI: 잡는 동작이 끝나면 사라지고(§26 R10), 10초 뒤 되살아난다(Request1202 P1 #14). 분신은 사라질 때 지운다.
+        // for (int i = State.Decoys.Count - 1; i >= 0; i--)
+        //     if (State.Decoys[i].Caught && now >= State.Decoys[i].CaughtAt + DecoyCatchSeconds) { Writer.RemoveDecoyAt(i); changed = true; }
+        changed |= TickCaughtDecoys(now);
 
         if (Time.realtimeSinceStartup >= nextMaterialCheck)
         {
@@ -794,12 +885,15 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     }
     void IEscapeHost.StartToolCooldown(int actor, float seconds) => toolReadyAt[actor] = Time.time + seconds;
     bool IEscapeHost.TryDecoyJailedUntil(int decoyId, out double until) => decoyJailedUntil.TryGetValue(decoyId, out until);
+    void IEscapeHost.AddMonsterEffect(int monster, MonsterEffectKind kind, double now) => AddMonsterEffect(monster, kind, now);
+    bool IEscapeHost.TryBreakCage(int monster, int bombId, Vector3 pos) => TryBreakCage(monster, bombId, pos);
     void IEscapeHost.StartWitchTimerIfOthersLeft(Vector3 point) => StartWitchTimerIfOthersLeft(point);
     bool IEscapeHost.MapHasSkyFall => MapHasSkyFall;
     bool IEscapeHost.IsFallJudged(int actor) => fallJudged.Contains(actor);
     void IEscapeHost.MarkFallJudged(int actor) => fallJudged.Add(actor);
     void IEscapeHost.ResetFallSample(int actor, float y) { groundY[actor] = y; fallSampleY[actor] = y; }
     bool IEscapeHost.TryBoardSky(SkyCannonView gun, int owner, out float flight) => TryBoardSky(gun, owner, out flight);
+    // SpawnClones·AimCannon·CannonBoardYaw는 원래 공개 멤버가 그대로 구현한다(Request1202 P1 #15·#16).
     // ChestUnder·ItemsOnChest·LayoutChest·ApplyDecoyHits·BombCooldownNow는 원래 공개 멤버가 그대로 구현한다.
 
     // 열린 상자 위에 띄워 놓는다(줍기 전까지 바닥 아이템). 1분 규칙(§110 R)의 시작 시각도 여기서.
@@ -826,7 +920,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         {
             NetEntity v = NetEntity.Find(viewId);
             if (v == null || v.Owner == null || !RoomState.IsMonster(v.Owner.ActorNumber)) continue;
-            AddSlow(v.Owner.ActorNumber, now);
+            AddMonsterEffect(v.Owner.ActorNumber, MonsterEffectKind.GumHit, now);   // Request1202 P1 #9 느려짐 + 스킬 봉인
             hit = true;
         }
         if (!hit)
@@ -839,16 +933,19 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         Commit();
     }
 
-    private void AddSlow(int monster, double now)
+    // Request1202 P1 #9·#18 술래 효과: 같은 술래·같은 종류는 새로 덮어(다시 맞음 = 새로 셈), 다른 종류는 함께 둔다(MonsterEffectRules가 긴 쪽을 본다).
+    // 호출한 쪽이 Commit한다(처리기는 Handle이 true면, GumLanded·TickGum은 스스로).
+    public void AddMonsterEffect(int monster, MonsterEffectKind kind, double now)
     {
-        Writer.RemoveAllSlows(x => x.Actor == monster);
-        Writer.AddSlow(new EscapeState.Slow { Actor = monster, At = now });
+        if (Writer == null) return;
+        Writer.RemoveAllSlows(x => x.Actor == monster && x.Kind == kind);
+        Writer.AddSlow(new EscapeState.Slow { Actor = monster, At = now, Kind = kind });
     }
 
     // 웅덩이 밟기(술래 발 위치, 방장 화면 기준)·다 줄어든 웅덩이와 끝난 느려짐 지우기.
     private bool TickGum(double now)
     {
-        bool changed = Writer.RemoveAllSlows(x => now >= x.At + GumTrapRules.SlowSeconds + 0.5) > 0;
+        bool changed = Writer.RemoveAllSlows(x => MonsterEffectRules.ShouldRemove(x, now)) > 0;   // 종류별 수명(봉인 5초 포함)
         for (int i = State.Puddles.Count - 1; i >= 0; i--)
         {
             EscapeState.Puddle p = State.Puddles[i];
@@ -860,7 +957,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
                 p.TriggeredAt = now;
                 p.Victim = c.View.Owner.ActorNumber;
                 Writer.SetPuddle(i, p);
-                AddSlow(p.Victim, now);
+                AddMonsterEffect(p.Victim, MonsterEffectKind.GumPuddle, now);   // 웅덩이는 느려짐만
                 changed = true;
                 break;
             }
@@ -926,7 +1023,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             if (d.Caught || KillRules.IsDecoyShielded(manager, d.Id, now)) continue; // 하늘 대포 비행 중인 AI도 보호(V-04)
             Vector3 body = manager.Routes.PositionOf(d, now) + Vector3.up * 0.9f;
             BazookaRules.Effect e = BazookaRules.EffectAt(Vector3.Distance(at, body), Blocked(at, body));
-            if (e == BazookaRules.Effect.Kill) { d.CaughtBy = -monster; d.CaughtAt = now - DecoyCatchSeconds; Writer.SetDecoy(i, d); decoys++; }   // 잡힌 AI처럼 바로 사라진다(다음 Tick) — §109 B1 음수 = 폭발(처형 동작 없음)
+            if (e == BazookaRules.Effect.Kill) { d.CaughtBy = -monster; d.CaughtAt = now - DecoyCatchSeconds; Writer.SetDecoy(i, d); decoys++; }   // 잡힌 AI처럼 바로 사라진다(10초 뒤 되살아남, 분신은 다음 Tick에 지움) — §109 B1 음수 = 폭발(처형 동작 없음)
             else if (e == BazookaRules.Effect.Stun) stunned.Add(DecoyHit.ToTarget(d.Id));
         }
         Debug.Log($"[Bazooka] Actor {monster} rocket at {at}: broke {blastUnits.Count}, caught {kills} player(s) + {decoys} AI, stunned {stunned.Count}.");
@@ -1176,6 +1273,39 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         }
     }
 
+    // Request1202 P1 #10 술래가 사이렌 철창을 내려찍기 1회로 부순다(무지개 상자와 같은 거리 InteractReach).
+    // 처리기(EscapeOp.CageBreak, A = 함정 번호, Pos = 내려찍은 자리)가 부른다. 받으면 철창이 풀린 것과 같다(Spent — 함정 쿨타임 시작). Commit은 처리기가.
+    public bool TryBreakCage(int monster, int bombId, Vector3 pos)
+    {
+        if (State == null || !EscapeManager.ActionsAllowed) return false;   // 결과가 나온 뒤에는 받지 않는다(다른 요청과 같은 판 단계 검사)
+        int i = State.BombIndex(bombId);
+        if (i < 0) return false;
+        EscapeState.Bomb bomb = State.Bombs[i];
+        if (!bomb.Caged || manager == null) return false;   // 서 있는 철창만(둘레 계산 전에 거른다)
+        double now = Net.Clock.Time;
+        bool ok = CageBreakAccepted(bomb, RoomState.IsMonster(monster), MonsterEffectRules.IsSealed(State, monster, now),
+                                    IsNear(monster, pos, InteractReach), CageGap(bomb.Building, pos));
+        if (!ok) return false;
+        bomb.Spent = true;
+        bomb.SpentAt = now;
+        Writer.SetBomb(i, bomb);
+        Debug.Log($"[EscapeAuthority] Siren cage {bombId} on building {bomb.Building} broken by monster {monster}.");
+        return true;
+    }
+
+    // 순수 판정(시험): 술래 · 봉인 아님 · 철창이 서 있음(Caged && !Spent) · 요청 자리가 방장이 아는 술래 위치에서 InteractReach 안(무지개 상자와 같은 기준)
+    // · 그 자리가 철창 둘레에서 InteractReach 안.
+    public static bool CageBreakAccepted(in EscapeState.Bomb bomb, bool isMonster, bool isSealed, bool monsterNear, float cageGap) =>
+        isMonster && !isSealed && bomb.Caged && monsterNear && cageGap <= InteractReach;
+
+    // 내려찍은 자리에서 철창(건물 둘레 원)까지 수평 거리. 둘레를 못 구하면 건물 수리 자리까지.
+    private float CageGap(int building, Vector3 pos)
+    {
+        if (SirenCage.Ring(manager.BuildingTransform(building), out Vector3 center, out float radius))
+            return Mathf.Abs(Flat(pos - center) - radius);
+        return Flat(pos - manager.BuildingRepairPoint(building));
+    }
+
     // ---------------- 개발용: 오프라인 아이템 시험(OfflineModeBootstrap) ----------------
     // EscapeManager.OfflineAuthority로만 닿는다(오프라인 방 방장 = 혼자). 온라인 판에서는 쓰이지 않는다.
 
@@ -1267,7 +1397,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public const float CooldownSlack = 0.25f;
 
     // 녹음기: 그 사람의 AI 중 무작위 하나가 목소리를 내며 걷기 시작한다.
-    public const float RecorderReach = 25f; // 녹음기를 붙일 AI까지 거리(쓴 사람 화면 조준 20 m + 동기화 여유)
+    // public const float RecorderReach = 25f; // 녹음기를 붙일 AI까지 거리(쓴 사람 화면 조준 20 m + 동기화 여유)
+    public const float RecorderReach = 45f; // Request1202 P1 #13 녹음기를 붙일 AI까지 거리(쓴 사람 화면 조준 40 m + 동기화 여유)
 
     // ---------------- AI도 맞음(§76 A3·A6) ----------------
 
@@ -1362,10 +1493,13 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         return changed;
     }
 
-    // 그 사람의 AI 중 아직 잡히지 않은 것을 모두 지운다(잡히는 중인 AI는 동작을 끝까지 보여 준 뒤 Tick이 지운다).
+    // 그 사람의 AI 중 아직 잡히지 않은 것과 잡혀서 사라진(되살아나기를 기다리는) 것을 모두 지운다
+    // (잡히는 중인 AI는 동작을 끝까지 보여 준 뒤 Tick이 주인을 보고 지운다 — Request1202 P1 #14).
     private bool RemoveDecoysOf(int actor)
     {
-        int removed = Writer.RemoveAllDecoys(d => d.Owner == actor && !d.Caught);
+        double now = Net.Clock.Time;
+        // int removed = Writer.RemoveAllDecoys(d => d.Owner == actor && !d.Caught);
+        int removed = Writer.RemoveAllDecoys(d => d.Owner == actor && (!d.Caught || DecoyRespawnRules.IsGone(d, now)));
         if (removed > 0) Debug.Log($"[EscapeAuthority] Actor {actor} broken: {removed} AIs removed.");
         return removed > 0;
     }

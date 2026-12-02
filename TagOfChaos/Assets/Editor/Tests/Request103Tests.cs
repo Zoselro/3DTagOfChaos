@@ -196,12 +196,45 @@ public class Request103Tests
     [Test]
     public void RoundRobinAnchors_SpreadEvenlyAcrossRegions()
     {
-        var regions = new List<int>();
-        for (int r = 1; r <= 4; r++) for (int k = 0; k < 12; k++) regions.Add(r);
+        var regions = new List<int>();   // Request1202 #20: main island (region 0) 8 + 4 sky islands x 10
+        for (int r = 0; r < HobChestSpots.Islands.Length; r++) for (int k = 0; k < HobChestSpots.Islands[r].count; k++) regions.Add(r);
         List<int> order = ChestRules.RoundRobinAnchors(regions, new System.Random(11));
         Assert.AreEqual(48, order.Distinct().Count());
         var first32 = order.Take(32).GroupBy(a => regions[a]).ToDictionary(g => g.Key, g => g.Count());
-        Assert.IsTrue(first32.Values.All(n => n == 8), "3 cookies + 1 spy = 32 chests -> 8 per island");
+        Assert.AreEqual(5, first32.Count, "every island gets chests");
+        Assert.IsTrue(first32.Values.All(n => n == 6 || n == 7), "3 cookies + 1 spy = 32 chests -> 6~7 per island");
+        var first40 = order.Take(40).GroupBy(a => regions[a]).ToDictionary(g => g.Key, g => g.Count());
+        Assert.IsTrue(first40.Values.All(n => n == 8), "40 chests -> 8 per island (main island used up)");
+    }
+
+    [Test]
+    public void HobChestSpots_MainIsland8_SkyIslands10_Total48()
+    {
+        Assert.AreEqual(48, HobChestSpots.Total);
+        Assert.AreEqual(5, HobChestSpots.Islands.Length);
+        Assert.AreEqual((HobChestSpots.MainIsland, 8), HobChestSpots.Islands[0]);
+        CollectionAssert.AreEquivalent(HeavenOfBakeryMapBuilder.SubMapNames, HobChestSpots.Islands.Skip(1).Select(i => i.island));
+        Assert.IsTrue(HobChestSpots.Islands.Skip(1).All(i => i.count == 10), "10 per sky island");
+        Assert.Less(HobChestSpots.MainMaxR, HeavenOfBakeryMapBuilder.FieldRadius - 8f, "main island chests stay inside the exits");
+        // main island chests have no SubMap_ ancestor -> region 0; each sky island its own region
+        var root = new GameObject(EscapeMapSetup.RootName);
+        try
+        {
+            var main = new GameObject("CHEST_Slot_00").transform; main.SetParent(root.transform);
+            Assert.AreEqual(0, ChestRules.RegionOf(main));
+            var regions = new HashSet<int>();
+            foreach (string n in HeavenOfBakeryMapBuilder.SubMapNames)
+            {
+                var island = new GameObject(n).transform; island.SetParent(root.transform);
+                var group = new GameObject("Chests").transform; group.SetParent(island);
+                var chest = new GameObject("CHEST_Slot_X").transform; chest.SetParent(group);
+                int r = ChestRules.RegionOf(chest);
+                Assert.AreNotEqual(0, r, n);
+                regions.Add(r);
+            }
+            Assert.AreEqual(4, regions.Count, "sky islands are distinct regions");
+        }
+        finally { Object.DestroyImmediate(root); }
     }
 
     // ---------------- §103.3 빵집 경사로 입구·z-fighting ----------------
@@ -337,6 +370,7 @@ public class Request103Tests
         {
             Assert.IsNotNull(q.transform.Find(HobPlinthFill.GroupName), q.name + " fill");
             Assert.AreEqual(0, HobPlinthFill.Sunk(q).Count, q.name + " no sunk cells");
+            Assert.AreEqual(0, HobPlinthFill.RampFlanks(q).Count, q.name + " no pits beside entry ramps");
         }
         var filled = new List<HobPlinthFill.Column> { new HobPlinthFill.Column { I = 0, J = 0, Top = 1.8f }, new HobPlinthFill.Column { I = 3, J = 0, Top = 1.9f }, new HobPlinthFill.Column { I = 0, J = 5, Top = 1.8f }, new HobPlinthFill.Column { I = 10, J = 5, Top = 1.8f } };
         var empty = new HashSet<(int, int)> { (1, 0), (2, 0) };
@@ -344,6 +378,23 @@ public class Request103Tests
         var add = HobPlinthFill.CloseGaps(filled, empty);
         Assert.AreEqual(2, add.Count, "1 m slot between ledges closed, 4.5 m passage left open");
         Assert.IsTrue(add.All(c => c.J == 0 && Mathf.Approximately(c.Top, 1.8f)));
+    }
+
+    // 1202 #2 버터 공장 문 앞: 경사판 옆이 벽으로 둘러싸인 구덩이면 경사판 높이로 채우고, 바깥으로 열린 쪽은 두다
+    [Test]
+    public void HobPlinthFill_FlankPits_FillsEnclosedOnly()
+    {
+        var cells = new Dictionary<(int, int), HobPlinthFill.FlankCell>();
+        for (int j = 0; j < 2; j++)
+            for (int i = 1; i <= 10; i++)
+            {
+                float lateral = (i - 0.5f) * HobPlinthFill.Cell;
+                cells[(i, j)] = new HobPlinthFill.FlankCell { Ramp = 2.5f, Floor = i == 5 ? 3.2f : 0f, Lateral = lateral };   // 한쪽: 2 m 밖에 받침대 벽
+                cells[(-i, j)] = new HobPlinthFill.FlankCell { Ramp = 2.5f, Floor = 0f, Lateral = lateral };                // 다른 쪽: 열린 땅
+            }
+        var add = HobPlinthFill.FlankPits(cells);
+        Assert.AreEqual(8, add.Count, "enclosed side filled up to the wall, open side left");
+        Assert.IsTrue(add.All(c => c.I >= 1 && c.I <= 4 && Mathf.Approximately(c.Top, 2.5f)));
     }
 
     [Test]

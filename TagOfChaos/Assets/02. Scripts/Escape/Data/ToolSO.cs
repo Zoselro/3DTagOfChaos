@@ -3,7 +3,7 @@ using UnityEngine;
 public enum ToolKind
 {
     // 번호는 ToolSO 에셋에 저장되므로 고정한다. 3(감옥 풍선)은 없앴다(Request1009Plan.md §47 CL4) — 다시 쓰지 않는다.
-    Hammer = 0,
+    RemovedHammer = 0, // Request1202 P2 #22: toy hammer removed — do not reuse this number (saved in ToolSO assets; 0 is also the default)
     StunGun = 1,
     WaterBalloon = 2,
     Skates = 4,      // 인라인스케이트: 잠시 이동속도 +100%(§25.5 I)
@@ -19,6 +19,7 @@ public enum ToolKind
     Bazooka = 14,    // §90 B3 술래 바주카포: 곧게 나는 로켓, 닿으면 폭발(사람·AI 잡힘, 재료 건물 제외 한 방). 아이템으로 줍지 않는다
     GumTrap = 15,    // §90 G6 껌 수류탄: 던져 맞히면 술래 50% 3.5초, 빗나가면 바닥 웅덩이(사람당 4개)
     Paraglider = 16, // §90 P5 패러글라이더: 공중에서 사용 키로 펴고 활공(Heaven Of Bakery 전용, 1회용)
+    CloneBomb = 17,  // Request1202 P1 #15 분신술 폭탄: 그 자리에서 쓰면 "펑" + 연기와 함께 내 분신 AI 3마리가 흩어진다(1회용)
 }
 
 // 도구 하나의 수치(EscapePlan.md §1.8, D23). 코드를 고치지 않고 에셋 값만 바꿔 밸런스를 테스트한다.

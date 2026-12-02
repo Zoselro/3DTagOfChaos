@@ -12,7 +12,7 @@ public class EscapeStateViewTests
         (EscapeStateWriter)Activator.CreateInstance(typeof(EscapeStateWriter), BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { state }, null);
 
     [Test]
-    public void View_ListsAreReadOnlyAndSixteen()
+    public void View_ListsAreReadOnlyAndSeventeen()
     {
         int lists = 0;
         foreach (PropertyInfo p in typeof(IEscapeStateView).GetProperties())
@@ -22,7 +22,7 @@ public class EscapeStateViewTests
             Assert.AreEqual(typeof(IReadOnlyList<>), t.GetGenericTypeDefinition(), p.Name + " must be IReadOnlyList");
             lists++;
         }
-        Assert.AreEqual(16, lists);
+        Assert.AreEqual(17, lists);   // Request1202 P2 #19 Rainbows
     }
 
     [Test]
@@ -46,6 +46,7 @@ public class EscapeStateViewTests
         Assert.AreSame(s.Slows, v.Slows);
         Assert.AreSame(s.Glides, v.Glides);
         Assert.AreSame(s.SpyGifts, v.SpyGifts);
+        Assert.AreSame(s.Rainbows, v.Rainbows);
     }
 
     [Test]
@@ -54,8 +55,9 @@ public class EscapeStateViewTests
         var s = new EscapeState
         {
             Revision = 7, RocketAnchor = 2, OpenExits = 5, ExitsOpenedAt = 12.5, RequiredBuildings = 3, MaxRepairedCount = 2,
-            RageSince = 40.0, RainbowAnchor = 1, Rainbow = RainbowState.Opened, RainbowHits = 2, NextId = 9, ChestResets = 1, ChestReset8Done = true,
+            RageSince = 40.0, NextId = 9, ChestResets = 1, ChestReset8Done = true,
         };
+        s.Rainbows[1] = new EscapeState.RainbowBox { Anchor = 1, State = RainbowState.Opened, Hits = 2 };
         IEscapeStateView v = s;
         Assert.AreEqual(7, v.Revision);
         Assert.AreEqual(2, v.RocketAnchor);
@@ -64,9 +66,10 @@ public class EscapeStateViewTests
         Assert.AreEqual(3, v.RequiredBuildings);
         Assert.AreEqual(2, v.MaxRepairedCount);
         Assert.AreEqual(40.0, v.RageSince);
-        Assert.AreEqual(1, v.RainbowAnchor);
-        Assert.AreEqual(RainbowState.Opened, v.Rainbow);
-        Assert.AreEqual(2, v.RainbowHits);
+        Assert.AreEqual(1, v.Rainbows[1].Anchor);
+        Assert.AreEqual(RainbowState.Opened, v.Rainbows[1].State);
+        Assert.AreEqual(2, v.Rainbows[1].Hits);
+        Assert.IsFalse(v.Rainbows[0].Placed);
         Assert.AreEqual(9, v.NextId);
         Assert.AreEqual(1, v.ChestResets);
         Assert.IsTrue(v.ChestReset8Done);
@@ -103,14 +106,15 @@ public class EscapeStateViewTests
         w.SetBuilding(0, b);
         Assert.AreEqual(3, s.Buildings[0].Repairer);
 
-        w.PlaceRainbow(2);
-        Assert.AreEqual(2, s.RainbowAnchor);
-        Assert.AreEqual(RainbowState.Closed, s.Rainbow);
-        Assert.AreEqual(0, s.RainbowHits);
-        Assert.AreEqual(1, w.AddRainbowHit());
-        Assert.AreEqual(1, s.RainbowHits);
-        w.SetRainbow(RainbowState.Broken);
-        Assert.AreEqual(RainbowState.Broken, s.Rainbow);
+        w.PlaceRainbow(1, 2);
+        Assert.AreEqual(2, s.Rainbows[1].Anchor);
+        Assert.AreEqual(RainbowState.Closed, s.Rainbows[1].State);
+        Assert.AreEqual(0, s.Rainbows[1].Hits);
+        Assert.AreEqual(1, w.AddRainbowHit(1));
+        Assert.AreEqual(1, s.Rainbows[1].Hits);
+        w.SetRainbow(1, RainbowState.Broken);
+        Assert.AreEqual(RainbowState.Broken, s.Rainbows[1].State);
+        Assert.IsFalse(s.Rainbows[0].Placed, "other box untouched");
 
         w.SetOpenExits(0b0101, 30.0);
         Assert.AreEqual(0b0101, s.OpenExits);
@@ -159,7 +163,7 @@ public class EscapeStateViewTests
     [Test]
     public void Writer_KeepsSerializedFormat()
     {
-        Assert.AreEqual(15, EscapeState.FormatVersion);
+        Assert.AreEqual(18, EscapeState.FormatVersion);
         var s = new EscapeState();
         EscapeStateWriter w = NewWriter(s);
         w.AddChest(new EscapeState.Chest { Anchor = 2, Spy = true });

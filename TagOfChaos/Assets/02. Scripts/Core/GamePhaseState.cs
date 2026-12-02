@@ -1,4 +1,5 @@
 // using Photon.Pun; // §115 S7
+using System;
 using TagOfChaos.Networking;
 
 // 한 판의 진행 단계(research.md §12 E2). 단계는 여전히 Room Props 조합(PrepareEndTime·GameResult 등)으로
@@ -24,8 +25,20 @@ public static class GamePhaseState
             bool hasResult = RoomState.TryGetInt(NetKeys.GameResult, out _);
             // 마녀 타이머는 첫 탈출 뒤 남은 사람이 있을 때만(타이머 끝 시각이 기록된 경우)
             bool witchTimer = RoomState.TryGetDouble(NetKeys.TimeAttackEndTime, out _);
-            return Evaluate(hasPrepareEnd, prepareEnd, hasResult, Net.Clock.Time, witchTimer);
+            return Evaluate(hasPrepareEnd, prepareEnd, hasResult, ReadClock, witchTimer);
         }
+    }
+
+    private static readonly Func<double> ReadClock = () => Net.Clock.Time;
+
+    // 시계는 준비/사냥을 가를 때만 읽는다 — 방 밖(대기실·에디터 시험)에서는 읽지 않는다.
+    // PUN은 에디터에서 Play Mode 전에는 클라이언트가 없어 PhotonNetwork.Time이 터진다(Request1202 검증). 결과는 Evaluate(double)과 같다.
+    public static GamePhase Evaluate(bool hasPrepareEnd, double prepareEndTime, bool hasResult, Func<double> now, bool witchTimer = false)
+    {
+        if (hasResult) return GamePhase.Result;
+        if (witchTimer) return GamePhase.TimeAttack;
+        if (hasPrepareEnd) return now() < prepareEndTime ? GamePhase.Prepare : GamePhase.Hunt;
+        return GamePhase.Lobby;
     }
 
     // 네트워크 상태와 분리한 순수 해석(테스트용).

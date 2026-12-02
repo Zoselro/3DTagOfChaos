@@ -17,6 +17,7 @@ public sealed class RepairBeginHandler : EscapeRequestHandler
         IEscapeStateView state = Host.View;
         int actor = request.Sender, b = request.A, invSlot = request.B;
         if (!Host.IsActiveEscaper(actor) || b < 0 || b >= state.Buildings.Count) return RejectRepair(actor, b, "not playing");
+        if (!BuildingRules.RepairOpen(WitchTimeline.Mode)) return RejectRepair(actor, b, "witch time");   // Request1202 P2 #19
         EscapeState.Building building = state.Buildings[b];
         if (!building.Active || building.Repaired) return RejectRepair(actor, b, "already running");
         if (building.Repairer != 0 && building.Repairer != actor) return RejectRepair(actor, b, "busy"); // 한 건물에 한 사람

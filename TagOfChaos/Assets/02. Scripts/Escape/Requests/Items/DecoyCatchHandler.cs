@@ -25,6 +25,11 @@ public sealed class DecoyCatchHandler : EscapeRequestHandler
         if (testSameActor) { DecoyWithinReach(actor, d, Host.World.Routes.PoseOf(d, now), seen, seenStamp, now, out _); return false; }
         DecoyRoute.Pose pose = Host.World.Routes.PoseOf(d, now);
         if (d.Caught) return false; // 이미 잡히는 중(같은 요청이 겹침) — 진행 중인 잡기를 끊지 않게 거절 알림도 보내지 않는다
+        if (MonsterEffectRules.IsSealed(state, actor, now))   // Request1202 P1 #9 껌 봉인 중에는 AI도 잡지 못한다(괴물 화면이 먼저 막지만 방장도 확인)
+        {
+            Host.NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, ItemRequestRules.DecoyRejectText(id, "Sealed"));
+            return false;
+        }
         if (Host.World.Routes.TryActive(id, now, out DecoyRoute flying) && flying.Gait == DecoyGait.Fly && now < flying.EndsAt)
         {
             Host.NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, ItemRequestRules.DecoyRejectText(id, "Protected")); // §89.24 대포 안·비행 중인 AI는 잡지 못한다
@@ -46,6 +51,7 @@ public sealed class DecoyCatchHandler : EscapeRequestHandler
         d.CaughtBy = actor;
         d.CaughtAt = now;
         Writer.SetDecoy(i, d);
+        Host.AddMonsterEffect(actor, MonsterEffectKind.DecoyCatch, now);   // Request1202 P1 #18 AI를 잡은 술래는 5초 느려짐(진짜 쿠키 잡기는 해당 없음)
         return true;
     }
 

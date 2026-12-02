@@ -24,6 +24,7 @@ public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
     [SerializeField] private Transform[] rocketAnchors = new Transform[0];
     [SerializeField] private Transform[] rainbowAnchors = new Transform[0];
     [SerializeField] private RainbowChest rainbowChest;
+    private RainbowChest[] rainbowChests = new RainbowChest[0];   // Request1202 P2 #19 칸마다 하나(0번 = 씬의 rainbowChest, 나머지는 복제)
     [SerializeField] private Transform monsterRoom;
     [SerializeField] private float monsterRoomHalfSize = 13f;
     // 0이면 Ground 사각형이 맵 경계. 0보다 크면 맵 가운데를 중심으로 한 이 반지름의 원(캔디숲 실제 맵, Request1009Plan.md §28.6).
@@ -238,7 +239,9 @@ public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
         }
         for (int i = 0; i < buildings.Length; i++) if (buildings[i] != null) buildings[i].Bind(this, i);
         for (int i = 0; i < exits.Length; i++) if (exits[i] != null) exits[i].Bind(this, i);
-        if (rainbowChest != null) rainbowChest.Bind(this);
+        // if (rainbowChest != null) rainbowChest.Bind(this);
+        rainbowChests = RainbowChest.Spawn(rainbowChest, EscapeState.RainbowCount);
+        for (int i = 0; i < rainbowChests.Length; i++) if (rainbowChests[i] != null) rainbowChests[i].Bind(this, i);
         authority = new EscapeAuthority(this, catalog, recipe);
         Routes = new DecoyRouteBook(p => !IsOutsideMap(p, 2f) && !InMonsterRoom(p));
     }
@@ -436,7 +439,8 @@ public class EscapeManager : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
                 rocket.PlaceAt(rocketAnchors[State.RocketAnchor]);
             rocket.Refresh(this);
         }
-        if (rainbowChest != null) rainbowChest.Refresh();
+        // if (rainbowChest != null) rainbowChest.Refresh();
+        foreach (RainbowChest r in rainbowChests) if (r != null) r.Refresh();
     }
 
     // ---------------- requests ----------------

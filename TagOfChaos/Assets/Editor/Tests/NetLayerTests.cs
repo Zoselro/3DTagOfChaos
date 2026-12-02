@@ -1396,4 +1396,75 @@ public class NetVoiceRegistryTests
                     Assert.Fail(System.IO.Path.GetFileName(file) + " uses Photon Voice directly: " + line.Trim());
         }
     }
+
+    // ---------------- Request1202 #6 듣는 범위(IVoiceAudience) ----------------
+
+    private sealed class GhostSet : VoiceAudienceBase
+    {
+        public readonly HashSet<int> Ghosts = new HashSet<int>();
+        public override bool IsGhost(int slot) => Ghosts.Contains(slot);
+    }
+
+    [Test]
+    public void Audience_CanHearTable()
+    {
+        Assert.IsTrue(VoiceAudienceRules.CanHear(false, false), "alive -> alive");
+        Assert.IsTrue(VoiceAudienceRules.CanHear(false, true), "alive -> ghost (spectating)");
+        Assert.IsFalse(VoiceAudienceRules.CanHear(true, false), "ghost -> alive");
+        Assert.IsTrue(VoiceAudienceRules.CanHear(true, true), "ghost -> ghost");
+    }
+
+    [Test]
+    public void Audience_GhostsOnlyReachGhosts()
+    {
+        var audience = new GhostSet();
+        audience.Ghosts.Add(2);
+        audience.Ghosts.Add(3);
+        Assert.IsTrue(audience.CanHear(1, 4));
+        Assert.IsTrue(audience.CanHear(1, 2));
+        Assert.IsFalse(audience.CanHear(2, 1));
+        Assert.IsTrue(audience.CanHear(2, 3));
+        Assert.IsTrue(audience.CanHear(2, 2));
+    }
+
+    [Test]
+    public void Audience_DefaultLetsEveryoneHearEveryone()
+    {
+        var everyone = new EveryoneHearsAudience();
+        for (int speaker = 1; speaker <= 5; speaker++)
+            for (int listener = 1; listener <= 5; listener++)
+                Assert.IsTrue(everyone.CanHear(speaker, listener));
+        Assert.IsFalse(everyone.IsGhost(1));
+    }
+
+    [Test]
+    public void Audience_RegistryUsesTheRegisteredRules_AndFallsBackToEveryone()
+    {
+        IVoiceAudience previous = VoiceAudience.IsDefault ? null : VoiceAudience.Current;
+        var audience = new GhostSet();
+        audience.Ghosts.Add(2);
+        try
+        {
+            VoiceAudience.Register(audience);
+            Assert.IsFalse(VoiceAudience.CanHear(2, 1));
+            Assert.IsTrue(VoiceAudience.IsGhost(2));
+            Assert.IsFalse(VoiceAudience.IsGhost(0), "no slot is never a ghost");
+            VoiceAudience.Unregister(audience);
+            Assert.IsTrue(VoiceAudience.IsDefault);
+            Assert.IsTrue(VoiceAudience.CanHear(2, 1));
+        }
+        finally
+        {
+            VoiceAudience.Unregister(audience);
+            if (previous != null) VoiceAudience.Register(previous);
+        }
+    }
+
+    [Test]
+    public void VoiceIsOnInTheLobbyAndEveryMap()
+    {
+        VoiceChatSettingsSO settings = VoiceChatSettingsSO.Current;
+        Assert.IsTrue(settings.IsEnabledIn("GameLobbyScene"));
+        foreach (string map in SceneNames.RealMapScenes) Assert.IsTrue(settings.IsEnabledIn(map), map);
+    }
 }

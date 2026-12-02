@@ -804,9 +804,14 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
         Vector3 horizontal = new Vector3(dir.x * vel, 0f, dir.z * vel);
         // 공중에서 벽·사물을 향해 계속 밀면 그 수직항력에 비례한 마찰이 중력을 이겨 벽에 붙는다 — 벽을 향한 성분만 뺀다(§41 ㊴).
         // 땅에서는 그대로 둔다(벽 앞에 서서 미는 것은 문제가 없고, 지면 마찰은 경사에서 미끄러지지 않게 해 준다).
-        if (!grounded) horizontal = groundDetector.RemoveWallPush(horizontal);
+        // Request1202 추가: 막 점프해 올라가는 동안은 땅 검사 여유(0.3 m) 때문에 아직 grounded라, 벽을 향해 민 마찰이 상승 속도를 깎아
+        // 점프 동작만 나오고 몸이 뜨지 않았다 — 올라가는 중에도 벽을 향한 성분을 뺀다.
+        if (DropsWallPush(grounded, isJump, rb.linearVelocity.y)) horizontal = groundDetector.RemoveWallPush(horizontal);
         rb.linearVelocity = new Vector3(horizontal.x, rb.linearVelocity.y, horizontal.z); // y는 물리 엔진(중력/점프)이 채운 값 그대로 보존
     }
+
+    // 벽을 향해 미는 성분을 뺄지: 공중이거나, 점프해서 올라가는 중일 때. 땅에 서서 미는 것과 경사 마찰은 그대로 둔다.
+    public static bool DropsWallPush(bool grounded, bool jumping, float verticalSpeed) => !grounded || (jumping && verticalSpeed > 0f);
 
 
     // 맵 밖으로 떨어졌을 때 VoidKillZone 또는 FallGuard가 호출한다(PlayerControllPlan.md §18.4, IRespawnable).

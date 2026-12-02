@@ -12,7 +12,6 @@ public class Request1108GpTests
         Assert.IsTrue(ToolSO.CanHitMonsterKind(ToolKind.StunGun));
         Assert.IsTrue(ToolSO.CanHitMonsterKind(ToolKind.Flashbang), "user decision: flashbang stuns the tagger too");
         // Assert.IsFalse(ToolSO.CanHitMonsterKind(ToolKind.BoxingGlove), "glove: cookies only");
-        Assert.IsFalse(ToolSO.CanHitMonsterKind(ToolKind.Hammer));
         Assert.IsFalse(ToolSO.CanHitMonsterKind(ToolKind.WaterBalloon));
     }
 

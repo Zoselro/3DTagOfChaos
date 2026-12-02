@@ -11,9 +11,10 @@ public static class ColaCannonRules
     public const float IdleSeconds = 10f;       // 설치 뒤 타지 않으면 사라짐(호박 마차와 같다)
     public const float HatchOpenEnd = 0.4f;     // BoardAt부터: 해치 다 열림
     public const float EnterEnd = 1.1f;         // 병 안으로 다 들어감
-    public const float HatchCloseEnd = 1.5f;    // 해치 다 닫힘 — 이때부터 잡히지 않는다
+    public const float HatchCloseEnd = 1.5f;    // 해치 다 닫힘
     public const float FireAt = 2.3f;           // 회전대·포신 겨누기 끝 = 발사
-    public const float LandGrace = 0.8f;        // 착지 뒤 방장이 목록에서 지우기까지
+    public const float LandProtect = 1.0f;      // 착지 뒤에도 잡히지 않는 시간(Request1202Plan #5)
+    public const float LandGrace = 1.2f;        // 착지 뒤 방장이 목록에서 지우기까지 — LandProtect보다 길어야 보호가 끊기지 않는다
     public const float HatchOpenDegrees = 115f;
     public const float RestPitch = 30f;         // 쉬는 포신 각도(모델 그대로)
     public const float FirePitch = 45f;
@@ -82,8 +83,9 @@ public static class ColaCannonRules
     public static float TurretYawAt(float yaw, float aimYaw, double boardAt, double now) => TurretDelta(yaw, aimYaw) * AimProgress(boardAt, now);
 
     public static bool Riding(double boardAt, float flightSeconds, double now) => boardAt > 0 && now >= boardAt && now < boardAt + LandAt(flightSeconds);
+    // E를 누른 순간부터 착지 뒤 LandProtect까지 잡히지 않는다(Request1202Plan #5). 하늘 대포도 같은 기록·규칙을 쓴다.
     public static bool Protected(double boardAt, float flightSeconds, double now) =>
-        boardAt > 0 && now >= boardAt + HatchCloseEnd && now < boardAt + LandAt(flightSeconds) + 0.3f;
+        boardAt > 0 && now >= boardAt && now < boardAt + LandAt(flightSeconds) + LandProtect;
 
     public static Quaternion Rotation(float yaw) => Quaternion.Euler(0f, yaw, 0f);
     public static Vector3 Pivot(Vector3 pos) => pos + Vector3.up * PinHeight;

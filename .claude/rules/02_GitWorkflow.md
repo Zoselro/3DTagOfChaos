@@ -14,7 +14,7 @@ Unity 컴파일과 시험은 Actions에서 돌리지 않는다(저장소가 수 
 - 필요한 저장소 Secrets(GitHub → Settings → Secrets and variables → Actions): `MAIL_USERNAME`(보내는 메일 계정), `MAIL_APP_PASSWORD`(Gmail은 앱 비밀번호), 선택 `MAIL_TO`(받는 주소, 없으면 `MAIL_USERNAME`)·`MAIL_SMTP_HOST`·`MAIL_SMTP_PORT`(기본 Gmail 465).
 - 이메일 주소·비밀번호는 저장소 파일에 쓰지 않는다. Secrets가 없으면 메일 단계는 건너뛴다.
 
-사용자가 PR 댓글에 `@claude review`를 쓰면 GitHub에서도 담당자 리뷰 + PC Unity 시험 + 메일이 돈다(`.github/workflows/claude-review.yml`, 절차는 `03_Agents.md`). Secret `CLAUDE_CODE_OAUTH_TOKEN`이 필요하다.
+사용자가 PR 댓글에 `@claude review`를 쓰면 GitHub에서도 담당자 리뷰(담당이 있는 모든 바뀐 파일 — C#·씬·SO·하네스·원본 아트) + PC Unity 시험 + 메일이 돈다(`.github/workflows/claude-review.yml`, 절차는 `03_Agents.md`). Secret `CLAUDE_CODE_OAUTH_TOKEN`이 필요하다.
 
 ## 작업 완료 후 PR 생성
 
@@ -42,7 +42,7 @@ Unity 컴파일과 시험은 Actions에서 돌리지 않는다(저장소가 수 
 6. 시험 결과를 PR 본문에 정리한다. `verify.md`의 표를 "테스트 수행 결과"에 그대로 붙인다.
 7. 아래 "PR 만들기·갱신"대로 PR을 만들거나 갱신한다. 4단계가 0이 아니면 Draft로 만든다.
 8. **새 리뷰어가 코드 리뷰를 올린다(사용자가 따로 말하지 않아도 매번).**
-   - 이번 작업에서 바뀐 파일(`git diff --name-only <작업 전 커밋>..HEAD`)의 담당자를 `python3 tools/owners.py -`(규칙 `.claude/agents/OWNERS`)로 고른다. 문서·설정만 바뀌었으면 이 단계를 건너뛰고 보고에 그렇게 적는다.
+   - 이번 작업에서 바뀐 파일(`git diff --name-only <작업 전 커밋>..HEAD`)의 담당자를 `python3 tools/owners.py -`(규칙 `.claude/agents/OWNERS`)로 고른다. 지시 문서(`.claude/rules`·`.claude/agents`·`Plan.md/` 등 주인이 `-`인 문서)만 바뀌었으면 이 단계를 건너뛰고 보고에 그렇게 적는다. 하네스(`tools/`·`.github/`·`.claude/hooks`)가 바뀌었으면 `harness-specialist`가 리뷰한다.
    - **구현한 담당자는 리뷰하지 않는다.** 주된 영역의 담당자 정의로 **새로** 띄운 리뷰어 **1명**(Sonnet, `03_Agents.md` "모델과 사용량 줄이기")이 이번 작업의 **바뀐 부분(diff)만** 본다. 작은 후속 수정은 리뷰를 생략한다. 리뷰어는 관련 시험 클래스 목록도 돌려준다 — 4단계에서 돌리지 않은 시험이면 메인 세션이 `verify.py --tests <목록>`으로 한 번 돌리고, 리뷰 본문에 "담당자 | 고른 시험 클래스 | 결과" 표로 적는다.
    - 결과를 모아 `03_Agents.md`의 "코드 리뷰 절차" 3번대로 **한국어 PR 리뷰 하나(`COMMENT`)**로 올린다. 리뷰 본문 맨 앞 줄에 `<!-- claude-review sha=<HEAD 커밋> -->`를 넣어 `@claude review`가 다음에 이어서 보게 한다. 리뷰가 올라가면 리뷰 메일 워크플로가 사용자 이메일로 보낸다.
    - 리뷰에서 High 문제가 나오면 고치지 말고 사용자에게 먼저 보고한다(고치는 것은 계획·승인 뒤).

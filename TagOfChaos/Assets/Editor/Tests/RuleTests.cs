@@ -239,6 +239,21 @@ public class RuleTests
         Assert.AreEqual(GamePhase.Result, GamePhaseState.Evaluate(true, 160, true, 900, witchTimer: true));
     }
 
+    // Request1202: 시계는 준비 끝 시각이 있을 때만 읽는다(에디터에서 Play Mode 전 PhotonNetwork.Time은 터진다).
+    [Test]
+    public void GamePhase_ReadsClockOnlyWhenPrepareEndIsKnown()
+    {
+        int reads = 0;
+        System.Func<double> clock = () => { reads++; return 100; };
+        Assert.AreEqual(GamePhase.Lobby, GamePhaseState.Evaluate(false, 0, false, clock));
+        Assert.AreEqual(GamePhase.Result, GamePhaseState.Evaluate(true, 160, true, clock));
+        Assert.AreEqual(GamePhase.TimeAttack, GamePhaseState.Evaluate(true, 160, false, clock, witchTimer: true));
+        Assert.AreEqual(0, reads, "no clock read outside the prepare/hunt split");
+        Assert.AreEqual(GamePhase.Prepare, GamePhaseState.Evaluate(true, 160, false, clock));
+        Assert.AreEqual(1, reads);
+        Assert.AreEqual(GamePhase.Hunt, GamePhaseState.Evaluate(true, 100, false, clock), "same answer as Evaluate(double)");
+    }
+
     // ---- 스킨 목록 ----
 
     [Test]

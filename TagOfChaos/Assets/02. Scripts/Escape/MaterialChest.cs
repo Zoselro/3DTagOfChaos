@@ -5,6 +5,7 @@ using UnityEngine;
 // 한 번 열면 닫히지 않고, 재료가 다시 생긴 상자만 닫힌 모습으로 돌아간다. 괴물은 쓸 수 없다(D33).
 // 여는 데 E를 holdSeconds(2초) 누르고 있어야 한다(Request1009Plan.md §1). 쿠키에게 잠긴 스파이 상자는 누르기가 시작되지 않는다.
 // 변장 시간에는 숨어 있다가 끝나면 살짝 튀어나오며 나타난다(Request1009Plan.md §16.1 — 소리 없음).
+// Request1202 P2 #21: 씬 크기의 SizeScale배, 여는 거리 OpenRange. 닫힌 상자는 반짝인다(ChestSparkle — 열리면 끄고, 다시 닫히면 다시 켬).
 public class MaterialChest : MonoBehaviour, IHoldInteractable, IInteractionLabel
 {
     private const float OpenLidAngle = -110f;
@@ -13,10 +14,12 @@ public class MaterialChest : MonoBehaviour, IHoldInteractable, IInteractionLabel
     private const int AppearDust = 14;
     private const float LidCloseSeconds = 0.4f;
     private const int RecloseDust = 6;
+    public const float SizeScale = 1.3f;     // Request1202 P2 #21
+    public const float OpenRange = 2.9f;     // Request1202 P2 #21 여는 거리(예전 2.2 m)
 
     [SerializeField] private Transform lid;
     [SerializeField, Min(0f)] private float holdSeconds = 2f;
-    [SerializeField, Min(0.5f)] private float interactionRange = 2.2f;
+    // [SerializeField, Min(0.5f)] private float interactionRange = 2.2f;   // 씬마다 2.2로 저장돼 있어 코드 상수(OpenRange)로 바꿨다
 
     private EscapeManager manager;
     private int anchorIndex;
@@ -27,16 +30,22 @@ public class MaterialChest : MonoBehaviour, IHoldInteractable, IInteractionLabel
     private float appearStart = -1f;
     private float lidCloseStart = -1f;
     private ParticleSystem dust;
+    private ChestSparkle sparkle;
+    private bool scaled;
 
     public Vector3 InteractionPoint => transform.position;
-    public float InteractionRange => interactionRange;
+    // public float InteractionRange => interactionRange;
+    public float InteractionRange => OpenRange;
 
     public void Bind(EscapeManager owner, int anchor)
     {
         manager = owner;
         anchorIndex = anchor;
         if (lid == null) lid = transform.Find("Lid");
+        // baseScale = transform.localScale;
+        if (!scaled) { scaled = true; transform.localScale *= SizeScale; }   // 등장 연출은 이 크기를 기준으로 커진다
         baseScale = transform.localScale;
+        if (sparkle == null) sparkle = ChestSparkle.Attach(transform, SparkleLocalPoint());
         Hide();
     }
 
@@ -57,6 +66,21 @@ public class MaterialChest : MonoBehaviour, IHoldInteractable, IInteractionLabel
         else if (lidCloseStart < 0f) SetLid(0f); // 닫는 중이면 그대로 둔다
         SetRegistered(!chest.Opened);
         ApplyColor(chest.Spy);
+        if (sparkle != null) sparkle.SetOn(ChestSparkle.ShouldShow(true, chest.Opened));
+    }
+
+    // 반짝임 자리: 상자 모델 윗면 가운데(로컬). 렌더러가 없으면 1 m 위.
+    private Vector3 SparkleLocalPoint()
+    {
+        bool any = false;
+        Bounds b = default;
+        foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+        {
+            if (r is ParticleSystemRenderer || !r.gameObject.activeInHierarchy) continue;   // 꺼진 렌더러의 bounds는 믿을 수 없다
+            if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+        }
+        if (!any) return Vector3.up;
+        return transform.InverseTransformPoint(new Vector3(b.center.x, b.max.y, b.center.z));
     }
 
     // 상자 색(§69 D1 — 사용자): 일반 = 파랑, 스파이 상자 = 다크레드. 뚜껑까지 같은 색, 재질은 공유한 채 MaterialPropertyBlock으로.
@@ -86,6 +110,7 @@ public class MaterialChest : MonoBehaviour, IHoldInteractable, IInteractionLabel
     {
         chestIndex = -1;
         SetRegistered(false);
+        if (sparkle != null) sparkle.SetOn(false);
         if (gameObject.activeSelf) gameObject.SetActive(false);
     }
 

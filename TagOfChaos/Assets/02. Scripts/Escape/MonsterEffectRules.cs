@@ -1,0 +1,64 @@
+// Request1202 P1 #9·#18 술래 효과(방장 상태 Slows — 종류 Kind)의 규칙을 한 곳에(캡슐화, 순수 계산 — 시험).
+// - 껌 적중(GumHit): 느려짐 3.5초 + 모든 스킬 봉인 5초(잡기·돌진·순간이동·바주카·내려찍기). 다시 맞으면 새로 센다.
+// - 껌 웅덩이(GumPuddle): 느려짐 3.5초만.
+// - AI 잡기(DecoyCatch): 느려짐 5초(진짜 쿠키 잡기는 해당 없음). 다시 잡으면 새로 센다.
+// 같은 술래·같은 종류는 기록 하나(방장 AddMonsterEffect가 덮어씀), 다른 종류는 함께 둔다 — 느려짐은 겹쳐도 곱하지 않고 SlowScale 하나(= 더 긴 쪽).
+// 시각은 Net.Clock.Time — 방장과 모든 화면이 같은 상태로 같은 값을 계산한다.
+public enum MonsterEffectKind : byte
+{
+    GumHit = 0,      // 기본값 — v15 이전 기록과 같은 뜻
+    GumPuddle = 1,
+    DecoyCatch = 2,
+}
+
+public static class MonsterEffectRules
+{
+    public const float SlowScale = GumTrapRules.SlowFactor;        // 이동속도 배율(50%)
+    public const float GumSlowSeconds = GumTrapRules.SlowSeconds;  // 껌 적중·웅덩이 느려짐
+    public const float GumSealSeconds = 5f;                        // 껌 적중 스킬 봉인
+    public const float DecoyCatchSlowSeconds = 5f;                 // AI 잡기 느려짐
+    public const double RemoveGrace = 0.5;                         // 효과가 끝나고 기록을 지우기까지 여유(늦게 받은 화면도 끝을 그리게)
+
+    public static float SlowSecondsOf(MonsterEffectKind kind) => kind == MonsterEffectKind.DecoyCatch ? DecoyCatchSlowSeconds : GumSlowSeconds;
+
+    public static float SealSecondsOf(MonsterEffectKind kind) => kind == MonsterEffectKind.GumHit ? GumSealSeconds : 0f;
+
+    // 기록 수명(느려짐·봉인 중 긴 쪽). 방장 TickGum이 At + LifeOf + RemoveGrace에 지운다.
+    public static float LifeOf(MonsterEffectKind kind)
+    {
+        float slow = SlowSecondsOf(kind);
+        float seal = SealSecondsOf(kind);
+        return slow > seal ? slow : seal;
+    }
+
+    public static bool ShouldRemove(EscapeState.Slow x, double now) => now >= x.At + LifeOf(x.Kind) + RemoveGrace;
+
+    public static bool IsSlowed(IEscapeStateView s, int monsterActor, double now) => Remaining(s, monsterActor, now, false) > 0f;
+
+    // 이동속도 배율: 느려짐 효과가 하나라도 있으면 SlowScale(겹쳐도 곱하지 않음), 없으면 1.
+    public static float SlowFactor(IEscapeStateView s, int monsterActor, double now) => IsSlowed(s, monsterActor, now) ? SlowScale : 1f;
+
+    // 모든 스킬(잡기·돌진·순간이동·바주카·내려찍기) 봉인 중인지.
+    public static bool IsSealed(IEscapeStateView s, int monsterActor, double now) => Remaining(s, monsterActor, now, true) > 0f;
+
+    // 봉인이 남은 시간(초, 없으면 0) — 화면 표시용.
+    public static float SealRemaining(IEscapeStateView s, int monsterActor, double now) => Remaining(s, monsterActor, now, true);
+
+    // 느려짐이 남은 시간(초, 없으면 0) — 화면 표시용.
+    public static float SlowRemaining(IEscapeStateView s, int monsterActor, double now) => Remaining(s, monsterActor, now, false);
+
+    private static float Remaining(IEscapeStateView s, int monsterActor, double now, bool seal)
+    {
+        if (s == null) return 0f;
+        var list = s.Slows;
+        double best = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            EscapeState.Slow x = list[i];
+            if (x.Actor != monsterActor || now < x.At) continue;
+            double left = x.At + (seal ? SealSecondsOf(x.Kind) : SlowSecondsOf(x.Kind)) - now;
+            if (left > best) best = left;
+        }
+        return (float)best;
+    }
+}

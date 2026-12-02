@@ -69,7 +69,7 @@ public class AgentBoundaryTests
         }
     }
 
-    // 지킴 시험 ③(AgentPlan.md 10.2 ③): 판 흐름 요청 12종의 처리기는 Requests/Core, 아이템 요청 19종은 Requests/Items에 있는 형식이다.
+    // 지킴 시험 ③(AgentPlan.md 10.2 ③): 판 흐름 요청 12종의 처리기는 Requests/Core, 아이템 요청 20종은 Requests/Items에 있는 형식이다.
     // 새 요청을 더하면 두 표 중 하나에 넣어야 한다(빠지면 AllOps_AreClassified가 잡는다).
     private static readonly HashSet<EscapeOp> CoreOps = new HashSet<EscapeOp>
     {
@@ -82,6 +82,7 @@ public class AgentBoundaryTests
         EscapeOp.PickUp, EscapeOp.Drop, EscapeOp.DropAll, EscapeOp.ToolUse, EscapeOp.Throw, EscapeOp.SearchBomb, EscapeOp.HatFly,
         EscapeOp.HatEscape, EscapeOp.PlaceBomb, EscapeOp.RemoveBomb, EscapeOp.CageMash, EscapeOp.DecoyCatch, EscapeOp.MonsterWarp,
         EscapeOp.CarriageBoard, EscapeOp.CannonBoard, EscapeOp.SkyCannonBoard, EscapeOp.GlideOpen, EscapeOp.GlideClose, EscapeOp.FellFromSky,
+        EscapeOp.CageBreak,   // Request1202 P1 #10 처리기는 escape-items(Requests/Items)
     };
 
     private const string CoreFolder = "/Escape/Requests/Core/";
@@ -112,7 +113,7 @@ public class AgentBoundaryTests
     public void AllOps_AreClassified()
     {
         Assert.AreEqual(12, CoreOps.Count);
-        Assert.AreEqual(19, ItemOps.Count);
+        Assert.AreEqual(20, ItemOps.Count);
         foreach (EscapeOp op in (EscapeOp[])Enum.GetValues(typeof(EscapeOp)))
             Assert.IsTrue(CoreOps.Contains(op) ^ ItemOps.Contains(op), op + " must be in exactly one of CoreOps or ItemOps");
     }
@@ -161,7 +162,7 @@ public class AgentBoundaryTests
     // 직렬화(Encode/Decode)는 EscapeState.cs만 한다. 목록은 internal이라 다른 어셈블리는 컴파일에서 막히고, 같은 어셈블리는 이 시험이 막는다.
     // 한계(3c 리뷰): 줄 단위 글자 검사라 목록을 지역 변수에 꺼내 쓰거나(var l = s.Items; l.Add) 줄을 나눠 쓰면 못 잡는다 — 리뷰가 함께 본다.
     private static readonly Regex StateListWrite = new Regex(
-        @"\.(Items|Chests|Buildings|RocketSlots|Escaped|Boarded|Flights|Bombs|Decoys|Carriages|Cannons|Warps|Puddles|Slows|Glides|SpyGifts)\s*" +
+        @"\.(Items|Chests|Buildings|RocketSlots|Escaped|Boarded|Flights|Bombs|Decoys|Carriages|Cannons|Warps|Puddles|Slows|Glides|SpyGifts|Rainbows)\s*" +
         @"(\.(Add|AddRange|Insert|InsertRange|Remove|RemoveAt|RemoveAll|RemoveRange|Clear|Sort|Reverse)\(|\[[^\]]*\]\s*(=[^=>]|\+\+|--|[-+*/|&]=))");
 
     private static readonly HashSet<string> StateWriteOwners = new HashSet<string> { "EscapeState.cs", "EscapeStateView.cs" };

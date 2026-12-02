@@ -48,7 +48,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         {
             // MonsterViewSwitcher.ShowActionLocal(); // §99.10 빈 클릭에도 1인칭 촉수가 깜빡였다 — 실제 잡기·돌진(IsGrabKilling·돌진)일 때만 MonsterViewSwitcher가 켠다
             // §110 W 잡을 사람·AI를 조준하지 않았고 무지개 상자를 보고 있으면 내려찍기(잡기가 먼저)
-            if (AimTransform == null && !onCooldown && monsterController.CanInteract && monsterController.Slam.TryBegin(Time.time)) return;
+            if (AimTransform == null && !onCooldown && monsterController.CanInteract && !monsterController.IsSkillSealed && monsterController.Slam.TryBegin(Time.time)) return; // Request1202 P1 #9 봉인 중에는 내려찍지 않는다
             TryGrabAimTarget(); // 잡기 키(기본 마우스 왼쪽, §69 F3)
         }
     }
@@ -58,6 +58,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
     public bool TryCatchOnContact(HideOrSeekPlayer cookie, DecoyView decoy, Vector3 stopAt)
     {
         if (onCooldown || monsterPv == null || !monsterPv.IsMine) return false;
+        if (monsterController.IsSkillSealed) return false; // Request1202 P1 #9
         if (cookie != null) return IsCatchable(cookie) && TryGrabKill(cookie, stopAt);
         return decoy != null && TryGrabDecoy(decoy);
     }
@@ -145,17 +146,53 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         NetEntity view = cookie.View;
         if (view == null || view.Owner == null || RoomState.IsBroken(view.Owner) || cookie.IsBroken) return false;
         if (cookie.IsDodgeInvulnerable) return false; // 구르는 중(§69 C3)
+        if (EscapeSessions.Current.IsVehicleProtected(view.Owner.ActorNumber)) return false; // 호박 마차·콜라/하늘 대포 탑승 보호(Request1202Plan #5, 판정은 GrabKillAuthority)
         // 감옥 풍선 안의 쿠키는 잡지 못한다(Request1009Plan.md §25.5 J). 헬리콥터 모자로 높이 오른 쿠키는 잡기 높이 검사가 막는다.
         return !cookie.TryGetComponent(out StunReceiver stun) || !stun.IsJailed;
     }
 
     // 상호작용 키로 조준 대상을 잡는다. 잡기를 시작했으면 true(CharacterInteractor가 문 등보다 먼저 호출, F1-1).
+    // Request1202 P1 #8: 바로 요청하지 않고 선딜레이(GrabTiming.WindupSeconds)를 시작한다 — 끝나는 순간 Strike()가 다시 범위를 보고 요청한다.
     public bool TryGrabAimTarget()
     {
-        if (!monsterController.CanInteract || onCooldown) return false;
-        if (AimDecoy != null) return TryGrabDecoy(AimDecoy);
-        HideOrSeekPlayer target = AimTarget;
-        return target != null && TryGrabKill(target);
+        if (!monsterController.CanInteract || onCooldown || monsterPv == null || !monsterPv.IsMine) return false;
+        if (monsterController.IsSkillSealed) return false; // Request1202 P1 #9 봉인 중에는 잡기를 시작하지 않는다
+        DecoyView decoy = AimDecoy;
+        HideOrSeekPlayer cookie = decoy == null ? AimTarget : null;
+        if (decoy != null ? !decoy.IsCatchable : cookie == null || !IsCatchable(cookie)) return false;
+        if (!monsterController.Actions.TryEnter(MonsterActionKind.Grab, Time.time, GrabGateSeconds)) return false; // §109 B 로켓 비행 중·직후에는 잡지 않는다
+
+        onCooldown = true;
+        pendingCookie = cookie;
+        pendingDecoy = decoy;
+        monsterController.BeginGrabWindup();
+        return true;
+    }
+
+    // 선딜레이 중인 좌클릭 잡기의 대상(본인 화면).
+    private HideOrSeekPlayer pendingCookie;
+    private DecoyView pendingDecoy;
+
+    // 선딜레이가 끝난 순간(MonsterController가 부른다): 대상이 아직 잡을 수 있고 범위 안이면 그때 요청, 아니면 헛손질(동작·쿨다운은 그대로).
+    public void Strike()
+    {
+        HideOrSeekPlayer cookie = pendingCookie;
+        DecoyView decoy = pendingDecoy;
+        pendingCookie = null;
+        pendingDecoy = null;
+        if (monsterPv == null || !monsterPv.IsMine || (cookie == null && decoy == null)) return;
+
+        Transform body = cookie != null ? cookie.transform : decoy.transform;
+        bool catchable = !monsterController.IsStunned && (cookie != null ? IsCatchable(cookie) : decoy.IsCatchable); // 선딜레이 중 기절하면 헛손질
+        GameSettingsSO settings = GameSettings.Current;
+        if (!GrabActionClock.ShouldStrike(catchable, monsterController.IsSkillSealed, monsterPv.transform.position, body.position,
+                bodyFrontOffset + settings.GrabReachFromFront, settings.MaxGrabHeight))
+        {
+            Debug.Log("[MonsterGrabKill] Whiffed: target left reach or became uncatchable during the windup.");
+            return;
+        }
+        if (cookie != null) SendGrabKill(cookie, monsterPv.transform.position);
+        else decoy.RequestCatch();
     }
 
     // AI 잡기: 진짜 쿠키와 같은 잡는 동작을 시작하고 방장에게 알린다. 방장이 잡힘(CaughtBy)을 쓰면 모든 화면의 DecoyView가
@@ -190,6 +227,15 @@ public class MonsterGrabKillTrigger : MonoBehaviour
 
         onCooldown = true;
         monsterController.PlayGrabKill(); // 상태 동기화로 전원에게 GrabKill 애니메이션 전파(진행 중인 돌진은 여기서 끊긴다)
+        SendGrabKill(cookie, monsterAt);
+        return true;
+    }
+
+    // 방장(과 모든 화면)에게 잡기를 알린다 — 돌진 접촉은 닿은 즉시, 좌클릭은 선딜레이가 끝난 순간(Strike).
+    private void SendGrabKill(HideOrSeekPlayer cookie, Vector3 monsterAt)
+    {
+        var cookiePv = cookie.GetComponent<NetEntity>();
+        if (cookiePv == null || cookiePv.Owner == null || RoomState.IsBroken(cookiePv.Owner)) return;
 
         // 전원에게 보낸다: 모든 클라이언트가 쿠키를 이 괴물의 Grab_Socket에 붙여 처형 연출을 보여야 하므로 괴물 ViewID를 함께 넘긴다.
         // 파괴 확정(HitCount)은 여전히 피해자 본인 클라이언트만 한다(소유권 원칙, Bug-fix-plan.md §36).
@@ -197,9 +243,13 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         NetRpc.ToAll(cookiePv.ViewID, HideOrSeekPlayer.OpRequestGrabKill, monsterPv.ViewID,
             monsterAt, cookie.transform.position, Net.Clock.Stamp); // §115 S4a
         // 파괴·잡은 횟수는 방장이 거리·단계를 검증한 뒤 쓴다(GrabKillAuthority, AuditFixPlan.md §8.1).
-        return true;
     }
 
     // GrabKill 애니메이션 재생이 끝나는 시점에 MonsterController가 호출한다(확정, GameRule.md v3.5).
-    public void ResetTrigger() => onCooldown = false;
+    public void ResetTrigger()
+    {
+        onCooldown = false;
+        pendingCookie = null;
+        pendingDecoy = null;
+    }
 }

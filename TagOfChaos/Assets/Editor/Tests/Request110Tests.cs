@@ -265,10 +265,10 @@ public class Request110Tests
     [Test]
     public void State_v15_RoundTripsGroundAtAndRainbowHits()
     {
-        Assert.AreEqual(15, EscapeState.FormatVersion);
+        Assert.GreaterOrEqual(EscapeState.FormatVersion, 15, "v15 added Item.GroundAt and RainbowHits (v16 Slow.Kind)");
         var s = new EscapeState(); AddItem(s, "Sugar", ItemLocation.Ground, Vector3.zero);
         var it = s.Items[0]; it.GroundAt = 1234.5; s.Items[0] = it;
-        s.RainbowHits = 2;
+        s.Rainbows[0].Hits = 2;   // Request1202 P2 #19 칸 0
         EscapeState d = EscapeState.Decode(s.Encode());
         Assert.AreEqual(1234.5, d.Items[0].GroundAt, 1e-6);
         Assert.AreEqual(2, d.RainbowHits);

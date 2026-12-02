@@ -106,4 +106,10 @@ public static class DecoyRules
     }
 
     private static float Unit(uint h) => (h & 0xFFFFFF) / (float)0x1000000;
+
+    // Request1202 P1 #15 분신술 폭탄: 새로 깔린 분신(Clone)은 처음 경로를 처음 Yaw 방향(120°씩 흩어짐)으로 달린다. 그 뒤는 보통 AI.
+    public const float ScatterRetrySeconds = 2f;                       // 길을 못 찾으면 이만큼 다시 시도한 뒤 보통 판단으로
+    public static readonly float[] ScatterFractions = { 1f, 0.6f, 0.35f }; // 목표점까지 거리 비율(막히면 가까운 쪽부터 다시)
+    public static bool ScattersFirst(in EscapeState.Decoy d) => d.Clone && !d.Caught;
+    public static Vector3 ScatterTarget(in EscapeState.Decoy d) => CloneBombRules.ScatterPoint(d.Pos, d.Yaw);
 }

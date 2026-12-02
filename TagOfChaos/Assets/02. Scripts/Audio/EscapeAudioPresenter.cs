@@ -78,20 +78,24 @@ public class EscapeAudioPresenter : MonoBehaviour
             for (int k = 0; k < EscapeState.ExitCount; k++) if (now.ExitOpen(k)) GameAudio.PlayAt(SoundId.PortalOpen, manager.ExitPosition(k));
             GameAudio.Stinger(MusicId.StDeviceComplete);
         }
-        if (before.Rainbow != now.Rainbow && now.RainbowAnchor >= 0)
+        // Request1202 P2 #19: 무지개 상자가 2개 — 칸마다 같은 소리
+        for (int r = 0; r < before.Rainbows.Length && r < now.Rainbows.Length; r++)
         {
-            Vector3 at = manager.RainbowPosition(now.RainbowAnchor);
-            if (now.Rainbow == RainbowState.Closed) GameAudio.PlayAt(SoundId.ChestRespawn, at);
-            else if (now.Rainbow == RainbowState.Opened) GameAudio.PlayAt(SoundId.ChestOpen, at);
-            // else if (now.Rainbow == RainbowState.Broken) GameAudio.PlayAt(SoundId.CakeCrack, at);
-            else if (now.Rainbow == RainbowState.Broken) PlaySlamSound(SoundId.RainbowChestBreak, at);   // §110 W
-        }
-        // §110 W 1·2번째 내려찍기: 금 가는 소리
-        if (now.RainbowAnchor >= 0 && now.Rainbow == RainbowState.Closed && now.RainbowHits > before.RainbowHits)
-        {
-            Vector3 hitAt = manager.RainbowPosition(now.RainbowAnchor);
-            PlaySlamSound(SoundId.RainbowSlamHit, hitAt);   // 사용자: 1·2번째에 소리가 안 났다(작은 금 소리만) — 술래 공격소리의 '쿵'
-            PlaySlamSound(SoundId.BreakCandy, hitAt);
+            EscapeState.RainbowBox was = before.Rainbows[r], box = now.Rainbows[r];
+            if (!box.Placed) continue;
+            Vector3 at = manager.RainbowPosition(box.Anchor);
+            if (was.State != box.State || was.Anchor != box.Anchor)
+            {
+                if (box.State == RainbowState.Closed) GameAudio.PlayAt(SoundId.ChestRespawn, at);
+                else if (box.State == RainbowState.Opened) GameAudio.PlayAt(SoundId.ChestOpen, at);
+                else if (box.State == RainbowState.Broken) PlaySlamSound(SoundId.RainbowChestBreak, at);   // §110 W
+            }
+            // §110 W 1·2번째 내려찍기: 금 가는 소리
+            else if (box.State == RainbowState.Closed && box.Hits > was.Hits)
+            {
+                PlaySlamSound(SoundId.RainbowSlamHit, at);   // 사용자: 1·2번째에 소리가 안 났다(작은 금 소리만) — 술래 공격소리의 '쿵'
+                PlaySlamSound(SoundId.BreakCandy, at);
+            }
         }
         // foreach (EscapeState.Flight f in now.Flights)
         //     if (before.FlightIndex(f.Actor) < 0) PlayOnActor(SoundId.CoasterStartup, f.Actor);   // Request1009Plan §99.9 떠오를 때 소리 삭제(로터 반복음 HeliHatRotor만)

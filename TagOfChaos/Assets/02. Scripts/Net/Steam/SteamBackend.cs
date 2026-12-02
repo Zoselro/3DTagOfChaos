@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using Steamworks;
 using UnityEngine;
 
@@ -32,6 +33,9 @@ namespace TagOfChaos.Networking
         private readonly List<KeyValuePair<ulong, byte[]>> entryBuffer = new List<KeyValuePair<ulong, byte[]>>();
         private readonly LobbyMembership membership;
         private readonly LobbyDirectory directory = new LobbyDirectory(NetModes.Steam);
+        private readonly LobbyListRetry listRetry = new LobbyListRetry(); // Request1202 #4
+        private readonly StringBuilder listSummary = new StringBuilder(160);
+        private LobbyListReason listReason;
         private readonly Stopwatch watch = Stopwatch.StartNew();
         private readonly bool initialized;
         private int playersVersion = -1;
@@ -128,7 +132,7 @@ namespace TagOfChaos.Networking
         // ---------------- 로비 ----------------
         public override bool IsConnected => initialized && SteamUser.BLoggedOn();
 
-        public override void Connect() => RequestList(false);
+        public override void Connect() => RequestList(LobbyListReason.Browse);
 
         // §115 S7 지금 방 정보 = Steam 로비(정원·들어오기 가능·공개)
         private bool lobbyVisible = true;
@@ -179,13 +183,14 @@ namespace TagOfChaos.Networking
             SteamMatchmaking.JoinLobby(new CSteamID(id));
         }
 
-        public override void QuickJoin() => RequestList(true);
+        public override void QuickJoin() => RequestList(LobbyListReason.QuickJoin);
 
         public override void LeaveRoom()
         {
             bool wasInRoom = InRoom;
             if (membership.Phase == LobbyPhase.None) return;
             membership.Leave(); // 만드는·들어가는 중이어도 취소한다(늦게 온 입장 알림은 '요청하지 않은 입장'으로 나간다)
+            listRetry.MarkLeft(Now); // Request1202 #4: 나온 직후 목록이 0건이면 몇 번 다시 묻는다
             entryBuffer.Clear();
             players.Clear();
             playersVersion = -1;
@@ -201,10 +206,13 @@ namespace TagOfChaos.Networking
             membership.InLobby && !string.IsNullOrEmpty(key) ? SteamMatchmaking.GetLobbyData(LobbyId, key) : null;
 
         // ---------------- 방 목록(R6) ----------------
-        private void RequestList(bool thenJoin)
+        private void RequestList(LobbyListReason reason)
         {
             if (!initialized) return;
+            bool thenJoin = reason == LobbyListReason.QuickJoin;
             quickJoinPending = thenJoin;
+            listReason = reason;
+            listRetry.MarkRequested(Now);
             // 서버에서 먼저 거른다: 감싸는 층 방식·게임·빌드 버전·살아 있음. 거르기는 요청 한 번마다 초기화된다.
             SteamMatchmaking.AddRequestLobbyListStringFilter(RoomSpec.NetKey, NetModes.Steam, ELobbyComparison.k_ELobbyComparisonEqual);
             SteamMatchmaking.AddRequestLobbyListStringFilter(LobbyKeys.Game, GameKey, ELobbyComparison.k_ELobbyComparisonEqual);
@@ -235,12 +243,32 @@ namespace TagOfChaos.Networking
                     SteamMatchmaking.GetLobbyData(id, LobbyKeys.Open) != "0"));
             }
             directory.Build(candidates, new LobbyFilterContext(Local.Raw, Protocol, LobbyHeartbeat.UnixNow), listings);
+            bool retry = listRetry.OnResult(listings.Count, listReason, Now);
+            WriteListSummary(count, ioFailure, retry);
             RaiseRoomListUpdated(listings);
             if (!quickJoinPending) return;
             quickJoinPending = false;
             for (int i = 0; i < listings.Count; i++)
                 if (listings[i].IsOpen) { JoinRoom(listings[i].Key); return; }
             RaiseJoinFailed(LobbyFailure.NoRoomAvailable, "No open Steam lobby");
+        }
+
+        // Request1202 #4: 목록 결과마다 한 줄(출시 빌드에도) — 받은 수·조건별 숨긴 수·요청 원인·다시 묻기
+        private void WriteListSummary(int received, bool ioFailure, bool retry)
+        {
+            StringBuilder sb = listSummary;
+            sb.Clear();
+            sb.Append("Room list (").Append(listReason).Append("): received ").Append(received)
+              .Append(", shown ").Append(listings.Count).Append(", hidden ").Append(directory.LastHidden);
+            for (int f = 0; f < directory.FilterCount; f++)
+            {
+                int hidden = directory.LastHiddenBy(f);
+                if (hidden > 0) sb.Append(" [").Append(directory.ReasonOf(f)).Append(' ').Append(hidden).Append(']');
+            }
+            if (ioFailure) sb.Append(", io failure");
+            if (retry) sb.Append(", retry ").Append(listRetry.RetriesDone + 1).Append('/').Append(LobbyListRetryRules.MaxRetries)
+                         .Append(" in ").Append(LobbyListRetryRules.Interval.ToString("0", CultureInfo.InvariantCulture)).Append(" s");
+            LobbyTrace.Summary(sb.ToString());
         }
 
         // ---------------- 로비 콜백 ----------------
@@ -405,6 +433,7 @@ namespace TagOfChaos.Networking
                 nextRefresh = now + RefreshInterval;
                 membership.Refresh(now); // 확정 제한 시간·방장 바뀜·살아 있음 표시(콜백이 없어도)
             }
+            if (membership.Phase == LobbyPhase.None && listRetry.TakeDue(now)) RequestList(LobbyListReason.Retry); // Request1202 #4
             clock.Tick();
             base.Tick();
         }

@@ -73,14 +73,17 @@ public sealed class MonsterSlamAction
         Camera cam = Camera.main;
         if (cam == null || m == null) return null;
         foreach (RainbowChest c in RainbowChest.Active)
-        {
-            if (c == null || !c.CanSlam(m)) continue;
-            if (!SlamRules.InStartRange(m.transform.position, c.SlamPoint)) continue;
-            if (!SlamRules.IsLookingAt(cam.transform.position, cam.transform.forward, c.SlamPoint)) continue;
-            return c;
-        }
+            if (c != null && Aimed(c, m, cam)) return c;
+        foreach (SirenCageSlamTarget c in SirenCageSlamTarget.Active)   // Request1202 #10: siren cage breaks in one slam
+            if (c != null && Aimed(c, m, cam)) return c;
         return null;
     }
+
+    // CanSlam first: a cage places its SlamPoint on the ring side facing the asking monster.
+    private static bool Aimed(ISlamTarget t, MonsterController m, Camera cam) =>
+        t.CanSlam(m)
+        && SlamRules.InStartRange(m.transform.position, t.SlamPoint)
+        && SlamRules.IsLookingAt(cam.transform.position, cam.transform.forward, t.SlamPoint);
 
     public bool TryBegin(float now)
     {

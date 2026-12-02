@@ -5,6 +5,8 @@ using UnityEngine;
 // 모양은 사용자 3D가 오기 전까지 코드로 만든 빛나는 상자(무지개 띠) — 모델이 생기면 이 오브젝트 아래에 넣고 Lid 이름만 맞추면 된다.
 // §110 W: Blender 모델(Resources/Escape/RainbowChestModel — 뚜껑 Lid, 금 Crack1_*·Crack2_*, 앞 자물쇠) + 술래 내려찍기 3번(ISlamTarget).
 //   술래 E 3초 부수기는 없앴다. 1·2번째 = 금 단계(흔들림·소리), 3번째 = 조각 모델(Resources/Escape/Fractured/RainbowChest)이 무너짐.
+// Request1202 P2 #19: 상자 2개(EscapeState.RainbowCount) — 씬의 상자 하나를 판 시작 때 복제해(Spawn) 칸 번호(box)마다 하나씩 보인다.
+//   크기는 RainbowRules.SizeScale배(뿌리 크기 — 몸통 충돌·윗면·부유·빛이 함께 커진다), 여는 거리도 같은 비율.
 public class RainbowChest : MonoBehaviour, IHoldInteractable, IInteractionLabel, ISlamTarget
 {
     public const string ModelResource = "Escape/RainbowChestModel";
@@ -15,7 +17,7 @@ public class RainbowChest : MonoBehaviour, IHoldInteractable, IInteractionLabel,
 
     [SerializeField, Min(0f)] private float openSeconds = 2f;
     [SerializeField, Min(0f)] private float breakSeconds = 3f;
-    [SerializeField, Min(0.5f)] private float interactionRange = 2.6f;
+    [SerializeField, Min(0.5f)] private float interactionRange = RainbowRules.BaseInteractionRange;   // 1배 크기 기준(실제 = × SizeScale)
 
     private static readonly Color[] Rainbow =
     {
@@ -24,6 +26,8 @@ public class RainbowChest : MonoBehaviour, IHoldInteractable, IInteractionLabel,
     };
 
     private EscapeManager manager;
+    private int box;
+    private bool scaled;
     private bool registered;
     private Transform lid;
     private Light glow;
@@ -36,11 +40,31 @@ public class RainbowChest : MonoBehaviour, IHoldInteractable, IInteractionLabel,
     private static readonly IRainbowHitStage Shatter3 = new ShatterStage();
 
     public Vector3 InteractionPoint => transform.position;
-    public float InteractionRange => interactionRange;
+    // public float InteractionRange => interactionRange;
+    public float InteractionRange => interactionRange * RainbowRules.SizeScale;
+    public int Box => box;
 
-    public void Bind(EscapeManager owner)
+    // 씬의 상자(template)를 count개로 늘린다 — 0번은 그대로, 나머지는 같은 부모 아래 복제(아직 Bind 전이라 모델 없이 복제된다).
+    public static RainbowChest[] Spawn(RainbowChest template, int count)
+    {
+        if (template == null || count <= 0) return new RainbowChest[0];
+        var all = new RainbowChest[count];
+        all[0] = template;
+        for (int i = 1; i < count; i++)
+        {
+            GameObject copy = Instantiate(template.gameObject, template.transform.parent, false);
+            copy.name = template.gameObject.name + "_" + i;
+            all[i] = copy.GetComponent<RainbowChest>();
+        }
+        return all;
+    }
+
+    // public void Bind(EscapeManager owner)
+    public void Bind(EscapeManager owner, int boxIndex)
     {
         manager = owner;
+        box = boxIndex;
+        if (!scaled) { scaled = true; transform.localScale *= RainbowRules.SizeScale; }   // 모델을 만들기 전에 — 윗면 높이·충돌 크기가 커진 크기로 잰다
         if (transform.childCount == 0 && !BuildModel()) BuildPlaceholder();
         visual = transform.childCount > 0 ? transform.GetChild(0).gameObject : null;
         lid = EscapeCue.FindDeep(transform, "Lid");
@@ -124,9 +148,13 @@ public class RainbowChest : MonoBehaviour, IHoldInteractable, IInteractionLabel,
     public void Refresh()
     {
         IEscapeStateView s = manager != null ? manager.State : null;
-        RainbowState state = s != null && s.RainbowAnchor >= 0 ? s.Rainbow : RainbowState.None;
-        if (state != RainbowState.None) transform.position = manager.RainbowPosition(s.RainbowAnchor);
-        int hits = s != null ? s.RainbowHits : 0;
+        // RainbowState state = s != null && s.RainbowAnchor >= 0 ? s.Rainbow : RainbowState.None;
+        // if (state != RainbowState.None) transform.position = manager.RainbowPosition(s.RainbowAnchor);
+        // int hits = s != null ? s.RainbowHits : 0;
+        EscapeState.RainbowBox data = RainbowRules.ValidBox(s, box) ? s.Rainbows[box] : EscapeState.RainbowBox.Empty;
+        RainbowState state = data.Placed ? data.State : RainbowState.None;
+        if (state != RainbowState.None) transform.position = manager.RainbowPosition(data.Anchor);
+        int hits = data.Placed ? data.Hits : 0;
         bool firstLook = shown == (RainbowState)255;
         if (hits != shownHits && state == RainbowState.Closed)
         {
@@ -198,9 +226,11 @@ public class RainbowChest : MonoBehaviour, IHoldInteractable, IInteractionLabel,
     // ---------------- §110 W ISlamTarget ----------------
     public Vector3 SlamPoint => transform.position + Vector3.up * topHeight;
     public bool CanSlam(MonsterController monster) =>
-        monster != null && EscapeManager.ActionsAllowed && manager != null && manager.State != null && manager.State.Rainbow == RainbowState.Closed;
-    public bool IsFinalBlow => manager != null && manager.State != null && manager.State.RainbowHits >= EscapeAuthority.RainbowHitsToBreak - 1;
-    public void RequestHit() { if (manager != null) manager.Request(EscapeOp.RainbowHit); }
+        monster != null && EscapeManager.ActionsAllowed && StateIs(RainbowState.Closed);
+    public bool IsFinalBlow => manager != null && RainbowRules.ValidBox(manager.State, box) && manager.State.Rainbows[box].Hits >= EscapeAuthority.RainbowHitsToBreak - 1;
+    public void RequestHit() { if (manager != null) manager.Request(EscapeOp.RainbowHit, box); }
+
+    private bool StateIs(RainbowState want) => manager != null && RainbowRules.ValidBox(manager.State, box) && manager.State.Rainbows[box].State == want;
 
     private void OnDisable()
     {
@@ -213,12 +243,12 @@ public class RainbowChest : MonoBehaviour, IHoldInteractable, IInteractionLabel,
     // §110 W 술래는 E로 부수지 않는다(좌클릭 내려찍기) — 쿠키·스파이만 E로 연다(금 간 상자도)
     public bool CanInteract(IGameCharacter character) =>
         character != null && character.Role != CharacterRole.Monster &&
-        EscapeManager.ActionsAllowed && manager != null && manager.State != null && manager.State.Rainbow == RainbowState.Closed;
+        EscapeManager.ActionsAllowed && StateIs(RainbowState.Closed);
 
     public float HoldSecondsFor(IGameCharacter character) => character.Role == CharacterRole.Monster ? breakSeconds : openSeconds;
 
     public void Interact(IGameCharacter character) =>
-        manager.Request(character.Role == CharacterRole.Monster ? EscapeOp.RainbowBreak : EscapeOp.RainbowOpen);
+        manager.Request(character.Role == CharacterRole.Monster ? EscapeOp.RainbowBreak : EscapeOp.RainbowOpen, box);
 
     public string GetLabel(IGameCharacter viewer) =>
         viewer != null && viewer.Role == CharacterRole.Monster ? EscapeTextsSO.Current.breakChest : EscapeTextsSO.Current.rainbowChest;

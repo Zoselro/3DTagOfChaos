@@ -174,12 +174,41 @@ System.Func<string, string> git = delegate (string args) {
 string target = "__BRANCH__";
 string branch = git("rev-parse --abbrev-ref HEAD");
 string before = git("rev-parse HEAD");
-string dirty = git("status --porcelain --untracked-files=no");
+string dirty = git("diff --name-only -z HEAD");
+string dirtyModified = git("diff --name-only -z --diff-filter=M HEAD");
+string dirtyDeleted = git("diff --name-only -z --diff-filter=D HEAD");
 string result = "branch=" + branch + "\nbefore=" + before;
 if (branch != target) return result + "\nskip=other-branch";
-if (dirty.Length > 0) return result + "\nskip=uncommitted-changes\ndirty=" + dirty.Replace("\n", " ; ");
 string fetch = git("fetch origin " + target);
 if (fetch.StartsWith("!ERR")) return result + "\nskip=fetch-failed\nerror=" + fetch;
+// Tracked files the editor changed on the PC (scenes, prefabs, meshes) whose bytes were already copied into the
+// incoming commit: stage them only when every one is byte-identical to the incoming version, so the fast-forward
+// keeps them. Any other change stops the sync (nothing is overwritten or lost).
+if (dirty.Length > 0) {
+    var same = new System.Collections.Generic.List<string>();
+    var gone = new System.Collections.Generic.List<string>();
+    var deleted = new System.Collections.Generic.HashSet<string>(dirtyDeleted.Split('\0'));
+    var modified = new System.Collections.Generic.HashSet<string>(dirtyModified.Split('\0'));
+    if (dirty.StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\nerror=" + dirty;
+    foreach (string entry in dirty.Split('\0')) {
+        string f = entry.Trim();
+        if (f.Length == 0) continue;
+        if (deleted.Contains(f)) {
+            // Deleted on the PC: fine only when the incoming commit deletes it too.
+            if (!git("cat-file -e \"FETCH_HEAD:" + f + "\"").StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\ndirty=" + f;
+            gone.Add(f);
+            continue;
+        }
+        if (!modified.Contains(f)) return result + "\nskip=uncommitted-changes\ndirty=" + f;
+        string mine = git("hash-object -- \"" + f + "\"");
+        string theirs = git("rev-parse \"FETCH_HEAD:" + f + "\"");
+        if (mine.StartsWith("!ERR") || mine != theirs) return result + "\nskip=uncommitted-changes\ndirty=" + f;
+        same.Add(f);
+    }
+    foreach (string f in same) { string add = git("add -- \"" + f + "\""); if (add.StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\nerror=" + add; }
+    foreach (string f in gone) { string rm = git("rm -q --cached -- \"" + f + "\""); if (rm.StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\nerror=" + rm; }
+    result += "\nstaged-identical=" + same.Count + "\nstaged-deleted=" + gone.Count;
+}
 // Files the pull adds may already sit untracked on the PC (e.g. .meta files Unity generated before they
 // were committed). Remove such a file only when it is byte-identical to the incoming one; otherwise stop.
 string added = git("diff --name-only --diff-filter=A HEAD FETCH_HEAD");
@@ -202,7 +231,7 @@ return result + "\nafter=" + git("rev-parse HEAD") + "\npulled=yes";
 '''
 SKIP_KO = {
     "other-branch": "PC 프로젝트가 다른 브랜치에 있음",
-    "uncommitted-changes": "PC에 저장(커밋) 안 한 변경이 있음",
+    "uncommitted-changes": "PC에 저장(커밋) 안 한 변경이 있음(받을 커밋과 내용이 다름)",
     "fetch-failed": "PC에서 GitHub fetch 실패",
     "not-fast-forward": "빨리 감기로 받을 수 없음(PC에만 있는 커밋)",
     "untracked-differs": "받을 파일과 내용이 다른 git 밖 파일이 PC에 있음",
@@ -210,8 +239,9 @@ SKIP_KO = {
 
 
 def step_sync(unity, branch, expect_sha, log):
-    """Safely update the PC project to the PR commit: same branch, no uncommitted changes, fast-forward only.
-    Never switches branch, stashes, resets or forces."""
+    """Safely update the PC project to the PR commit: same branch, fast-forward only. Uncommitted changes stop the
+    sync unless every changed tracked file is byte-identical to the incoming commit (editor output already copied
+    into it). Never switches branch, stashes, resets or forces."""
     if not re.fullmatch(r"[A-Za-z0-9._/-]+", branch) or ".." in branch:
         raise Unreachable(f"bad branch name: {branch!r}")
     unity.wait_idle(log, "sync")
@@ -236,6 +266,8 @@ def step_sync(unity, branch, expect_sha, log):
     note = SKIP_KO.get(skip, skip) if skip else ("받아옴" if info.get("pulled") == "yes" else "")
     if skip and info.get("error"):
         note += f" ({one_line(info['error'], 120)})"
+    if skip and info.get("dirty"):
+        note += f" (다른 파일: {one_line(info['dirty'], 160)})"
     return {"branch": info.get("branch"), "before": info.get("before"), "head": head,
             "pulled": info.get("pulled") == "yes", "skip": skip, "note": note, "matches": matches}
 

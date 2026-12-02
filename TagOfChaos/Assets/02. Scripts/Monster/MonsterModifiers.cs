@@ -20,7 +20,7 @@ public sealed class AimSlowModifier : IMonsterModifier
 public sealed class GumSlowModifier : IMonsterModifier
 {
     public float SpeedFactor(MonsterController m, IEscapeStateView s, double now) =>
-        s != null && m != null && m.View != null && m.View.Owner != null ? GumTrapRules.SpeedFactor(s, m.View.Owner.ActorNumber, now) : 1f;
+        s != null && m != null && m.View != null && m.View.Owner != null ? MonsterEffectRules.SlowFactor(s, m.View.Owner.ActorNumber, now) : 1f;   // Request1202 P1 #18 껌·AI 잡기 느려짐(겹쳐도 곱하지 않음)
     public float CooldownFactor(IEscapeStateView s) => 1f;
 }
 

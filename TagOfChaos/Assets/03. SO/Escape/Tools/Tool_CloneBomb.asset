@@ -10,15 +10,15 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6c6446235d534f043b4254240f29dcbe, type: 3}
-  m_Name: Tool_Hammer
+  m_Name: Tool_CloneBomb
   m_EditorClassIdentifier: 
-  kind: 0
-  charges: 3
-  range: 5
-  hitRadius: 1.2
-  stunSecondsCookie: 3
-  stunSecondsMonster: 3
-  cooldownSeconds: 3
+  kind: 17
+  charges: 1
+  range: 1
+  hitRadius: 3
+  stunSecondsCookie: 0
+  stunSecondsMonster: 0
+  cooldownSeconds: 1
   effectSeconds: 5
   speedMultiplier: 2
   projectile: {fileID: 0}

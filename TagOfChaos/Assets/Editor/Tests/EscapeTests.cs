@@ -37,20 +37,88 @@ public class EscapeTests
         foreach (string scene in s.GameMapScenes) Assert.IsTrue(SceneNames.IsMapScene(scene), scene); // Test_ 맵 + 실제 모델 맵(§28)
     }
 
-    // §25.5 B: 고른 캐릭터는 입장 순서대로 인정, 겹치거나 안 고른 사람은 남은 캐릭터
-    [Test]
-    public void Characters_NoDuplicates_FirstComeKeepsChoice()
+    // §25.5 B, Request1202Plan.md #7: 먼저 고른 사람(SkinPickedAt)이 그 캐릭터, 밀리거나 안 고른 사람은 남은 캐릭터 중 무작위
+    private static Dictionary<int, int> AssignMap(int[] flat)
     {
-        var prefs = new Dictionary<int, int> { { 3, 1 }, { 1, 1 }, { 2, CharacterAssignment.Unselected } };
-        int[] flat = CharacterAssignment.Assign(new[] { 3, 1, 2, 4 }, prefs, 4);
-        Assert.AreEqual(8, flat.Length);
         var got = new Dictionary<int, int>();
         for (int i = 0; i < flat.Length; i += 2) got[flat[i]] = flat[i + 1];
-        Assert.AreEqual(1, got[1], "actor 1 joined first and keeps character 1");
-        Assert.AreNotEqual(1, got[3]);
+        return got;
+    }
+
+    [Test]
+    public void Characters_NoDuplicates_EarliestPickKeepsChoice()
+    {
+        var prefs = new Dictionary<int, int> { { 1, 1 }, { 3, 1 }, { 2, CharacterAssignment.Unselected } };
+        var pickedAt = new Dictionary<int, double> { { 1, 20.0 }, { 3, 10.0 } };
+        int[] flat = CharacterAssignment.Assign(new[] { 3, 1, 2, 4 }, prefs, pickedAt, 4, 123);
+        Assert.AreEqual(8, flat.Length);
+        var got = AssignMap(flat);
+        Assert.AreEqual(1, got[3], "actor 3 picked first and keeps character 1");
+        Assert.AreNotEqual(1, got[1], "actor 1 picked later and is moved");
         Assert.AreEqual(4, got.Values.Distinct().Count(), "no duplicates");
-        Assert.IsTrue(CharacterAssignment.TryGet(flat, 4, out int c4) && c4 >= 0 && c4 < 4);
+        foreach (int c in got.Values) Assert.IsTrue(c >= 0 && c < 4);
         Assert.IsFalse(CharacterAssignment.TryGet(flat, 9, out _));
+    }
+
+    [Test]
+    public void Characters_SameTime_LowerActorWins_AndNoTimeMeansUnselected()
+    {
+        var prefs = new Dictionary<int, int> { { 5, 2 }, { 4, 2 }, { 6, 0 } };
+        var pickedAt = new Dictionary<int, double> { { 5, 7.0 }, { 4, 7.0 } };
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var got = AssignMap(CharacterAssignment.Assign(new[] { 4, 5, 6 }, prefs, pickedAt, 4, seed));
+            Assert.AreEqual(2, got[4], "same time: lower actor wins");
+            Assert.AreNotEqual(2, got[5]);
+            Assert.AreNotEqual(2, got[6], "no pick time = unselected, gets a remaining character");
+            Assert.AreEqual(3, got.Values.Distinct().Count(), "no duplicates");
+        }
+    }
+
+    [Test]
+    public void Characters_SameSeed_SameResult_UnselectedGetRemaining()
+    {
+        var prefs = new Dictionary<int, int> { { 1, 0 } };
+        var pickedAt = new Dictionary<int, double> { { 1, 1.0 } };
+        int[] actors = { 1, 2, 3, 4 };
+        int[] a = CharacterAssignment.Assign(actors, prefs, pickedAt, 4, 42);
+        int[] b = CharacterAssignment.Assign(actors, prefs, pickedAt, 4, 42);
+        CollectionAssert.AreEqual(a, b, "same seed gives the same assignment");
+        var seen = new HashSet<string>();
+        for (int seed = 0; seed < 50; seed++)
+        {
+            var got = AssignMap(CharacterAssignment.Assign(actors, prefs, pickedAt, 4, seed));
+            Assert.AreEqual(0, got[1]);
+            Assert.AreEqual(4, got.Values.Distinct().Count(), "no duplicates");
+            foreach (int actor in new[] { 2, 3, 4 }) Assert.IsTrue(got[actor] >= 1 && got[actor] < 4, "unselected gets one of the remaining");
+            seen.Add($"{got[2]}{got[3]}{got[4]}");
+        }
+        Assert.Greater(seen.Count, 1, "remaining characters are shuffled by the seed");
+    }
+
+    // Request1202 #7: 고른 시각은 시계가 맞은 뒤에만, 새 방에 들어오면 SkinIndex가 있을 때 한 번(입장 시각), 고르면 다시
+    [Test]
+    public void PickStamp_WaitsForClock_RestampsOncePerRoom()
+    {
+        var st = new PlayerSkinSelector.PickStamp();
+        st.ResetRoom();
+        Assert.IsFalse(st.ShouldWrite(true, false, true), "clock not synced yet");
+        Assert.IsFalse(st.ShouldWrite(true, true, false), "no SkinIndex: nothing to stamp");
+        Assert.IsFalse(st.ShouldWrite(false, true, true), "not in a room");
+        Assert.IsTrue(st.ShouldWrite(true, true, true), "join stamp once the clock is synced");
+        st.Written();
+        Assert.IsFalse(st.ShouldWrite(true, true, true), "only once per room (returning to the lobby keeps the order)");
+        Assert.IsTrue(st.Settled);
+
+        st.Picked();
+        Assert.IsFalse(st.Settled);
+        Assert.IsFalse(st.ShouldWrite(true, false, true), "new pick waits for the clock");
+        Assert.IsTrue(st.ShouldWrite(true, true, true), "new pick is stamped when the clock syncs");
+        st.Written();
+        Assert.IsFalse(st.Waiting);
+
+        st.ResetRoom();
+        Assert.IsTrue(st.ShouldWrite(true, true, true), "a new room restamps the kept SkinIndex");
     }
 
     // §25.5 D: 게임 제한시간 없음 — 끝은 모두 해결 / 마녀 타이머 끝(밟기 연출 뒤)
@@ -130,7 +198,8 @@ public class EscapeTests
     [Test]
     public void State_v6_EncodeDecode_RoundTrips()
     {
-        var s = new EscapeState { Revision = 9, RocketAnchor = 2, OpenExits = 0b0101, ExitsOpenedAt = 77.5, RainbowAnchor = 4, Rainbow = RainbowState.Opened, NextId = 31 };
+        var s = new EscapeState { Revision = 9, RocketAnchor = 2, OpenExits = 0b0101, ExitsOpenedAt = 77.5, NextId = 31 };
+        s.Rainbows[0] = new EscapeState.RainbowBox { Anchor = 4, State = RainbowState.Opened };   // Request1202 P2 #19 칸 0
         s.Items.Add(new EscapeState.Item { Id = "Gear", Loc = ItemLocation.Held, A = 2, B = 1, Pos = new Vector3(1, 2, 3), Charges = 3 });
         s.Items.Add(new EscapeState.Item { Id = "Battery", Loc = ItemLocation.Device, A = 1, Charges = 0 });
         s.Chests.Add(new EscapeState.Chest { Anchor = 7, Spy = true, Opened = true });
@@ -330,11 +399,14 @@ public class EscapeTests
         Assert.NotNull(c.DismantleTool, "dismantle");
         Assert.NotNull(c.HeliHat, "heli hat");
         Assert.NotNull(c.NoiseBomb, "noise bomb");
-        Assert.AreEqual(3, c.SpyRandomTools.Count, "stun gun, hammer, water balloon (jail balloon merged, §45.8 Q1)");
+        // Assert.AreEqual(3, c.SpyRandomTools.Count, "stun gun, hammer, water balloon (jail balloon merged, §45.8 Q1)");
+        Assert.AreEqual(2, c.SpyRandomTools.Count, "stun gun, water balloon (Request1202 P2 #22 hammer removed)");
         // Assert.AreEqual(6, c.CookieItems.Count, "skates, pumpkin, recorder + flashbang, boxing glove (§68 GP2·GP3) + cola cannon (§68.9)");
         // CollectionAssert.AreEqual(new[] { 5, 3, 5, 3, 4, 3 }, c.CookieItemWeights.ToArray());
-        Assert.AreEqual(7, c.CookieItems.Count, "skates, pumpkin, recorder, flashbang, gum grenade (§90 G6, glove retired), cola cannon, paraglider (§90 P5, Heaven Of Bakery only)");
-        CollectionAssert.AreEqual(new[] { 5, 3, 5, 3, 4, 3, 3 }, c.CookieItemWeights.ToArray());
+        // Assert.AreEqual(7, c.CookieItems.Count, "skates, pumpkin, recorder, flashbang, gum grenade (§90 G6, glove retired), cola cannon, paraglider (§90 P5, Heaven Of Bakery only)");
+        // CollectionAssert.AreEqual(new[] { 5, 3, 5, 3, 4, 3, 3 }, c.CookieItemWeights.ToArray());
+        Assert.AreEqual(8, c.CookieItems.Count, "skates, pumpkin, recorder, flashbang, gum grenade (§90 G6, glove retired), cola cannon, paraglider (§90 P5, Heaven Of Bakery only), clone bomb (Request1202 P1 #15)");
+        CollectionAssert.AreEqual(new[] { 5, 3, 5, 3, 4, 3, 3, 3 }, c.CookieItemWeights.ToArray());
         foreach (ItemSO item in new[] { c.RepairKit, c.DismantleTool, c.HeliHat, c.NoiseBomb }.Concat(c.SpyRandomTools).Concat(c.CookieItems))
             Assert.IsTrue(item.DisplayName.Any(ch => ch >= '가' && ch <= '힣'), item.ItemId + " name");
         foreach (string map in MapScenes.MapNames)

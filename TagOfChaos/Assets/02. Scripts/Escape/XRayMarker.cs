@@ -76,6 +76,12 @@ public class XRayMarker : MonoBehaviour
         return go;
     }
 
+    // 가려진 모양 안쪽 채움 세기를 나중에 바꾼다(Request1202 P1 #11 사이렌 철창 빛기둥 대비 — 0~1). Init 전이면 아무것도 안 한다.
+    public void SetFill(float fill)
+    {
+        if (material != null) material.SetFloat("_Fill", Mathf.Clamp01(fill));
+    }
+
     // 가까이 오면 투시를 끈다(직접 보이므로). 스파이 로켓처럼 부품이 겹친 모델에 쓴다.
     public void HideWithin(float metres) => hideWithinSqr = metres * metres;
 

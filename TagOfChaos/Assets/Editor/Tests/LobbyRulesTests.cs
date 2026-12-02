@@ -353,6 +353,87 @@ public class LobbyRulesTests
         directory.Build(new List<LobbyCandidate> { Candidate("mine", owner: Me, hb: 0) }, new LobbyFilterContext(Me, "v029", 5000), output);
         Assert.AreEqual(1, output.Count);
     }
+
+    [Test]
+    public void Directory_CountsHiddenLobbiesPerFilter()
+    {
+        var directory = new LobbyDirectory(NetModes.Steam);
+        var raw = new List<LobbyCandidate> { Candidate("ok"), Candidate("empty", members: 0), Candidate("mine", owner: Me), Candidate("mine2", owner: Me) };
+        directory.Build(raw, new LobbyFilterContext(Me, "v029", 1030), new List<RoomListing>());
+        Assert.AreEqual(4, directory.FilterCount);
+        Assert.AreEqual(1, directory.LastHiddenBy(0));
+        Assert.AreEqual(2, directory.LastHiddenBy(1));
+        Assert.AreEqual(0, directory.LastHiddenBy(2));
+        directory.Build(new List<LobbyCandidate>(), new LobbyFilterContext(Me, "v029", 1030), new List<RoomListing>());
+        Assert.AreEqual(0, directory.LastHiddenBy(1));
+    }
+
+    // ---------------- Request1202 #4 방을 나온 직후 0건이면 다시 묻기 ----------------
+
+    [Test]
+    public void ListRetry_ZeroRightAfterLeaving_Retries()
+    {
+        Assert.IsTrue(LobbyListRetryRules.ShouldRetry(0, 1.0, 0, LobbyListReason.Browse));
+        Assert.IsTrue(LobbyListRetryRules.ShouldRetry(0, 5.0, 2, LobbyListReason.Retry));
+    }
+
+    [Test]
+    public void ListRetry_NotWhenRoomsAreShownOrLongAfterLeavingOrNeverLeftOrQuickJoin()
+    {
+        Assert.IsFalse(LobbyListRetryRules.ShouldRetry(1, 1.0, 0, LobbyListReason.Browse));
+        Assert.IsFalse(LobbyListRetryRules.ShouldRetry(0, LobbyListRetryRules.Window + 0.1, 0, LobbyListReason.Browse));
+        Assert.IsFalse(LobbyListRetryRules.ShouldRetry(0, -1.0, 0, LobbyListReason.Browse));
+        Assert.IsFalse(LobbyListRetryRules.ShouldRetry(0, 1.0, 0, LobbyListReason.QuickJoin));
+    }
+
+    [Test]
+    public void ListRetry_StopsAfterThreeRetries()
+    {
+        var retry = new LobbyListRetry();
+        retry.MarkLeft(0.0);
+        double now = 0.5;
+        int requests = 0;
+        retry.MarkRequested(now);
+        for (int step = 0; step < 10; step++)
+        {
+            now += 0.5;
+            if (!retry.OnResult(0, requests == 0 ? LobbyListReason.Browse : LobbyListReason.Retry, now)) break;
+            Assert.IsFalse(retry.TakeDue(now + LobbyListRetryRules.Interval - 0.1), "waits the interval");
+            now += LobbyListRetryRules.Interval;
+            Assert.IsTrue(retry.TakeDue(now));
+            Assert.IsFalse(retry.TakeDue(now), "fires once");
+            retry.MarkRequested(now);
+            requests++;
+        }
+        Assert.AreEqual(LobbyListRetryRules.MaxRetries, requests);
+        Assert.AreEqual(LobbyListRetryRules.MaxRetries, retry.RetriesDone);
+    }
+
+    [Test]
+    public void ListRetry_WaitsForTheRequestInFlight()
+    {
+        var retry = new LobbyListRetry();
+        retry.MarkLeft(0.0);
+        Assert.IsTrue(retry.OnResult(0, LobbyListReason.Browse, 1.0));
+        retry.MarkRequested(2.0);                 // a browse request is in flight
+        Assert.IsFalse(retry.TakeDue(3.5));       // do not overwrite its result
+        Assert.IsTrue(retry.OnResult(0, LobbyListReason.Browse, 4.0));
+        Assert.IsTrue(retry.TakeDue(6.0));
+    }
+
+    [Test]
+    public void ListRetry_NewLeaveResetsTheCount()
+    {
+        var retry = new LobbyListRetry();
+        retry.MarkLeft(0.0);
+        Assert.IsTrue(retry.OnResult(0, LobbyListReason.Browse, 1.0));
+        Assert.IsTrue(retry.TakeDue(3.0));
+        Assert.AreEqual(1, retry.RetriesDone);
+        retry.MarkLeft(100.0);
+        Assert.AreEqual(0, retry.RetriesDone);
+        Assert.IsFalse(retry.Scheduled);
+        Assert.IsFalse(retry.OnResult(0, LobbyListReason.Browse, 120.0));
+    }
 }
 
 // Request1127 R2: 방에 들어오면 방의 씬으로(EnterRoom) — 서버 없는 방식(Steam·Local)

@@ -28,7 +28,7 @@ public class OfflineModeBootstrap : NetBehaviour
     [Header("Item test (offline room only)")]
     [Tooltip("Give items and enable the item test keys below.")]
     [SerializeField] private bool itemTest = true;
-    [Tooltip("Item IDs put in slots 1-4 when the hunt starts (empty = leave the slot). IDs: ColaCannon, Pumpkin, Flashbang, GumTrap, Paraglider, Skates, Recorder, HeliHat, StunGun, Hammer, WaterBalloon, Dismantle, RepairKit, ...")]
+    [Tooltip("Item IDs put in slots 1-4 when the hunt starts (empty = leave the slot). IDs: ColaCannon, Pumpkin, Flashbang, GumTrap, Paraglider, Skates, Recorder, HeliHat, StunGun, WaterBalloon, Dismantle, RepairKit, ...")]
     // [SerializeField] private string[] startItems = { "ColaCannon", "Pumpkin", "Flashbang", "BoxingGlove" }; // §90 G6 글러브 폐기
     [SerializeField] private string[] startItems = { "ColaCannon", "Pumpkin", "Flashbang", "GumTrap" };
     [Tooltip("A used-up item comes back in the same slot after a moment (endless testing).")]
@@ -176,7 +176,7 @@ public class OfflineModeBootstrap : NetBehaviour
         if (!Offline.Active || !Offline.HasLocalPlayer) return;
         int count = CharacterCount();
         if (count > 0) index = Mathf.Clamp(index, 0, count - 1);
-        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index } });
+        Net.State.SetPlayer(Net.Session.Local, new NetProps { { NetKeys.SkinIndex, index }, { NetKeys.SkinPickedAt, Net.Clock.Time } }); // Request1202 #7: 고른 시각도 함께
         if (Net.Session.InRoom && RoomState.TryGetIntArray(NetKeys.CharacterAssignments, out int[] assigned))
         {
             int[] copy = (int[])assigned.Clone();

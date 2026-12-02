@@ -34,9 +34,11 @@ public static class HobPlinthFill
             if (old != null) Object.DestroyImmediate(old.gameObject);
             Physics.SyncTransforms();
             List<Column> cols = Sunk(q);
+            List<Column> flanks = RampFlanks(q);
+            cols = Combine(cols, flanks);
             int boxes = Build(q, cols);
             Physics.SyncTransforms();
-            report.Add($"{q.name}: {cols.Count} cells → {boxes} boxes, left {Sunk(q).Count}");
+            report.Add($"{q.name}: {cols.Count} cells ({flanks.Count} beside ramps) → {boxes} boxes, left {Sunk(q).Count}, ramp pits left {RampFlanks(q).Count}");
         }
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         return "[HobPlinthFill] " + string.Join(" | ", report);
@@ -95,6 +97,108 @@ public static class HobPlinthFill
         }
         finally { foreach (Collider c in temp) if (c != null) Object.DestroyImmediate(c.gameObject); }
         result.AddRange(CloseGaps(result, empty));
+        return result;
+    }
+
+    // 같은 칸은 높은 쪽(순수 계산)
+    public static List<Column> Combine(List<Column> a, List<Column> b)
+    {
+        var top = new Dictionary<(int, int), Column>();
+        foreach (Column c in a.Concat(b))
+            if (!top.TryGetValue((c.I, c.J), out Column old) || c.Top > old.Top) top[(c.I, c.J)] = c;
+        return top.Values.ToList();
+    }
+
+    // 입구 경사판 옆 구덩이(Request1202Plan.md #2 — 버터 공장 문 앞): 경사판 양옆이 받침대·벽에 둘러싸인 땅(경사판보다 1.5~2.7 m 낮음)이라
+    // 경사판에서 옆으로 떨어진 쿠키가 갇혔다(턱 오르기 없음). 경사판 옆 FlankReach 안에서, 경사판 가장자리에 붙은 "경사판 면보다 Gap 넘게 낮은" 칸들을
+    // 이어 묶고, 그 묶음이 바깥(FlankReach 끝)까지 열려 있지 않으면(= 둘레가 모두 벽·받침대) 칸마다 옆 경사판 높이까지 채운다.
+    // 옆이 열린 경사판(땅으로 내려설 수 있음)은 그대로 둔다.
+    public const float FlankReach = 5f;
+
+    public struct FlankCell { public float Ramp, Floor, Lateral; }   // 옆 경사판 면 높이, 걷는 면 높이(땅 기준), 경사판 가장자리에서 떨어진 거리
+
+    public static bool IsRamp(Collider c) => c is BoxCollider && (c.name == HobEntryRamps.RampName || (c.name.StartsWith("COL_BOX_") && c.name.EndsWith("_Ramp")));
+
+    public static List<Column> RampFlanks(QuadrantBuilding q)
+    {
+        var result = new List<Column>();
+        float g = q.transform.position.y;
+        foreach (BoxCollider ramp in q.GetComponentsInChildren<BoxCollider>(false).Where(c => c.enabled && IsRamp(c)))
+        {
+            if (!RampAxes(ramp, out Vector3 center, out Vector3 along, out Vector3 side, out float halfLength, out float halfWidth)) continue;
+            Bounds area = ramp.bounds;
+            area.Expand(new Vector3(FlankReach * 2f + Cell, 0f, FlankReach * 2f + Cell));
+            Vector3 a = q.transform.InverseTransformPoint(area.min), b = q.transform.InverseTransformPoint(area.max);
+            int i0 = Mathf.FloorToInt(Mathf.Min(a.x, b.x) / Cell), i1 = Mathf.CeilToInt(Mathf.Max(a.x, b.x) / Cell);
+            int j0 = Mathf.FloorToInt(Mathf.Min(a.z, b.z) / Cell), j1 = Mathf.CeilToInt(Mathf.Max(a.z, b.z) / Cell);
+            var cells = new Dictionary<(int, int), FlankCell>();
+            for (int i = i0; i <= i1; i++)
+                for (int j = j0; j <= j1; j++)
+                {
+                    Vector3 p = q.transform.TransformPoint(new Vector3(i * Cell, 0f, j * Cell));
+                    Vector3 flat = new Vector3(p.x - center.x, 0f, p.z - center.z);
+                    float u = Vector3.Dot(flat, along), lateral = Mathf.Abs(Vector3.Dot(flat, side)) - halfWidth;
+                    if (Mathf.Abs(u) > halfLength || lateral <= 0f || lateral > FlankReach) continue;
+                    Vector3 mid = new Vector3(center.x, 0f, center.z) + along * u;
+                    if (!ramp.Raycast(new Ray(new Vector3(mid.x, g + 30f, mid.z), Vector3.down), out RaycastHit rh, 60f)) continue;
+                    float rampTop = rh.point.y;
+                    cells[(i, j)] = new FlankCell { Ramp = rampTop - g, Floor = FloorBelow(new Vector3(p.x, rampTop + 1f, p.z), ramp) - g, Lateral = lateral };
+                }
+            result.AddRange(FlankPits(cells));
+        }
+        return result;
+    }
+
+    // 경사판 상자의 축: 두께 = 위를 가장 많이 향한 축, 폭 = 남은 둘 중 수평인 축, 길이 = 나머지(기울어진 축). 길이·폭은 수평 반길이.
+    private static bool RampAxes(BoxCollider box, out Vector3 center, out Vector3 along, out Vector3 side, out float halfLength, out float halfWidth)
+    {
+        Transform t = box.transform;
+        center = t.TransformPoint(box.center);
+        var axes = new[] { t.TransformVector(new Vector3(box.size.x, 0f, 0f)), t.TransformVector(new Vector3(0f, box.size.y, 0f)), t.TransformVector(new Vector3(0f, 0f, box.size.z)) };
+        int up = Enumerable.Range(0, 3).OrderByDescending(k => Mathf.Abs(axes[k].normalized.y)).First();
+        int[] rest = Enumerable.Range(0, 3).Where(k => k != up).OrderBy(k => Mathf.Abs(axes[k].normalized.y)).ToArray();
+        Vector3 w = new Vector3(axes[rest[0]].x, 0f, axes[rest[0]].z), l = new Vector3(axes[rest[1]].x, 0f, axes[rest[1]].z);
+        halfWidth = w.magnitude / 2f; halfLength = l.magnitude / 2f;
+        side = w.normalized; along = l.normalized;
+        return halfWidth > 0.1f && halfLength > 0.1f;
+    }
+
+    // from에서 아래로 첫 걷는 면(경사판·트리거 말고). from이 충돌체 속이면 벽(아주 높음).
+    private static float FloorBelow(Vector3 from, Collider ramp)
+    {
+        foreach (Collider c in Physics.OverlapSphere(from, 0.05f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (c != ramp) return float.MaxValue / 4f;
+        float best = float.MinValue / 4f;
+        foreach (RaycastHit h in Physics.RaycastAll(from, Vector3.down, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (h.collider != ramp && h.point.y > best) best = h.point.y;
+        return best;
+    }
+
+    // 경사판 옆 칸들 → 채울 칸(순수 계산 — 시험). 경사판 가장자리(Lateral ≤ 1.5칸)의 낮은 칸에서 낮은 칸끼리 이어 묶고,
+    // 묶음이 FlankReach 끝(바깥)에 닿지 않으면 둘러싸인 구덩이 — 칸마다 옆 경사판 높이로.
+    public static List<Column> FlankPits(Dictionary<(int, int), FlankCell> cells)
+    {
+        var result = new List<Column>();
+        var seen = new HashSet<(int, int)>();
+        bool Low(FlankCell c) => c.Floor < c.Ramp - Gap;
+        foreach ((int, int) start in cells.Keys.OrderBy(k => k.Item1).ThenBy(k => k.Item2))
+        {
+            if (seen.Contains(start) || !Low(cells[start]) || cells[start].Lateral > Cell * 1.5f) continue;
+            var region = new List<(int, int)>();
+            var stack = new Stack<(int, int)>();
+            stack.Push(start); seen.Add(start);
+            bool open = false;
+            while (stack.Count > 0)
+            {
+                (int i, int j) k = stack.Pop();
+                region.Add(k);
+                if (cells[k].Lateral > FlankReach - Cell) open = true;
+                foreach ((int, int) n in new[] { (k.i + 1, k.j), (k.i - 1, k.j), (k.i, k.j + 1), (k.i, k.j - 1) })
+                    if (cells.TryGetValue(n, out FlankCell c) && Low(c) && seen.Add(n)) stack.Push(n);
+            }
+            if (open) continue;
+            foreach ((int i, int j) k in region) result.Add(new Column { I = k.i, J = k.j, Top = cells[k].Ramp });
+        }
         return result;
     }
 
