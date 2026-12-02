@@ -106,8 +106,8 @@ public class ToolUser : MonoBehaviour, IToolUseContext
     }
 
     // ---------------- 녹음기: 조준한 내 AI(§69 B3) ----------------
-    public const float RecorderAimRange = 20f;
-    private const float RecorderAimAngle = 12f;
+    public const float RecorderAimRange = 40f;   // Request1202 P1 #13 예전 20 m(방장 거리 EscapeAuthority.RecorderReach 45 m)
+    public const float RecorderAimAngle = 20f;   // Request1202 P1 #13 예전 12°
     private BalloonAimPreview recorderMarker;
     private int recorderTarget = -1;
     private static readonly Color RecorderColor = new Color(0.45f, 1f, 0.55f, 0.9f);

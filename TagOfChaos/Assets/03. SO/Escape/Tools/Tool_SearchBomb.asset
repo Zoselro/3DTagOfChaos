@@ -15,7 +15,7 @@ MonoBehaviour:
   kind: 12
   charges: 1
   range: 10
-  hitRadius: 12
+  hitRadius: 16
   stunSecondsCookie: 0
   stunSecondsMonster: 0
   cooldownSeconds: 25

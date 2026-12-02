@@ -190,7 +190,7 @@ public class Request1112ThrowTests
         }
     }
 
-    // §71 추가: 수색 폭탄도 물풍선과 같은 방식(20°·중력 14.2)으로 던진다. 튕기고 1초 뒤 터지는 성질은 그대로.
+    // §71 추가: 수색 폭탄도 물풍선과 같은 방식(20°·중력 14.2)으로 던진다. Request1202 P1 #12: 땅에 닿는 즉시 터진다(예전 튕기고 1초 뒤).
     [Test]
     public void SearchBomb_IsThrownLikeTheBalloon()
     {
@@ -211,7 +211,7 @@ public class Request1112ThrowTests
             Assert.AreEqual(d, new Vector2(v.x, v.z).magnitude * (2f * v.y / balloon.gravity), 0.05f, "still lands on the aimed spot");
         }
         Assert.IsFalse(search.burstOnImpact);
-        Assert.AreEqual(1f, search.fuseAfterImpact, 1e-4f);
+        Assert.AreEqual(0f, search.fuseAfterImpact, 1e-4f, "Request1202 P1 #12 goes off as soon as it touches the ground");
     }
 
     // §92-3 껌 수류탄도 물풍선과 같은 속도로 날아간다(같은 각도·같은 중력 → 같은 발사 속도, 떨어지는 자리는 조준점).

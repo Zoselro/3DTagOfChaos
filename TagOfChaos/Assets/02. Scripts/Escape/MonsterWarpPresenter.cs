@@ -51,7 +51,8 @@ public class MonsterWarpPresenter : MonoBehaviour
 
     private bool CanUse(MonsterController m) =>
         m != null && EscapeManager.ActionsAllowed && MonsterElevator.PhaseAllows(GamePhaseState.Current) && m.CanInteract && manager.State != null
-        && NetPlayer.Local != null && manager.State.WarpIndex(Net.Session.LocalSlot()) < 0;
+        && NetPlayer.Local != null && manager.State.WarpIndex(Net.Session.LocalSlot()) < 0
+        && !MonsterEffectRules.IsSealed(manager.State, Net.Session.LocalSlot(), Net.Clock.Time);   // Request1202 P1 #9 껌 적중 봉인 중
 
     private void UpdateInput()
     {

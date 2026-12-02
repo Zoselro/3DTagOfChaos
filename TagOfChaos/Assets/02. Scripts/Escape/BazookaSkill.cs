@@ -102,6 +102,8 @@ public class BazookaSkill : MonoBehaviour
     {
         if (!aiming || Time.time - aimSince < BazookaRules.AimHoldSeconds) return false;
         if (Time.time < ReadyAt) { UiSoundCues.Error(); return false; }
+        if (pv != null && pv.Owner != null && EscapeManager.Instance != null
+            && BazookaRules.SealBlocksFire(EscapeManager.Instance.State, pv.Owner.ActorNumber, Net.Clock.Time)) { UiSoundCues.Error(); return false; }   // Request1202 P1 #9
         ItemSO item = Item;
         if (item == null || ProjectileSystem.Instance == null) return false;
         float flight = BazookaRules.MaxLifeSeconds + 0.5f;   // 결과가 끝내 안 와도 이 뒤에는 풀린다

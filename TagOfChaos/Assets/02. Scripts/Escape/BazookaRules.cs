@@ -31,6 +31,9 @@ public static class BazookaRules
 
     public static float MaxLifeSeconds => MaxRange / Speed;
 
+    // Request1202 P1 #9 껌 적중 봉인(5초) 중에는 쏘지 못한다(clock = Net.Clock.Time) — 쏘는 화면(BazookaSkill)과 방장(ThrowHandler)이 같이 쓴다.
+    public static bool SealBlocksFire(IEscapeStateView s, int actor, double clock) => MonsterEffectRules.IsSealed(s, actor, clock);
+
     // 이 물체를 바주카포가 부술 수 있는지: 재료 건물(QuadrantBuilding 안팎)과 계단은 안 된다.
     public static bool CanBreak(DestructibleUnit u) =>
         u != null && !u.Broken && u.Root != null && u.Grade != DestructibleGrade.Stairs && !IsMaterialBuilding(u.Root);

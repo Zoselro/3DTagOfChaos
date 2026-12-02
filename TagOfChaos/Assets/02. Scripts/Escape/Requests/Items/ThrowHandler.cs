@@ -36,6 +36,7 @@ public sealed class ThrowHandler : EscapeRequestHandler, IPlayerScoped, IApprove
             float cooldown = bazooka ? MonsterModifiers.Cooldown(BazookaRules.Cooldown, Host.View) : EscapeAuthority.SearchCooldown;
             if (ItemRequestRules.ThrowTooSoon(bazooka ? bazookaInterval : searchInterval, readyMap, request, cooldown)) return RejectThrow(request, ThrowReject.Cooldown);
             if (bazooka && !MonsterElevator.PhaseAllows(GamePhaseState.Current)) return RejectThrow(request, ThrowReject.NotAllowed);
+            if (bazooka && BazookaRules.SealBlocksFire(state, actor, Net.Clock.Time)) return RejectThrow(request, ThrowReject.NotAllowed);   // Request1202 P1 #9 껌 적중 봉인
         }
         else
         {
