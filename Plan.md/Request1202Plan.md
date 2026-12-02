@@ -102,3 +102,11 @@
 - 리뷰(Sonnet 1명씩): #3·#4·#5·#6 High 0, #7 High 2 → 수정. 남은 Medium·Low는 PR 리뷰에 기록.
 - **기록만**: Photon 개발 모드에서 `SpeakerTemplate`가 켜진 채라 `[Speaker] Cannot start playback because speaker is not linked` 경고(대기실에서도 원래 나던 것, 이번에 맵에도 보임, Steam 출시 무관). PC 한글 폰트 `NotoSansKR SDF.asset`(TMP 동적 아틀라스)이 에디터 작업 때마다 채워져 PC 받아오기를 막음 — 저장소 버전으로 되돌려 해결(근본 대책은 사용자 결정 필요).
 - **사용자 확인 필요**: #2 막힌 자리가 이 구덩이였는지, #3 스케이트 경사로 실주행, #4·#6·#7 멀티.
+
+### 1.7 P0 추가 요청(2026-12-02, 사용자 플레이 시험 뒤)
+| 항목 | 원인 | 수정 |
+|---|---|---|
+| A. 캔디숲에서 지나갈 수 있어 보이는데 막힘 | 맵 0.70 m·1.18 m 덤불을 막도록 남겨 둠(Q1) | 사용자 결정: 0.70 m도 통과, 1.18 m 덤불만 막음 — `SolidHeight` 0.72(맵 약 1.0 m), 에디터 다시 적용·AI 길 다시 굽기 |
+| B. 구조물 쪽으로 W를 누른 채 점프하면 몸이 안 뜸 | 막 점프한 몇 프레임은 땅 검사 여유(0.3 m)로 grounded라 `Move`가 벽 쪽 미는 성분을 남겨 마찰이 상승을 깎음 | `HideOrSeekPlayer.DropsWallPush` — 올라가는 중에도 벽 쪽 성분을 뺌(`ffaf2d00`, 리뷰 High·Medium 0) |
+
+**PC 폰트 캐시**: `TagOfChaos/Assets/Fonts/NotoSansKR SDF.asset`(TMP 동적 아틀라스)은 에디터·Play Mode에서 글자가 채워져 바뀐다 → 사용자 결정으로 PC에서 `git update-index --skip-worktree "TagOfChaos/Assets/Fonts/NotoSansKR SDF.asset"`(이 폰트를 일부러 바꿀 때는 `--no-skip-worktree`로 되돌린 뒤). 이 파일 때문에 `verify.py` 받아오기가 막히면 이 설정이 빠진 PC다.
