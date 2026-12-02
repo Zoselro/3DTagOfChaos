@@ -1,7 +1,8 @@
 # "@claude review" in a pull-request comment -> specialist agents review the changes (C# and other owned
-# files: scenes, SO, prefabs, art, harness — tools/review_scope.py) in parallel,
-# each runs its own EditMode tests on the developer PC through the Unity MCP tunnel (one at a time,
-# after a safe fast-forward of the PC project), the result is posted as one Korean PR review and mailed.
+# files: scenes, SO, prefabs, art, harness — tools/review_scope.py) in parallel and each returns a list of
+# related EditMode test classes (reviewers run no tests); the main session merges the lists and runs
+# tools/verify.py --tests <merged list> once on the developer PC through the Unity MCP tunnel (after a safe
+# fast-forward of the PC project). The result is posted as one Korean PR review and mailed.
 # Only people with write access can start it. Needs secret CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`).
 name: Claude review
 
@@ -74,8 +75,16 @@ jobs:
           # Every changed file (C# and not) by owner, with bounded summaries: binaries as name + size,
           # scene/prefab/asset YAML as line counts + changed object kinds/names (never the raw diff).
           # Prints owned=<n> (owner is not "-") and total=<n>.
-          python3 tools/review_scope.py --base "$base" --head "$head" --repo "$GITHUB_REPOSITORY" \
-                  --out "$RUNNER_TEMP/scope.md" >> "$GITHUB_OUTPUT"
+          # It falls back to a plain owner list on its own; this guard only covers a crash before that.
+          if ! python3 tools/review_scope.py --base "$base" --head "$head" --repo "$GITHUB_REPOSITORY" \
+                  --files "$RUNNER_TEMP/changed.txt" --out "$RUNNER_TEMP/scope.md" > "$RUNNER_TEMP/scope.out"; then
+            echo "::warning::tools/review_scope.py failed — reviewing from the plain file list"
+            n=$(wc -l < "$RUNNER_TEMP/changed.txt")
+            { echo "요약 실패: tools/review_scope.py가 끝나지 않음 — 담당은 \`python3 tools/owners.py - < changed.txt\`로 나눈다"; echo
+              sed 's/^/- /' "$RUNNER_TEMP/changed.txt"; } > "$RUNNER_TEMP/scope.md"
+            printf 'owned=%s\ntotal=%s\n' "$n" "$n" > "$RUNNER_TEMP/scope.out"
+          fi
+          cat "$RUNNER_TEMP/scope.out" >> "$GITHUB_OUTPUT"
           printf '%s\n' "$COMMENT_BODY" > "$RUNNER_TEMP/request.md"
 
       - name: Review with Claude
