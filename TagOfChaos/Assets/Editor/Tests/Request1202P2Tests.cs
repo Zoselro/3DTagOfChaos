@@ -132,6 +132,19 @@ public class Request1202P2Tests
         Assert.LessOrEqual(ChestSparkle.MaxParticles, 8, "dozens of chests — few particles each");
     }
 
+    [Test]
+    public void ChestSparkle_LightsOnlyNearestFew()
+    {
+        Assert.LessOrEqual(ChestSparkle.MaxLights, 4);
+        float[] d = { 50f, 4f, 900f, 1f, 9f, 16f, 2f };
+        var result = new int[ChestSparkle.MaxLights];
+        int n = ChestSparkle.SelectNearest(d, d.Length, ChestSparkle.MaxLights, 100f, result);
+        Assert.AreEqual(4, n);
+        CollectionAssert.AreEqual(new[] { 3, 6, 1, 4 }, result, "nearest first: 1, 2, 4, 9");
+        Assert.AreEqual(2, ChestSparkle.SelectNearest(d, d.Length, ChestSparkle.MaxLights, 3f, result), "only within the cut distance");
+        Assert.AreEqual(0, ChestSparkle.SelectNearest(d, 0, ChestSparkle.MaxLights, 100f, result));
+    }
+
     // ---------------- #22 망치 제거 ----------------
 
     [Test]
