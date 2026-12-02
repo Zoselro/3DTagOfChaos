@@ -31,7 +31,8 @@ public sealed class EscapeState : IEscapeStateView
     // public const byte FormatVersion = 13; // §90
     // public const byte FormatVersion = 14;
     // public const byte FormatVersion = 15; // §110 R 아이템이 바닥·상자 위에 놓인 시각(Item.GroundAt — 1분 뒤 상자로)·W 무지개 상자 맞은 횟수(RainbowHits)
-    public const byte FormatVersion = 16; // Request1202 P1 #9·#18 술래 효과 종류(Slow.Kind — 껌 적중·껌 웅덩이·AI 잡기)
+    // public const byte FormatVersion = 16; // Request1202 P1 #9·#18 술래 효과 종류(Slow.Kind — 껌 적중·껌 웅덩이·AI 잡기)
+    public const byte FormatVersion = 17; // Request1202 P1 #15 분신 AI(Decoy.Clone — 잡히면 되살아나지 않음)
     // was 14: // §99.5 필요한 재료 수·넣은 최대 수·마지막 재료 강화 시각 // §90 상자 내용 지연(Chest.Filled)·껌 웅덩이(Puddles)·술래 순간이동(Warps)·껌 맞음(Slows)·패러글라이더(Glides)·스파이 상자 차례(SpyGifts)·상자 리셋
     public const int BuildingCount = 5;   // §99.5 맵마다 재료 건물 최대 5곳(5번째는 4명 판에서 쉰다). 실제 수 = 씬의 건물 수(EscapeManager.BuildingCount)
     public const int ExitCount = 4;
@@ -148,7 +149,8 @@ public sealed class EscapeState : IEscapeStateView
     }
 
     // 맵에 깔린 AI(미끼, §25.5 L): 그 사람 모습으로 서 있다. 녹음기가 붙으면 VoiceAt부터 5~20초마다 주인의 녹음 목소리를 낸다(간격 = Seed, §26).
-    // 괴물이 잡으면 CaughtBy·CaughtAt이 기록되고, 잡는 동작(GrabKill)이 끝난 뒤 방장이 지운다.
+    // 괴물이 잡으면 CaughtBy·CaughtAt이 기록되고, 잡는 동작(GrabKill)이 끝나면 사라진다. Request1202 P1 #14: 사라진 뒤에도 기록은 남고
+    // 10초 뒤 방장이 새 번호로 다시 깐다(DecoyRespawnRules). 분신(Clone, #15)은 되살아나지 않고 사라질 때 지운다.
     public struct Decoy
     {
         public int Id;
@@ -159,6 +161,7 @@ public sealed class EscapeState : IEscapeStateView
         public int Seed;
         public int CaughtBy;   // 잡은 괴물 액터(0 = 아직)
         public double CaughtAt;
+        public bool Clone;     // Request1202 P1 #15 분신술 폭탄으로 생긴 AI(잡히면 되살아나지 않음)
 
         public bool Caught => CaughtBy != 0;
         // §109 B1 바주카 폭발로 잡힘은 CaughtBy를 음수(-괴물)로 쓴다(형식 그대로) — 손에 붙는 처형 연출 없이 그 자리에서 부서진다.
@@ -183,6 +186,7 @@ public sealed class EscapeState : IEscapeStateView
 
     // 콜라 대포 탈것(§68.9): 주인이 쓰면 Pos에 Yaw 방향으로 설치된다. 주인이 E를 누르면 BoardAt·AimYaw(그때 보던 방향),
     // 방장이 착지 지점(Dest)과 비행 시간(Flight)을 정한다. 시간표는 ColaCannonRules.
+    // Request1202 P1 #16: 소환 때 방장이 가장 먼 착지 방향을 골라 Yaw·AimYaw·Dest를 미리 채울 수 있다(CannonAimRules — 형식 그대로).
     public struct Cannon
     {
         public int Id;
@@ -477,7 +481,7 @@ public sealed class EscapeState : IEscapeStateView
             w.Write(Bombs.Count);
             foreach (Bomb b in Bombs) { w.Write(b.Id); w.Write(b.Owner); WriteVector(w, b.Pos); w.Write(b.Spent); w.Write(b.SpentAt); w.Write(b.Building); w.Write(b.CagedAt); w.Write(b.Mash); w.Write(b.Site); }
             w.Write(Decoys.Count);
-            foreach (Decoy d in Decoys) { w.Write(d.Id); w.Write(d.Owner); WriteVector(w, d.Pos); w.Write(d.Yaw); w.Write(d.VoiceAt); w.Write(d.Seed); w.Write(d.CaughtBy); w.Write(d.CaughtAt); }
+            foreach (Decoy d in Decoys) { w.Write(d.Id); w.Write(d.Owner); WriteVector(w, d.Pos); w.Write(d.Yaw); w.Write(d.VoiceAt); w.Write(d.Seed); w.Write(d.CaughtBy); w.Write(d.CaughtAt); w.Write(d.Clone); }
             w.Write(Carriages.Count);
             foreach (Carriage c in Carriages) { w.Write(c.Id); w.Write(c.Owner); WriteVector(w, c.Pos); w.Write(c.Yaw); w.Write(c.SummonedAt); w.Write(c.BoardAt); WriteVector(w, c.Dest); }
             w.Write(Cannons.Count);
@@ -559,7 +563,7 @@ public sealed class EscapeState : IEscapeStateView
                     s.Bombs.Add(new Bomb { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), Spent = r.ReadBoolean(), SpentAt = r.ReadDouble(), Building = r.ReadInt32(), CagedAt = r.ReadDouble(), Mash = r.ReadInt32(), Site = r.ReadInt32() });
                 int decoys = r.ReadInt32();
                 for (int i = 0; i < decoys; i++)
-                    s.Decoys.Add(new Decoy { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), Yaw = r.ReadSingle(), VoiceAt = r.ReadDouble(), Seed = r.ReadInt32(), CaughtBy = r.ReadInt32(), CaughtAt = r.ReadDouble() });
+                    s.Decoys.Add(new Decoy { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), Yaw = r.ReadSingle(), VoiceAt = r.ReadDouble(), Seed = r.ReadInt32(), CaughtBy = r.ReadInt32(), CaughtAt = r.ReadDouble(), Clone = r.ReadBoolean() });
                 int carriages = r.ReadInt32();
                 for (int i = 0; i < carriages; i++)
                     s.Carriages.Add(new Carriage { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), Yaw = r.ReadSingle(), SummonedAt = r.ReadDouble(), BoardAt = r.ReadDouble(), Dest = ReadVector(r) });

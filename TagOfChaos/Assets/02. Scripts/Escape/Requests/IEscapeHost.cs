@@ -71,6 +71,14 @@ public interface IEscapeHost
 
     // 하늘 대포 탑승(§89.24) — 쿠키(SkyCannonBoard)와 방장 AI(DecoySkyCannonBoard)가 함께 쓴다. owner: 사람 번호 또는 −AI 번호.
     bool TryBoardSky(SkyCannonView gun, int owner, out float flight);
+
+    // 분신술 폭탄(Request1202 P1 #15): 쓴 사람 자리에 분신 AI 3마리(Decoy.Clone). 받았으면 true — 도구 동작(TryUse)이 부른다.
+    bool SpawnClones(int owner, Vector3 at);
+
+    // 콜라 대포 자동 조준(Request1202 P1 #16): 소환할 기록에 가장 먼 착지 방향(Yaw·AimYaw·Dest)을 채워 돌려준다(없으면 그대로).
+    EscapeState.Cannon AimCannon(EscapeState.Cannon c);
+    // 탑승 요청의 방향: 미리 정한 대포면 그 방향, 아니면 요청 방향(CannonBoardHandler).
+    int CannonBoardYaw(int cannonId, int requestedYaw);
 }
 
 // 처리기가 보는 씬 정보. 맵 씬의 EscapeManager가 구현한다(모두 EscapeManager의 공개 메서드 그대로).

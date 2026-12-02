@@ -115,7 +115,7 @@ public class Request1202P1Tests
     [Test]
     public void State_v16_RoundTripsEffectKind()
     {
-        Assert.AreEqual(16, EscapeState.FormatVersion);
+        Assert.GreaterOrEqual(EscapeState.FormatVersion, 16, "v16 added Slow.Kind (v17 Decoy.Clone)");
         EscapeState s = WithEffect(4, 123.5, MonsterEffectKind.DecoyCatch);
         s.Slows.Add(new EscapeState.Slow { Actor = 5, At = 7, Kind = MonsterEffectKind.GumPuddle });
         EscapeState d = EscapeState.Decode(s.Encode());

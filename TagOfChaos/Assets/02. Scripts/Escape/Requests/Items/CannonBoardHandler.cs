@@ -14,7 +14,7 @@ public sealed class CannonBoardHandler : EscapeRequestHandler
     {
         int actor = request.Sender;
         int id = request.A;
-        int aimYaw = request.B;
+        int aimYaw = Host.CannonBoardYaw(id, request.B); // Request1202 P1 #16 소환 때 정한 방향(요청의 카메라 방향은 무시)
         IEscapeStateView state = Host.View;
         int i = state.CannonIndex(id);
         if (i < 0) return false;
