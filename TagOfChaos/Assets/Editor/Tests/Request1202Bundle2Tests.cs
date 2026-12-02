@@ -14,7 +14,7 @@ public class Request1202Bundle2Tests
     public void Respawn_TenSecondsAfterCatchAnimation()
     {
         EscapeState.Decoy d = CaughtAt(100);
-        double gone = 100 + EscapeAuthority.DecoyCatchSeconds;
+        double gone = 100.0 + EscapeAuthority.DecoyCatchSeconds;   // double, as DecoyRespawnRules.GoneAt (int + float would round to float)
         Assert.AreEqual(10f, DecoyRespawnRules.RespawnDelaySeconds);
         Assert.IsFalse(DecoyRespawnRules.IsGone(d, gone - 0.01), "still playing the catch");
         Assert.IsTrue(DecoyRespawnRules.IsGone(d, gone));
@@ -73,7 +73,7 @@ public class Request1202Bundle2Tests
     public void Clone_NeverRespawns_RemovedWhenGone()
     {
         EscapeState.Decoy d = CaughtAt(100, clone: true);
-        double gone = 100 + EscapeAuthority.DecoyCatchSeconds;
+        double gone = 100.0 + EscapeAuthority.DecoyCatchSeconds;   // double, as DecoyRespawnRules.GoneAt (int + float would round to float)
         Assert.IsFalse(DecoyRespawnRules.RemoveDue(d, gone - 0.01));
         Assert.IsTrue(DecoyRespawnRules.RemoveDue(d, gone));
         Assert.IsFalse(DecoyRespawnRules.RespawnDue(d, gone + 1000));
