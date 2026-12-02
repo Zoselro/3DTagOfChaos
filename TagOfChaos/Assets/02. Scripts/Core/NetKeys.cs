@@ -53,6 +53,7 @@ public static class NetKeys
     // Player CustomProperties (GameRule.md §4.4 — hitCount는 0 또는 2만 실제로 쓰임, v3.6). HitCount·DeathCause는 방장이 처형·마녀를 확정할 때 쓴다.
     public const string HitCount = "HitCount";
     public const string SkinIndex = "SkinIndex"; // int — SkinCatalogSO 인덱스, GameRule.md §1.5 (판이 바뀌어도 유지)
+    public const string SkinPickedAt = "SkinPickedAt"; // double — SkinIndex를 고른 공용 시각(Net.Clock, 본인이 쓴다). 판 시작 때 먼저 고른 사람이 그 캐릭터(Request1202Plan.md #7)
     public const string SelectedSlot = "SelectedSlot"; // int — 인벤토리에서 고른 칸(본인만 쓴다, EscapePlan.md §1.9)
     public const string CatchCount = "CatchCount";     // int — 괴물이 잡은 횟수(방장이 처형을 확정할 때 쓴다)
     public const string DeathCause = "DeathCause";     // int — DeathCause(1 괴물, 2 마녀, 3 거대 괴물)
@@ -120,6 +121,7 @@ public static class NetKeys
         new Scope(CharacterAssignments, Target.Room, Lifetime.Round),
         new Scope(HitCount, Target.Player, Lifetime.Round),
         new Scope(SkinIndex, Target.Player, Lifetime.Session, Writer.Self),
+        new Scope(SkinPickedAt, Target.Player, Lifetime.Session, Writer.Self),
         new Scope(SelectedSlot, Target.Player, Lifetime.Round, Writer.Self),
         new Scope(CatchCount, Target.Player, Lifetime.Round),
         new Scope(DeathCause, Target.Player, Lifetime.Round),

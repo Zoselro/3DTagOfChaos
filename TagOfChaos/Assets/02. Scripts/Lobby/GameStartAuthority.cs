@@ -184,18 +184,21 @@ public static class GameStartAuthority
 
     // 괴물이 아닌 사람 중에서 스파이를 무작위로 뽑는다(EscapePlan.md §1.1). 수는 방 설정(RoomSpyCount, §25.5 A), 0명이면 빈 배열.
 
-    // 쿠키·스파이 캐릭터 배정(§25.5 B): 고른 캐릭터를 입장 순서대로 인정하고, 겹치거나 고르지 않은 사람은 남은 캐릭터.
+    // 쿠키·스파이 캐릭터 배정(§25.5 B, Request1202Plan.md #7): 먼저 고른 사람(SkinPickedAt)이 그 캐릭터, 밀리거나 고르지 않은
+    // 사람은 남은 캐릭터 중 무작위(시드는 방장이 정한다). 결과는 방 값 CharacterAssignments라 모두·늦게 온 사람·새 방장이 같은 값을 읽는다.
     private static int[] AssignCharacters()
     {
         var actors = new System.Collections.Generic.List<int>();
         var preferences = new System.Collections.Generic.Dictionary<int, int>();
+        var pickedAt = new System.Collections.Generic.Dictionary<int, double>();
         foreach (NetPlayer p in RoomState.Players)
         {
             if (RoomState.IsMonster(p.ActorNumber)) continue;
             actors.Add(p.ActorNumber);
             preferences[p.ActorNumber] = RoomState.TryGetPlayerInt(p, NetKeys.SkinIndex, out int s) ? s : CharacterAssignment.Unselected;
+            if (Net.State.TryGetPlayer(RoomState.IdOf(p), NetKeys.SkinPickedAt, out object raw) && raw is double at) pickedAt[p.ActorNumber] = at;
         }
-        return CharacterAssignment.Assign(actors, preferences, CharacterCount);
+        return CharacterAssignment.Assign(actors, preferences, pickedAt, CharacterCount, new System.Random().Next());
     }
 
     // 캐릭터 수(대기실 선택 목록과 같은 SkinCatalog — 전역 설정이 가리킨다). 없으면 4.
