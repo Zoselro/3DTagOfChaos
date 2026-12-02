@@ -190,3 +190,10 @@
 - **묶음 ①(코드)**: escape-core 먼저(#19 상태 v18·수리 정지·무지개 2개·크기·경보, #21 `MaterialChest` 효과·크기, #22 카탈로그·빌더의 망치 참조) → escape-items(#22 망치 동작·에셋·자세·소리·시험, #23 판에서 녹음 — `ToolUser`·`RecorderBehavior`·`VoiceRecordingSession`). 마지막에 검증·리뷰·Play Mode·PR.
 - **묶음 ②(에디터)**: #20 map-specialist — `HobChestSpots`에 큰 섬 포함(8)·하늘 섬 10, 씬 다시 만들기, 도달성 검사(에디터 혼자).
 - 원칙: 방장 판정, 네트워크 형식은 FormatVersion 18 외 불변, Photon 타입 금지, 시간 `Net.Clock`, Photon ↔ Steam 같은 코드.
+
+### 3.3 묶음 ① 결과(2026-12-02)
+- 커밋: escape-core `a77c707d`(마녀 시간 수리 정지·무지개 2개 v18·상자 반짝임·1.3배·카탈로그 망치) · 메인 `6525eb85`(무지개 소리 2칸·마녀 시간 수리 E 숨김) · escape-items `dcc21296`(망치 완전 제거 — `ToolKind.RemovedHammer = 0`·`SoundId` 605·606 자리 보존, 판 녹음) · 리뷰 후속 `00ee0e2c`(빛 가까운 4개) · `.meta` `08411dcd`.
+- Unity: 전체 EditMode 981개 중 979 통과·새 실패 0(28955cdb), 후속 뒤 P2 시험 67개 중 66 통과·새 실패 0(08411dcd). Console 오류 0.
+- Play Mode(CandyForest 오프라인 쿠키, 씬 저장 안 함): 상자 8개 모두 1.3배·반짝임 켜짐·여는 거리 2.9 m, 22 m 안 상자 1개만 빛(나머지 99~127 m는 입자만). 마녀 시간 → `RepairOpen` false, 무지개 상자 2개가 서로 다른 자리(약 160 m 떨어짐)에 1.3배로 나타남. 판 녹음 판단(녹음 없음+녹음기 = 녹음, 있음 = 붙이기), 스파이 도구 2종.
+- 리뷰(Sonnet 1명): High 0 · Medium 2(빛 수 → 반영, **한 사람이 모자 두 개**를 가질 수 있음 → 사용자 결정 대기) · Low 6(기록).
+- 남은 것: 캐릭터 애니메이터의 망치 상태는 에디터에서 Rebuild Action Layers 때 지워짐(그 전에도 손 IK 무게 0). 망치 모델·아이콘·소리 파일은 참조 없음(삭제 가능, 남겨 둠).
