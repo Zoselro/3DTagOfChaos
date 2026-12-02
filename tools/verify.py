@@ -174,7 +174,9 @@ System.Func<string, string> git = delegate (string args) {
 string target = "__BRANCH__";
 string branch = git("rev-parse --abbrev-ref HEAD");
 string before = git("rev-parse HEAD");
-string dirty = git("status --porcelain -z --untracked-files=no");
+string dirty = git("diff --name-only -z HEAD");
+string dirtyModified = git("diff --name-only -z --diff-filter=M HEAD");
+string dirtyDeleted = git("diff --name-only -z --diff-filter=D HEAD");
 string result = "branch=" + branch + "\nbefore=" + before;
 if (branch != target) return result + "\nskip=other-branch";
 string fetch = git("fetch origin " + target);
@@ -184,17 +186,28 @@ if (fetch.StartsWith("!ERR")) return result + "\nskip=fetch-failed\nerror=" + fe
 // keeps them. Any other change stops the sync (nothing is overwritten or lost).
 if (dirty.Length > 0) {
     var same = new System.Collections.Generic.List<string>();
+    var gone = new System.Collections.Generic.List<string>();
+    var deleted = new System.Collections.Generic.HashSet<string>(dirtyDeleted.Split('\0'));
+    var modified = new System.Collections.Generic.HashSet<string>(dirtyModified.Split('\0'));
+    if (dirty.StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\nerror=" + dirty;
     foreach (string entry in dirty.Split('\0')) {
-        if (entry.Length < 4) continue;
-        string code = entry.Substring(0, 2); string f = entry.Substring(3);
-        if (code.Trim() != "M") return result + "\nskip=uncommitted-changes\ndirty=" + code + " " + f;
+        string f = entry.Trim();
+        if (f.Length == 0) continue;
+        if (deleted.Contains(f)) {
+            // Deleted on the PC: fine only when the incoming commit deletes it too.
+            if (!git("cat-file -e \"FETCH_HEAD:" + f + "\"").StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\ndirty=" + f;
+            gone.Add(f);
+            continue;
+        }
+        if (!modified.Contains(f)) return result + "\nskip=uncommitted-changes\ndirty=" + f;
         string mine = git("hash-object -- \"" + f + "\"");
         string theirs = git("rev-parse \"FETCH_HEAD:" + f + "\"");
         if (mine.StartsWith("!ERR") || mine != theirs) return result + "\nskip=uncommitted-changes\ndirty=" + f;
         same.Add(f);
     }
     foreach (string f in same) { string add = git("add -- \"" + f + "\""); if (add.StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\nerror=" + add; }
-    result += "\nstaged-identical=" + same.Count;
+    foreach (string f in gone) { string rm = git("rm -q --cached -- \"" + f + "\""); if (rm.StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\nerror=" + rm; }
+    result += "\nstaged-identical=" + same.Count + "\nstaged-deleted=" + gone.Count;
 }
 // Files the pull adds may already sit untracked on the PC (e.g. .meta files Unity generated before they
 // were committed). Remove such a file only when it is byte-identical to the incoming one; otherwise stop.
@@ -253,6 +266,8 @@ def step_sync(unity, branch, expect_sha, log):
     note = SKIP_KO.get(skip, skip) if skip else ("받아옴" if info.get("pulled") == "yes" else "")
     if skip and info.get("error"):
         note += f" ({one_line(info['error'], 120)})"
+    if skip and info.get("dirty"):
+        note += f" (다른 파일: {one_line(info['dirty'], 160)})"
     return {"branch": info.get("branch"), "before": info.get("before"), "head": head,
             "pulled": info.get("pulled") == "yes", "skip": skip, "note": note, "matches": matches}
 

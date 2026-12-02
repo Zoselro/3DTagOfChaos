@@ -3,10 +3,6 @@
     "unityMCP": {
       "type": "http",
       "url": "https://parts-choose-subsequent-wider.trycloudflare.com/mcp"
-    },
-    "blenderMCP": {
-      "type": "http",
-      "url": "https://liked-sip-modelling-labs.trycloudflare.com/mcp"
     }
   }
 }
