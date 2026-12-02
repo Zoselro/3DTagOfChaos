@@ -15,9 +15,9 @@ public static class SkyFallRules
 
     public static bool MapHasSkyFall(string mapName) => mapName == MapName;
 
-    // 디딘 높이 갱신: 떨어지는 중이 아니면 지금 높이.
-    public static float UpdateGroundY(float lastGroundY, float y, float verticalSpeed, bool exempt) =>
-        exempt || verticalSpeed > -FallSpeed ? y : lastGroundY;
+    // 디딘 높이 갱신: 발밑에 땅이 있거나(스케이트로 경사로를 빨리 내려가도 — 1202 #3) 떨어지는 중이 아니면 지금 높이.
+    public static float UpdateGroundY(float lastGroundY, float y, float verticalSpeed, bool exempt, bool grounded) =>
+        exempt || grounded || verticalSpeed > -FallSpeed ? y : lastGroundY;
 
     public static bool Dies(bool mapHasSkyFall, float lastGroundY, float y, bool gliding) =>
         mapHasSkyFall && !gliding && lastGroundY - y > LethalDrop;
