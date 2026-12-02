@@ -16,5 +16,10 @@ MonoBehaviour:
   silentDistance: 25
   enabledScenes:
   - GameLobbyScene
+  - CandyForest
+  - ChocolateFactory
+  - CursedCandyCarnival
+  - GingerbreadVillage
+  - HeavenOfBakery
   mouthHeight: 1.5
   remoteGain: 3
