@@ -30,7 +30,8 @@ public sealed class EscapeState : IEscapeStateView
     // public const byte FormatVersion = 12; // §89.24 하늘 대포 탑승(Cannon.Sky)
     // public const byte FormatVersion = 13; // §90
     // public const byte FormatVersion = 14;
-    public const byte FormatVersion = 15; // §110 R 아이템이 바닥·상자 위에 놓인 시각(Item.GroundAt — 1분 뒤 상자로)·W 무지개 상자 맞은 횟수(RainbowHits)
+    // public const byte FormatVersion = 15; // §110 R 아이템이 바닥·상자 위에 놓인 시각(Item.GroundAt — 1분 뒤 상자로)·W 무지개 상자 맞은 횟수(RainbowHits)
+    public const byte FormatVersion = 16; // Request1202 P1 #9·#18 술래 효과 종류(Slow.Kind — 껌 적중·껌 웅덩이·AI 잡기)
     // was 14: // §99.5 필요한 재료 수·넣은 최대 수·마지막 재료 강화 시각 // §90 상자 내용 지연(Chest.Filled)·껌 웅덩이(Puddles)·술래 순간이동(Warps)·껌 맞음(Slows)·패러글라이더(Glides)·스파이 상자 차례(SpyGifts)·상자 리셋
     public const int BuildingCount = 5;   // §99.5 맵마다 재료 건물 최대 5곳(5번째는 4명 판에서 쉰다). 실제 수 = 씬의 건물 수(EscapeManager.BuildingCount)
     public const int ExitCount = 4;
@@ -232,7 +233,8 @@ public sealed class EscapeState : IEscapeStateView
     // 사이렌 함정(Bombs)과 따로 둔다 — 사이렌 규칙(칸 수·철창·건물)이 껌을 세지 않게.
     public struct Puddle { public int Id; public int Owner; public Vector3 Pos; public double PlacedAt; public double TriggeredAt; public int Victim; public bool Triggered => TriggeredAt > 0; }
     // §90 G6 껌에 맞은(또는 웅덩이를 밟은) 술래: At부터 GumTrapRules.SlowSeconds 동안 이동속도 50%.
-    public struct Slow { public int Actor; public double At; }
+    // Request1202 P1 #9·#18: 종류(Kind)에 따라 느려짐·스킬 봉인 길이가 다르다(MonsterEffectRules). 같은 술래·같은 종류는 하나만.
+    public struct Slow { public int Actor; public double At; public MonsterEffectKind Kind; }
     // §90 P5 패러글라이더를 편 사람과 시각(펴는 동안 낙하 사망 없음, 6.5 m 아래에서만 잡힘).
     public struct Glide { public int Actor; public double At; }
     // §90 C8 스파이 상자 차례(스파이마다): 첫 상자 = 해체 도구, 그 뒤 로켓 부품 2 : 수리키트 1.
@@ -486,7 +488,7 @@ public sealed class EscapeState : IEscapeStateView
             w.Write(Puddles.Count);
             foreach (Puddle x in Puddles) { w.Write(x.Id); w.Write(x.Owner); WriteVector(w, x.Pos); w.Write(x.PlacedAt); w.Write(x.TriggeredAt); w.Write(x.Victim); }
             w.Write(Slows.Count);
-            foreach (Slow x in Slows) { w.Write(x.Actor); w.Write(x.At); }
+            foreach (Slow x in Slows) { w.Write(x.Actor); w.Write(x.At); w.Write((byte)x.Kind); }
             w.Write(Glides.Count);
             foreach (Glide x in Glides) { w.Write(x.Actor); w.Write(x.At); }
             w.Write(SpyGifts.Count);
@@ -570,7 +572,7 @@ public sealed class EscapeState : IEscapeStateView
                 int puddles = r.ReadInt32();
                 for (int i = 0; i < puddles; i++) s.Puddles.Add(new Puddle { Id = r.ReadInt32(), Owner = r.ReadInt32(), Pos = ReadVector(r), PlacedAt = r.ReadDouble(), TriggeredAt = r.ReadDouble(), Victim = r.ReadInt32() });
                 int slows = r.ReadInt32();
-                for (int i = 0; i < slows; i++) s.Slows.Add(new Slow { Actor = r.ReadInt32(), At = r.ReadDouble() });
+                for (int i = 0; i < slows; i++) s.Slows.Add(new Slow { Actor = r.ReadInt32(), At = r.ReadDouble(), Kind = (MonsterEffectKind)r.ReadByte() });
                 int glides = r.ReadInt32();
                 for (int i = 0; i < glides; i++) s.Glides.Add(new Glide { Actor = r.ReadInt32(), At = r.ReadDouble() });
                 int gifts = r.ReadInt32();

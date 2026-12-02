@@ -27,7 +27,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public const float SearchThrowRange = 10f;
     public const float HatRiseSeconds = HatFlight.CruiseHeight / HatFlight.RiseSpeed; // 모자: 40 m까지 떠오르는 시간(§25.3.1 R6, §69 B7 — 속도와 같은 값에서)
     private const float DecoyPlaceAttempts = 40;
-    public const float DecoyCatchSeconds = 2.63f;      // 괴물 잡는 동작(GrabKill 클립 길이) 뒤 AI를 지운다(§26 R10)
+    // public const float DecoyCatchSeconds = 2.63f;      // 괴물 잡는 동작(GrabKill 클립 길이) 뒤 AI를 지운다(§26 R10)
+    public const float DecoyCatchSeconds = GrabTiming.TotalSeconds;   // 괴물 잡는 동작 전체(선딜레이 + GrabKill + 후딜레이) 뒤 AI를 지운다(§26 R10, Request1202 P1 #8)
     private const float MaterialCheckSeconds = 2f;      // D 안전장치 검사 간격(§26 R1)
 
     private readonly EscapeManager manager;
@@ -795,6 +796,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     }
     void IEscapeHost.StartToolCooldown(int actor, float seconds) => toolReadyAt[actor] = Time.time + seconds;
     bool IEscapeHost.TryDecoyJailedUntil(int decoyId, out double until) => decoyJailedUntil.TryGetValue(decoyId, out until);
+    void IEscapeHost.AddMonsterEffect(int monster, MonsterEffectKind kind, double now) => AddMonsterEffect(monster, kind, now);
+    bool IEscapeHost.TryBreakCage(int monster, int bombId, Vector3 pos) => TryBreakCage(monster, bombId, pos);
     void IEscapeHost.StartWitchTimerIfOthersLeft(Vector3 point) => StartWitchTimerIfOthersLeft(point);
     bool IEscapeHost.MapHasSkyFall => MapHasSkyFall;
     bool IEscapeHost.IsFallJudged(int actor) => fallJudged.Contains(actor);
@@ -827,7 +830,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         {
             NetEntity v = NetEntity.Find(viewId);
             if (v == null || v.Owner == null || !RoomState.IsMonster(v.Owner.ActorNumber)) continue;
-            AddSlow(v.Owner.ActorNumber, now);
+            AddMonsterEffect(v.Owner.ActorNumber, MonsterEffectKind.GumHit, now);   // Request1202 P1 #9 느려짐 + 스킬 봉인
             hit = true;
         }
         if (!hit)
@@ -840,16 +843,19 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         Commit();
     }
 
-    private void AddSlow(int monster, double now)
+    // Request1202 P1 #9·#18 술래 효과: 같은 술래·같은 종류는 새로 덮어(다시 맞음 = 새로 셈), 다른 종류는 함께 둔다(MonsterEffectRules가 긴 쪽을 본다).
+    // 호출한 쪽이 Commit한다(처리기는 Handle이 true면, GumLanded·TickGum은 스스로).
+    public void AddMonsterEffect(int monster, MonsterEffectKind kind, double now)
     {
-        Writer.RemoveAllSlows(x => x.Actor == monster);
-        Writer.AddSlow(new EscapeState.Slow { Actor = monster, At = now });
+        if (Writer == null) return;
+        Writer.RemoveAllSlows(x => x.Actor == monster && x.Kind == kind);
+        Writer.AddSlow(new EscapeState.Slow { Actor = monster, At = now, Kind = kind });
     }
 
     // 웅덩이 밟기(술래 발 위치, 방장 화면 기준)·다 줄어든 웅덩이와 끝난 느려짐 지우기.
     private bool TickGum(double now)
     {
-        bool changed = Writer.RemoveAllSlows(x => now >= x.At + GumTrapRules.SlowSeconds + 0.5) > 0;
+        bool changed = Writer.RemoveAllSlows(x => MonsterEffectRules.ShouldRemove(x, now)) > 0;   // 종류별 수명(봉인 5초 포함)
         for (int i = State.Puddles.Count - 1; i >= 0; i--)
         {
             EscapeState.Puddle p = State.Puddles[i];
@@ -861,7 +867,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
                 p.TriggeredAt = now;
                 p.Victim = c.View.Owner.ActorNumber;
                 Writer.SetPuddle(i, p);
-                AddSlow(p.Victim, now);
+                AddMonsterEffect(p.Victim, MonsterEffectKind.GumPuddle, now);   // 웅덩이는 느려짐만
                 changed = true;
                 break;
             }
@@ -1177,6 +1183,38 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         }
     }
 
+    // Request1202 P1 #10 술래가 사이렌 철창을 내려찍기 1회로 부순다(무지개 상자와 같은 거리 InteractReach).
+    // 처리기(EscapeOp.CageBreak, A = 함정 번호, Pos = 내려찍은 자리)가 부른다. 받으면 철창이 풀린 것과 같다(Spent — 함정 쿨타임 시작). Commit은 처리기가.
+    public bool TryBreakCage(int monster, int bombId, Vector3 pos)
+    {
+        if (State == null) return false;
+        int i = State.BombIndex(bombId);
+        if (i < 0) return false;
+        EscapeState.Bomb bomb = State.Bombs[i];
+        if (!bomb.Caged || manager == null) return false;   // 서 있는 철창만(둘레 계산 전에 거른다)
+        double now = Net.Clock.Time;
+        bool ok = CageBreakAccepted(bomb, RoomState.IsMonster(monster), MonsterEffectRules.IsSealed(State, monster, now),
+                                    IsNear(monster, pos, InteractReach), CageGap(bomb.Building, pos));
+        if (!ok) return false;
+        bomb.Spent = true;
+        bomb.SpentAt = now;
+        Writer.SetBomb(i, bomb);
+        Debug.Log($"[EscapeAuthority] Siren cage {bombId} on building {bomb.Building} broken by monster {monster}.");
+        return true;
+    }
+
+    // 순수 판정(시험): 술래 · 봉인 아님 · 철창이 서 있음(Caged && !Spent) · 술래가 내려찍은 자리 가까이 · 그 자리가 철창 둘레에서 InteractReach 안.
+    public static bool CageBreakAccepted(in EscapeState.Bomb bomb, bool isMonster, bool isSealed, bool monsterNear, float cageGap) =>
+        isMonster && !isSealed && bomb.Caged && monsterNear && cageGap <= InteractReach;
+
+    // 내려찍은 자리에서 철창(건물 둘레 원)까지 수평 거리. 둘레를 못 구하면 건물 수리 자리까지.
+    private float CageGap(int building, Vector3 pos)
+    {
+        if (SirenCage.Ring(manager.BuildingTransform(building), out Vector3 center, out float radius))
+            return Mathf.Abs(Flat(pos - center) - radius);
+        return Flat(pos - manager.BuildingRepairPoint(building));
+    }
+
     // ---------------- 개발용: 오프라인 아이템 시험(OfflineModeBootstrap) ----------------
     // EscapeManager.OfflineAuthority로만 닿는다(오프라인 방 방장 = 혼자). 온라인 판에서는 쓰이지 않는다.
 
@@ -1268,7 +1306,8 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     public const float CooldownSlack = 0.25f;
 
     // 녹음기: 그 사람의 AI 중 무작위 하나가 목소리를 내며 걷기 시작한다.
-    public const float RecorderReach = 25f; // 녹음기를 붙일 AI까지 거리(쓴 사람 화면 조준 20 m + 동기화 여유)
+    // public const float RecorderReach = 25f; // 녹음기를 붙일 AI까지 거리(쓴 사람 화면 조준 20 m + 동기화 여유)
+    public const float RecorderReach = 45f; // Request1202 P1 #13 녹음기를 붙일 AI까지 거리(쓴 사람 화면 조준 40 m + 동기화 여유)
 
     // ---------------- AI도 맞음(§76 A3·A6) ----------------
 

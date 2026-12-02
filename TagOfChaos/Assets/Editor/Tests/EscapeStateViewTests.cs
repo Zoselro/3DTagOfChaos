@@ -159,7 +159,7 @@ public class EscapeStateViewTests
     [Test]
     public void Writer_KeepsSerializedFormat()
     {
-        Assert.AreEqual(15, EscapeState.FormatVersion);
+        Assert.AreEqual(16, EscapeState.FormatVersion);
         var s = new EscapeState();
         EscapeStateWriter w = NewWriter(s);
         w.AddChest(new EscapeState.Chest { Anchor = 2, Spy = true });

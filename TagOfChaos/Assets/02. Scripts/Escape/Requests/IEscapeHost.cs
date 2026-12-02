@@ -48,6 +48,12 @@ public interface IEscapeHost
     void ApplyDecoyHits(int sender, ToolSO tool, int[] targets);
     bool TryDecoyJailedUntil(int decoyId, out double until);       // 갇힘이 풀리는 시각(Net.Clock.Time)
 
+    // 술래 효과(Request1202 P1 #9·#18, MonsterEffectRules): 같은 술래·같은 종류는 새로 덮어쓴다. 시각은 Net.Clock.Time.
+    void AddMonsterEffect(int monster, MonsterEffectKind kind, double now);
+
+    // 사이렌 철창 부수기(Request1202 P1 #10, EscapeOp.CageBreak): 술래·봉인 아님·철창이 서 있음·거리를 확인하고 Spent로 끝낸다. 받았으면 true.
+    bool TryBreakCage(int monster, int bombId, Vector3 pos);
+
     // 상자 위 쌓임(§110 R) — EscapeAuthority의 공개 메서드(IChestRoom.ChestUnder와 같은 것)
     int ChestUnder(Vector3 pos);
     List<int> ItemsOnChest(int chest);

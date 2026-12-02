@@ -46,6 +46,7 @@ public sealed class DecoyCatchHandler : EscapeRequestHandler
         d.CaughtBy = actor;
         d.CaughtAt = now;
         Writer.SetDecoy(i, d);
+        Host.AddMonsterEffect(actor, MonsterEffectKind.DecoyCatch, now);   // Request1202 P1 #18 AI를 잡은 술래는 5초 느려짐(진짜 쿠키 잡기는 해당 없음)
         return true;
     }
 

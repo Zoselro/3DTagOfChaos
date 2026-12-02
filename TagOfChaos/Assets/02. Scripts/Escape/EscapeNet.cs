@@ -33,6 +33,7 @@ public enum EscapeOp : byte
     GlideClose = 32,     // §90 P5 땅에 닿았거나 Space로 접었다(1회용 — 아이템이 없어진다)
     RainbowHit = 34,     // §110 W 술래 내려찍기가 무지개 상자에 닿았다(3번이면 부서짐)
     FellFromSky = 33,    // §90 P5 본인 화면이 "떨어져 부서짐"을 알림 — 방장이 위치 기록으로 확인한다
+    CageBreak = 35,      // Request1202 P1 #10 A = 함정 번호, Pos = 내려찍은 자리 — 술래 내려찍기가 사이렌 철창에 닿았다(1번이면 부서짐)
 }
 
 public enum EscapeNoticeKind : byte
