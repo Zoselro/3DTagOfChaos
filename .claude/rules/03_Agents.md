@@ -18,7 +18,7 @@ git diff --name-only <작업 전 커밋>..HEAD | python3 tools/owners.py -
 python3 tools/owners.py --report   # C# 표(주인 없는 C# = UNOWNED)·담당자별 양 + C#이 아닌 파일(씬·SO·프리팹·하네스) 담당별 수·주인 없는 상위 폴더 — 새 폴더를 만들면 OWNERS에 규칙을 더한다
 ```
 - OWNERS 문법: `/`로 시작하면 저장소 루트 기준(`/tools/**`), 아니면 `TagOfChaos/Assets/` 기준. `*` 한 칸, `**` 여러 칸, 처음 맞는 규칙이 이김. 파일 종류와 상관없이 맞으면 그 담당이고, `<파일>.meta`는 `<파일>`과 같은 담당.
-- 아직 주인이 없는 곳: `Assets` 밖 원본 아트(`ArtSource/`·`프로젝트 리소스/`·`transfer/`·`GinStaging/`) — 3D 모델·애니메이션(Blender) 담당을 채용할 때 배정한다. `.claude/rules`·`.claude/agents`·`.claude/skills`·`Plan.md/`는 메인 세션의 지시 문서다.
+- 주인 없음(`-`)으로 두는 곳: `.claude/rules`·`.claude/agents`·`.claude/skills`·`Plan.md/`(메인 세션의 지시 문서), `프로젝트 리소스/`의 기획 메모(사용자 문서), Unity 패키지(`TextMesh Pro/`)·`ProjectSettings/`.
 
 | 담당자 | 맡는 곳(요약 — 정확한 배정은 OWNERS) | 주로 보는 것 |
 |---|---|---|
@@ -30,12 +30,13 @@ python3 tools/owners.py --report   # C# 표(주인 없는 C# = UNOWNED)·담당�
 | `ui-audio-specialist` | `UI/`, `Lobby/`의 화면 코드, `Audio/`, `Cinematic/`, `Editor/UI`·`Audio`·`Cinematic`·`Lobby` | UI 스킨·HUD·로비 화면, 소리·음악 |
 | `map-specialist` | 맵 씬, `Editor/Maps`·`Gingerbread`·`WitchCookieHouse`·`Cauldron`·`Lighting`, `Environment/`, 맵 구조물(`Escape/Map/`·`MonsterRoom*`·`MonsterElevator*` 등), `Assets/Maps`·`09. Environment` | 맵 빌더·NavMesh·통과성 검사, 문·놀이기구, 씬·프리팹(에디터 작업 — 한 번에 한 명) |
 | `harness-specialist` | 하네스: `tools/`(`verify.py`·`pr_checks.py`·`owners.py`·`mcp.py` 등), `.github/`(워크플로·PR 양식), `.claude/hooks`·`.claude/settings*.json` — 2026-12-02 채용 | PC 받아오기 안전(빨리 감기·바이트 같음만), 결과 표·종료 코드, 비밀값 없음. 규칙 문서·담당자 정의는 맡지 않음(메인 세션) |
+| `art-specialist` | 3D 아트: Blender MCP로 모델·애니메이션·텍스처, Assets 밖 원본 아트(`ArtSource/`(오디오·로비 원본 제외)·`프로젝트 리소스/3DModels`·`transfer/`·`GinStaging/`) — 2026-12-02 채용 | 크기(1 unit = 1 m)·저폴리·삼각형 수, 사용자 Blender 장면 보존. Assets 안 배치는 영역 담당에게 넘김 |
 | `unity-verifier` | Unity MCP(사용자 PC의 에디터) | **실패 분석 전용**: `verify.py` 결과에 실패가 많거나 원인이 불분명할 때만 부른다. 검증 실행 자체는 메인 세션이 한다(아래 "검증"). 코드는 고치지 않는다 |
 
 - 시험 파일(`Editor/Tests/`, OWNERS의 `tests`)은 그 시험이 다루는 코드의 담당자가 맡는다.
 - **`EscapeAuthority`·`EscapeState`·`EscapeNet`·`EscapeManager`는 `escape-core`만 고친다.** `escape-items`의 기능에 새 요청 판정·상태 칸이 필요하면 `escape-core`가 먼저 그 부분을 넣고, 그 뒤 `escape-items`가 아이템 쪽을 고친다(같은 파일 동시 수정 충돌 방지). 근본 해결은 12차 X-03.
 - 두 담당자 범위에 걸친 일은 주된 쪽이 맡고, 다른 쪽 파일을 바꿔야 하면 멈추고 메인 세션에 알린다.
-- 3D 모델·애니메이션(Blender MCP) 담당은 Blender MCP를 다시 쓸 때 더한다.
+- 3D 모델·애니메이션(Blender MCP)은 `art-specialist`(2026-12-02 채용). 내보낸 모델을 Assets에 넣는 일은 그 영역 담당이 한다.
 
 ## 모델과 사용량 줄이기(가벼운 방식, 2026-12-01 사용자 결정)
 
