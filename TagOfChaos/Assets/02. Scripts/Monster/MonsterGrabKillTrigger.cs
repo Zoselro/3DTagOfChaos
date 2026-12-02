@@ -145,6 +145,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         NetEntity view = cookie.View;
         if (view == null || view.Owner == null || RoomState.IsBroken(view.Owner) || cookie.IsBroken) return false;
         if (cookie.IsDodgeInvulnerable) return false; // 구르는 중(§69 C3)
+        if (EscapeSessions.Current.IsVehicleProtected(view.Owner.ActorNumber)) return false; // 호박 마차·콜라/하늘 대포 탑승 보호(Request1202Plan #5, 판정은 GrabKillAuthority)
         // 감옥 풍선 안의 쿠키는 잡지 못한다(Request1009Plan.md §25.5 J). 헬리콥터 모자로 높이 오른 쿠키는 잡기 높이 검사가 막는다.
         return !cookie.TryGetComponent(out StunReceiver stun) || !stun.IsJailed;
     }

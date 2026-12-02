@@ -9,9 +9,10 @@ public static class PumpkinCarriageRules
     public const float IdleSeconds = 10f;        // 소환 뒤 타지 않으면 사라짐(§68.7 기본안 2)
     public const float DoorOpenEnd = 0.4f;       // BoardAt부터: 문이 다 열림
     public const float EnterEnd = 1.0f;          // 안으로 다 들어감(이때부터 몸이 마차 안)
-    public const float DoorCloseEnd = 1.4f;      // 문이 다 닫힘 — 이때부터 잡히지 않는다(§68.7 기본안 3)
+    public const float DoorCloseEnd = 1.4f;      // 문이 다 닫힘
     public const float TeleportAt = 1.9f;        // 마차가 사라지고 주인이 도착 지점에 나타남
-    public const float RemoveAt = 2.4f;          // 방장이 목록에서 지움(도착 연기가 모든 화면에 보인 뒤)
+    public const float ArrivalGrace = 1.0f;      // 도착 뒤에도 잡히지 않는 시간(Request1202Plan #5)
+    public const float RemoveAt = 3.0f;          // 방장이 목록에서 지움 — 보호 끝(TeleportAt + ArrivalGrace)보다 늦어야 보호가 끊기지 않는다
     public const float DoorOpenDegrees = 100f;
     public const float BoardReach = 2.6f;        // 문 앞 기준점에서 E가 닿는 수평 거리
     public const float SummonDistance = 3.4f;    // 쓴 사람에서 마차 가운데까지(문 쪽이 쓴 사람을 본다)
@@ -54,8 +55,8 @@ public static class PumpkinCarriageRules
     // 탄 사람의 이동이 잠기는 동안(E를 누른 순간부터 도착할 때까지).
     public static bool Riding(double boardAt, double now) => boardAt > 0 && now >= boardAt && now < boardAt + TeleportAt;
 
-    // 문이 닫힌 뒤 도착할 때까지는 괴물에게 잡히지 않는다.
-    public static bool Protected(double boardAt, double now) => boardAt > 0 && now >= boardAt + DoorCloseEnd && now < boardAt + TeleportAt + 0.5f;
+    // E를 누른 순간부터 도착 뒤 ArrivalGrace까지 괴물에게 잡히지 않는다(Request1202Plan #5 — 이동이 잠긴 동안 보호가 없던 틈을 없앤다).
+    public static bool Protected(double boardAt, double now) => boardAt > 0 && now >= boardAt && now < boardAt + TeleportAt + ArrivalGrace;
 
     public static Quaternion Rotation(float yaw) => Quaternion.Euler(0f, yaw, 0f);
     public static Vector3 DoorPoint(Vector3 pos, float yaw) => pos + Rotation(yaw) * DoorLocal;
