@@ -286,6 +286,8 @@ public static class MeshyBuildingSetup
     //  (1) 셸 계단 턱 모서리가 경사판 윗면보다 0.1~0.2 m 솟아 넓은 몸(반경 0.6 m)·괴물이 걸렸다 → 그런 건물만 경사판 윗면을 RampLift m 올린다(LiftRamp).
     //  (2) 경사판 양옆 셸 난간 윗면(경사판보다 0.6~1.8 m 위, 폭 1.5 m)에 쿠키가 올라서 괴물 손을 피했다 → 난간 윗면을 덮는
     //      보이지 않는 막이(COL_RampSideGuard_L·R, 난간 꼭대기 + SideGuardHeight m — ClimbableStairs 난간과 같은 높이)를 세운다. 다시 돌리면 지우고 다시 만든다.
+    //  빵집(HeavenOfBakery)은 이 메뉴 뒤에 5번째 건물(Building_Q5)의 받침대 채움(HobPlinthFill)을 다시 만든다 — 올린 경사판 옆 막이와의 좁은 홈·문지방 채움 판 밑 칸이
+    //  RampFlanks·Sunk로 잡힌다(Request103Tests.HobPlinths_NoSunkCellsLeft_AndGapsClosed).
     public const float RampLift = 0.2f;
     public const float SideGuardHeight = 4f;
     public const string SideGuardPrefix = "COL_RampSideGuard_";
