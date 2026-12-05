@@ -705,6 +705,45 @@ public static class GingerbreadVillageMapBuilder
 
     private const float ExitGapHalf = 4.2f;    // 출구 자리 벽 틈 반 폭 = 테스트 맵 탈출구 기둥 바깥 끝(문틀 8.4 m) — 굴 옆벽이 기둥에 붙는다
 
+    // 시계탑 계단 경사판(COL_StairRamp) 아래 끝(탑 로컬 z StairRampEndLocal)과 다리 시작(탑 로컬 z TowerBackLocal + 0.6) 사이 0.85 m 틈을
+    // 다리 높이의 판으로 메운다(Request1202 4.7 — 틈 밑은 동굴 바닥까지 32 m). 나선 묶음 로컬 z = TowerRadius − 탑 로컬 z.
+    // 계단 쪽은 경사판 밑으로 StairGapOverlap m 들어가고(경사판이 위에 있어 보이지 않는다), 다리 쪽은 다리와 StairGapOverlap m 겹친다.
+    public const string StairGapFillName = "StairGapFill";
+    private const float StairRampEndLocal = -2.2f, StairGapOverlap = 0.2f, StairGapHalfWidth = 2.2f, StairGapThickness = 0.6f;
+
+    private static void StairGapFill(Transform helix)
+    {
+        foreach (Transform old in helix.Cast<Transform>().Where(c => c.name == StairGapFillName).ToList()) Object.DestroyImmediate(old.gameObject);
+        float near = TowerRadius - StairRampEndLocal - StairGapOverlap;
+        float far = TowerRadius - TowerBackLocal - 0.6f + StairGapOverlap;
+        Box(helix, StairGapFillName, new Vector3(0f, TowerTunnelY - StairGapThickness / 2f, (near + far) / 2f), Quaternion.identity,
+            new Vector3(StairGapHalfWidth * 2f, StairGapThickness, far - near), Mat("stone_lilac_rough"));
+    }
+
+    // 지금 열린 진저브레드 씬의 두 나선 묶음(Underground/Helix_k)에 틈 메우기 판을 놓는다(맵을 다시 짓지 않고 고칠 때). 여러 번 돌려도 하나.
+    [MenuItem(MenuRoot + "Gingerbread Fill Clock Tower Stair Gaps")]
+    public static void FillStairGapsMenu() => Debug.Log(FillStairGaps());
+
+    public static string FillStairGaps()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) return "[GingerbreadMap] open " + ScenePath + " first";
+        Transform map = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Map")?.transform;
+        Transform ug = map != null ? map.Find("Underground") : null;
+        if (ug == null) return "[GingerbreadMap] Map/Underground missing";
+        int n = 0;
+        for (int k = 0; k < TowerDeg.Length; k++)
+        {
+            Transform helix = ug.Find("Helix_" + k);
+            if (helix == null) continue;
+            StairGapFill(helix);
+            n++;
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        return $"[GingerbreadMap] stair gap fills {n}";
+    }
+
     private static void Box(Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 size, Material mat)
     {
         var go = new GameObject(name);
@@ -774,6 +813,7 @@ public static class GingerbreadVillageMapBuilder
                 Box(helix, s < 0 ? "BridgeWall_L" : "BridgeWall_R", new Vector3(s * 1.85f, TowerTunnelY + 1.6f, (zBack + helixCentre.z - rOut) / 2f), Quaternion.identity,
                     new Vector3(0.5f, 3.2f, helixCentre.z - rOut - zBack + 1.2f), Mat("stone_lilac_rough"));
         }
+        StairGapFill(helix);
         MeshObject(helix, "Ramp", top.ToMesh("GIN_UG_HelixRamp" + tag), Mat("stone_lilac_rough"), true);
         MeshObject(helix, "RampUnder", side.ToMesh("GIN_UG_HelixUnder" + tag), Mat("stone_purple"), false);
         MeshObject(helix, "Curb", curb.ToMesh("GIN_UG_HelixCurb" + tag), Mat("stone_lilac"), true);
@@ -1136,5 +1176,133 @@ public static class GingerbreadVillageMapBuilder
             if (ab.x * (p.y - a.y) - ab.y * (p.x - a.x) < 0f) neg++; else pos++;
         }
         return pos == 0 || neg == 0 ? 0f : best;   // 모든 변의 같은 쪽 = 안
+    }
+
+    // ---------------------------------------------------------------- passability (Request1202 4.7)
+
+    public const string PassabilityReport = "Temp/GingerbreadVillage_Passability.txt";
+    public const float InteriorMonsterRadius = 0.9f;
+    // 룬 건물 받침(높이 0.4 m 단)은 격자에서 섬처럼 끊긴다(바닥 칸 몸이 단 옆면에 닿는 0.4 m 띠) — 쿠키가 꽂으며 서는 자리는 단 앞 바닥(가운데에서 문 쪽 RepairStandOff m)
+    private const float RepairStandOff = 2.9f;
+    // 룬 건물 괴물 출발점: 방 벽에서 안쪽으로(가운데 단을 비켜 문 쪽 바닥)
+    private const float RuneSeedFromWall = 1.8f;
+    // 지하 동굴 천장(바닥 위 35.6 m)은 닫힌 내부의 덮개로 보지 않는다 — 건물 지붕(바닥 위 21 m 안)만 덮개
+    private const float CoverHeight = 30f;
+    // 지상·지하를 가르는 높이(m)
+    private const float LayerSplitY = UgY / 2f;
+
+    [MenuItem(MenuRoot + "Check Gingerbread Village Passability (5 body sizes)")]
+    public static void CheckPassabilityMenu() => Debug.Log(CheckPassability());
+
+    // 두 번 잰다(몸 크기 5가지씩):
+    //   ① 맵 전체 — 기준 괴물(반경 1.8 m). 술래방은 괴물 전용, 울타리 밖(지상 100 m·지하 105 m 밖, 탈출구 구역 제외)은 놀이 공간이 아님.
+    //   ② 건물 안 — 괴물 반경 0.9 m: 룬 건물 방·문 복도, 시계탑 계단·뒷벽 통로·다리(폭 3.2 m — 기준 괴물은 못 들어간다).
+    // 괴물 출발점: 술래방 문 바깥 + 지하 엘리베이터 아래 + 시계탑 안 + 일반·숨는 건물 가운데(빌더가 놓은 자리와 같다) + 룬 건물 문 쪽 바닥(가운데는 받침 단).
+    public static string CheckPassability()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        Transform[] all = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).ToArray();
+        var seeds = AxisDeg.Select(d => Polar(RoomRadius + 1.5f, d) + Vector3.up * 0.1f).ToList();
+        var targets = RoundMapKit.PassTargets(scene).ToList();
+        var interiorTargets = new List<(string, Vector3)>();
+        Transform elevator = all.FirstOrDefault(t => t.name == "Elevator_Bottom");
+        if (elevator != null) seeds.Add(elevator.position + Vector3.up * 0.1f);
+        var planNames = new HashSet<string>(PlanNames);
+        var tunnels = new List<Transform>();
+        var buildings = new List<(Transform t, BuildingFootprint f)>();
+        foreach (Transform t in all)
+        {
+            if (PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject))
+            {
+                string source = PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject)?.name;
+                if (source == "GIN_ClockTower") { tunnels.Add(t); seeds.Add(t.TransformPoint(new Vector3(0f, 0.1f, 2.4f))); }
+                else if (source != null && planNames.Contains(source)) seeds.Add(t.position + Vector3.up * 0.2f);
+            }
+            if (!t.name.StartsWith("Building_Q") || t.GetComponent<QuadrantBuilding>() == null || !RuneFootprint(t, out BuildingFootprint f, out Bounds hall, out float frontZ)) continue;
+            buildings.Add((t, f));
+            Vector2 c = new Vector2(hall.center.x, hall.center.z);
+            float wall = frontZ > c.y ? hall.max.z : hall.min.z;
+            Vector3 room = t.TransformPoint(new Vector3(c.x, 0.1f, wall - Mathf.Sign(frontZ - c.y) * RuneSeedFromWall));
+            seeds.Add(room);
+            interiorTargets.Add(("Room@" + t.name, room));
+            Vector3 toDoor = t.TransformDirection(Vector3.forward * Mathf.Sign(frontZ - c.y));
+            RoundMapKit.MoveRepairToStand(targets, interiorTargets, t.name, t.TransformPoint(new Vector3(c.x, 0f, c.y)), toDoor, RepairStandOff,
+                (name, p) => name.StartsWith("Repair_Point") && f.Contains(t.InverseTransformPoint(p)));
+        }
+        bool InTunnel(Vector3 p) => tunnels.Any(t => TowerTunnelContains(t.InverseTransformPoint(p)));
+        bool Inside(Vector3 p) => buildings.Any(b => b.f.Contains(b.t.InverseTransformPoint(p))) || InTunnel(p);
+        bool Ground(Vector3 p) => p.y > LayerSplitY;
+        var common = new MapPassabilityCheck.Options
+        {
+            Half = UgRadius + 15f,
+            Bodies = MapPassabilityCheck.DesignRange,
+            CookieForbidden = p => Ground(p) && new Vector2(p.x, p.z).magnitude < RoomRadius,
+            IgnorePocket = p => new Vector2(p.x, p.z).magnitude > (Ground(p) ? MapRadius : UgRadius) + 0.5f,
+            MonsterVerified = Inside,
+            CoverHeight = CoverHeight,
+            Targets = targets.ToArray(),
+            MonsterSeeds = seeds.ToArray(),
+            MapImage = "Temp/GingerbreadVillage_PassabilityMap.png",
+        };
+        var interior = new MapPassabilityCheck.Options
+        {
+            Half = common.Half,
+            Bodies = common.Bodies,
+            CookieForbidden = common.CookieForbidden,
+            IgnorePocket = p => common.IgnorePocket(p) || !Inside(p),
+            MonsterVerified = p => !Inside(p),
+            MonsterRadius = InteriorMonsterRadius,
+            CoverHeight = CoverHeight,
+            Targets = interiorTargets.ToArray(),
+            MonsterSeeds = common.MonsterSeeds,
+            MapImage = "Temp/GingerbreadVillage_PassabilityInterior.png",
+        };
+        MapPassabilityCheck.Result[] results = MapPassabilityCheck.Run(scene, common).Concat(MapPassabilityCheck.Run(scene, interior)).ToArray();
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < results.Length; i++)
+            sb.Append(results[i].Clean ? "CLEAN " : "ISSUES ").Append(i < results.Length / 2 ? "[map, monster r 1.8] " : $"[building interiors, monster r {InteriorMonsterRadius}] ").Append(results[i]);
+        System.IO.Directory.CreateDirectory("Temp");
+        System.IO.File.WriteAllText(PassabilityReport, sb.ToString());
+        return $"[GingerbreadMap] passability: {results.Count(r => r.Clean)}/{results.Length} clean — {PassabilityReport}";
+    }
+
+    // 룬 건물 "안": 껍데기 충돌체(COL_*_Shell) 경계 전체 + 문 복도 — 건물 뿌리(Building_Qn) 기준. 방(*_Interior, 21 × 12 m) 밖 뒤쪽 버팀벽 사이
+    // 골목(폭 약 2 m, 로컬 x ±8.5·z −3 ~ −11)은 기준 괴물(통로 3.6 m)이 못 들어가지만 실제 괴물은 들어간다 → 건물 안처럼 괴물 반경 0.9 m로 잰다.
+    // hall = 보이는 방(*_Interior) 경계(괴물 출발점·쿠키가 서는 자리), frontZ = 앞문(맵 가운데 쪽, 로컬 +Z) 끝.
+    private static bool RuneFootprint(Transform root, out BuildingFootprint footprint, out Bounds hall, out float frontZ)
+    {
+        footprint = null; hall = default; frontZ = 0f;
+        MeshFilter interior = root.GetComponentsInChildren<MeshFilter>(false).FirstOrDefault(m => m.name.EndsWith("_Interior") && m.sharedMesh != null);
+        MeshCollider shell = root.GetComponentsInChildren<MeshCollider>(false).FirstOrDefault(m => m.name.EndsWith("_Shell") && m.sharedMesh != null);
+        if (interior == null || shell == null) return false;
+        hall = RoundMapKit.BoundsIn(root, interior.transform, interior.sharedMesh.bounds);
+        Bounds outer = RoundMapKit.BoundsIn(root, shell.transform, shell.sharedMesh.bounds);
+        footprint = new BuildingFootprint(new Vector2(outer.min.x, outer.min.z), new Vector2(outer.max.x, outer.max.z), hall.min.y);
+        frontZ = hall.max.z;
+        foreach (InteractableDoor d in root.GetComponentsInChildren<InteractableDoor>(false))
+        {
+            Collider[] leaves = d.GetComponentsInChildren<Collider>(false);
+            if (leaves.Length == 0) continue;
+            Bounds w = leaves[0].bounds;
+            foreach (Collider c in leaves) w.Encapsulate(c.bounds);
+            Bounds door = RoundMapKit.BoundsIn(root, null, w);
+            bool front = door.center.z > hall.center.z;
+            float z = front ? door.max.z : door.min.z;
+            if (front) frontZ = Mathf.Max(frontZ, z);
+            footprint.AddCorridor(door.center.x, z);
+        }
+        return true;
+    }
+
+    // 시계탑 안(문 2 m — 기준 괴물은 못 들어간다): 문턱부터 계단 구멍(TowerStairLocal)까지, 바닥 높이에서 통로 높이까지.
+    // 뒷벽 통로·다리(담 안쪽 3.2 m)와 나선 층계참 머리(다리 끝에서 층계참 반 폭 + 여유) — 통로 높이 ± 1 m. 모두 탑 로컬 기준.
+    private const float TowerInsideHalf = 3f, TowerInsideFront = 4.5f, TunnelHalf = 4.5f, TunnelEndLocal = -10.5f;
+
+    private static bool TowerTunnelContains(Vector3 local)
+    {
+        if (local.y < TowerTunnelY - 1f || local.y > 0.5f) return false;
+        if (Mathf.Abs(local.x) < TowerInsideHalf && local.z > TowerStairLocal.yMin && local.z < TowerInsideFront) return true;
+        return local.y < TowerTunnelY + 1f && Mathf.Abs(local.x) < TunnelHalf && local.z > TunnelEndLocal && local.z <= TowerStairLocal.yMin;
     }
 }

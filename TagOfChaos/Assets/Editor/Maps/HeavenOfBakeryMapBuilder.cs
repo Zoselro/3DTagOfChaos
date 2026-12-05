@@ -1704,4 +1704,113 @@ public static class HeavenOfBakeryMapBuilder
                 GameObjectUtility.SetStaticEditorFlags(c.gameObject, 0);
         }
     }
+
+    // ---------------------------------------------------------------- passability (Request1202 4.7)
+
+    public const string PassabilityReport = "Temp/HeavenOfBakery_Passability.txt";
+    public const float InteriorMonsterRadius = 0.9f;
+    private const float RepairStandOff = 1.5f;      // 쿠키가 재료를 꽂으며 서는 자리(받침에서 문 쪽, 초콜릿 공장과 같은 값)
+    private const float FifthAltarClear = 1.5f;     // 5번째 건물 가운데 받침을 비켜 둘 괴물 출발점 거리
+    private const float SeedFromWall = 1.8f;        // 베이커리 건물 괴물 출발점: 방 벽에서 안쪽으로(문 쪽)
+    private const float SkyLayerY = SkyTop / 2f;    // 큰 섬 층과 하늘 섬 층을 가르는 높이
+    private const float RimTopY = 1.5f;            // 큰 섬 울타리 밖 테두리(섬 가장자리 r 81~85 띠와 그 아래 절벽 턱) — 경사로 1줄 시작(땅)보다 낮은 곳만
+    private const float SkySideDrop = 3f;          // 하늘 섬 옆면 턱(윗면보다 이만큼 아래, 섬 반지름 끝) — 아무도 못 가는 장식 턱
+
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Check Passability (5 body sizes)")]
+    public static void CheckPassabilityMenu() => Debug.Log(CheckPassability());
+
+    // 두 번 잰다(몸 크기 5가지씩):
+    //   ① 맵 전체 — 기준 괴물(반경 1.8 m). 술래방(정자)은 괴물 전용, 큰 섬 울타리 밖(탈출구 구역 제외)은 놀이 공간이 아님.
+    //      괴물 스폰은 정자 가운데 기둥 속이라 격자 괴물이 설 수 없다(게임 동작은 그대로 — 2026-12-05 사용자 결정) → 정자 문 바깥 출발점을 스폰으로 본다.
+    //   ② 건물 안 — 괴물 반경 0.9 m: 재료 건물 방·입구 경사판(Q1~Q4 베이커리, Q5 Meshy B5).
+    public static string CheckPassability()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        Transform[] all = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).ToArray();
+        var seeds = AxisDeg.Select(d => Polar(RoomOuter + 2f, d) + Vector3.up * (PlazaTop + 0.1f)).ToList();
+        var targets = RoundMapKit.PassTargets(scene).ToList();
+        var interiorTargets = new List<(string, Vector3)>();
+        var buildings = new List<(Transform t, BuildingFootprint f)>();
+        foreach (Transform t in all)
+        {
+            if (!t.name.StartsWith("Building_Q") || t.GetComponent<QuadrantBuilding>() == null) continue;
+            Transform repair = t.GetComponentsInChildren<Transform>(true).FirstOrDefault(c => c.name.StartsWith("Repair_Point"));
+            if (repair == null) continue;
+            Transform model = t.Cast<Transform>().FirstOrDefault(c => c.name.StartsWith("B5_") || c.name.StartsWith("HOB_BLD_"));
+            if (model == null) continue;
+            BuildingFootprint f;
+            float floorY, doorZ;
+            if (model.name.StartsWith("B5_")) { if (!RoundMapKit.FifthFootprint(t, out f, out floorY, out doorZ)) continue; }
+            else if (!BakeryFootprint(t, out f, out floorY, out doorZ)) continue;
+            buildings.Add((t, f));
+            Vector2 c = f.RoomCentre;
+            float sign = Mathf.Sign(doorZ - c.y);
+            Vector3 repairLocal = t.InverseTransformPoint(repair.position);
+            Vector2 seedXZ = f.SeedXZ(new Vector2(repairLocal.x, repairLocal.z), doorZ, FifthAltarClear);
+            if (seedXZ == c && !model.name.StartsWith("B5_")) seedXZ = new Vector2(c.x, (sign > 0f ? f.RoomMax.y : f.RoomMin.y) - sign * SeedFromWall);
+            Vector3 seed = t.TransformPoint(new Vector3(seedXZ.x, floorY + 0.1f, seedXZ.y));
+            seeds.Add(seed);
+            interiorTargets.Add(("Room@" + t.name, seed));
+            Vector3 toDoor = t.TransformDirection(Vector3.forward * sign);
+            RoundMapKit.MoveRepairToStand(targets, interiorTargets, t.name, t.TransformPoint(new Vector3(c.x, floorY, c.y)), toDoor, RepairStandOff,
+                (name, p) => name.StartsWith("Repair_Point") && f.Contains(t.InverseTransformPoint(p)));
+        }
+        bool Inside(Vector3 p) => buildings.Any(b => b.f.Contains(b.t.InverseTransformPoint(p)));
+        var common = new MapPassabilityCheck.Options
+        {
+            Half = MapRadius - 8f,
+            Bodies = MapPassabilityCheck.DesignRange,
+            CookieForbidden = p => p.y < SkyLayerY && new Vector2(p.x, p.z).magnitude < RoomOuter,
+            IgnorePocket = p => p.y < SkyLayerY ? new Vector2(p.x, p.z).magnitude > FenceRadius + 0.5f : SkySide(p),
+            IgnoreCookieOnly = p => p.y < RimTopY && new Vector2(p.x, p.z).magnitude > FenceRadius + 0.5f,
+            MonsterVerified = Inside,
+            SpawnSeedRadius = RoomOuter + 3f,
+            Targets = targets.ToArray(),
+            MonsterSeeds = seeds.ToArray(),
+            MapImage = "Temp/HeavenOfBakery_PassabilityMap.png",
+        };
+        var interior = new MapPassabilityCheck.Options
+        {
+            Half = common.Half,
+            Bodies = common.Bodies,
+            CookieForbidden = common.CookieForbidden,
+            IgnorePocket = p => common.IgnorePocket(p) || !Inside(p),
+            MonsterVerified = p => !Inside(p),
+            MonsterRadius = InteriorMonsterRadius,
+            SpawnSeedRadius = common.SpawnSeedRadius,
+            Targets = interiorTargets.ToArray(),
+            MonsterSeeds = common.MonsterSeeds,
+            MapImage = "Temp/HeavenOfBakery_PassabilityInterior.png",
+        };
+        MapPassabilityCheck.Result[] results = MapPassabilityCheck.Run(scene, common).Concat(MapPassabilityCheck.Run(scene, interior)).ToArray();
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < results.Length; i++)
+            sb.Append(results[i].Clean ? "CLEAN " : "ISSUES ").Append(i < results.Length / 2 ? "[map, monster r 1.8] " : $"[building interiors, monster r {InteriorMonsterRadius}] ").Append(results[i]);
+        System.IO.Directory.CreateDirectory("Temp");
+        System.IO.File.WriteAllText(PassabilityReport, sb.ToString());
+        return $"[HeavenOfBakeryMap] passability: {results.Count(r => r.Clean)}/{results.Length} clean — {PassabilityReport}";
+    }
+
+    // 하늘 섬 옆면(섬 윗면보다 SkySideDrop 아래, 섬 중심에서 반지름 − 1 m 밖): 경사로 꼭대기 옆 섬 가장자리 장식 턱(y 42)
+    private static bool SkySide(Vector3 p) => Slots.Any(s => p.y < s.top - SkySideDrop && new Vector2(p.x - s.pos.x, p.z - s.pos.z).magnitude > s.topR - 1f);
+
+    // 베이커리 재료 건물(HOB_BLD_*): 방 = 보이는 실내(*_Interior) 경계, 복도 = 방 벽 → 입구 경사판(COL_EntryRamp*) 끝. 모두 건물 뿌리(Building_Qn) 기준.
+    private static bool BakeryFootprint(Transform root, out BuildingFootprint footprint, out float floorY, out float doorZ)
+    {
+        footprint = null; floorY = 0f; doorZ = 0f;
+        MeshFilter interior = root.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(m => m.name.EndsWith("_Interior") && m.sharedMesh != null);
+        if (interior == null) return false;
+        Bounds room = RoundMapKit.BoundsIn(root, interior.transform, interior.sharedMesh.bounds);
+        floorY = room.min.y;
+        footprint = new BuildingFootprint(new Vector2(room.min.x, room.min.z), new Vector2(room.max.x, room.max.z), floorY);
+        Collider[] ramps = root.GetComponentsInChildren<Collider>(true).Where(c => c.name.StartsWith("COL_EntryRamp")).ToArray();
+        if (ramps.Length == 0) return true;
+        Bounds ramp = RoundMapKit.BoundsIn(root, null, ramps[0].bounds);
+        foreach (Collider c in ramps) ramp.Encapsulate(RoundMapKit.BoundsIn(root, null, c.bounds));
+        bool front = ramp.center.z > footprint.RoomCentre.y;
+        doorZ = front ? ramp.max.z : ramp.min.z;
+        footprint.AddCorridor(ramp.center.x, doorZ);
+        return true;
+    }
 }

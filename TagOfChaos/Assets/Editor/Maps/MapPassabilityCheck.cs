@@ -44,6 +44,7 @@ public static class MapPassabilityCheck
         public Body[] Bodies = { CookieBody };
         public System.Func<Vector3, bool> CookieForbidden; // 쿠키가 들어갈 수 없는 곳(술래방, S11) — 주머니·쿠키 전용 판정에서도 뺀다
         public System.Func<Vector3, bool> IgnorePocket;    // 주머니로 보지 않는 곳(울타리 밖처럼 놀이 공간이 아닌 바닥). y = 그 칸 땅 높이
+        public System.Func<Vector3, bool> IgnoreCookieOnly; // 쿠키 전용으로 보지 않는 곳(울타리 밖 테두리처럼 놀이 공간이 아닌 바닥). y = 그 층 높이
         public (string name, Vector3 pos)[] Targets;       // 쿠키·괴물이 모두 TargetReach m 안까지 와야 하는 자리(상자·수리 자리·탈출구 …)
         // 괴물 출발점을 더한다 — 술래방 문(폭 3 m)은 실제 괴물 충돌체(반경 0.31 m)는 지나가지만 4 m 통로 기준 격자로는 막힌다
         public Vector3[] MonsterSeeds;
@@ -51,6 +52,10 @@ public static class MapPassabilityCheck
         public System.Func<Vector3, bool> MonsterVerified;
         // 괴물 몸 반경(기본 1.8 m = 4 m 통로 규칙). 소품이 많은 방 안처럼 규칙 몸이 못 도는 곳은 더 작은 몸(실제 0.31 m보다 크게)으로 따로 잰다(§42).
         public float MonsterRadius = MapPassabilityCheck.MonsterRadius;
+        // 괴물 스폰 칸에 격자 괴물이 설 수 없을 때(좁은 술래방 가운데 기둥 등) 스폰에서 이 거리(m, 수평) 안의 괴물 출발점이 격자에 서면 스폰이 격자 위에 있는 것으로 본다. 0이면 보지 않는다.
+        public float SpawnSeedRadius;
+        // 바닥 칸을 덮는 물체(닫힌 내부 판정)로 보는 높이 한계(m, 바닥 위). 지하 동굴처럼 천장이 아주 높은 층은 덮인 것으로 보지 않게 줄인다.
+        public float CoverHeight = float.PositiveInfinity;
         public string MapImage; // 첫 몸 기준 위에서 본 통행 지도 PNG(초록 = 괴물·쿠키 모두, 노랑 = 괴물 손 닿는 쿠키 자리, 빨강 = 쿠키 전용, 보라 = 주머니)
     }
 
@@ -137,6 +142,7 @@ public static class MapPassabilityCheck
         int n = Mathf.RoundToInt(half * 2f / options.Cell) + 1;
         gridCell = options.Cell;
         monsterRadius = options.MonsterRadius;
+        coverHeight = options.CoverHeight;
         Body[] bodies = options.Bodies;
         var results = bodies.Select(b => new Result { Scene = scene.name, BodyName = b.ToString(), Cells = n * n }).ToArray();
 
@@ -174,7 +180,7 @@ public static class MapPassabilityCheck
                     for (int b = 0; b < bodies.Length; b++) results[b].CookieNodes += nodes[ix, iz].Count(x => (x.Fits & (1 << b)) != 0);
                 }
 
-            bool[,][] monster = Flood(nodes, n, half, SceneSpawnPoints.Monster, -1, default, out bool monsterOnGraph, options.MonsterSeeds);
+            bool[,][] monster = Flood(nodes, n, half, SceneSpawnPoints.Monster, -1, default, out bool monsterOnGraph, options.MonsterSeeds, options.SpawnSeedRadius);
             int reach = Mathf.CeilToInt(MonsterReach / options.Cell);
             for (int b = 0; b < bodies.Length; b++)
             {
@@ -189,6 +195,8 @@ public static class MapPassabilityCheck
 
                 var pocket = new bool[n, n];
                 var cookieOnly = new bool[n, n];
+                var pocketY = new float[n, n];
+                var cookieOnlyY = new float[n, n];
                 for (int ix = 0; ix < n; ix++)
                     for (int iz = 0; iz < n; iz++)
                     {
@@ -202,7 +210,7 @@ public static class MapPassabilityCheck
                         if (ground >= 0 && !cookie[ix, iz][ground])
                         {
                             if (list[ground].Covered) result.SealedCells++; // 아무도 들어갈 수 없는 닫힌 내부 — 문제 아님
-                            else if ((options.IgnorePocket == null || !options.IgnorePocket(AtHeight(ix, iz, half, list[ground].Y))) && !InExitZone(CellPos(ix, iz, half))) { pocket[ix, iz] = true; result.PocketCells++; }
+                            else if ((options.IgnorePocket == null || !options.IgnorePocket(AtHeight(ix, iz, half, list[ground].Y))) && !InExitZone(CellPos(ix, iz, half))) { pocket[ix, iz] = true; pocketY[ix, iz] = list[ground].Y; result.PocketCells++; }
                         }
 
                         // 확인한 곳(MonsterVerified)은 층마다 본다 — 높이가 다른 층(건물 방과 그 아래 땅)을 따로 가른다
@@ -210,12 +218,13 @@ public static class MapPassabilityCheck
                         {
                             if (!cookie[ix, iz][k]) continue;
                             if (options.MonsterVerified != null && options.MonsterVerified(AtHeight(ix, iz, half, list[k].Y))) continue;
-                            if (!MonsterNear(nodes, monster, n, ix, iz, list[k].Y, reach)) { cookieOnly[ix, iz] = true; result.CookieOnlyCells++; break; }
+                            if (options.IgnoreCookieOnly != null && options.IgnoreCookieOnly(AtHeight(ix, iz, half, list[k].Y))) continue;
+                            if (!MonsterNear(nodes, monster, n, ix, iz, list[k].Y, reach)) { cookieOnly[ix, iz] = true; cookieOnlyY[ix, iz] = list[k].Y; result.CookieOnlyCells++; break; }
                         }
                     }
 
-                Clusters(pocket, n, half, result.Pockets);
-                Clusters(cookieOnly, n, half, result.CookieOnly);
+                Clusters(pocket, pocketY, n, half, result.Pockets);
+                Clusters(cookieOnly, cookieOnlyY, n, half, result.CookieOnly);
                 if (b == 0 && !string.IsNullOrEmpty(options.MapImage)) WriteMap(options.MapImage, nodes, cookie, monster, pocket, cookieOnly, n);
                 if (options.Targets != null)
                     foreach ((string name, Vector3 pos) in options.Targets)
@@ -290,6 +299,7 @@ public static class MapPassabilityCheck
     {
         gridCell = Cell;
         monsterRadius = MonsterRadius;
+        coverHeight = float.PositiveInfinity;
         int n = Mathf.RoundToInt(half * 2f / Cell) + 1;
         var disabled = new List<Collider>();
         foreach (InteractableDoor door in Object.FindObjectsByType<InteractableDoor>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -382,6 +392,7 @@ public static class MapPassabilityCheck
     }
 
     private static float monsterRadius = MonsterRadius;
+    private static float coverHeight = float.PositiveInfinity;
 
     private static Vector3 CellPos(int ix, int iz, float half) => new Vector3(-half + ix * gridCell, 0f, -half + iz * gridCell);
     private static Vector3 AtHeight(int ix, int iz, float half, float y) => new Vector3(-half + ix * gridCell, y, -half + iz * gridCell);
@@ -391,7 +402,7 @@ public static class MapPassabilityCheck
     // 위에서 아래로 훑어 걸을 수 있는 면(법선 y ≥ 0.7)마다 쿠키·괴물이 설 수 있는지 본다. 아래층부터.
     private static Node[] FindNodes(Vector3 p, Body[] bodies)
     {
-        RaycastHit[] hits = Physics.RaycastAll(new Vector3(p.x, 300f, p.z), Vector3.down, 400f, WalkMask, QueryTriggerInteraction.Ignore);
+        RaycastHit[] hits = AllHitsDown(new Vector3(p.x, 300f, p.z), 400f);
         var list = new List<Node>();
         bool first = true;
         foreach (RaycastHit h in hits.OrderBy(h => h.point.y))
@@ -405,16 +416,45 @@ public static class MapPassabilityCheck
                 list.RemoveAt(list.Count - 1);
             }
             Vector3 f = h.point;
-            var node = new Node { Y = f.y, Monster = Free(f, monsterRadius, MonsterHeight) };
+            // 가파른 계단 경사판(COL_StairRamp) 위에 선 몸은 그 경사판에 닿는다 — 밟고 선 경사판은 장애물로 보지 않고,
+            // 몸은 비탈에 기대어 선 높이(반경 / 법선 y)까지 올려 잰다(경사판 밑 계단 턱 모델에 닿지 않게)
+            // 비탈(경사로 모델 등)에서도 구는 비탈면에서 반경만큼 떨어지게 올려 잰다(천국 섬 23° 경사로에서 반경 1.8 m 구가 밟은 면에 닿아 막혔다)
+            Collider standing = h.collider.name == ClimbableStairs.RampName ? h.collider : null;
+            float tilt = 1f / h.normal.y - 1f;
+            var node = new Node { Y = f.y, Monster = Free(f, monsterRadius, MonsterHeight, standing, tilt) };
             for (int b = 0; b < bodies.Length; b++)
-                if (Free(f, bodies[b].Radius * 0.9f, bodies[b].Height)) node.Fits |= 1 << b;
+                if (Free(f, bodies[b].Radius * 0.9f, bodies[b].Height, standing, tilt)) node.Fits |= 1 << b;
             node.Ground = ground;
-            if (ground) node.Covered = hits.Any(o => o.point.y > f.y + 0.5f && !IsWalkableGround(o.collider));
+            if (ground) node.Covered = hits.Any(o => o.point.y > f.y + 0.5f && o.point.y < f.y + coverHeight && !IsWalkableGround(o.collider));
             first = false;
             if ((node.Fits != 0 || node.Monster) && !InsideSolid(f)) list.Add(node);
             if (list.Count >= MaxLayers) break;
         }
         return list.ToArray();
+    }
+
+    // RaycastAll은 충돌체마다 첫 면 하나만 준다 — 한 메시가 자기 바닥 위를 덮으면(시계탑 문 아치 밑 문턱, 지붕 밑 바닥) 아래 면을 놓친다.
+    // 맞은 충돌체마다 그 면 바로 아래부터 같은 충돌체로 다시 쏘아 아래 면을 모두 모은다(충돌체당 MaxSurfacesPerCollider개까지).
+    private const int MaxSurfacesPerCollider = 8;
+    private static readonly List<RaycastHit> hitBuffer = new List<RaycastHit>();
+
+    private static RaycastHit[] AllHitsDown(Vector3 top, float length)
+    {
+        hitBuffer.Clear();
+        float bottom = top.y - length;
+        foreach (RaycastHit h in Physics.RaycastAll(top, Vector3.down, length, WalkMask, QueryTriggerInteraction.Ignore))
+        {
+            hitBuffer.Add(h);
+            RaycastHit cur = h;
+            for (int i = 1; i < MaxSurfacesPerCollider; i++)
+            {
+                Vector3 o = cur.point + Vector3.down * 0.01f;
+                if (o.y <= bottom || !h.collider.Raycast(new Ray(o, Vector3.down), out RaycastHit next, o.y - bottom)) break;
+                hitBuffer.Add(next);
+                cur = next;
+            }
+        }
+        return hitBuffer.ToArray();
     }
 
     // 속이 빈 메시 충돌체(나무 줄기·버섯 등) 안쪽 바닥은 CheckCapsule로 걸리지 않는다. 수평 네 방향으로 쏜 첫 충돌이
@@ -441,16 +481,21 @@ public static class MapPassabilityCheck
     // 걷는 지형 자체는 장애물로 보지 않는다(경사면에서 반경 1.9 m 구가 비탈에 닿아 막힌 것으로 잘못 나왔다).
     private static readonly Collider[] overlapBuffer = new Collider[64];
 
-    private static bool Free(Vector3 feet, float radius, float height)
+    // tilt: 비탈에 선 몸을 더 올리는 몫(반경 배수)
+    // ConcaveSlack: 평지와 비탈이 만나는 오목한 곳에서 구가 비탈 시작에 닿지 않게 더 올리는 몫(반경 배수) — 반경 1.8 m 구가 23° 경사로 발에서 막혔다.
+    // 낮은 턱은 칸 사이 높이 차(MonsterStep·IsSlope)가 따로 막는다.
+    private const float ConcaveSlack = 0.1f;
+    private static bool Free(Vector3 feet, float radius, float height, Collider standing = null, float tilt = 0f)
     {
-        Vector3 a = feet + Vector3.up * (radius + 0.15f);
-        Vector3 b = feet + Vector3.up * Mathf.Max(radius + 0.15f, height - radius);
+        float lift = radius * (1f + tilt + ConcaveSlack) + 0.15f;
+        Vector3 a = feet + Vector3.up * lift;
+        Vector3 b = feet + Vector3.up * Mathf.Max(lift, height - radius);
         // 길이 0인 캡슐은 PhysX가 메시 경사면에 닿는다고 잘못 보는 일이 있어(5 cm 이상 떨어져도) 구로 잰다
         int count = (b - a).sqrMagnitude < 1e-6f
             ? Physics.OverlapSphereNonAlloc(a, radius, overlapBuffer, WalkMask, QueryTriggerInteraction.Ignore)
             : Physics.OverlapCapsuleNonAlloc(a, b, radius, overlapBuffer, WalkMask, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
-            if (!IsWalkableGround(overlapBuffer[i])) return false;
+            if (overlapBuffer[i] != standing && !IsWalkableGround(overlapBuffer[i])) return false;
         return true;
     }
 
@@ -461,7 +506,8 @@ public static class MapPassabilityCheck
     }
 
     // body < 0이면 괴물
-    private static bool[,][] Flood(Node[,][] nodes, int n, float half, string spawnName, int body, Body shape, out bool onGraph, Vector3[] extraSeeds = null)
+    // 스폰 칸에 설 수 없어도 출발점(extraSeeds)에서는 퍼진다. 그때 스폰에서 수평 spawnSeedRadius m 안의 출발점이 격자에 서면 onGraph로 본다.
+    private static bool[,][] Flood(Node[,][] nodes, int n, float half, string spawnName, int body, Body shape, out bool onGraph, Vector3[] extraSeeds = null, float spawnSeedRadius = 0f)
     {
         bool cookie = body >= 0;
         int bit = cookie ? 1 << body : 0;
@@ -474,22 +520,26 @@ public static class MapPassabilityCheck
         GameObject spawn = GameObject.Find(spawnName);
         if (spawn == null) return seen;
         Vector3 s = spawn.transform.position;
-        int sx = Mathf.Clamp(Mathf.RoundToInt((s.x + half) / Cell), 0, n - 1);
-        int sz = Mathf.Clamp(Mathf.RoundToInt((s.z + half) / Cell), 0, n - 1);
+        int sx = Mathf.Clamp(Mathf.RoundToInt((s.x + half) / gridCell), 0, n - 1);
+        int sz = Mathf.Clamp(Mathf.RoundToInt((s.z + half) / gridCell), 0, n - 1);
         int start = cookie ? NearestFit(nodes[sx, sz], s.y, bit) : Nearest(nodes[sx, sz], s.y, false);
-        if (start < 0) return seen;
-        onGraph = true;
 
         float rise = cookie ? shape.Rise : MonsterRise * gridCell; // 괴물은 비탈 기울기(1 m당 0.9 m), 쿠키는 한 번 뛰는 높이
         var queue = new Queue<(int x, int z, int k)>();
-        seen[sx, sz][start] = true;
-        queue.Enqueue((sx, sz, start));
+        if (start >= 0)
+        {
+            onGraph = true;
+            seen[sx, sz][start] = true;
+            queue.Enqueue((sx, sz, start));
+        }
         if (extraSeeds != null)
             foreach (Vector3 e in extraSeeds)
             {
                 int ex = Mathf.Clamp(Mathf.RoundToInt((e.x + half) / gridCell), 0, n - 1), ez = Mathf.Clamp(Mathf.RoundToInt((e.z + half) / gridCell), 0, n - 1);
                 int k = cookie ? NearestFit(nodes[ex, ez], e.y, bit) : Nearest(nodes[ex, ez], e.y, false);
-                if (k < 0 || seen[ex, ez][k]) continue;
+                if (k < 0) continue;
+                if (spawnSeedRadius > 0f && new Vector2(e.x - s.x, e.z - s.z).magnitude <= spawnSeedRadius) onGraph = true;
+                if (seen[ex, ez][k]) continue;
                 seen[ex, ez][k] = true;
                 queue.Enqueue((ex, ez, k));
             }
@@ -588,8 +638,8 @@ public static class MapPassabilityCheck
         GameObject spawn = GameObject.Find(SceneSpawnPoints.Monster);
         if (spawn == null) return false;
         Vector3 s = spawn.transform.position;
-        int sx = Mathf.Clamp(Mathf.RoundToInt((s.x + half) / Cell), 0, n - 1);
-        int sz = Mathf.Clamp(Mathf.RoundToInt((s.z + half) / Cell), 0, n - 1);
+        int sx = Mathf.Clamp(Mathf.RoundToInt((s.x + half) / gridCell), 0, n - 1);
+        int sz = Mathf.Clamp(Mathf.RoundToInt((s.z + half) / gridCell), 0, n - 1);
         for (int x = Mathf.Max(0, sx - 2); x <= Mathf.Min(n - 1, sx + 2); x++)
             for (int z = Mathf.Max(0, sz - 2); z <= Mathf.Min(n - 1, sz + 2); z++)
                 for (int k = 0; k < nodes[x, z].Length; k++)
@@ -610,7 +660,8 @@ public static class MapPassabilityCheck
         return false;
     }
 
-    private static void Clusters(bool[,] mask, int n, float half, List<string> output)
+    // 묶음마다 칸 수·가운데·XZ 범위·높이 범위(ys = 그 칸에서 걸린 면 높이 — 층이 여럿인 맵에서 어느 층인지)
+    private static void Clusters(bool[,] mask, float[,] ys, int n, float half, List<string> output)
     {
         var seen = new bool[n, n];
         int[] dx = { 1, -1, 0, 0 }, dz = { 0, 0, 1, -1 };
@@ -623,7 +674,7 @@ public static class MapPassabilityCheck
                 queue.Enqueue((ix, iz));
                 seen[ix, iz] = true;
                 int count = 0;
-                float sx = 0f, sz = 0f, minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
+                float sx = 0f, sz = 0f, minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
                 while (queue.Count > 0)
                 {
                     var (x, z) = queue.Dequeue();
@@ -632,6 +683,7 @@ public static class MapPassabilityCheck
                     sx += p.x; sz += p.z;
                     minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x);
                     minZ = Mathf.Min(minZ, p.z); maxZ = Mathf.Max(maxZ, p.z);
+                    minY = Mathf.Min(minY, ys[x, z]); maxY = Mathf.Max(maxY, ys[x, z]);
                     for (int d = 0; d < 4; d++)
                     {
                         int nx = x + dx[d], nz = z + dz[d];
@@ -641,7 +693,7 @@ public static class MapPassabilityCheck
                     }
                 }
                 if (count >= ReportClusterMin)
-                    found.Add((count, $"{count} cells around ({sx / count:F0}, {sz / count:F0}) x[{minX:F0},{maxX:F0}] z[{minZ:F0},{maxZ:F0}]"));
+                    found.Add((count, $"{count} cells around ({sx / count:F0}, {sz / count:F0}) x[{minX:F0},{maxX:F0}] z[{minZ:F0},{maxZ:F0}] y[{minY:F1},{maxY:F1}]"));
             }
         output.AddRange(found.OrderByDescending(f => f.count).Select(f => f.text));
     }
