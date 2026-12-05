@@ -78,7 +78,10 @@ public static class HeavenOfBakeryMapBuilder
         ("Exit_N", "N", Polar(77f, 30f)), ("Exit_E", "E", Polar(77f, 150f)),
         ("Exit_S", "S", Polar(77f, 240f)), ("Exit_W", "W", Polar(77f, 300f)),
     };
-    private static readonly RoundMapKit.ExitSize Exit = new RoundMapKit.ExitSize { Opening = 4f, PostWidth = 1.5f, Height = 5f, PadDepth = 6f };
+    // private static readonly RoundMapKit.ExitSize Exit = new RoundMapKit.ExitSize { Opening = 4f, PostWidth = 1.5f, Height = 5f, PadDepth = 6f };
+    // Request1202 4.7: 문 폭 4 → 5.6 m(초콜릿 공장과 같은 폭 — 4 m 통로 규칙 괴물이 비스듬한 문도 지나가게). 문틀 모델은 폭 비율만큼 가로로 늘리고 기둥 충돌도 같은 비율.
+    private const float PortalModelOpening = 4f, ExitOpening = 5.6f;
+    private static readonly RoundMapKit.ExitSize Exit = new RoundMapKit.ExitSize { Opening = ExitOpening, PostWidth = 1.5f * ExitOpening / PortalModelOpening, Height = 5f, PadDepth = 6f };
     private static readonly Color ExitColor = new Color(1f, 0.82f, 0.4f);
     private static readonly Color RoomColor = new Color(1f, 0.45f, 0.7f);
 
@@ -539,21 +542,50 @@ public static class HeavenOfBakeryMapBuilder
         foreach ((string name, string key, Vector3 pos) in Exits)
         {
             Transform root = Empty(group, name, pos, FaceCenter(pos));
-            GameObject portal = Put("HOB_ExitPortal", root, root.position, root.rotation, false);
-            if (portal != null) portal.name = "Portal";
-            RoundMapKit.ExitColliders(root, key, Exit);
-            var door = new GameObject("Door_" + key).transform;
-            door.SetParent(root, false);
-            var box = door.gameObject.AddComponent<BoxCollider>();
-            box.center = new Vector3(0f, Exit.Height / 2f, 0f);
-            box.size = new Vector3(Exit.Opening, Exit.Height, 0.8f);
-            GameObject leaf = Put("HOB_Gate", door, door.position, door.rotation, false, new Vector3(Exit.Opening / 3.2f, Exit.Height / 3.2f, 1f));
-            if (leaf != null) leaf.name = "DoorModel";
-            RoundMapKit.ExitOpenLook(root, key, Exit, ExitColor, GeneratedFolder, "HOB_");
+            ExitParts(root, key);
             placed.Take(pos, 9f);
             n++;
         }
         return n;
+    }
+
+    // 탈출구 뿌리 아래 부품(문틀 모델·충돌·트리거 자리·문·열린 표시). 뿌리(EscapeGate가 붙음)는 건드리지 않는다.
+    private static void ExitParts(Transform root, string key)
+    {
+        GameObject portal = Put("HOB_ExitPortal", root, root.position, root.rotation, false, new Vector3(Exit.Opening / PortalModelOpening, 1f, 1f));
+        if (portal != null) portal.name = "Portal";
+        RoundMapKit.ExitColliders(root, key, Exit);
+        var door = new GameObject("Door_" + key).transform;
+        door.SetParent(root, false);
+        var box = door.gameObject.AddComponent<BoxCollider>();
+        box.center = new Vector3(0f, Exit.Height / 2f, 0f);
+        box.size = new Vector3(Exit.Opening, Exit.Height, 0.8f);
+        GameObject leaf = Put("HOB_Gate", door, door.position, door.rotation, false, new Vector3(Exit.Opening / 3.2f, Exit.Height / 3.2f, 1f));
+        if (leaf != null) leaf.name = "DoorModel";
+        RoundMapKit.ExitOpenLook(root, key, Exit, ExitColor, GeneratedFolder, "HOB_");
+    }
+
+    // 지금 열린 천국 씬의 탈출구 4곳을 지금 크기(Exit)로 다시 만든다(맵을 다시 짓지 않고 고칠 때). 뿌리 자리·EscapeGate는 그대로.
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Request1202 Rebuild Exits (current size)")]
+    public static void RebuildExitsMenu() => Debug.Log(RebuildExits());
+
+    public static string RebuildExits()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) return "[HeavenOfBakeryMap] open " + ScenePath + " first";
+        Transform group = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Map")?.transform.Find("Exits");
+        if (group == null) return "[HeavenOfBakeryMap] Map/Exits missing";
+        int n = 0;
+        foreach ((string name, string key, Vector3 _) in Exits)
+        {
+            Transform root = group.Find(name);
+            if (root == null) continue;
+            foreach (Transform c in root.Cast<Transform>().ToList()) Object.DestroyImmediate(c.gameObject);
+            ExitParts(root, key);
+            n++;
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        return $"[HeavenOfBakeryMap] exits rebuilt {n} (opening {Exit.Opening} m)";
     }
 
     // ---------------------------------------------------------------- lots (material building + general buildings)
@@ -987,7 +1019,7 @@ public static class HeavenOfBakeryMapBuilder
             Vector3 p = Polar(18f, a);   // 13 m는 광장 둘레 돌 고리 위였다(걷는 길)
             bool bench = k % 2 == 0;
             Quaternion face = Quaternion.LookRotation(-Polar(1f, a));
-            if (Free(p, bench ? 1.0f : 1.1f) && Put(bench ? "HOB_Bench" : "HOB_FlowerBed", shared, p, face) != null) { blocked.Add(p); n++; }
+            if (Free(p, bench ? 1.0f : 1.1f) && Put(bench ? "HOB_Bench" : "HOB_FlowerBed", shared, p, face, bench) != null) { blocked.Add(p); n++; }
             if (bench)
             {
                 Vector3 lp = Polar(19.4f, a + 6f);
@@ -1473,6 +1505,33 @@ public static class HeavenOfBakeryMapBuilder
         return placed.IsFree(p, r);
     }
 
+    // Request1202 4.7: 밟고 지나가도 되는 작은 들판 장식(꽃밭·덤불)은 모양만 두고 충돌체를 뺀다 — 빽빽한 장식 사이에 4 m 통로가 없어 쿠키만 숨는 틈이 생겼다.
+    // 바나나나무·과일·수레·노점·바위·벤치는 그대로 막는다.
+    private static readonly HashSet<string> WalkThroughDeco = new HashSet<string> { "HOB_FlowerBed", "HOB_FlowerBush", "HOB_Bush_Berry", "HOB_Bush_Round" };
+
+    // 지금 열린 천국 씬의 큰 섬 들판 장식(FieldDeco·Shared_Decor) 중 WalkThroughDeco의 충돌체를 뺀다. 여러 번 돌려도 같다.
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Request1202 Walk-through Field Deco")]
+    public static void WalkThroughFieldDecoMenu() => Debug.Log(WalkThroughFieldDeco());
+
+    public static string WalkThroughFieldDeco()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) return "[HeavenOfBakeryMap] open " + ScenePath + " first";
+        Transform map = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Map")?.transform;
+        if (map == null) return "[HeavenOfBakeryMap] Map missing";
+        int n = 0;
+        foreach (Transform t in map.GetComponentsInChildren<Transform>(true))
+        {
+            if (t.parent == null || (t.parent.name != "FieldDeco" && t.parent.name != "Shared_Decor")) continue;
+            GameObject source = PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject);
+            if (source == null || !WalkThroughDeco.Contains(source.name) || t.GetComponentInChildren<Collider>(true) == null) continue;
+            RoundMapKit.StripColliders(t.gameObject);
+            n++;
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        return $"[HeavenOfBakeryMap] walk-through deco {n}";
+    }
+
     private static int BuildFieldDeco(Transform map, System.Random rng)
     {
         Transform group = Group(map, "FieldDeco");
@@ -1497,7 +1556,7 @@ public static class HeavenOfBakeryMapBuilder
                     if (!FieldFree(p, r)) continue;
                     Quaternion rot = prefab.StartsWith("HOB_House_") || prefab == "HOB_MarketStall" || prefab == "HOB_Bench"
                         ? FaceCenter(p) : Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f);
-                    if (Put(prefab, group, p, rot) != null) { placed.Take(p, r); n++; }
+                    if (Put(prefab, group, p, rot, !WalkThroughDeco.Contains(prefab)) != null) { placed.Take(p, r); n++; }
                     break;
                 }
         return n;
@@ -1713,7 +1772,7 @@ public static class HeavenOfBakeryMapBuilder
     private const float FifthAltarClear = 1.5f;     // 5번째 건물 가운데 받침을 비켜 둘 괴물 출발점 거리
     private const float SeedFromWall = 1.8f;        // 베이커리 건물 괴물 출발점: 방 벽에서 안쪽으로(문 쪽)
     private const float SkyLayerY = SkyTop / 2f;    // 큰 섬 층과 하늘 섬 층을 가르는 높이
-    private const float RimTopY = 1.5f;            // 큰 섬 울타리 밖 테두리(섬 가장자리 r 81~85 띠와 그 아래 절벽 턱) — 경사로 1줄 시작(땅)보다 낮은 곳만
+    private const float RimTopY = 1.5f, RimBottomY = -1.5f;   // 큰 섬 울타리 밖 테두리(섬 가장자리 r 81~85 띠, 땅 높이 0 근처)만 놀이 공간이 아니다
     private const float SkySideDrop = 3f;          // 하늘 섬 옆면 턱(윗면보다 이만큼 아래, 섬 반지름 끝) — 아무도 못 가는 장식 턱
 
     [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Check Passability (5 body sizes)")]
@@ -1727,6 +1786,46 @@ public static class HeavenOfBakeryMapBuilder
     {
         Scene scene = SceneManager.GetActiveScene();
         if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        MapPassabilityCheck.Result[] results = RunPassability(scene, out _, out _);
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < results.Length; i++)
+            sb.Append(results[i].Clean ? "CLEAN " : "ISSUES ").Append(i < results.Length / 2 ? "[map, monster r 1.8] " : $"[building interiors, monster r {InteriorMonsterRadius}] ").Append(results[i]);
+        System.IO.Directory.CreateDirectory("Temp");
+        System.IO.File.WriteAllText(PassabilityReport, sb.ToString());
+        return $"[HeavenOfBakeryMap] passability: {results.Count(r => r.Clean)}/{results.Length} clean — {PassabilityReport}";
+    }
+
+    // 남은 쿠키 전용 틈을 보이지 않는 상자(PassabilityGapFill)로 메운다 — 먼저 있던 상자를 지우고, 검사 → 메우기를 GapFillRounds번(남은 틈이 없으면 그만).
+    // 목표(상자·수리 자리 등)와 괴물 출발점 둘레는 메우지 않는다. 씬은 저장하지 않는다(확인 뒤 저장).
+    private const int GapFillRounds = 3;
+
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Request1202 Fill Passability Gaps")]
+    public static void FillPassabilityGapsMenu() => Debug.Log(FillPassabilityGaps());
+
+    public static string FillPassabilityGaps()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) return "[HeavenOfBakeryMap] open " + ScenePath + " first";
+        Transform map = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Map")?.transform;
+        if (map == null) return "[HeavenOfBakeryMap] Map missing";
+        int cleared = PassabilityGapFill.Clear(scene.GetRootGameObjects().Select(g => g.transform));
+        Physics.SyncTransforms();
+        var rounds = new List<int>();
+        for (int r = 0; r < GapFillRounds; r++)
+        {
+            MapPassabilityCheck.Result[] results = RunPassability(scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom);
+            List<Vector3> points = results.SelectMany(x => x.CookieOnlyPoints).ToList();
+            if (points.Count == 0) break;
+            rounds.Add(PassabilityGapFill.Fill(points, 0.5f, p => PassabilityGapFill.ParentFor(p, map, "SubMaps", "FieldBuildings"), keepClear, skip: inRoom));
+            if (rounds[rounds.Count - 1] == 0) break;
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        return $"[HeavenOfBakeryMap] gap fill: cleared {cleared}, boxes per round {string.Join("+", rounds)}";
+    }
+
+    // 검사 두 번(맵 전체·건물 안) 결과. keepClear = 목표 자리와 괴물 출발점(틈 메우기에서 비운다). inRoom = 건물 방 안(틈 메우기에서 뺀다).
+    private static MapPassabilityCheck.Result[] RunPassability(Scene scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom)
+    {
         Transform[] all = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).ToArray();
         var seeds = AxisDeg.Select(d => Polar(RoomOuter + 2f, d) + Vector3.up * (PlazaTop + 0.1f)).ToList();
         var targets = RoundMapKit.PassTargets(scene).ToList();
@@ -1757,13 +1856,20 @@ public static class HeavenOfBakeryMapBuilder
                 (name, p) => name.StartsWith("Repair_Point") && f.Contains(t.InverseTransformPoint(p)));
         }
         bool Inside(Vector3 p) => buildings.Any(b => b.f.Contains(b.t.InverseTransformPoint(p)));
+        // 탈출구 받침 벽(높이 6 m·폭 0.8 m) 윗면 — 아무도 못 가는 담 위(주머니로 보지 않는다)
+        Transform[] exitRoots = all.Where(t => t.parent != null && t.parent.name == "Exits" && t.name.StartsWith("Exit_")).ToArray();
+        bool OnExitPad(Vector3 p) => exitRoots.Any(e =>
+        {
+            Vector3 l = e.InverseTransformPoint(p);
+            return Mathf.Abs(l.x) <= Exit.WallX + 0.6f && l.z >= -Exit.PadDepth - 1.5f && l.z <= 1.5f;
+        });
         var common = new MapPassabilityCheck.Options
         {
             Half = MapRadius - 8f,
             Bodies = MapPassabilityCheck.DesignRange,
             CookieForbidden = p => p.y < SkyLayerY && new Vector2(p.x, p.z).magnitude < RoomOuter,
-            IgnorePocket = p => p.y < SkyLayerY ? new Vector2(p.x, p.z).magnitude > FenceRadius + 0.5f : SkySide(p),
-            IgnoreCookieOnly = p => p.y < RimTopY && new Vector2(p.x, p.z).magnitude > FenceRadius + 0.5f,
+            IgnorePocket = p => p.y < SkyLayerY ? OutsideFenceRim(p) || BelowRim(p) || OnExitPad(p) : SkySide(p),
+            IgnoreCookieOnly = OutsideFenceRim,
             MonsterVerified = Inside,
             SpawnSeedRadius = RoomOuter + 3f,
             Targets = targets.ToArray(),
@@ -1783,13 +1889,27 @@ public static class HeavenOfBakeryMapBuilder
             MonsterSeeds = common.MonsterSeeds,
             MapImage = "Temp/HeavenOfBakery_PassabilityInterior.png",
         };
-        MapPassabilityCheck.Result[] results = MapPassabilityCheck.Run(scene, common).Concat(MapPassabilityCheck.Run(scene, interior)).ToArray();
-        var sb = new System.Text.StringBuilder();
-        for (int i = 0; i < results.Length; i++)
-            sb.Append(results[i].Clean ? "CLEAN " : "ISSUES ").Append(i < results.Length / 2 ? "[map, monster r 1.8] " : $"[building interiors, monster r {InteriorMonsterRadius}] ").Append(results[i]);
-        System.IO.Directory.CreateDirectory("Temp");
-        System.IO.File.WriteAllText(PassabilityReport, sb.ToString());
-        return $"[HeavenOfBakeryMap] passability: {results.Count(r => r.Clean)}/{results.Length} clean — {PassabilityReport}";
+        keepClear = targets.Concat(interiorTargets).Select(t => t.Item2).Concat(seeds).ToList();
+        // 재료 건물 안(방·입구 복도)은 메우지 않는다 — 방이 좁아 건물 안 괴물이 못 도는 곳까지 메우면 문이 막혀 쿠키도 방에 못 들어간다(밀 방앗간)
+        inRoom = Inside;
+        return MapPassabilityCheck.Run(scene, common).Concat(MapPassabilityCheck.Run(scene, interior)).ToArray();
+    }
+
+    // 큰 섬 울타리 밖 테두리 띠(땅 높이 근처) — 경사로 바닥 칸은 빼지 않는다(경사로는 놀이 공간)
+    private static bool OutsideFenceRim(Vector3 p) =>
+        p.y > RimBottomY && p.y < RimTopY && new Vector2(p.x, p.z).magnitude > FenceRadius + 0.5f && !OnRamp(p);
+
+    // 큰 섬 울타리 밖 절벽 아래 턱(섬 밑 −29 m 근처 — 섬 가장자리에서 떨어져야만 닿는 곳)
+    private static bool BelowRim(Vector3 p) => p.y < BelowRimY && new Vector2(p.x, p.z).magnitude > FenceRadius + 0.5f && !OnRamp(p);
+    private const float BelowRimY = -20f;
+
+    // 경사로 바닥(Ramp_* 모델) 위 칸인지 — 경사로는 놀이 공간이라 울타리 밖이어도 빼지 않는다
+    private static bool OnRamp(Vector3 p)
+    {
+        if (!Physics.Raycast(p + Vector3.up * 0.3f, Vector3.down, out RaycastHit hit, 0.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+        for (Transform t = hit.collider.transform; t != null; t = t.parent)
+            if (t.name.StartsWith("Ramp_")) return true;
+        return false;
     }
 
     // 하늘 섬 옆면(섬 윗면보다 SkySideDrop 아래, 섬 중심에서 반지름 − 1 m 밖): 경사로 꼭대기 옆 섬 가장자리 장식 턱(y 42)

@@ -709,7 +709,7 @@ public static class GingerbreadVillageMapBuilder
     // 다리 높이의 판으로 메운다(Request1202 4.7 — 틈 밑은 동굴 바닥까지 32 m). 나선 묶음 로컬 z = TowerRadius − 탑 로컬 z.
     // 계단 쪽은 경사판 밑으로 StairGapOverlap m 들어가고(경사판이 위에 있어 보이지 않는다), 다리 쪽은 다리와 StairGapOverlap m 겹친다.
     public const string StairGapFillName = "StairGapFill";
-    private const float StairRampEndLocal = -2.2f, StairGapOverlap = 0.2f, StairGapHalfWidth = 2.2f, StairGapThickness = 0.6f;
+    private const float StairRampEndLocal = -2.2f, StairGapOverlap = 0.2f, StairGapHalfWidth = 2.1f, StairGapThickness = 0.6f;
 
     private static void StairGapFill(Transform helix)
     {
@@ -1202,6 +1202,46 @@ public static class GingerbreadVillageMapBuilder
     {
         Scene scene = SceneManager.GetActiveScene();
         if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        MapPassabilityCheck.Result[] results = RunPassability(scene, out _, out _);
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < results.Length; i++)
+            sb.Append(results[i].Clean ? "CLEAN " : "ISSUES ").Append(i < results.Length / 2 ? "[map, monster r 1.8] " : $"[building interiors, monster r {InteriorMonsterRadius}] ").Append(results[i]);
+        System.IO.Directory.CreateDirectory("Temp");
+        System.IO.File.WriteAllText(PassabilityReport, sb.ToString());
+        return $"[GingerbreadMap] passability: {results.Count(r => r.Clean)}/{results.Length} clean — {PassabilityReport}";
+    }
+
+    // 남은 쿠키 전용 틈을 보이지 않는 상자(PassabilityGapFill)로 메운다 — 먼저 있던 상자를 지우고, 검사 → 메우기를 GapFillRounds번(남은 틈이 없으면 그만).
+    // 목표(상자·수리 자리 등)와 괴물 출발점 둘레는 메우지 않는다. 씬은 저장하지 않는다(확인 뒤 저장).
+    private const int GapFillRounds = 3;
+
+    [MenuItem(MenuRoot + "Gingerbread Fill Passability Gaps (Request1202)")]
+    public static void FillPassabilityGapsMenu() => Debug.Log(FillPassabilityGaps());
+
+    public static string FillPassabilityGaps()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) return "[GingerbreadMap] open " + ScenePath + " first";
+        Transform map = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Map")?.transform;
+        if (map == null) return "[GingerbreadMap] Map missing";
+        int cleared = PassabilityGapFill.Clear(scene.GetRootGameObjects().Select(g => g.transform));
+        Physics.SyncTransforms();
+        var rounds = new List<int>();
+        for (int r = 0; r < GapFillRounds; r++)
+        {
+            MapPassabilityCheck.Result[] results = RunPassability(scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom);
+            List<Vector3> points = results.SelectMany(x => x.CookieOnlyPoints).ToList();
+            if (points.Count == 0) break;
+            rounds.Add(PassabilityGapFill.Fill(points, 0.5f, p => PassabilityGapFill.ParentFor(p, map), keepClear, skip: inRoom));
+            if (rounds[rounds.Count - 1] == 0) break;
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        return $"[GingerbreadMap] gap fill: cleared {cleared}, boxes per round {string.Join("+", rounds)}";
+    }
+
+    // 검사 두 번(맵 전체·건물 안) 결과. keepClear = 목표 자리와 괴물 출발점(틈 메우기에서 비운다). inRoom = 건물 방 안(틈 메우기에서 뺀다).
+    private static MapPassabilityCheck.Result[] RunPassability(Scene scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom)
+    {
         Transform[] all = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).ToArray();
         var seeds = AxisDeg.Select(d => Polar(RoomRadius + 1.5f, d) + Vector3.up * 0.1f).ToList();
         var targets = RoundMapKit.PassTargets(scene).ToList();
@@ -1211,6 +1251,7 @@ public static class GingerbreadVillageMapBuilder
         var planNames = new HashSet<string>(PlanNames);
         var tunnels = new List<Transform>();
         var buildings = new List<(Transform t, BuildingFootprint f)>();
+        var halls = new List<(Transform t, Bounds hall)>();
         foreach (Transform t in all)
         {
             if (PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject))
@@ -1221,6 +1262,7 @@ public static class GingerbreadVillageMapBuilder
             }
             if (!t.name.StartsWith("Building_Q") || t.GetComponent<QuadrantBuilding>() == null || !RuneFootprint(t, out BuildingFootprint f, out Bounds hall, out float frontZ)) continue;
             buildings.Add((t, f));
+            halls.Add((t, hall));
             Vector2 c = new Vector2(hall.center.x, hall.center.z);
             float wall = frontZ > c.y ? hall.max.z : hall.min.z;
             Vector3 room = t.TransformPoint(new Vector3(c.x, 0.1f, wall - Mathf.Sign(frontZ - c.y) * RuneSeedFromWall));
@@ -1258,13 +1300,9 @@ public static class GingerbreadVillageMapBuilder
             MonsterSeeds = common.MonsterSeeds,
             MapImage = "Temp/GingerbreadVillage_PassabilityInterior.png",
         };
-        MapPassabilityCheck.Result[] results = MapPassabilityCheck.Run(scene, common).Concat(MapPassabilityCheck.Run(scene, interior)).ToArray();
-        var sb = new System.Text.StringBuilder();
-        for (int i = 0; i < results.Length; i++)
-            sb.Append(results[i].Clean ? "CLEAN " : "ISSUES ").Append(i < results.Length / 2 ? "[map, monster r 1.8] " : $"[building interiors, monster r {InteriorMonsterRadius}] ").Append(results[i]);
-        System.IO.Directory.CreateDirectory("Temp");
-        System.IO.File.WriteAllText(PassabilityReport, sb.ToString());
-        return $"[GingerbreadMap] passability: {results.Count(r => r.Clean)}/{results.Length} clean — {PassabilityReport}";
+        keepClear = targets.Concat(interiorTargets).Select(t => t.Item2).Concat(seeds).ToList();
+        inRoom = p => halls.Any(h => { Vector3 l = h.t.InverseTransformPoint(p); return l.x > h.hall.min.x && l.x < h.hall.max.x && l.z > h.hall.min.z && l.z < h.hall.max.z && l.y > h.hall.min.y - 1f && l.y < h.hall.max.y; });
+        return MapPassabilityCheck.Run(scene, common).Concat(MapPassabilityCheck.Run(scene, interior)).ToArray();
     }
 
     // 룬 건물 "안": 껍데기 충돌체(COL_*_Shell) 경계 전체 + 문 복도 — 건물 뿌리(Building_Qn) 기준. 방(*_Interior, 21 × 12 m) 밖 뒤쪽 버팀벽 사이

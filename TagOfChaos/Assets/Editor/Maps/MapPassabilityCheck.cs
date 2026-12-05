@@ -78,6 +78,10 @@ public static class MapPassabilityCheck
         public string BodyName = CookieBody.ToString();
         public int Cells, CookieNodes, CookieReached, MonsterReached;
         public int PocketCells, CookieOnlyCells, SealedCells;
+        public int IgnoredPocketCells, IgnoredCookieOnlyCells, HighCoverCells; // 뺀 칸(IgnorePocket·IgnoreCookieOnly)과 CoverHeight 위만 덮인 칸(열린 바닥으로 셈) — 보고만
+        public readonly List<string> IgnoredPockets = new List<string>();
+        public readonly List<string> IgnoredCookieOnly = new List<string>();
+        public readonly List<Vector3> CookieOnlyPoints = new List<Vector3>(); // 보고한 쿠키 전용 묶음의 칸 발 자리(틈 메우기용, 보고 글에는 안 씀)
         public bool CookieSpawnOnGraph, MonsterSpawnOnGraph, SpawnsConnected;
         public readonly List<string> Pockets = new List<string>();
         public readonly List<string> CookieOnly = new List<string>();
@@ -91,6 +95,13 @@ public static class MapPassabilityCheck
             sb.AppendLine($"{Scene} [{BodyName}]: cells {Cells}, cookie nodes {CookieNodes}, cookie reached {CookieReached}, monster reached {MonsterReached}");
             sb.AppendLine($"  spawns on graph cookie {CookieSpawnOnGraph} monster {MonsterSpawnOnGraph}, connected {SpawnsConnected}");
             sb.AppendLine($"  sealed interiors (covered, nobody can enter) {SealedCells} cells");
+            if (HighCoverCells > 0) sb.AppendLine($"  unreached ground covered only above CoverHeight (counted as open) {HighCoverCells} cells");
+            if (IgnoredPocketCells > 0 || IgnoredCookieOnlyCells > 0)
+            {
+                sb.AppendLine($"  ignored (not play area) pockets {IgnoredPocketCells} cells, cookie-only {IgnoredCookieOnlyCells} cells, clusters >= {ReportClusterMin}: {IgnoredPockets.Count + IgnoredCookieOnly.Count}");
+                foreach (string p in IgnoredPockets) sb.AppendLine("    ignored pocket " + p);
+                foreach (string p in IgnoredCookieOnly) sb.AppendLine("    ignored cookie-only " + p);
+            }
             sb.AppendLine($"  pockets (unreached open ground) {PocketCells} cells, clusters >= {ReportClusterMin}: {Pockets.Count}");
             foreach (string p in Pockets) sb.AppendLine("    " + p);
             sb.AppendLine($"  cookie-only (monster cannot come within {MonsterReach} m) {CookieOnlyCells} cells, clusters >= {ReportClusterMin}: {CookieOnly.Count}");
@@ -128,7 +139,8 @@ public static class MapPassabilityCheck
 
     // Ground: 그 칸의 가장 낮은 걷는 면, Covered: 그 위를 다른 물체가 덮고 있음(닫힌 천막·건물 안).
     // Fits: 몸마다(비트) 그 자리에 설 수 있는지. 0번 비트는 FindPath가 쓰는 지금 쿠키.
-    private struct Node { public float Y; public int Fits; public bool Monster, Ground, Covered; public bool Cookie => (Fits & 1) != 0; }
+    // HighCover: CoverHeight 위에서만 덮임(높은 동굴 천장 등 — 열린 바닥으로 센다).
+    private struct Node { public float Y; public int Fits; public bool Monster, Ground, Covered, HighCover; public bool Cookie => (Fits & 1) != 0; }
 
     public static Result Run(Scene scene) => Run(scene, MapScenes.DefaultGridHalf, Cell);
 
@@ -197,6 +209,10 @@ public static class MapPassabilityCheck
                 var cookieOnly = new bool[n, n];
                 var pocketY = new float[n, n];
                 var cookieOnlyY = new float[n, n];
+                var ignoredPocket = new bool[n, n];
+                var ignoredCookieOnly = new bool[n, n];
+                var ignoredPocketY = new float[n, n];
+                var ignoredCookieOnlyY = new float[n, n];
                 for (int ix = 0; ix < n; ix++)
                     for (int iz = 0; iz < n; iz++)
                     {
@@ -210,7 +226,10 @@ public static class MapPassabilityCheck
                         if (ground >= 0 && !cookie[ix, iz][ground])
                         {
                             if (list[ground].Covered) result.SealedCells++; // 아무도 들어갈 수 없는 닫힌 내부 — 문제 아님
-                            else if ((options.IgnorePocket == null || !options.IgnorePocket(AtHeight(ix, iz, half, list[ground].Y))) && !InExitZone(CellPos(ix, iz, half))) { pocket[ix, iz] = true; pocketY[ix, iz] = list[ground].Y; result.PocketCells++; }
+                            else if (InExitZone(CellPos(ix, iz, half))) { }
+                            else if (options.IgnorePocket != null && options.IgnorePocket(AtHeight(ix, iz, half, list[ground].Y))) { ignoredPocket[ix, iz] = true; ignoredPocketY[ix, iz] = list[ground].Y; result.IgnoredPocketCells++; }
+                            else { pocket[ix, iz] = true; pocketY[ix, iz] = list[ground].Y; result.PocketCells++; }
+                            if (list[ground].HighCover) result.HighCoverCells++;
                         }
 
                         // 확인한 곳(MonsterVerified)은 층마다 본다 — 높이가 다른 층(건물 방과 그 아래 땅)을 따로 가른다
@@ -218,13 +237,20 @@ public static class MapPassabilityCheck
                         {
                             if (!cookie[ix, iz][k]) continue;
                             if (options.MonsterVerified != null && options.MonsterVerified(AtHeight(ix, iz, half, list[k].Y))) continue;
-                            if (options.IgnoreCookieOnly != null && options.IgnoreCookieOnly(AtHeight(ix, iz, half, list[k].Y))) continue;
-                            if (!MonsterNear(nodes, monster, n, ix, iz, list[k].Y, reach)) { cookieOnly[ix, iz] = true; cookieOnlyY[ix, iz] = list[k].Y; result.CookieOnlyCells++; break; }
+                            if (MonsterNear(nodes, monster, n, ix, iz, list[k].Y, reach)) continue;
+                            if (options.IgnoreCookieOnly != null && options.IgnoreCookieOnly(AtHeight(ix, iz, half, list[k].Y)))
+                            {
+                                if (!ignoredCookieOnly[ix, iz]) { ignoredCookieOnly[ix, iz] = true; ignoredCookieOnlyY[ix, iz] = list[k].Y; result.IgnoredCookieOnlyCells++; }
+                                continue;
+                            }
+                            cookieOnly[ix, iz] = true; cookieOnlyY[ix, iz] = list[k].Y; result.CookieOnlyCells++; break;
                         }
                     }
 
                 Clusters(pocket, pocketY, n, half, result.Pockets);
-                Clusters(cookieOnly, cookieOnlyY, n, half, result.CookieOnly);
+                Clusters(cookieOnly, cookieOnlyY, n, half, result.CookieOnly, result.CookieOnlyPoints);
+                Clusters(ignoredPocket, ignoredPocketY, n, half, result.IgnoredPockets);
+                Clusters(ignoredCookieOnly, ignoredCookieOnlyY, n, half, result.IgnoredCookieOnly);
                 if (b == 0 && !string.IsNullOrEmpty(options.MapImage)) WriteMap(options.MapImage, nodes, cookie, monster, pocket, cookieOnly, n);
                 if (options.Targets != null)
                     foreach ((string name, Vector3 pos) in options.Targets)
@@ -426,6 +452,7 @@ public static class MapPassabilityCheck
                 if (Free(f, bodies[b].Radius * 0.9f, bodies[b].Height, standing, tilt)) node.Fits |= 1 << b;
             node.Ground = ground;
             if (ground) node.Covered = hits.Any(o => o.point.y > f.y + 0.5f && o.point.y < f.y + coverHeight && !IsWalkableGround(o.collider));
+            if (ground && !node.Covered && !float.IsPositiveInfinity(coverHeight)) node.HighCover = hits.Any(o => o.point.y >= f.y + coverHeight && !IsWalkableGround(o.collider));
             first = false;
             if ((node.Fits != 0 || node.Monster) && !InsideSolid(f)) list.Add(node);
             if (list.Count >= MaxLayers) break;
@@ -459,6 +486,7 @@ public static class MapPassabilityCheck
 
     // 속이 빈 메시 충돌체(나무 줄기·버섯 등) 안쪽 바닥은 CheckCapsule로 걸리지 않는다. 수평 네 방향으로 쏜 첫 충돌이
     // 모두 뒷면이면 닫힌 물체 안으로 본다.
+    private const string ShellSuffix = "_Shell";
     private static readonly Vector3[] Around = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
 
     private static bool InsideSolid(Vector3 feet)
@@ -472,6 +500,9 @@ public static class MapPassabilityCheck
             {
                 if (!Physics.Raycast(o, dir, out RaycastHit hit, 80f, WalkMask, QueryTriggerInteraction.Ignore)) return false;
                 if (Vector3.Dot(hit.normal, dir) <= 0f) return false;
+                // 방이 있는 재료 건물(QuadrantBuilding)의 겉 충돌(COL_*_Shell)은 속이 빈 껍데기라 방 안에서도 사방에서 뒷면이 맞는다 — 방 안을 단단한 속으로 보지 않는다(천국 밀 방앗간 방이 통째로 빠졌다).
+                // 방이 없는 장식 껍데기(진저브레드 지하 오두막·해골 가마솥)의 속은 그대로 단단한 속으로 본다.
+                if (hit.collider.name.EndsWith(ShellSuffix) && hit.collider.GetComponentInParent<QuadrantBuilding>() != null) return false;
             }
             return true;
         }
@@ -482,12 +513,32 @@ public static class MapPassabilityCheck
     private static readonly Collider[] overlapBuffer = new Collider[64];
 
     // tilt: 비탈에 선 몸을 더 올리는 몫(반경 배수)
-    // ConcaveSlack: 평지와 비탈이 만나는 오목한 곳에서 구가 비탈 시작에 닿지 않게 더 올리는 몫(반경 배수) — 반경 1.8 m 구가 23° 경사로 발에서 막혔다.
-    // 낮은 턱은 칸 사이 높이 차(MonsterStep·IsSlope)가 따로 막는다.
-    private const float ConcaveSlack = 0.1f;
     private static bool Free(Vector3 feet, float radius, float height, Collider standing = null, float tilt = 0f)
     {
-        float lift = radius * (1f + tilt + ConcaveSlack) + 0.15f;
+        if (FreeAt(feet, radius, height, standing, tilt)) return true;
+        // 평지와 비탈이 만나는 오목한 곳: 구가 비탈 시작에 닿는다(반경 1.8 m 구가 천국 섬 23° 경사로 발에서 막혔다).
+        // 몸 반경 안에 오르는 비탈면이 있을 때만 ConcaveSlack만큼 더 올려 다시 잰다 — 평지의 낮은 담·연석(윗면이 평평)은 그대로 막는다.
+        return RisingSlopeNear(feet, radius) && FreeAt(feet, radius, height, standing, tilt + ConcaveSlack);
+    }
+
+    private const float ConcaveSlack = 0.1f;            // 오목한 곳에서 더 올리는 몫(반경 배수)
+    private const float FlatNormal = 0.995f;            // 이보다 법선 y가 크면 평평한 면(비탈 아님)
+    private static readonly Vector3[] slopeProbe = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+
+    private static bool RisingSlopeNear(Vector3 feet, float radius)
+    {
+        foreach (Vector3 d in slopeProbe)
+        {
+            Vector3 top = feet + d * radius + Vector3.up * radius;
+            if (!Physics.Raycast(top, Vector3.down, out RaycastHit hit, radius + 0.05f, WalkMask, QueryTriggerInteraction.Ignore)) continue;
+            if (hit.normal.y >= MinWalkNormal && hit.normal.y < FlatNormal && hit.point.y > feet.y + 0.02f) return true;
+        }
+        return false;
+    }
+
+    private static bool FreeAt(Vector3 feet, float radius, float height, Collider standing, float tilt)
+    {
+        float lift = radius * (1f + tilt) + 0.15f;
         Vector3 a = feet + Vector3.up * lift;
         Vector3 b = feet + Vector3.up * Mathf.Max(lift, height - radius);
         // 길이 0인 캡슐은 PhysX가 메시 경사면에 닿는다고 잘못 보는 일이 있어(5 cm 이상 떨어져도) 구로 잰다
@@ -661,7 +712,8 @@ public static class MapPassabilityCheck
     }
 
     // 묶음마다 칸 수·가운데·XZ 범위·높이 범위(ys = 그 칸에서 걸린 면 높이 — 층이 여럿인 맵에서 어느 층인지)
-    private static void Clusters(bool[,] mask, float[,] ys, int n, float half, List<string> output)
+    // points: 보고한 묶음(ReportClusterMin 칸 이상)의 칸 발 자리(틈 메우기 도구가 쓴다)
+    private static void Clusters(bool[,] mask, float[,] ys, int n, float half, List<string> output, List<Vector3> points = null)
     {
         var seen = new bool[n, n];
         int[] dx = { 1, -1, 0, 0 }, dz = { 0, 0, 1, -1 };
@@ -674,6 +726,7 @@ public static class MapPassabilityCheck
                 queue.Enqueue((ix, iz));
                 seen[ix, iz] = true;
                 int count = 0;
+                var cells = points != null ? new List<Vector3>() : null;
                 float sx = 0f, sz = 0f, minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
                 while (queue.Count > 0)
                 {
@@ -684,6 +737,7 @@ public static class MapPassabilityCheck
                     minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x);
                     minZ = Mathf.Min(minZ, p.z); maxZ = Mathf.Max(maxZ, p.z);
                     minY = Mathf.Min(minY, ys[x, z]); maxY = Mathf.Max(maxY, ys[x, z]);
+                    cells?.Add(new Vector3(p.x, ys[x, z], p.z));
                     for (int d = 0; d < 4; d++)
                     {
                         int nx = x + dx[d], nz = z + dz[d];
@@ -692,6 +746,7 @@ public static class MapPassabilityCheck
                         queue.Enqueue((nx, nz));
                     }
                 }
+                if (count >= ReportClusterMin && cells != null) points.AddRange(cells);
                 if (count >= ReportClusterMin)
                     found.Add((count, $"{count} cells around ({sx / count:F0}, {sz / count:F0}) x[{minX:F0},{maxX:F0}] z[{minZ:F0},{maxZ:F0}] y[{minY:F1},{maxY:F1}]"));
             }
