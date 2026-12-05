@@ -250,3 +250,11 @@
 - 작업 공간(worktree)은 저장소가 커서 디스크 한도로 만들 수 없음 → 한 명씩 차례로.
 - Unity(a5b512e9): 컴파일 ✅ · Console 오류 0 · EditMode 991개 중 987 통과 · 새 실패 2(`Request1202P1Tests.RainbowHit_RejectedWhileSealed`·`Request1202P2Tests.RainbowHit_RejectsUnplacedOrOutOfRangeBox`) — 이번 변경과 무관한 기존 문제(`RainbowHitHandler.cs:21` `Net.Clock.Time` → 방 밖 EditMode에서 Photon 시계 null, 순서 의존). 별도 수정 필요(escape-core).
 - 남은 것: 에디터 단계 B(#26 벽장 밖으로·HOB 빌더 다시 실행·#30 회전목마) → Play Mode.
+
+### 4.4 리뷰·에디터 단계·Play Mode 결과(2026-12-05)
+- PR #4(Draft). 코드 리뷰(Sonnet 1명): High 0 · Medium 3 · Low 5 → 후속 `ed5e5bb3`(계단 안내가 녹음기 경고를 지우지 않음, 바주카 충전 중 판이 끝나면 취소, 순간이동 문 소리 캐릭터 대기, `KnockOffsets` 읽기 전용) — 리뷰 생략(작은 후속), 관련 시험 99개 중 98 통과·새 실패 0.
+- 에디터 단계(map-specialist): 빌더 `d4db0d02` + PC 씬 5개 바이트 그대로 `79dd4124`. 벽장 26곳 앞문 바깥(통과성 수치 전후 같음, 카니발 Q2만 문에서 약 18 m). 천국맵 경사로 4곳 `StairEntry`. 회전목마 = `COL_Carousel` 충돌 껍데기 렌더러가 기본 재질로 덮음 → 제거(모델 문제 아님).
+- Unity(79dd4124): 컴파일 ✅ · Console 0 · EditMode 991개 중 986 통과 · 새 실패 3 = `RainbowHit` 2개(기존, §4.3) + `ChocolateFactoryMapTests.Passability_ReportIsCleanForAllBodies` — 시험이 PC 캐시 `Temp/ChocolateFactory_Passability.txt`만 읽는데 에디터 단계에서 검사를 다시 돌려 캐시가 새로 써지며 원래부터 있던 ISSUES가 드러남(벽장 옮기기 전후 같은 결과, 5번째 건물 안을 술래 반지름 1.8 m로 재는 검사 도구 한계). 수정은 승인 필요(map — `CheckPassability`가 `Building_Q5` 안을 실내 검사로).
+- Play Mode(HeavenOfBakery 오프라인 쿠키, Photon, 씬 저장 안 함): `StairEntryMarker` 4개, 쿠키가 Ramp_N 입구에 들어가면 경고 줄에 "⚠ 떨어지면 부서져요"가 한 번 뜨고(`stairShown`) 4 s 뒤 내려감, 경고 줄 -350·Toast -150, 검은 반투명 판·테두리·외곽선 글자 확인(캡처). Console 오류 0. 시험 주행 도구(`MapPlaytestDriver`)는 천국맵에서 격자 길을 못 찾아(술래·쿠키 모두 no path) 술래 이동은 Play Mode로 확인하지 못함 — 술래 통과성 0은 검사 격자(반지름 1.8 m)가 스폰 칸에 서지 못하는 것, 12-02 5인 Steam 시험에서 HOB 술래가 정상 진행(로그의 순간이동 기록)한 것으로 보아 도구 오경보로 판단.
+- Play Mode로 못 본 것(사용자·두 대 시험): 순간이동 문 소리·노크, 바주카 충전 경고음·다른 화면 동기, Tab X 화면, 새 소리 청취.
+- 결정 대기: ① `P90MapSetup`(escape-core) 벽장 배치 메뉴를 건물 밖 기준으로 고칠지 ② 초콜릿 통과성 검사 도구 수정 ③ `RainbowHit` 시험 2개 시계 수정(escape-core).
