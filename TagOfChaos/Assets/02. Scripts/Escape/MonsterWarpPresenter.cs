@@ -9,16 +9,20 @@ using TagOfChaos.Networking;
 // §90 T2 술래 순간이동 — 모든 화면. EscapeManager.Start가 붙인다.
 // 본인(술래): T = 화면 가운데 지도(§106 — 구워 둔 맵 그림 위에 재료 건물의 재료 그림·이름·번호·넣었으면 ✓, 내 위치 화살표; 그리기는 MonsterWarpMapView),
 // 1~4 또는 마우스 클릭으로 고름(재료를 넣은 건물도 고를 수 있다 — §106 Q9), T/Esc = 닫기 → EscapeOp.MonsterWarp.
-// 모든 화면(State.Warps 시각): At에 출발 자리 연기·술래 몸 숨김 → 벽장 문 덜컹 2초(ClosetRattle, 방 안에서 들림) → 0.5초에 열리고 술래가 보임 → 3초 뒤 닫힘.
-// 본인: At에 벽장 안(Stand)으로 옮기고 문이 열릴 때까지 움직이지 못한다.
+// 모든 화면(State.Warps 시각): At에 출발 자리 문 여는 소리(DoorOpen) → GoneAt에 연기·술래 몸 숨김 → 벽장 안 2초 노크(MonsterWarpKnock, 방 안에서 들림)
+// → 0.5초에 열리고 술래가 보임 → 3초 뒤 닫힘(Request1202 #25).
+// 본인: At부터 움직이지 못하고, GoneAt에 벽장 안(Stand)으로 옮겨 문이 열릴 때까지 기다린다.
 public class MonsterWarpPresenter : MonoBehaviour
 {
     public static float ReadyAt { get; private set; }
     public static bool MapOpen { get; private set; }
 
     private EscapeManager manager;
-    private readonly HashSet<string> started = new HashSet<string>();   // "actor@At" — 출발 연출을 한 번만
-    private readonly HashSet<string> rattled = new HashSet<string>();
+    private readonly HashSet<(int, double)> started = new HashSet<(int, double)>();   // (actor, At) — 출발 문 소리를 한 번만
+    private readonly HashSet<(int, double)> gone = new HashSet<(int, double)>();      // 사라짐(연기·벽장으로 옮김)을 한 번만
+    private readonly Dictionary<(int, double), int> knocked = new Dictionary<(int, double), int>();   // 이미 낸 노크 수
+    private readonly HashSet<int> keep = new HashSet<int>();
+    private readonly List<int> release = new List<int>();
     private readonly Dictionary<int, Renderer[]> hidden = new Dictionary<int, Renderer[]>();
     private readonly HashSet<MonsterController> holding = new HashSet<MonsterController>();   // §92-5 이번 프레임 뚜껑 아래에 붙잡은 본인 술래
     private MonsterWarpMapView view;
@@ -115,7 +119,7 @@ public class MonsterWarpPresenter : MonoBehaviour
     {
         IEscapeStateView s = manager != null ? manager.State : null;
         double now = Net.Clock.Time;
-        var keep = new HashSet<int>();
+        keep.Clear();
         holding.Clear();
         if (s != null)
             for (int wIndex = 0; wIndex < s.Warps.Count; wIndex++)
@@ -124,9 +128,10 @@ public class MonsterWarpPresenter : MonoBehaviour
                 MonsterCloset closet = MonsterCloset.For(manager.BuildingTransform(w.Building));
                 MonsterWarpRules.Phase phase = MonsterWarpRules.PhaseAt(w, now);
                 if (phase == MonsterWarpRules.Phase.Before) continue;
-                string key = w.Actor + "@" + w.At.ToString("F2");
+                var key = (w.Actor, w.At);
                 IGameCharacter c = CharacterRegistry.FindByOwner(w.Actor);
-                if (started.Add(key))
+                if (started.Add(key) && c != null && phase == MonsterWarpRules.Phase.Depart) GameAudio.PlayAt(SoundId.DoorOpen, c.gameObject.transform.position);   // Request1202 #25
+                if (phase >= MonsterWarpRules.Phase.Rattle && gone.Add(key))
                 {
                     if (c != null && phase < MonsterWarpRules.Phase.Opening) DepartFx(c.gameObject.transform.position);
                     if (c is MonsterController mine && c.View != null && c.View.IsMine) Arrive(mine, w, closet);
@@ -135,10 +140,10 @@ public class MonsterWarpPresenter : MonoBehaviour
                 bool hatch = closet != null && closet.Type == MonsterCloset.Kind.Hatch;
                 bool inside = MonsterWarpRules.BodyHidden(w, now, hatch);   // §92-5 뚜껑은 올라오기 시작할 때까지 숨김
                 if (c != null) { SetHidden(w.Actor, c, inside); if (inside) keep.Add(w.Actor); }
-                if (phase == MonsterWarpRules.Phase.Rattle && rattled.Add(key) && closet != null) GameAudio.PlayAt(SoundId.ClosetRattle, closet.SoundPoint);
+                if (phase == MonsterWarpRules.Phase.Rattle && closet != null) Knock(key, w, now, closet);
                 if (closet != null)
                 {
-                    float rattle = phase == MonsterWarpRules.Phase.Rattle ? 1f : 0f;
+                    float rattle = phase == MonsterWarpRules.Phase.Rattle ? MonsterWarpRules.KnockShake(w, now) : 0f;
                     closet.Pose(MonsterWarpRules.DoorOpen(w, now), rattle, (float)now);
                 }
                 // if (c is MonsterController m2 && c.View != null && c.View.IsMine) m2.WarpLockedUntil = MonsterWarpRules.DoneAt(w);
@@ -152,9 +157,19 @@ public class MonsterWarpPresenter : MonoBehaviour
         MonsterController local = LocalMonster();
         if (local != null && local.WarpHeld && !holding.Contains(local)) local.WarpRelease();
         // 다 끝난 술래 몸 다시 보이기
-        var release = new List<int>();
+        release.Clear();
         foreach (int actor in hidden.Keys) if (!keep.Contains(actor)) release.Add(actor);
         foreach (int actor in release) { foreach (Renderer r in hidden[actor]) if (r != null) r.enabled = true; hidden.Remove(actor); }
+    }
+
+    // Request1202 #25 벽장 안 노크: 낼 차례가 된 노크를 하나씩(늦게 들어온 화면은 남은 것만).
+    private void Knock((int, double) key, EscapeState.Warp w, double now, MonsterCloset closet)
+    {
+        int due = MonsterWarpRules.KnocksDue(w, now);
+        knocked.TryGetValue(key, out int done);
+        if (due <= done) return;
+        knocked[key] = due;
+        GameAudio.PlayAt(SoundId.MonsterWarpKnock, closet.SoundPoint);
     }
 
     private void Arrive(MonsterController me, EscapeState.Warp w, MonsterCloset closet)

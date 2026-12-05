@@ -134,4 +134,50 @@ public class Request1202ItemTests
         Assert.AreEqual(40f, ToolUser.RecorderAimRange);
         Assert.GreaterOrEqual(EscapeAuthority.RecorderReach, ToolUser.RecorderAimRange);
     }
+
+    // ---------------- 4장 P3 A2: #25 순간이동 출발 문·노크, #27 바주카 충전, #29 계단 입구 안내 ----------------
+
+    [Test]
+    public void Warp_DepartDoorThenKnocks_AllDerivedFromAt()
+    {
+        var w = new EscapeState.Warp { Actor = 1, Building = 0, At = 100 };
+        Assert.AreEqual(100.5, MonsterWarpRules.GoneAt(w), 1e-9);
+        Assert.AreEqual(MonsterWarpRules.Phase.Depart, MonsterWarpRules.PhaseAt(w, 100.4));
+        Assert.IsFalse(MonsterWarpRules.BodyHidden(w, 100.4, false), "visible while the departure door opens");
+        Assert.IsTrue(MonsterWarpRules.BodyHidden(w, 100.5, false), "gone in the smoke");
+        Assert.AreEqual(102.5, MonsterWarpRules.OpenAt(w), 1e-9, "knock wait stays 2 s");
+        Assert.AreEqual(MonsterWarpRules.DoneAt(w), MonsterWarpRules.LockUntil(w, false), 1e-9);
+        Assert.AreEqual(0, MonsterWarpRules.KnocksDue(w, 100.6));
+        Assert.AreEqual(1, MonsterWarpRules.KnocksDue(w, 100.8));
+        Assert.AreEqual(MonsterWarpRules.KnockOffsets.Length, MonsterWarpRules.KnocksDue(w, 102.4));
+        foreach (float o in MonsterWarpRules.KnockOffsets)
+            Assert.LessOrEqual(o + MonsterWarpRules.KnockSeconds, MonsterWarpRules.RattleSeconds, "each knock ends before the door opens");
+        Assert.AreEqual(1f, MonsterWarpRules.KnockShake(w, 100.8));
+        Assert.AreEqual(0f, MonsterWarpRules.KnockShake(w, 101.4), "quiet between knocks");
+        Assert.AreEqual(0f, MonsterWarpRules.KnockShake(w, 100.4), "no shake before vanishing");
+    }
+
+    [Test]
+    public void BazookaCharge_FiresAfterTwoSeconds_CancelsWhenAimLost()
+    {
+        Assert.AreEqual(2f, BazookaRules.ChargeSeconds);
+        Assert.AreEqual(BazookaRules.Charge.Idle, BazookaRules.ChargeStep(false, 0, 50, true));
+        Assert.AreEqual(BazookaRules.Charge.Charging, BazookaRules.ChargeStep(true, 10, 11.9, true));
+        Assert.AreEqual(BazookaRules.Charge.Fire, BazookaRules.ChargeStep(true, 10, 12, true));
+        Assert.AreEqual(BazookaRules.Charge.Cancel, BazookaRules.ChargeStep(true, 10, 11, false), "aim released or cannot fire");
+        Assert.AreEqual(BazookaRules.Charge.Cancel, BazookaRules.ChargeStep(true, 10, 12.5, false), "cancel wins over fire");
+        Assert.IsTrue(BazookaRules.ChargeAudible(10, 10.5));
+        Assert.IsFalse(BazookaRules.ChargeAudible(10, 12), "charge over");
+        Assert.IsFalse(BazookaRules.ChargeAudible(0, 0.5), "0 = not charging");
+    }
+
+    [Test]
+    public void StairNotice_OncePerRound_LocalSurvivorOnHeavenOnly()
+    {
+        Assert.IsTrue(SkyFallRules.StairNoticeDue(true, true, false));
+        Assert.IsFalse(SkyFallRules.StairNoticeDue(true, true, true), "only the first time");
+        Assert.IsFalse(SkyFallRules.StairNoticeDue(true, false, false), "other bodies (remote players, items)");
+        Assert.IsFalse(SkyFallRules.StairNoticeDue(false, true, false), "other maps");
+        Assert.Greater(SkyFallRules.StairNoticeSeconds, 0f);
+    }
 }

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// §90 B3 술래 바주카포 규칙(순수 계산 — 시험). 우클릭 조준(걷기 50%, 돌진·잡기 불가) + 좌클릭 발사, 쿨타임 10초.
+// §90 B3 술래 바주카포 규칙(순수 계산 — 시험). 우클릭 조준(걷기 50%, 돌진·잡기 불가) + 좌클릭 → 2초 충전 → 발사(Request1202 #27), 쿨타임 10초.
 // 로켓은 곧게(중력 거의 없음) 초속 45 m로 최대 90 m. 닿으면 폭발:
 // - 사람(쿠키·스파이)·AI: 폭발 중심 3.5 m 안 = 잡힘(DeathCause.Bazooka), 3.5~6 m = 기절 1.5초. 벽 뒤(중심에서 몸까지 막힘)는 안전.
 // - 물체: 맞은 것이 재료 건물(QuadrantBuilding)이 아닌 건물·텐트·소품이면 한 방에 무너짐 + 둘레 6 m 소품도 부서짐.
@@ -30,6 +30,22 @@ public static class BazookaRules
     }
 
     public static float MaxLifeSeconds => MaxRange / Speed;
+
+    // Request1202 #27 발사 키 → ChargeSeconds 동안 경고음(BazookaChargeBeep) → 그때의 조준 방향으로 발사. 조준을 풀거나 쏠 수 없게 되면 취소.
+    public const float ChargeSeconds = 2f;
+
+    public enum Charge { Idle, Charging, Fire, Cancel }
+
+    // 충전 한 프레임 판정(순수): charging = 충전 중, since = 충전 시작 시각(Net.Clock.Time), canContinue = 아직 조준 중이고 쏠 수 있음.
+    public static Charge ChargeStep(bool charging, double since, double now, bool canContinue)
+    {
+        if (!charging) return Charge.Idle;
+        if (!canContinue) return Charge.Cancel;
+        return now - since >= ChargeSeconds ? Charge.Fire : Charge.Charging;
+    }
+
+    // 다른 화면: 그 술래의 충전 시작 시각(플레이어 속성, 0 = 충전 아님)으로 경고음을 낼지. 늦게 받은 지난 충전은 내지 않는다.
+    public static bool ChargeAudible(double since, double now) => since > 0 && now - since < ChargeSeconds;
 
     // Request1202 P1 #9 껌 적중 봉인(5초) 중에는 쏘지 못한다(clock = Net.Clock.Time) — 쏘는 화면(BazookaSkill)과 방장(ThrowHandler)이 같이 쓴다.
     public static bool SealBlocksFire(IEscapeStateView s, int actor, double clock) => MonsterEffectRules.IsSealed(s, actor, clock);
