@@ -3,12 +3,14 @@ using UnityEngine;
 
 // 통과성 검사에서 "건물 안"으로 보는 바닥(건물 뿌리 기준 XZ) — 방(벽 안쪽 + RoomMargin)과 문 복도(문 가운데 ± CorridorHalfWidth,
 // 방 벽에서 문 끝까지 + CorridorOverrun). 초콜릿 공장 재료 건물(CHO_Bld_ 메타)과 5번째 Meshy 건물(B5_, 실내 메시·문·경사로)이 같이 쓴다.
+// 방 바닥 높이(FloorY)를 주면 방 XZ 안에서는 바닥 BelowFloor m 아래보다 낮은 곳(땅에서 떠 있는 방 아래 땅)을 건물 안으로 보지 않는다.
 // 순수 자료(씬 없음) — 시험은 BuildingFootprintTests.
 public sealed class BuildingFootprint
 {
     public const float RoomMargin = 0.5f;
     public const float CorridorHalfWidth = 2.9f;
     public const float CorridorOverrun = 1f;
+    public const float BelowFloor = 1f;
 
     private readonly struct Corridor
     {
@@ -17,12 +19,14 @@ public sealed class BuildingFootprint
     }
 
     public readonly Vector2 RoomMin, RoomMax;   // x = 로컬 x, y = 로컬 z
+    public readonly float FloorY;               // 방 바닥 로컬 높이(없으면 음의 무한 — 높이를 보지 않는다)
     private readonly List<Corridor> corridors = new List<Corridor>();
 
-    public BuildingFootprint(Vector2 roomMin, Vector2 roomMax)
+    public BuildingFootprint(Vector2 roomMin, Vector2 roomMax, float floorY = float.NegativeInfinity)
     {
         RoomMin = Vector2.Min(roomMin, roomMax);
         RoomMax = Vector2.Max(roomMin, roomMax);
+        FloorY = floorY;
     }
 
     public Vector2 RoomCentre => (RoomMin + RoomMax) * 0.5f;
@@ -37,7 +41,8 @@ public sealed class BuildingFootprint
 
     public bool Contains(Vector3 local)
     {
-        if (local.x > RoomMin.x - RoomMargin && local.x < RoomMax.x + RoomMargin && local.z > RoomMin.y - RoomMargin && local.z < RoomMax.y + RoomMargin) return true;
+        if (local.x > RoomMin.x - RoomMargin && local.x < RoomMax.x + RoomMargin && local.z > RoomMin.y - RoomMargin && local.z < RoomMax.y + RoomMargin)
+            return local.y > FloorY - BelowFloor;   // 방 아래 땅은 복도가 겹쳐도 건물 밖
         foreach (Corridor c in corridors)
             if (Mathf.Abs(local.x - c.X) < CorridorHalfWidth && local.z > c.ZMin && local.z < c.ZMax) return true;
         return false;

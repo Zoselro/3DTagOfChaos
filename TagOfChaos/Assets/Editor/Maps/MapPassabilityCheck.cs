@@ -43,11 +43,11 @@ public static class MapPassabilityCheck
         public float Cell = MapPassabilityCheck.Cell;
         public Body[] Bodies = { CookieBody };
         public System.Func<Vector3, bool> CookieForbidden; // 쿠키가 들어갈 수 없는 곳(술래방, S11) — 주머니·쿠키 전용 판정에서도 뺀다
-        public System.Func<Vector3, bool> IgnorePocket;    // 주머니로 보지 않는 곳(울타리 밖처럼 놀이 공간이 아닌 바닥)
+        public System.Func<Vector3, bool> IgnorePocket;    // 주머니로 보지 않는 곳(울타리 밖처럼 놀이 공간이 아닌 바닥). y = 그 칸 땅 높이
         public (string name, Vector3 pos)[] Targets;       // 쿠키·괴물이 모두 TargetReach m 안까지 와야 하는 자리(상자·수리 자리·탈출구 …)
         // 괴물 출발점을 더한다 — 술래방 문(폭 3 m)은 실제 괴물 충돌체(반경 0.31 m)는 지나가지만 4 m 통로 기준 격자로는 막힌다
         public Vector3[] MonsterSeeds;
-        // 실제 괴물이 지나가는 것을 Play Mode로 확인한 곳 — 격자 괴물(반경 1.8 m 구)이 못 서는 가파른 계단 등. 쿠키 전용 판정에서 뺀다.
+        // 실제 괴물이 지나가는 것을 Play Mode로 확인한 곳 — 격자 괴물(반경 1.8 m 구)이 못 서는 가파른 계단 등. 쿠키 전용 판정에서 뺀다. y = 그 층 높이.
         public System.Func<Vector3, bool> MonsterVerified;
         // 괴물 몸 반경(기본 1.8 m = 4 m 통로 규칙). 소품이 많은 방 안처럼 규칙 몸이 못 도는 곳은 더 작은 몸(실제 0.31 m보다 크게)으로 따로 잰다(§42).
         public float MonsterRadius = MapPassabilityCheck.MonsterRadius;
@@ -202,13 +202,14 @@ public static class MapPassabilityCheck
                         if (ground >= 0 && !cookie[ix, iz][ground])
                         {
                             if (list[ground].Covered) result.SealedCells++; // 아무도 들어갈 수 없는 닫힌 내부 — 문제 아님
-                            else if ((options.IgnorePocket == null || !options.IgnorePocket(CellPos(ix, iz, half))) && !InExitZone(CellPos(ix, iz, half))) { pocket[ix, iz] = true; result.PocketCells++; }
+                            else if ((options.IgnorePocket == null || !options.IgnorePocket(AtHeight(ix, iz, half, list[ground].Y))) && !InExitZone(CellPos(ix, iz, half))) { pocket[ix, iz] = true; result.PocketCells++; }
                         }
 
-                        bool verified = options.MonsterVerified != null && options.MonsterVerified(CellPos(ix, iz, half));
-                        for (int k = 0; k < list.Length && !verified && !InExitZone(CellPos(ix, iz, half)); k++)
+                        // 확인한 곳(MonsterVerified)은 층마다 본다 — 높이가 다른 층(건물 방과 그 아래 땅)을 따로 가른다
+                        for (int k = 0; k < list.Length && !InExitZone(CellPos(ix, iz, half)); k++)
                         {
                             if (!cookie[ix, iz][k]) continue;
+                            if (options.MonsterVerified != null && options.MonsterVerified(AtHeight(ix, iz, half, list[k].Y))) continue;
                             if (!MonsterNear(nodes, monster, n, ix, iz, list[k].Y, reach)) { cookieOnly[ix, iz] = true; result.CookieOnlyCells++; break; }
                         }
                     }
@@ -383,6 +384,7 @@ public static class MapPassabilityCheck
     private static float monsterRadius = MonsterRadius;
 
     private static Vector3 CellPos(int ix, int iz, float half) => new Vector3(-half + ix * gridCell, 0f, -half + iz * gridCell);
+    private static Vector3 AtHeight(int ix, int iz, float half, float y) => new Vector3(-half + ix * gridCell, y, -half + iz * gridCell);
 
     private static readonly Body[] CookieOnlyBody = { CookieBody };
 
@@ -508,6 +510,7 @@ public static class MapPassabilityCheck
                     if (dy > rise) continue;                       // 오르기는 한계까지, 내려가기는 떨어져도 된다
                     if (!cookie && dy > MonsterStep && !IsSlope(CellPos(x, z, half), from.Y, CellPos(nx, nz, half), list[j].Y)) continue;
                     if (cookie && !Sweep(CellPos(x, z, half), from.Y, CellPos(nx, nz, half), list[j].Y, shape)) continue;
+                    if (cookie && dy < -DropCheck && LandsAbove(CellPos(nx, nz, half), from.Y, list[j].Y)) continue;
                     seen[nx, nz][j] = true;
                     queue.Enqueue((nx, nz, j));
                 }
@@ -527,6 +530,20 @@ public static class MapPassabilityCheck
         foreach (RaycastHit hit in Physics.CapsuleCastAll(p1, p2, r, dir.normalized, dir.magnitude, WalkMask, QueryTriggerInteraction.Ignore))
             if (!IsWalkableGround(hit.collider)) return false;
         return true;
+    }
+
+    // 옆 칸 아래층으로 떨어질 때 그 칸의 발 높이(+DropCheck)와 떨어질 바닥 사이에 다른 걷는 면(경사판 등)이 있으면 그 면에 먼저 선다.
+    // Sweep은 높은 쪽 높이만 훑으므로 이것이 없으면 경사판을 뚫고 판 밑 닫힌 굴로 떨어진 것으로 셌다(초콜릿 공장 5번째 건물 경사판 밑).
+    private const float DropCheck = 0.5f;
+    private static readonly RaycastHit[] dropBuffer = new RaycastHit[16];
+
+    private static bool LandsAbove(Vector3 cell, float fromY, float toY)
+    {
+        float top = fromY + DropCheck, bottom = toY + 0.05f;
+        int count = Physics.RaycastNonAlloc(new Vector3(cell.x, top, cell.z), Vector3.down, dropBuffer, top - bottom, WalkMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (dropBuffer[i].normal.y >= MinWalkNormal && dropBuffer[i].point.y > bottom) return true;
+        return false;
     }
 
     // 두 칸 사이가 이어진 비탈인지(가운데 높이가 두 칸 높이의 중간쯤) — 턱이면 가운데가 한쪽 높이와 같다.

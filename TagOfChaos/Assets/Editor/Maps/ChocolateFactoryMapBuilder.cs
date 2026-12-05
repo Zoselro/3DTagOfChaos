@@ -786,6 +786,7 @@ public static class ChocolateFactoryMapBuilder
     //      건물 방·문 복도 안은 소품(마카롱 탑·가마솥·원유 탱크·생산 줄)이 많아 기준 몸이 돌지 못하므로 ②에서 잰다.
     //   ② 건물 안 — 괴물 반경 0.9 m(§41 문 통로 시험과 같은 값, 실제 0.31 m의 세 배): 방 가운데·꽂는 곳 앞까지 오고, 괴물 손이 안 닿는 쿠키 자리 0.
     //   5번째 건물(Building_Q5, Meshy B5)도 건물 안으로 본다: 방은 실내 메시 경계, 복도는 앞문과 문 앞 경사로 끝까지(BuildingFootprint).
+    //   바깥 계단 발 앞 골목(StairFoot)도 ②에서 잰다. 5번째 건물 방은 바닥 높이 근처만 건물 안(방 아래 땅은 ①).
     // 괴물 출발점: 술래방 문 바깥 + 건물 방 가운데(5번째는 가운데 제단을 비켜 문 쪽) + 창고 안(창고 문 2.8 m는 실제 괴물은 지나가지만 격자 괴물은 못 지나간다 — 놀이공원 텐트와 같은 처리).
     public static string CheckPassability()
     {
@@ -832,7 +833,9 @@ public static class ChocolateFactoryMapBuilder
                 MoveRepairToStand(targets, interiorTargets, source, room, toDoor, (name, p) => name.StartsWith("Repair_Point") && f.Contains(t.InverseTransformPoint(p)));
             }
         }
-        bool Inside(Vector3 p) => buildings.Any(b => b.f.Contains(b.t.InverseTransformPoint(p)));
+        var stairFeet = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<BoxCollider>(true))
+            .Where(c => c.name == ClimbableStairs.RampName).Select(c => new StairFoot(c)).ToList();
+        bool Inside(Vector3 p) => buildings.Any(b => b.f.Contains(b.t.InverseTransformPoint(p))) || stairFeet.Any(st => st.Contains(p));
         var common = new MapPassabilityCheck.Options
         {
             Half = MapRadius + 12f,
@@ -867,6 +870,36 @@ public static class ChocolateFactoryMapBuilder
 
     public const float InteriorMonsterRadius = 0.9f;
 
+    // 바깥 계단(COL_StairRamp) 발 앞: 건물 채움 벽과 계단 밑 낮춘 채움 상자 사이의 좁은 골목(폭 2 m 안팎)이라 기준 괴물(통로 3.6 m)은
+    // 못 들어가지만 실제 괴물은 들어간다. 계단으로 가는 길이라 막을 수도 없다 → 건물 안처럼 괴물 반경 InteriorMonsterRadius로 잰다.
+    // 범위: 계단 폭 + 양옆 StairFootSide m, 발에서 바깥으로 StairFootRun m(계단 쪽으로 StairFootInto m), 발 높이에서 StairFootRise m 아래·위.
+    private const float StairFootSide = 1.5f, StairFootRun = 4f, StairFootInto = 1f, StairFootRise = 2.5f;
+
+    private readonly struct StairFoot
+    {
+        private readonly Vector3 foot, outward, side;
+        private readonly float half;
+
+        public StairFoot(BoxCollider ramp)
+        {
+            Transform t = ramp.transform;
+            Vector3 a = t.TransformPoint(ramp.center + new Vector3(0f, ramp.size.y / 2f, ramp.size.z / 2f));
+            Vector3 b = t.TransformPoint(ramp.center + new Vector3(0f, ramp.size.y / 2f, -ramp.size.z / 2f));
+            Vector3 high = a.y >= b.y ? a : b;
+            foot = a.y >= b.y ? b : a;
+            outward = Vector3.ProjectOnPlane(foot - high, Vector3.up).normalized;
+            side = Vector3.Cross(Vector3.up, outward);
+            half = ramp.size.x * t.lossyScale.x / 2f + StairFootSide;
+        }
+
+        public bool Contains(Vector3 p)
+        {
+            Vector3 d = p - foot;
+            float u = Vector3.Dot(d, outward);
+            return u > -StairFootInto && u < StairFootRun && Mathf.Abs(Vector3.Dot(d, side)) < half && Mathf.Abs(d.y) < StairFootRise;
+        }
+    }
+
     // 5번째 건물 받침(재료 제단)이 방 가운데에 있을 때 괴물 출발점을 비켜 둘 거리(m)
     private const float FifthAltarClear = 1.5f;
 
@@ -885,8 +918,8 @@ public static class ChocolateFactoryMapBuilder
         MeshFilter interior = root.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(m => m.name.EndsWith("_Interior") && m.sharedMesh != null);
         if (interior == null) return false;
         Bounds room = LocalBounds(root, interior.transform, interior.sharedMesh.bounds);
-        footprint = new BuildingFootprint(new Vector2(room.min.x, room.min.z), new Vector2(room.max.x, room.max.z));
         floorY = room.min.y;
+        footprint = new BuildingFootprint(new Vector2(room.min.x, room.min.z), new Vector2(room.max.x, room.max.z), floorY);
         if (!MeshyBuildingSetup.DoorwayBounds(root, out Bounds doorWorld)) return true;
         Bounds door = LocalBounds(root, null, doorWorld);
         float centreZ = footprint.RoomCentre.y;

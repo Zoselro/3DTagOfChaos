@@ -35,6 +35,20 @@ public class BuildingFootprintTests
     }
 
     [Test]
+    public void RaisedRoom_GroundBelowIsOutside_RampStaysInside()
+    {
+        var f = new BuildingFootprint(new Vector2(-4.2f, -6.8f), new Vector2(4f, 3.5f), 3.1f);
+        f.AddCorridor(0f, 12.88f);
+        Assert.IsTrue(f.Contains(new Vector3(-0.1f, 3.1f, -1.65f)), "room floor");
+        Assert.IsTrue(f.Contains(new Vector3(-0.1f, 2.2f, -1.65f)), "within BelowFloor of the floor");
+        Assert.IsFalse(f.Contains(new Vector3(-0.1f, 0f, -1.65f)), "ground under the raised room");
+        Assert.IsFalse(f.Contains(new Vector3(0f, 0f, 3.2f)), "ground under the room where the corridor overlaps it");
+        Assert.IsTrue(f.Contains(new Vector3(2.5f, 1.5f, 10.4f)), "ramp middle");
+        Assert.IsTrue(f.Contains(new Vector3(0f, 0f, 13.8f)), "ramp foot + overrun");
+        Assert.IsTrue(Fifth().Contains(new Vector3(-0.1f, 0f, -1.65f)), "no floor height given: height is not checked");
+    }
+
+    [Test]
     public void Corridor_OnBackSide_StartsAtBackWall()
     {
         var f = new BuildingFootprint(new Vector2(7f, 3f), new Vector2(-7f, -9f));   // corners in any order

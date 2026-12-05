@@ -282,6 +282,156 @@ public static class MeshyBuildingSetup
         return total;
     }
 
+    // 5번째 건물 문 앞 경사판 두 가지(초콜릿 공장 통과성 검사, Request1202):
+    //  (1) 셸 계단 턱 모서리가 경사판 윗면보다 0.1~0.2 m 솟아 넓은 몸(반경 0.6 m)·괴물이 걸렸다 → 그런 건물만 경사판 윗면을 RampLift m 올린다(LiftRamp).
+    //  (2) 경사판 양옆 셸 난간 윗면(경사판보다 0.6~1.8 m 위, 폭 1.5 m)에 쿠키가 올라서 괴물 손을 피했다 → 난간 윗면을 덮는
+    //      보이지 않는 막이(COL_RampSideGuard_L·R, 난간 꼭대기 + SideGuardHeight m — ClimbableStairs 난간과 같은 높이)를 세운다. 다시 돌리면 지우고 다시 만든다.
+    public const float RampLift = 0.2f;
+    public const float SideGuardHeight = 4f;
+    public const string SideGuardPrefix = "COL_RampSideGuard_";
+    private const float CheekMinRise = 0.3f;   // 경사판 면보다 이만큼 높은 걷는 면 = 난간 윗면
+    private const float CheekScan = 3f;        // 경사판 가장자리에서 바깥으로 훑는 폭(m)
+    private const float CheekStart = 2f;       // 난간은 가장자리에서 이 안에서 시작해야 한다
+    private const float CheekStep = 0.25f;
+
+    [MenuItem("Tools/TagOfChaos/Maps/Fifth Buildings: Ramp Lift & Side Guards")]
+    public static void RampGuardMenu() => Debug.Log(RampGuardAll());
+
+    public static string RampGuardAll()
+    {
+        var report = new List<string>();
+        foreach (string map in Maps)
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"Assets/Scenes/Maps/{map}.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
+            Physics.SyncTransforms();
+            foreach (BoxCollider ramp in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<BoxCollider>(true)).Where(c => c.name.StartsWith("COL_BOX_") && c.name.EndsWith("_Ramp")).ToArray())
+            {
+                int guards = GuardRampSides(ramp);
+                float lift = LiftRamp(ramp);
+                report.Add($"{map}/{ramp.name} lift {lift:F2} m, side guards {guards}");
+            }
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+        }
+        return "[MeshyBuildingSetup] ramp: " + string.Join(", ", report);
+    }
+
+    // 경사판 윗면의 높은 끝·낮은 끝(가운데 줄)
+    private static void RampEnds(BoxCollider ramp, out Vector3 high, out Vector3 low)
+    {
+        Transform t = ramp.transform;
+        Vector3 a = t.TransformPoint(ramp.center + new Vector3(0f, ramp.size.y / 2f, ramp.size.z / 2f));
+        Vector3 b = t.TransformPoint(ramp.center + new Vector3(0f, ramp.size.y / 2f, -ramp.size.z / 2f));
+        high = a.y >= b.y ? a : b;
+        low = a.y >= b.y ? b : a;
+    }
+
+    // 돌려준 값 = 올린 높이(m). 셸이 경사판 윗면 위 ShellProbeLow~ShellProbeHigh m 사이로 솟아 있을 때만 올린다(다시 돌리면 이미 덮여 그대로).
+    // 경사판을 바깥(낮은 쪽)으로 RampLift / tan(경사) m 옮긴다 = 윗면이 RampLift m 올라가고, 높은 끝은 문지방 높이 그대로, 발은 땅에 닿는다.
+    // 높은 끝과 문지방 앞면 사이에 생기는 틈(0.3~0.5 m, 아래는 1 m 가까운 홈)은 문지방 높이의 채움 판(COL_RampSillFill)으로 메운다. 문 구멍 안으로는 들어가지 않는다.
+    private const float ShellProbeLow = 0.05f, ShellProbeHigh = 0.15f, ShellProbeEnd = 0.3f, ShellProbeSide = 0.2f;
+    public const string SillFillName = "COL_RampSillFill";
+    private const float SillFillThickness = 0.3f, SillFillOverlap = 0.05f;
+
+    public static float LiftRamp(BoxCollider ramp)
+    {
+        RampEnds(ramp, out Vector3 high, out Vector3 low);
+        float rise = high.y - low.y;
+        Vector3 down = new Vector3(low.x - high.x, 0f, low.z - high.z);
+        float run = down.magnitude;
+        if (rise < 0.1f || run < 0.1f || !ShellAboveRamp(ramp)) return 0f;
+        Transform t = ramp.transform;
+        down /= run;
+        float gap = RampLift * run / rise;
+        ramp.center += t.InverseTransformVector(down * gap);
+        EditorUtility.SetDirty(ramp);
+        Transform old = t.parent.Find(SillFillName);
+        if (old != null) Object.DestroyImmediate(old.gameObject);
+        var fill = new GameObject(SillFillName);
+        fill.layer = ramp.gameObject.layer;
+        fill.transform.SetParent(t.parent, false);
+        fill.transform.position = high + down * ((gap - SillFillOverlap) / 2f) - Vector3.up * (SillFillThickness / 2f);
+        fill.transform.rotation = Quaternion.LookRotation(-down, Vector3.up);
+        Vector3 ls = fill.transform.lossyScale;
+        fill.AddComponent<BoxCollider>().size = new Vector3(ramp.size.x * t.lossyScale.x / ls.x, SillFillThickness / ls.y, (gap + SillFillOverlap) / ls.z);
+        GameObjectUtility.SetStaticEditorFlags(fill, StaticEditorFlags.BatchingStatic);
+        Physics.SyncTransforms();
+        return RampLift;
+    }
+
+    // 경사판 윗면 바로 위 얇은 판 안에 셸(COL_B5_*_Shell) 충돌체가 있는지(계단 턱 모서리가 경사판 위로 솟음)
+    public static bool ShellAboveRamp(BoxCollider ramp)
+    {
+        Transform t = ramp.transform;
+        Vector3 ls = t.lossyScale;
+        float thick = (ShellProbeHigh - ShellProbeLow) / 2f;
+        Vector3 centre = t.TransformPoint(ramp.center + new Vector3(0f, ramp.size.y / 2f, 0f)) + t.up * (ShellProbeLow + thick);
+        var half = new Vector3(ramp.size.x * ls.x / 2f - ShellProbeSide, thick, ramp.size.z * ls.z / 2f - ShellProbeEnd);
+        if (half.x <= 0f || half.z <= 0f) return false;
+        foreach (Collider c in Physics.OverlapBox(centre, half, t.rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (c != ramp && c.name.StartsWith("COL_B5_") && c.name.EndsWith("_Shell")) return true;
+        return false;
+    }
+
+    // 양옆 난간 윗면을 덮는 막이를 다시 만든다. 돌려준 값 = 만든 막이 수.
+    public static int GuardRampSides(BoxCollider ramp)
+    {
+        Transform parent = ramp.transform.parent;
+        foreach (Transform old in parent.Cast<Transform>().Where(c => c.name.StartsWith(SideGuardPrefix)).ToArray()) Object.DestroyImmediate(old.gameObject);
+        Physics.SyncTransforms();
+        RampEnds(ramp, out Vector3 high, out Vector3 low);
+        Vector3 down = new Vector3(low.x - high.x, 0f, low.z - high.z);
+        float run = down.magnitude;
+        if (run < 0.5f) return 0;
+        down /= run;
+        Vector3 side = Vector3.Cross(Vector3.up, down);
+        float half = ramp.size.x * ramp.transform.lossyScale.x / 2f;
+        int made = 0;
+        foreach (float sign in new[] { -1f, 1f })
+        {
+            float sMin = float.MaxValue, sMax = float.MinValue, uMin = float.MaxValue, uMax = float.MinValue, top = float.MinValue;
+            for (float u = 0f; u <= run; u += CheekStep)
+            {
+                float plane = Mathf.Lerp(high.y, low.y, u / run);
+                bool inBand = false;
+                for (float s = half + CheekStep / 2f; s <= half + CheekScan; s += CheekStep)
+                {
+                    Vector3 p = high + down * u + side * (sign * s);
+                    float y = TopWalkable(p, high.y + 2.5f, ramp);
+                    bool cheek = y > plane + CheekMinRise && y > low.y + 0.5f;
+                    if (!cheek) { if (inBand || s > half + CheekStart) break; continue; }
+                    inBand = true;
+                    sMin = Mathf.Min(sMin, s); sMax = Mathf.Max(sMax, s);
+                    uMin = Mathf.Min(uMin, u); uMax = Mathf.Max(uMax, u);
+                    top = Mathf.Max(top, y);
+                }
+            }
+            if (sMax < sMin) continue;
+            float inner = Mathf.Max(half, sMin - CheekStep / 2f), outer = sMax + CheekStep / 2f;
+            float near = uMin - CheekStep / 2f, far = uMax + CheekStep / 2f;
+            float bottom = low.y, height = top + SideGuardHeight - bottom;
+            var g = new GameObject(SideGuardPrefix + (sign < 0f ? "L" : "R"));
+            g.layer = ramp.gameObject.layer;
+            g.transform.SetParent(parent, false);
+            g.transform.position = high + down * ((near + far) / 2f) + side * (sign * (inner + outer) / 2f) + Vector3.up * (bottom - high.y + height / 2f);
+            g.transform.rotation = Quaternion.LookRotation(-down, Vector3.up);
+            Vector3 ls = g.transform.lossyScale;
+            g.AddComponent<BoxCollider>().size = new Vector3((outer - inner) / ls.x, height / ls.y, (far - near) / ls.z);
+            GameObjectUtility.SetStaticEditorFlags(g, StaticEditorFlags.BatchingStatic);
+            made++;
+        }
+        return made;
+    }
+
+    // 위에서 내려 쏴 limit 아래에서 가장 높은 걷는 면(경사판 자신·막이 제외), 없으면 음의 무한
+    private static float TopWalkable(Vector3 p, float limit, Collider ignore)
+    {
+        float best = float.NegativeInfinity;
+        foreach (RaycastHit h in Physics.RaycastAll(new Vector3(p.x, limit + 5f, p.z), Vector3.down, 40f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (h.collider != ignore && !h.collider.name.StartsWith(SideGuardPrefix) && h.normal.y >= 0.7f && h.point.y < limit && h.point.y > best) best = h.point.y;
+        return best;
+    }
+
     private static void ToMeshCollider(Transform t)
     {
         var mf = t.GetComponent<MeshFilter>();
