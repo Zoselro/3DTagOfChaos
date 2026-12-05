@@ -43,7 +43,7 @@ public sealed class NoticeRow
     public float BackWidth => back != null ? back.rectTransform.sizeDelta.x : 0f;
     public Sprite BackSprite => back != null ? back.sprite : null;
     public Color BackColor => back != null ? back.color : Color.clear;
-    public TMP_FontAsset Font => label.font;
+    public bool UsesHudFont => WoodSkinSO.Current == null || WoodSkinSO.Current.font == null || label.font == WoodSkinSO.Current.font; // tests read this (test assembly has no TMP reference)
     public Color TextColor => label.color;
     public bool HasOutline => label.fontSharedMaterial != null && label.fontSharedMaterial.IsKeywordEnabled(ShaderUtilities.Keyword_Outline);
     public bool BadgeShown => badge != null && badge.gameObject.activeSelf;

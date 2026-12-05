@@ -55,7 +55,7 @@ public class Request1127Part12Tests
                 if (HudWood.Available)
                 {
                     Assert.AreEqual(skin.subPanel, row.BackSprite, "same wood frame as the requirement list");
-                    if (skin.font != null) Assert.AreEqual(skin.font, row.Font, "game Korean font");
+                    Assert.IsTrue(row.UsesHudFont, "game Korean font");
                 }
             }
             if (HudWood.Available) Assert.AreEqual(skin.cream, toast.TextColor, "cream toast text");
