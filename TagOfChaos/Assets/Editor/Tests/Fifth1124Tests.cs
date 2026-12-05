@@ -157,4 +157,32 @@ public class Fifth1124Tests
         Assert.IsTrue(StairRampExit.IsAtTop(9.3f, 9.6f));
         Assert.IsFalse(StairRampExit.IsAtTop(5f, 9.6f));
     }
+
+    // Request1202 #29: stair entry trigger built by the HOB builder (one per stair, rerun-safe)
+    [Test]
+    public void HobStairEntry_IsSingleTriggerAtTheBottom()
+    {
+        var stairs = new GameObject("Stairs_Test");
+        try
+        {
+            stairs.transform.SetPositionAndRotation(new Vector3(10f, 2f, 5f), Quaternion.Euler(0f, 180f, 0f));
+            Vector3 bottom = new Vector3(10f, 2f, 5f);
+            HeavenOfBakeryMapBuilder.StairEntry(stairs.transform, bottom, Vector3.forward, 4.6f);
+            Transform entry = HeavenOfBakeryMapBuilder.StairEntry(stairs.transform, bottom, Vector3.forward, 4.6f);
+            Physics.SyncTransforms();
+            Assert.AreEqual(1, stairs.transform.Cast<Transform>().Count(t => t.name == HeavenOfBakeryMapBuilder.StairEntryName), "rerun keeps one");
+            Assert.AreSame(stairs.transform, entry.parent);
+            Assert.IsNotNull(entry.GetComponent<StairEntryMarker>());
+            var box = entry.GetComponent<BoxCollider>();
+            Assert.IsNotNull(box);
+            Assert.IsTrue(box.isTrigger);
+            Assert.AreEqual(StairEntryMarker.TriggerLayer, entry.gameObject.layer);
+            Assert.AreEqual(4.6f, box.bounds.size.x, 0.05f, "stair width");
+            Assert.AreEqual(HeavenOfBakeryMapBuilder.StairEntryHeight, box.bounds.size.y, 0.05f);
+            Assert.AreEqual(HeavenOfBakeryMapBuilder.StairEntryDepth, box.bounds.size.z, 0.05f);
+            Assert.AreEqual(bottom.y, box.bounds.min.y, 0.05f, "box stands on the floor");
+            Assert.Greater(entry.position.z, bottom.z, "leans into the climb");
+        }
+        finally { Object.DestroyImmediate(stairs); }
+    }
 }

@@ -405,6 +405,8 @@ public static class HeavenOfBakeryMapBuilder
         GameObject ramp = Put("HOB_SwitchRamp_Wide_48m", group, RampOrigin(s), RampRot(s));
         // if (ramp != null) ramp.name = s == 0 ? "Ramp_W" : "Ramp_E";
         if (ramp != null) ramp.name = $"Ramp_{Slots[s].name.Substring(8)}";
+        // Request1202 #29: 1줄 시작(땅, y 0)에 걸친 입구 트리거 — 오르는 쪽 = 바깥(RampOut). 버터 섬(HobButterIsland)도 이 함수를 쓴다.
+        if (ramp != null) StairEntry(ramp.transform, RampLocal(s, RampLane, -0.25f), RampOut(s), RampWidth);
         float mid = (RampEndY - RampBackY) / 2f;
         keepOut.Add((RampLocal(s, 0f, mid), RampRot(s), new Vector2(RampLane + RampWidth / 2f + 2f, (RampEndY + RampBackY) / 2f + 2f)));
         // 꼭대기 끝 → 떠 있는 섬 가장자리: 하늘 다리
@@ -476,8 +478,31 @@ public static class HeavenOfBakeryMapBuilder
         // 경사판은 계단 턱 모서리(30턱: 앞 0.38 m·높이 0.2 m)보다 0.15 m 이상 위 — 가까우면 통행 검사 몸이 모서리에 걸려 칸이 비었다.
         // 위 끝(층계참 위 0.5 m)에서 짧은 판이 섬 윗면 아래로 내려가 묻힌다 — 판 끝이 위로 튀어나와 계단 꼭대기에서 길이 끊기지 않게.
         float baseZ = BridgeZ + PadHalf;
+        // Request1202 #29: 계단 입구(아래 시작) 트리거 — 처음 오를 때 낙하 안내(FallWarningHud가 StairEntryMarker.Entered를 듣는다)
+        StairEntry(stairs != null ? stairs.transform : group, new Vector3(0f, BridgeY, baseZ), Vector3.forward, StairsWidth);
         SlopeBox(group, "COL_StairsSlope", new Vector3(0f, BridgeY, baseZ - 1.2f), new Vector3(0f, BridgeY + 6.43f, baseZ + 11.4f));
         SlopeBox(group, "COL_StairsTop", new Vector3(0f, BridgeY + 6.43f, baseZ + 11.4f), new Vector3(0f, BridgeY + 5.9f, baseZ + 15f));
+    }
+
+    public const string StairEntryName = "StairEntry";
+    public const float StairsWidth = 4.6f, StairEntryHeight = 2.5f, StairEntryDepth = 1.5f;
+
+    // 계단 입구 트리거: bottom(첫 턱 앞 바닥) 위에 폭 × 2.5 m × 1.5 m 상자, 오르는 방향(up)으로 0.25 m 걸침.
+    // 같은 이름의 예전 것은 지우고 새로 만든다(여러 번 돌려도 하나).
+    public static Transform StairEntry(Transform parent, Vector3 bottom, Vector3 up, float width)
+    {
+        foreach (Transform old in parent.Cast<Transform>().Where(c => c.name == StairEntryName).ToList()) Object.DestroyImmediate(old.gameObject);
+        var entry = new GameObject(StairEntryName).transform;
+        entry.SetParent(parent, false);
+        Vector3 flat = new Vector3(up.x, 0f, up.z).normalized;
+        entry.SetPositionAndRotation(bottom + flat * 0.25f + Vector3.up * (StairEntryHeight / 2f), Quaternion.LookRotation(flat));
+        Vector3 s = parent.lossyScale;
+        var box = entry.gameObject.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = new Vector3(width / Mathf.Max(0.01f, s.x), StairEntryHeight / Mathf.Max(0.01f, s.y), StairEntryDepth / Mathf.Max(0.01f, s.z));
+        entry.gameObject.AddComponent<StairEntryMarker>();
+        entry.gameObject.layer = StairEntryMarker.TriggerLayer;
+        return entry;
     }
 
     // 보이지 않는 걷는 판: low → high를 윗면으로 하는 4.6 m 폭 상자(두께 0.2 m)
