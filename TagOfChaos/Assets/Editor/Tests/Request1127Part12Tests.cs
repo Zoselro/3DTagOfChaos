@@ -14,7 +14,11 @@ public class Request1127Part12Tests
     public void NoticeLayout_MapUnchanged_LobbyClearOfButtonsAndPanel()
     {
         NoticeBoardLayout m = NoticeBoardLayout.Map;
-        Assert.AreEqual(-30f, m.TimerTop); Assert.AreEqual(-100f, m.ToastTop); Assert.AreEqual(-310f, m.WarningTop);
+        // Request1202 #28: toasts moved down (-100 -> -150) and the warning below them (-310 -> -350)
+        Assert.AreEqual(-30f, m.TimerTop); Assert.AreEqual(-150f, m.ToastTop); Assert.AreEqual(-350f, m.WarningTop);
+        Assert.AreEqual(HudNoticeBoard.ToastTop, m.ToastTop); Assert.AreEqual(HudNoticeBoard.WarningTop, m.WarningTop);
+        Assert.GreaterOrEqual(m.TimerTop - 60f - 40f, m.ToastTop, "a clear gap under the timer");
+        Assert.GreaterOrEqual(m.ToastTop - StackLane.RowStep * StackLane.Rows, m.WarningTop, "three toast rows end above the warning");
         Assert.AreEqual(1100f, m.Width); Assert.AreEqual(0f, m.OffsetX);
         Assert.AreEqual(HudNoticeBoard.Width, m.Width, "the old constant is still the map width");
 
@@ -22,6 +26,43 @@ public class Request1127Part12Tests
         Assert.LessOrEqual(l.ToastTop, -SkinPanelBottom - 10f, "below the character buttons");
         Assert.LessOrEqual(l.Right(1920f), RoomPanelLeft - 20f, "left of the room panel");
         Assert.GreaterOrEqual(l.Left(1920f), 0f, "on screen");
+    }
+
+    // Request1202 #28·#29: toast and warning rows get a fitted dark panel with a thin black border; text gets a shared black outline.
+    [Test]
+    public void NoticeRows_HavePanelBorderAndOutline()
+    {
+        var root = new GameObject("TestHud", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            HudNoticeBoard board = HudNoticeBoard.Create(root.transform);
+            NoticeRow toast = ((StackLane)board.LaneOf(NoticeLaneKind.Toast)).PoolRow(0);
+            NoticeRow warning = ((StickyLane)board.LaneOf(NoticeLaneKind.Warning)).Row;
+            foreach (NoticeRow row in new[] { toast, warning })
+            {
+                Assert.IsTrue(row.HasBackground, "dark panel");
+                Transform back = row.Rect.Find("Back");
+                Assert.IsNotNull(back);
+                Assert.AreEqual(4, back.childCount, "four border edges made once");
+            }
+            int objects = root.GetComponentsInChildren<Transform>(true).Length;
+            board.Post(NoticeLaneKind.Toast, new HudNotice("a"));
+            board.Post(NoticeLaneKind.Toast, new HudNotice("bb"));
+            board.Post(NoticeLaneKind.Warning, new HudNotice("fall", alert: true));
+            Assert.AreEqual(objects, root.GetComponentsInChildren<Transform>(true).Length, "no objects created per notice");
+            Assert.LessOrEqual(warning.BackWidth, Mathf.Min(900f, HudNoticeBoard.Width));
+            Assert.AreEqual(toast.HasOutline, warning.HasOutline, "one shared outline material for every row");
+            if (toast.HasOutline) Assert.IsFalse(toast.UsesFontOwnMaterial, "the font's own material is not changed");
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
+    [Test]
+    public void NoticeRow_BackWidthFitsText()
+    {
+        Assert.AreEqual(NoticeRow.MinBackWidth, NoticeRow.BackWidthFor(0f, 1100f));
+        Assert.AreEqual(400f + NoticeRow.BackPadding * 2f, NoticeRow.BackWidthFor(400f, 1100f));
+        Assert.AreEqual(1100f, NoticeRow.BackWidthFor(5000f, 1100f), "never wider than the lane");
     }
 
     [Test]

@@ -29,6 +29,20 @@ public class SfxReplace1123Tests
         Assert.AreEqual(2, Entry(SoundId.MonsterStep).clips.Length, "two monster steps cut from one file");
     }
 
+    // Request1202 #25·#27: warp arrival knock and bazooka charge beeps — 3D, numbers fixed (escape-items plays them by these ids).
+    [Test]
+    public void WarpKnockAndBazookaBeep_Are3DWithClips()
+    {
+        Assert.AreEqual(526, (int)SoundId.MonsterWarpKnock);
+        Assert.AreEqual(527, (int)SoundId.BazookaChargeBeep);
+        var knock = Entry(SoundId.MonsterWarpKnock);
+        var beep = Entry(SoundId.BazookaChargeBeep);
+        Assert.AreEqual(SoundSpace.World3D, knock.space);
+        Assert.AreEqual(SoundSpace.World3D, beep.space);
+        Assert.AreEqual(2f, beep.clips[0].length, 0.05f, "four ticks over 2 s, played once");
+        Assert.Less(knock.clips[0].length, 1f, "three short knocks");
+    }
+
     // 공유하던 ID를 나눴다: 대포는 섬광탄·물풍선 소리를, 거인은 술래·마녀 발소리를, 껌 수류탄은 슬라임 '철퍽'을 더 쓰지 않는다.
     [Test]
     public void SharedSounds_AreSplit()

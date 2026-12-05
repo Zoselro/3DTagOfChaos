@@ -36,6 +36,8 @@ public sealed class StackLane : NoticeLane
 {
     public const int Rows = 3;
     public const float RowHeight = 56f, RowStep = 64f;
+    public const float FontSize = 32f;      // Request1202 #28: 30 -> 32 (outlined text on a fitted dark panel)
+    public static readonly Color Background = new Color(0f, 0f, 0f, 0.6f);
     public const float MergeSeconds = 1f;   // 같은 글이 이 안에 또 오면 합친다
 
     private readonly NoticeRow[] pool = new NoticeRow[Rows];
@@ -45,13 +47,14 @@ public sealed class StackLane : NoticeLane
     {
         for (int i = 0; i < Rows; i++)
         {
-            pool[i] = NoticeRow.Create(root, "Row" + i, width, RowHeight, 30f, new Color(0f, 0f, 0f, 0.6f), Color.white);
+            pool[i] = NoticeRow.Create(root, "Row" + i, width, RowHeight, FontSize, Background, Color.white);
             pool[i].SlideTo(0f, instant: true);
         }
     }
 
     public int VisibleCount => shown.Count;
     public int PoolSize => pool.Length;
+    public NoticeRow PoolRow(int i) => pool[i];
     public string TextAt(int i) => i < shown.Count ? shown[i].Shown : null;
 
     public override void Show(HudNotice n)
@@ -97,22 +100,24 @@ public sealed class StackLane : NoticeLane
 public sealed class StickyLane : NoticeLane
 {
     public const float FadeSeconds = 0.3f;
+    public const float FontSize = 36f;      // Request1202 #29: 34 -> 36, dark panel + black border + text outline like the toast rows
     private readonly NoticeRow row;
     private bool want;
     private float alpha;
 
     public StickyLane(RectTransform root, float width, Color textColor) : base(root)
     {
-        row = NoticeRow.Create(root, "Warning", width, 60f, 34f, Color.clear, textColor, withBackground: false);
+        row = NoticeRow.Create(root, "Warning", width, 60f, FontSize, StackLane.Background, textColor);
         row.SlideTo(0f, instant: true);
     }
 
     public bool IsOn => want;
     public string Text => row.Shown;
+    public NoticeRow Row => row;
 
     public override void Show(HudNotice n)
     {
-        if (!want || row.Message != n.Text) row.Set(n.Text, n.Alert, -1f);
+        if (!want || row.Message != n.Text) row.Set(n.Text, false, -1f);   // keeps its own yellow text on the dark panel (the red alert look is for toasts)
         want = true;
     }
 
