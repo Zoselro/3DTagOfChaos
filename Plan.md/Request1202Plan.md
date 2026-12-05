@@ -224,3 +224,23 @@
 | 30 회전목마 천 | `CarouselModelSwap`이 `CUR_Carousel.fbx`(지붕 천 canopy 포함) 붙임, 불투명 Standard 머티리얼 하나 | 머티리얼(양면·따로) = map, 모양(천이 말을 덮음) = art가 FBX 수정 | map/art | 불변 |
 | 31 Tab X 표시 | `PlayerListHud`: 이름·나·역할만 | `RoomState.IsBroken`(+`DeathCause`)·`HasLeftMap`으로 줄에 X — 새 상태 칸 불필요 | escape-core | 불변 |
 | HOB 술래 통과성 | `MapPassabilityCheck`는 NavMesh가 아니라 격자 캡슐 검사, 술래 반지름 1.8 m(실제 이동 캡슐 0.31 m) | 오경보 가능성 큼 → Play Mode로 술래가 방을 나가는지 확인, 맞으면 도구 반지름·문 처리 조정 | map | 불변 |
+
+### 4.1 사용자 결정(2026-12-05)
+- #25: 출발 = 문 여는 소리+연기로 사라짐(문 모델 없음), 도착 = 덜컹 대신 **새 노크 소리**. 전체 시간 약 0.5 s 늘어도 됨.
+- #26: **벽장(도착 지점)을 재료 건물 밖으로** 옮김(맵마다, map-specialist).
+- #27: "술래 대포" = **술래 바주카포**(`BazookaSkill`). **발사 키 → 2 s 띠띠띠띠(주변 3D) → 발사**, 그동안 조준 방향은 바꿀 수 있고 조준을 풀면 취소.
+- #28: 판 시작 위쪽 안내(Toast 줄) 전부 — 조금 아래로, 반투명 검은 배경·테두리·글자 외곽선.
+- #29: 계단 입구 트리거를 새로 넣고 **판당 처음 1회**만 안내, 가장자리 연속 경고는 없앰. 검은 테두리.
+- #30: 에디터에서 직접 확인 → 머티리얼이면 map-specialist, 모델이면 art-specialist.
+- #31: **부서진 사람(괴물·마녀·거대 괴물 — `IsBroken`) 줄에 빨간 X**, 탈출자 표시 없음.
+- HOB 술래 통과성: Play Mode로 술래가 방을 나가는지 확인(메인 세션) → 오경보면 검사 도구 반지름 조정(map).
+
+### 4.2 계획(승인 대기)
+| 단계 | 담당 | 일 | 비고 |
+|---|---|---|---|
+| A1 | map-specialist | #29 계단 입구 마커 컴포넌트(`Escape/Map/` 작은 MonoBehaviour)+HOB 빌더가 `Stairs_N` 입구에 트리거 배치 | 코드 먼저(작업 공간 A) |
+| A2 | escape-items | #25 `MonsterWarpRules`/`MonsterWarpPresenter` 단계 추가 · #27 `BazookaSkill` 2 s 충전(다른 화면에 경고음을 들려주려면 `BzAim`처럼 플레이어 속성 하나 — 필요 시 형식 추가를 보고) · #29 `FallWarningHud` 마커 진입 판당 1회 | 작업 공간 B, A1 뒤 #29 |
+| A3 | ui-audio-specialist | #28 `HudNoticeBoard` Toast 줄 위치·배경·테두리·외곽선, #29 경고 줄 검은 테두리, 노크·충전 경고음 `SoundId`·카탈로그(프로젝트 안 기존 소리로 만듦) | 작업 공간 C, `SoundId` 번호를 A2에 먼저 알림 |
+| A4 | escape-core | #31 `PlayerListHud` X(순수 계산 분리·시험), `EscapeTextsSO` 칸 | 작업 공간 D |
+| B | map-specialist(에디터, 한 명) | #26 맵마다 벽장 건물 밖으로 · #29 HOB 빌더 다시 실행 · #30 회전목마 확인·머티리얼 | 메인 세션 합치기·푸시 뒤, 검증과 겹치지 않게 |
+| C | 메인 | 합치기 → 푸시 → `verify.py`(PC 받아오기) → Play Mode(순간이동·바주카·추락 안내·Tab X·HOB 술래) → PR → 리뷰 1명(Sonnet) | |
