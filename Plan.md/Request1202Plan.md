@@ -273,3 +273,8 @@
 - 리뷰(Sonnet 1명): High 0 · Medium 1 · Low 3 → 3건 반영(리뷰 생략 — 작은 후속). PR #4 리뷰 6204947421, PR Draft 해제.
 - Play Mode: 초콜릿 공장 쿠키가 B5 앞까지 93 m 도착, Console 0. 경사판 오르기는 시험 주행 격자가 이어지지 않아 확인 못 함(사용자 시험 항목).
 - 남은 것: 빵집은 메뉴 뒤 Q5 받침대 다시 채우기 필요, PC `NotoSansKR SDF.asset` 자동 변경(가져오지 않음), 진저브레드·빵집 통과성 전후 비교 없음.
+
+### 4.7 진저브레드·천국맵 맵 전용 통과성 검사(2026-12-05, 사용자 "여기도 검사가 필요해보여")
+- 조사(map, 읽기만): 천국맵 술래 도달 0은 `MapPassabilityCheck.Flood`가 스폰 칸에 못 서면 `return seen`으로 출발점(`MonsterSeeds`)을 버리는 도구 결함. 진저브레드는 지하(y −36, r 108) 때문에 격자 ±120 필요, `COL_StairRamp`(43°)가 걷는 면으로 인정 안 돼 쿠키가 지하에 못 감 + 탑 계단 끝–다리 0.5~0.7 m 틈, `Covered`가 지하를 덮인 곳으로 셈, 지상 Q2·Q3 실내는 r 0.9로 따로, 수리 자리는 Stand 점. 천국맵 격자 ±262, Q5 = B5(`FifthFootprint` 재사용), Q1~Q4 발자국 새로.
+- 사용자 결정: ① 진저브레드 탑 계단 틈은 **맵에서 메움** ② 천국맵 술래 스폰은 그대로, **검사에서 정자 문 밖 출발점을 스폰으로 인정** ③ 울타리 밖·1칸 난간 윗면은 **검사에서 빼고**, 판별 안 된 묶음(하늘 섬 등)은 하나씩 확인해 목록 보고.
+- 계획: `MapPassabilityCheck`(출발점 결함·밟은 계단·`Covered` 한계·`gridCell`, 기존 세 맵 재확인) → 공용 도구로 옮기기(`FifthFootprint`·`MoveRepairToStand` 등) → `GingerbreadVillageMapBuilder`·`HeavenOfBakeryMapBuilder`.`CheckPassability` → `GingerbreadVillageMapTests`·새 `HeavenOfBakeryMapTests` 통과성 시험.
