@@ -80,6 +80,12 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     internal EscapeManager Manager => manager;
     internal DismantleTracker Dismantles { get; }   // 해체 누름 기록 — DismantleBegin·Dismantle 처리기가 함께 쓰고 ClearPersonal이 비운다
 
+    // 처리기가 읽는 공용 시계(IEscapeHost.Now). 실행 중에는 언제나 Net.Clock.Time이다.
+    // 방 밖 EditMode 시험은 PUN 시계가 터지므로(Request1202 검증) UseClock으로 고정 시각을 넣는다(시험·에디터 어셈블리만 internal을 본다).
+    private System.Func<double> clock = ReadNetClock;
+    private static double ReadNetClock() => Net.Clock.Time;
+    internal void UseClock(System.Func<double> source) => clock = source ?? ReadNetClock;
+
     public EscapeAuthority(EscapeManager manager, EscapeCatalogSO catalog, EscapeRecipeSO recipe)
     {
         this.manager = manager;
@@ -860,6 +866,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
     // ---------------- IEscapeHost (처리기가 빌려 쓰는 방장 기능 — 비공개 도우미에 그대로 넘긴다) ----------------
 
     EscapeCatalogSO IEscapeHost.Catalog => catalog;
+    double IEscapeHost.Now => clock();
     IEscapeWorld IEscapeHost.World => manager;
     bool IEscapeHost.IsActiveEscaper(int actor) => IsActiveEscaper(actor);
     bool IEscapeHost.IsNear(int actor, Vector3 target, float reach) => IsNear(actor, target, reach);

@@ -193,7 +193,9 @@ public class Request1202P1Tests
             var authority = new EscapeAuthority(null, catalog, null);
             var s = new EscapeState();
             s.Rainbows[0] = new EscapeState.RainbowBox { Anchor = 0, State = RainbowState.Closed };
-            s.Slows.Add(new EscapeState.Slow { Actor = 2, At = TagOfChaos.Networking.Net.Clock.Time, Kind = MonsterEffectKind.GumHit });
+            const double now = 100.0;   // fixed clock: the PUN clock throws outside a room in EditMode
+            authority.UseClock(() => now);
+            s.Slows.Add(new EscapeState.Slow { Actor = 2, At = now, Kind = MonsterEffectKind.GumHit });
             authority.Adopt(s);
             var handler = new RainbowHitHandler(authority, authority);
             // The seal check runs before the reach check (which needs the scene), so a sealed monster is turned away here.

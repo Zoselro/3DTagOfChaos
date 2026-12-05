@@ -5,8 +5,8 @@ using UnityEditor.SceneManagement;
 using TMPro;
 using UnityEngine;
 
-// Request1009Plan.md §90 맵 배치(다시 실행해도 같은 결과 — 전에 놓은 것을 지우고 다시 놓는다):
-// T2 술래 벽장(재료 건물 4채 × 5맵 = 20곳): 건물 안 빈 벽에 등을 대고 방을 보게. 술래(키 6.5 m)가 설 높이(8.3 m)가 안 되면 바닥 뚜껑.
+// Request1009Plan.md §90 맵 배치:
+// T2 술래 벽장(재료 건물마다): Request1202 #26부터 앞문 바깥 땅(ClosetSpotRules). 이미 있는 벽장은 옮기지 않는다(맵마다 에디터에서 맞춘 자리).
 public static class P90MapSetup
 {
     public const string PrefabDir = "Assets/04. Prefabs/Escape/P90";
@@ -17,7 +17,6 @@ public static class P90MapSetup
     private static readonly Vector3 ClosetHalf = new Vector3(4.3f, 4.1f, 1.5f);   // 8.6 × 8.2 × 3.0 m
     private const float ClosetBackZ = -1.45f;                                    // 뿌리에서 등판까지
     private static readonly Vector3 ExitHalf = new Vector3(2.4f, 3.3f, 2.2f);     // 앞 나오는 자리(술래 몸)
-    private const float HatchClear = 6.9f;                                        // 뚜껑 위 서는 높이
 
     [MenuItem("Tools/TagOfChaos/Escape/§90 Build Closet Prefabs")]
     public static string Prefabs()
@@ -72,22 +71,29 @@ public static class P90MapSetup
         return s;
     }
 
+    // Request1202 #26: 이미 벽장이 있는 건물은 그대로 둔다(맵마다 에디터에서 맞춘 자리를 지키려고 다시 실행해도 옮기지 않는다).
+    // 벽장이 없는 건물만 앞문 바깥 땅(ClosetSpotRules)에 새로 놓고, 자리가 없으면 경고만 남기고 놓지 않는다.
     public static string PlaceInScene()
     {
-        foreach (MonsterCloset old in Object.FindObjectsByType<MonsterCloset>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Object.DestroyImmediate(old.gameObject);
         Physics.SyncTransforms();
+        List<Vector3> markers = Markers();
         var parts = new List<string>();
         foreach (QuadrantBuilding q in Object.FindObjectsByType<QuadrantBuilding>(FindObjectsSortMode.None).OrderBy(b => b.name))
         {
-            bool closet = TryCloset(q, out Vector3 pos, out Quaternion rot);
-            if (!closet && !TryHatch(q, out pos, out rot)) { parts.Add(q.name + " none"); continue; }
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(closet ? ClosetPrefab : HatchPrefab);
+            if (MonsterCloset.For(q.transform) != null) { parts.Add(q.name + " kept"); continue; }
+            if (!TryOutsideFront(q, markers, out Vector3 pos, out Quaternion rot))
+            {
+                Debug.LogWarning($"[P90MapSetup] {q.name}: no closet spot outside the front door - not placed.");
+                parts.Add(q.name + " none");
+                continue;
+            }
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ClosetPrefab);
             var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, q.transform);
             go.name = "MonsterCloset_" + q.name.Replace("Building_", "");
             go.transform.SetPositionAndRotation(pos, rot);
             go.transform.localScale = new Vector3(1f / q.transform.lossyScale.x, 1f / q.transform.lossyScale.y, 1f / q.transform.lossyScale.z);
             Physics.SyncTransforms();
-            parts.Add($"{q.name} {(closet ? "closet" : "hatch")} {Vector3.Distance(pos, q.RepairPoint):F1}m");
+            parts.Add($"{q.name} closet {Vector3.Distance(pos, q.RepairPoint):F1}m");
         }
         return string.Join(", ", parts);
     }
@@ -95,83 +101,82 @@ public static class P90MapSetup
     private static float FloorAt(Vector3 p, float from = 3f) =>
         Physics.Raycast(p + Vector3.up * from, Vector3.down, out RaycastHit h, from + 6f, ~0, QueryTriggerInteraction.Ignore) ? h.point.y : float.NaN;
 
-    private static bool Covered(Vector3 floor, float height) =>
-        Physics.Raycast(floor + Vector3.up * 0.3f, Vector3.up, out RaycastHit h, 60f, ~0, QueryTriggerInteraction.Ignore) && h.distance + 0.3f >= height;
-
-    private static bool Inside(QuadrantBuilding q, Vector3 p)
-    {
-        var b = new Bounds(q.transform.position, Vector3.zero);
-        foreach (Renderer r in q.GetComponentsInChildren<Renderer>()) if (!(r is ParticleSystemRenderer)) b.Encapsulate(r.bounds);
-        b.Expand(new Vector3(-2f, 0f, -2f));
-        return p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z;
-    }
-
     private static bool Free(Vector3 center, Vector3 half, Quaternion rot) =>
         !Physics.CheckBox(center, half, rot, ~0, QueryTriggerInteraction.Ignore);
 
-    // 벽장: 수리 자리 둘레(4~16 m)를 1 m 간격으로, 8방향으로 돌려 보며 — 몸이 빈 곳, 등 뒤 1.2 m 안에 벽, 앞에 술래가 나올 빈 곳, 위가 지붕(건물 안).
-    private static bool TryCloset(QuadrantBuilding q, out Vector3 best, out Quaternion bestRot)
+    // 상자·무지개 상자·로켓·스폰 표시(벽장이 이들에서 ClosetSpotRules.MarkerGap 넘게 떨어져야 한다).
+    private static List<Vector3> Markers()
     {
-        best = default; bestRot = Quaternion.identity;
-        Vector3 rp = q.RepairPoint;
-        float floorRp = rp.y;
-        float bestScore = float.MaxValue;
-        for (float x = -16f; x <= 16f; x += 1f)
-            for (float z = -16f; z <= 16f; z += 1f)
-            {
-                float dist = new Vector2(x, z).magnitude;
-                if (dist < 4f || dist > 16f) continue;
-                Vector3 p = new Vector3(rp.x + x, floorRp + 0.5f, rp.z + z);
-                float fy = FloorAt(p, 2f);
-                if (float.IsNaN(fy) || Mathf.Abs(fy - rp.y) > 3f) continue;   // 같은 층(수리 장치 윗면이 아니라 바닥)
-                Vector3 f = new Vector3(p.x, fy, p.z);
-                if (!Inside(q, f)) continue;                                      // 건물 안(지붕 충돌체가 없는 건물도 있다)
-                if (Covered(f, 0.1f) && !Covered(f, ClosetHalf.y * 2f + 0.15f)) continue;   // 천장이 있으면 8.3 m 이상
-                for (int a = 0; a < 360; a += 45)
-                {
-                    Quaternion rot = Quaternion.Euler(0f, a, 0f);
-                    Vector3 fwd = rot * Vector3.forward;
-                    if (!Free(f + Vector3.up * (ClosetHalf.y + 0.15f), ClosetHalf - new Vector3(0.05f, 0.1f, 0.05f), rot)) continue;
-                    Vector3 back = f + Vector3.up * 3f + fwd * ClosetBackZ;
-                    if (!Physics.Raycast(back, -fwd, out RaycastHit wall, 1.2f, ~0, QueryTriggerInteraction.Ignore)) continue;   // 등을 벽에
-                    Vector3 exitC = f + fwd * (ClosetHalf.z + ExitHalf.z + 0.3f) + Vector3.up * (ExitHalf.y + 0.2f);
-                    if (!Free(exitC, ExitHalf, rot)) continue;
-                    if (Vector3.Dot(fwd, (rp - f).normalized) < 0.2f) continue;                   // 방(수리 자리)을 본다
-                    float score = dist + wall.distance * 2f;
-                    if (score < bestScore) { bestScore = score; best = f - fwd * Mathf.Max(0f, wall.distance - 0.15f); bestRot = rot; }   // 등판을 벽에 붙인다
-                }
-            }
-        return bestScore < float.MaxValue;
+        var list = new List<Vector3>();
+        foreach (MaterialChest c in Object.FindObjectsByType<MaterialChest>(FindObjectsInactive.Include, FindObjectsSortMode.None)) list.Add(c.transform.position);
+        foreach (RainbowChest c in Object.FindObjectsByType<RainbowChest>(FindObjectsInactive.Include, FindObjectsSortMode.None)) list.Add(c.transform.position);
+        foreach (SpyRocket r in Object.FindObjectsByType<SpyRocket>(FindObjectsInactive.Include, FindObjectsSortMode.None)) list.Add(r.transform.position);
+        foreach (Transform t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (t.name.StartsWith(SceneSpawnPoints.Cookie) || t.name.StartsWith(SceneSpawnPoints.Monster)) list.Add(t.position);
+        return list;
     }
 
-    // 바닥 뚜껑: 수리 자리 둘레(3~22 m)에서 5 × 5 m가 평평하고 위로 6.9 m 빈 곳(실내가 낮으면 문 밖 바닥도).
-    private static bool TryHatch(QuadrantBuilding q, out Vector3 best, out Quaternion bestRot)
+    // 건물 평면 틀(원점 = 뿌리, +Z = 건물 앞 = 앞문 쪽 — 재료 건물은 앞문이 뿌리 앞을 본다)의 모양 꼭짓점. 벽장·입자는 뺀다.
+    private static List<Vector2> FlatCorners(QuadrantBuilding q, Vector3 origin, Vector3 right, Vector3 fwd)
+    {
+        var list = new List<Vector2>();
+        foreach (Renderer r in q.GetComponentsInChildren<Renderer>())
+        {
+            if (r is ParticleSystemRenderer || r.GetComponentInParent<MonsterCloset>() != null) continue;
+            Bounds b = r.localBounds;
+            Matrix4x4 m = r.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                var c = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+                Vector3 w = m.MultiplyPoint3x4(c) - origin;
+                list.Add(new Vector2(Vector3.Dot(w, right), Vector3.Dot(w, fwd)));
+            }
+        }
+        return list;
+    }
+
+    // 앞문 바깥 벽장 자리: ClosetSpotRules 후보를 좋은 순서로 보며 — 바닥이 평평, 벽장 몸(8.2 m, 위로 7 m 넘게)이 빔,
+    // 나오는 자리에 술래가 설 수 있음, 표시에서 5 m 넘게 떨어짐. 처음 맞는 후보를 쓴다.
+    private static bool TryOutsideFront(QuadrantBuilding q, List<Vector3> markers, out Vector3 best, out Quaternion bestRot)
     {
         best = default; bestRot = Quaternion.identity;
-        Vector3 rp = q.RepairPoint;
-        float floorRp = rp.y;
-        float bestScore = float.MaxValue;
-        for (float x = -22f; x <= 22f; x += 1f)
-            for (float z = -22f; z <= 22f; z += 1f)
+        Vector3 origin = q.transform.position;
+        Vector3 fwd = Vector3.ProjectOnPlane(q.transform.forward, Vector3.up);
+        if (fwd.sqrMagnitude < 1e-6f) return false;
+        fwd.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, fwd);
+        Quaternion frame = Quaternion.LookRotation(fwd, Vector3.up);
+        float front = ClosetSpotRules.FrontReach(FlatCorners(q, origin, right, fwd));
+        var half = new Vector2(ClosetHalf.x, ClosetHalf.z);
+        var four = new Vector2[4];
+        foreach (ClosetSpotRules.Spot s in ClosetSpotRules.Candidates(front, 0f, half))
+        {
+            Vector3 p = origin + right * s.Local.x + fwd * s.Local.y;
+            float fy = FloorAt(new Vector3(p.x, origin.y + 0.5f, p.z));
+            if (float.IsNaN(fy) || Mathf.Abs(fy - origin.y) > 3f) continue;
+            var f = new Vector3(p.x, fy, p.z);
+            if (!ClosetSpotRules.FarFromMarkers(f, markers, ClosetSpotRules.MarkerGap)) continue;
+            ClosetSpotRules.Footprint(s.Local, s.Yaw, half, four);
+            bool flat = true;
+            foreach (Vector2 c in four)
             {
-                float dist = new Vector2(x, z).magnitude;
-                if (dist < 3f || dist > 22f) continue;
-                Vector3 p = new Vector3(rp.x + x, floorRp + 1f, rp.z + z);
-                float fy = FloorAt(p, 2f);
-                if (float.IsNaN(fy) || Mathf.Abs(fy - floorRp) > 3f) continue;
-                Vector3 f = new Vector3(p.x, fy, p.z);
-                bool flat = true;
-                foreach (Vector2 o in new[] { new Vector2(2.4f, 2.4f), new Vector2(-2.4f, 2.4f), new Vector2(2.4f, -2.4f), new Vector2(-2.4f, -2.4f) })
-                {
-                    float y = FloorAt(f + new Vector3(o.x, 0.5f, o.y), 1f);
-                    if (float.IsNaN(y) || Mathf.Abs(y - fy) > 0.35f) { flat = false; break; }
-                }
-                if (!flat || !Free(f + Vector3.up * (HatchClear * 0.5f + 0.45f), new Vector3(2.5f, HatchClear * 0.5f, 2.5f), Quaternion.identity)) continue;
-                Quaternion rot = Quaternion.LookRotation(Vector3.ProjectOnPlane(rp - f, Vector3.up).normalized);
-                float score = dist + (Inside(q, f) ? 0f : 8f);   // 건물 안을 먼저
-                if (score < bestScore) { bestScore = score; best = f + Vector3.up * 0.01f; bestRot = rot; }
+                Vector3 cw = origin + right * c.x + fwd * c.y;
+                float y = FloorAt(new Vector3(cw.x, fy + 0.5f, cw.z), 1f);
+                if (float.IsNaN(y) || Mathf.Abs(y - fy) > 0.35f) { flat = false; break; }
             }
-        return bestScore < float.MaxValue;
+            if (!flat) continue;
+            Quaternion rot = frame * Quaternion.Euler(0f, s.Yaw, 0f);
+            Vector3 cf = rot * Vector3.forward;
+            if (!Free(f + Vector3.up * (ClosetHalf.y + 0.15f), ClosetHalf - new Vector3(0.05f, 0.1f, 0.05f), rot)) continue;
+            Vector3 exitC = f + cf * (ClosetHalf.z + ExitHalf.z + 0.3f) + Vector3.up * (ExitHalf.y + 0.2f);
+            if (!Free(exitC, ExitHalf, rot)) continue;
+            float ey = FloorAt(new Vector3(exitC.x, fy + 0.5f, exitC.z), 1f);
+            if (float.IsNaN(ey) || Mathf.Abs(ey - fy) > 0.6f) continue;   // 나오는 자리에 바닥
+            best = f + Vector3.up * 0.01f;
+            bestRot = rot;
+            return true;
+        }
+        return false;
     }
 
     // ================= Heaven Of Bakery(U1 섬 밑면·V7 바나나 나무·비닐하우스·과일·W1 낙하 표지판) =================

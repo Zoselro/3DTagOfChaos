@@ -85,6 +85,7 @@ public class Request1202P2Tests
             var authority = new EscapeAuthority(null, catalog, null);
             var s = new EscapeState();
             s.Rainbows[1] = new EscapeState.RainbowBox { Anchor = 0, State = RainbowState.Closed };
+            authority.UseClock(() => 0.0);   // fixed clock: the PUN clock throws outside a room in EditMode
             authority.Adopt(s);
             var handler = new RainbowHitHandler(authority, authority);
             Assert.IsFalse(handler.Handle(new EscapeRequest { Op = EscapeOp.RainbowHit, Sender = 2, A = 0 }), "box 0 not placed");

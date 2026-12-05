@@ -13,6 +13,7 @@ public interface IEscapeHost
     EscapeCatalogSO Catalog { get; }
     EscapeRecipeSO Recipe { get; }          // 이 맵의 레시피(없을 수 있다 — 시험·개발 방)
     IEscapeWorld World { get; }             // 씬 정보(EscapeManager가 구현)
+    double Now { get; }                     // 공용 시계(실행 중 Net.Clock.Time — 시험은 EscapeAuthority.UseClock으로 고정)
 
     bool IsActiveEscaper(int actor);                        // 괴물이 아니고, 탈출·탑승하지 않았고, 잡히지 않은 참가자
     bool IsNear(int actor, Vector3 target, float reach);    // 방장이 받은 마지막 위치 기준 거리 검사
