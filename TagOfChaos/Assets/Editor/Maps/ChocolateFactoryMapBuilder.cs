@@ -785,7 +785,8 @@ public static class ChocolateFactoryMapBuilder
     //   ① 맵 전체 — 기준 괴물(반경 1.8 m 구, 4 m 통로 규칙). 술래방은 괴물 전용, 울타리 밖(탈출구 받침 제외)은 놀이 공간이 아님.
     //      건물 방·문 복도 안은 소품(마카롱 탑·가마솥·원유 탱크·생산 줄)이 많아 기준 몸이 돌지 못하므로 ②에서 잰다.
     //   ② 건물 안 — 괴물 반경 0.9 m(§41 문 통로 시험과 같은 값, 실제 0.31 m의 세 배): 방 가운데·꽂는 곳 앞까지 오고, 괴물 손이 안 닿는 쿠키 자리 0.
-    // 괴물 출발점: 술래방 문 바깥 + 건물 방 가운데 + 창고 안(창고 문 2.8 m는 실제 괴물은 지나가지만 격자 괴물은 못 지나간다 — 놀이공원 텐트와 같은 처리).
+    //   5번째 건물(Building_Q5, Meshy B5)도 건물 안으로 본다: 방은 실내 메시 경계, 복도는 앞문과 문 앞 경사로 끝까지(BuildingFootprint).
+    // 괴물 출발점: 술래방 문 바깥 + 건물 방 가운데(5번째는 가운데 제단을 비켜 문 쪽) + 창고 안(창고 문 2.8 m는 실제 괴물은 지나가지만 격자 괴물은 못 지나간다 — 놀이공원 텐트와 같은 처리).
     public static string CheckPassability()
     {
         Scene scene = SceneManager.GetActiveScene();
@@ -793,7 +794,8 @@ public static class ChocolateFactoryMapBuilder
         var seeds = RoadDeg.Select(d => Polar(RoomRadius + 1.5f, d)).ToList();
         var targets = RoundMapKit.PassTargets(scene).ToList();
         var interiorTargets = new List<(string, Vector3)>();
-        var buildings = new List<(Transform t, ChocolateFactoryAssets.Meta meta)>();
+        var buildings = new List<(Transform t, BuildingFootprint f)>();
+        string fifthSource = System.IO.Path.GetFileNameWithoutExtension(MeshyBuildingSetup.PrefabPath(MapName));
         foreach (Transform t in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)))
         {
             if (!PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject)) continue;
@@ -807,21 +809,30 @@ public static class ChocolateFactoryMapBuilder
             {
                 ChocolateFactoryAssets.Meta meta = ChocolateFactoryAssets.LoadMeta(source.Substring("CHO_Bld_".Length));
                 if (meta == null) continue;
-                buildings.Add((t, meta));
-                Vector3 centre = t.TransformPoint(new Vector3((meta.room.min[0] + meta.room.max[0]) / 2f, 0.1f, (meta.room.min[2] + meta.room.max[2]) / 2f));
+                BuildingFootprint f = MetaFootprint(meta);
+                buildings.Add((t, f));
+                Vector3 centre = t.TransformPoint(new Vector3(f.RoomCentre.x, 0.1f, f.RoomCentre.y));
                 seeds.Add(centre);
                 interiorTargets.Add(("Room@" + source, centre));
-                // 꽂는 곳: 쿠키가 재료를 꽂으며 서는 자리(받침 앞, 방 가운데 쪽 RepairStandOff m)
-                for (int i = targets.Count - 1; i >= 0; i--)
-                {
-                    if (!targets[i].Item1.StartsWith("Repair_Point@" + source)) continue;
-                    Vector3 p = targets[i].Item2, toCentre = Vector3.ProjectOnPlane(centre - p, Vector3.up);
-                    interiorTargets.Add(("Stand@" + source, p + toCentre.normalized * Mathf.Min(RepairStandOff, toCentre.magnitude)));
-                    targets.RemoveAt(i);
-                }
+                MoveRepairToStand(targets, interiorTargets, source, centre, Vector3.zero, (name, p) => name.StartsWith("Repair_Point@" + source));
+            }
+            else if (source == fifthSource)
+            {
+                // 5번째 건물(Building_Q5, Meshy B5): 방이 땅에서 3.1 m 위이고 앞문 뒤 경사로로 오른다. 메타가 없어 실내 메시·문·경사로에서 잰다.
+                if (!FifthFootprint(t, out BuildingFootprint f, out float floorY, out float doorZ)) continue;
+                buildings.Add((t, f));
+                Transform repair = t.GetComponentsInChildren<Transform>(true).FirstOrDefault(c => c.name.StartsWith("Repair_Point"));
+                Vector3 room = t.TransformPoint(new Vector3(f.RoomCentre.x, floorY + 0.1f, f.RoomCentre.y));
+                Vector2 repairXZ = repair != null ? new Vector2(t.InverseTransformPoint(repair.position).x, t.InverseTransformPoint(repair.position).z) : new Vector2(float.MaxValue, 0f);
+                Vector2 seedXZ = f.SeedXZ(repairXZ, doorZ, FifthAltarClear);
+                Vector3 seed = t.TransformPoint(new Vector3(seedXZ.x, floorY + 0.1f, seedXZ.y));
+                seeds.Add(seed);
+                interiorTargets.Add(("Room@" + source, seed));
+                Vector3 toDoor = t.TransformDirection(Vector3.forward * Mathf.Sign(doorZ - f.RoomCentre.y));
+                MoveRepairToStand(targets, interiorTargets, source, room, toDoor, (name, p) => name.StartsWith("Repair_Point") && f.Contains(t.InverseTransformPoint(p)));
             }
         }
-        bool Inside(Vector3 p) => buildings.Any(b => InsideBuilding(b.t, b.meta, p));
+        bool Inside(Vector3 p) => buildings.Any(b => b.f.Contains(b.t.InverseTransformPoint(p)));
         var common = new MapPassabilityCheck.Options
         {
             Half = MapRadius + 12f,
@@ -856,17 +867,62 @@ public static class ChocolateFactoryMapBuilder
 
     public const float InteriorMonsterRadius = 0.9f;
 
-    // 건물 방(벽 안쪽 + 0.5 m)과 앞·뒤 문 복도(문 가운데 ± 복도 반폭, 방 벽에서 문까지 + 1 m) — 건물 루트 기준.
-    private static bool InsideBuilding(Transform root, ChocolateFactoryAssets.Meta meta, Vector3 p)
+    // 5번째 건물 받침(재료 제단)이 방 가운데에 있을 때 괴물 출발점을 비켜 둘 거리(m)
+    private const float FifthAltarClear = 1.5f;
+
+    // 재료 건물 방(벽 안쪽 + 0.5 m)과 앞·뒤 문 복도(문 가운데 ± 복도 반폭, 방 벽에서 문까지 + 1 m) — 건물 루트 기준.
+    private static BuildingFootprint MetaFootprint(ChocolateFactoryAssets.Meta meta)
     {
-        Vector3 l = root.InverseTransformPoint(p);
-        float x0 = meta.room.min[0], x1 = meta.room.max[0], z0 = meta.room.min[2], z1 = meta.room.max[2];
-        if (l.x > x0 - 0.5f && l.x < x1 + 0.5f && l.z > z0 - 0.5f && l.z < z1 + 0.5f) return true;
-        foreach (ChocolateFactoryAssets.DoorMeta d in meta.doors)
+        var f = new BuildingFootprint(new Vector2(meta.room.min[0], meta.room.min[2]), new Vector2(meta.room.max[0], meta.room.max[2]));
+        foreach (ChocolateFactoryAssets.DoorMeta d in meta.doors) f.AddCorridor(d.centre[0], d.centre[2]);
+        return f;
+    }
+
+    // 5번째 건물(Meshy B5): 방 = 실내 메시(*_Interior) 경계, 복도 = 방 벽 → 문짝 → 경사로(*_Ramp) 끝. 모두 건물 뿌리 기준.
+    private static bool FifthFootprint(Transform root, out BuildingFootprint footprint, out float floorY, out float doorZ)
+    {
+        footprint = null; floorY = 0f; doorZ = 0f;
+        MeshFilter interior = root.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(m => m.name.EndsWith("_Interior") && m.sharedMesh != null);
+        if (interior == null) return false;
+        Bounds room = LocalBounds(root, interior.transform, interior.sharedMesh.bounds);
+        footprint = new BuildingFootprint(new Vector2(room.min.x, room.min.z), new Vector2(room.max.x, room.max.z));
+        floorY = room.min.y;
+        if (!MeshyBuildingSetup.DoorwayBounds(root, out Bounds doorWorld)) return true;
+        Bounds door = LocalBounds(root, null, doorWorld);
+        float centreZ = footprint.RoomCentre.y;
+        bool front = door.center.z > centreZ;
+        doorZ = front ? door.max.z : door.min.z;
+        foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
         {
-            float dz = d.centre[2], wall = dz > (z0 + z1) / 2f ? z1 : z0;
-            if (Mathf.Abs(l.x - d.centre[0]) < 2.9f && l.z > Mathf.Min(dz, wall) - 1f && l.z < Mathf.Max(dz, wall) + 1f) return true;
+            if (!c.name.EndsWith("_Ramp")) continue;
+            Bounds ramp = LocalBounds(root, null, c.bounds);
+            doorZ = front ? Mathf.Max(doorZ, ramp.max.z) : Mathf.Min(doorZ, ramp.min.z);
         }
-        return false;
+        footprint.AddCorridor(door.center.x, doorZ);
+        return true;
+    }
+
+    // space가 null이면 b는 월드 경계. 여덟 꼭짓점을 root 기준으로 옮겨 감싼다.
+    private static Bounds LocalBounds(Transform root, Transform space, Bounds b)
+    {
+        Bounds result = default;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+            Vector3 l = root.InverseTransformPoint(space != null ? space.TransformPoint(corner) : corner);
+            if (i == 0) result = new Bounds(l, Vector3.zero); else result.Encapsulate(l);
+        }
+        return result;
+    }
+
+    // 맞는 수리 자리(Repair_Point)를 맵 목표에서 빼고 실내 목표 "Stand@<건물>"(쿠키가 꽂으며 서는 자리)로 옮긴다
+    private static void MoveRepairToStand(List<(string, Vector3)> targets, List<(string, Vector3)> interiorTargets, string label, Vector3 centre, Vector3 fallback, System.Func<string, Vector3, bool> match)
+    {
+        for (int i = targets.Count - 1; i >= 0; i--)
+        {
+            if (!match(targets[i].Item1, targets[i].Item2)) continue;
+            interiorTargets.Add(("Stand@" + label, BuildingFootprint.StandPoint(targets[i].Item2, centre, fallback, RepairStandOff)));
+            targets.RemoveAt(i);
+        }
     }
 }
