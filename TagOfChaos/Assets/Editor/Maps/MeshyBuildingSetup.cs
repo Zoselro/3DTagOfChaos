@@ -306,7 +306,7 @@ public static class MeshyBuildingSetup
             Physics.SyncTransforms();
             foreach (BoxCollider ramp in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<BoxCollider>(true)).Where(c => c.name.StartsWith("COL_BOX_") && c.name.EndsWith("_Ramp")).ToArray())
             {
-                int guards = GuardRampSides(ramp);
+                int guards = GuardRampSides(ramp);   // 이미 올린 경사판은 올리기 전 자리 기준으로 잰다(첫 실행과 같은 막이)
                 float lift = LiftRamp(ramp);
                 report.Add($"{map}/{ramp.name} lift {lift:F2} m, side guards {guards}");
             }
@@ -335,6 +335,7 @@ public static class MeshyBuildingSetup
 
     public static float LiftRamp(BoxCollider ramp)
     {
+        if (LiftedGap(ramp) > 0f) return 0f;   // 이미 올렸다(채움 판이 있다) — 두 번 올리지 않는다
         RampEnds(ramp, out Vector3 high, out Vector3 low);
         float rise = high.y - low.y;
         Vector3 down = new Vector3(low.x - high.x, 0f, low.z - high.z);
@@ -357,6 +358,14 @@ public static class MeshyBuildingSetup
         GameObjectUtility.SetStaticEditorFlags(fill, StaticEditorFlags.BatchingStatic);
         Physics.SyncTransforms();
         return RampLift;
+    }
+
+    // 이미 올린 경사판이면 바깥으로 옮긴 거리(m) = 채움 판 길이 − 겹침, 아니면 0
+    public static float LiftedGap(BoxCollider ramp)
+    {
+        Transform fill = ramp.transform.parent != null ? ramp.transform.parent.Find(SillFillName) : null;
+        BoxCollider box = fill != null ? fill.GetComponent<BoxCollider>() : null;
+        return box != null ? Mathf.Max(0f, box.size.z * fill.lossyScale.z - SillFillOverlap) : 0f;
     }
 
     // 경사판 윗면 바로 위 얇은 판 안에 셸(COL_B5_*_Shell) 충돌체가 있는지(계단 턱 모서리가 경사판 위로 솟음)
@@ -384,6 +393,8 @@ public static class MeshyBuildingSetup
         float run = down.magnitude;
         if (run < 0.5f) return 0;
         down /= run;
+        float gap = LiftedGap(ramp);   // 올리기는 수평으로 바깥 이동이라 되돌리면 올리기 전 높은 끝(문지방)·낮은 끝이 된다
+        high -= down * gap; low -= down * gap;
         Vector3 side = Vector3.Cross(Vector3.up, down);
         float half = ramp.size.x * ramp.transform.lossyScale.x / 2f;
         int made = 0;
@@ -419,6 +430,11 @@ public static class MeshyBuildingSetup
             g.AddComponent<BoxCollider>().size = new Vector3((outer - inner) / ls.x, height / ls.y, (far - near) / ls.z);
             GameObjectUtility.SetStaticEditorFlags(g, StaticEditorFlags.BatchingStatic);
             made++;
+            int open = 0;   // 막이 사각형 안의 낮은 빈 땅(난간이 아닌 곳) — 막이가 길을 막는지 사람이 보게 알린다
+            for (float u = near; u <= far; u += CheekStep)
+                for (float s = inner; s <= outer; s += CheekStep)
+                    if (TopWalkable(high + down * u + side * (sign * s), high.y + 2.5f, ramp) <= low.y + 0.5f) open++;
+            if (open > 0) Debug.LogWarning($"[MeshyBuildingSetup] {g.name} on {ramp.name}: {open} low open ground samples inside the guard box");
         }
         return made;
     }
