@@ -258,3 +258,11 @@
 - Play Mode(HeavenOfBakery 오프라인 쿠키, Photon, 씬 저장 안 함): `StairEntryMarker` 4개, 쿠키가 Ramp_N 입구에 들어가면 경고 줄에 "⚠ 떨어지면 부서져요"가 한 번 뜨고(`stairShown`) 4 s 뒤 내려감, 경고 줄 -350·Toast -150, 검은 반투명 판·테두리·외곽선 글자 확인(캡처). Console 오류 0. 시험 주행 도구(`MapPlaytestDriver`)는 천국맵에서 격자 길을 못 찾아(술래·쿠키 모두 no path) 술래 이동은 Play Mode로 확인하지 못함 — 술래 통과성 0은 검사 격자(반지름 1.8 m, 실제 이동 캡슐 0.31 m)가 스폰 칸에 서지 못하는 것 — 도구 오경보 가능성이 크나 실제 판에서 술래가 방을 나가는지는 아직 확인 못 함(사용자 시험 항목).
 - Play Mode로 못 본 것(사용자·두 대 시험): 순간이동 문 소리·노크, 바주카 충전 경고음·다른 화면 동기, Tab X 화면, 새 소리 청취.
 - 결정 대기: ① `P90MapSetup`(escape-core) 벽장 배치 메뉴를 건물 밖 기준으로 고칠지 ② 초콜릿 통과성 검사 도구 수정 ③ `RainbowHit` 시험 2개 시계 수정(escape-core).
+
+### 4.5 후속 ①②③ + 알림 UI A안(2026-12-05, 사용자 "1, 2, 3 전부 고쳐줘" + "눈이 아파" → A 나무 알림판, create-ui)
+- 커밋: `b3fc1f6b`(escape-core — `P90MapSetup`은 이미 있는 벽장을 그대로 두고 새 벽장을 앞문 바깥에 놓음, `ClosetSpotRules`+시험; `RainbowHitHandler`가 `IEscapeHost.Now`를 읽음, 실행 중엔 `Net.Clock.Time`과 같음), `09485cb6`(map — `CheckPassability`가 B5를 실내(r 0.9)로 잼, `BuildingFootprint`+시험), `ea6da704`(ui-audio — 나무 알림판 A안), `f0f2ac5e`(ui-audio — 시험 어셈블리 TMP 참조 없이 `NoticeRow.UsesHudFont`, CS0012 수정).
+- Unity(f0f2ac5e): 컴파일 ✅ · Console 0 · EditMode 1004개 중 1001 통과 · 새 실패 1 = `ChocolateFactoryMapTests.Passability_ReportIsCleanForAllBodies`(RainbowHit 2개 해결). 창고 문 시험은 열린 씬(HeavenOfBakery)에 걸려 실패 → 빈 씬에서 통과(시험이 열린 씬과 분리 안 됨).
+- Play Mode: 나무 알림판 3줄·긴 글·경고성 표식·경고 줄·짧은 글 캡처 2회 확인, Console 0.
+- 리뷰(새 리뷰어 3명, Sonnet): High 0 · Medium 1(`BuildingFootprint.Contains` 높이 무시) · Low 9 → PR #4 리뷰 6204551111.
+- 초콜릿 통과성 조사(map, 읽기만): (0,−81) B5 경사판 아래 빈 공간 = `MapPassabilityCheck.Flood`가 판을 뚫고 떨어짐(도구); (−5,−80)·(4,−79) B5 난간 윗면(Thin, Play Mode 확인 필요 — 막이 `MeshyBuildingSetup`); (−101,48)·(−53,69) 계단 앞 골목(r 0.9는 들어감 — 검사 기준 한계, `CheckPassability`에서 계단 앞을 r 0.9 영역으로); Wide 몸은 B5 방에 못 감(셸 턱 0.1~0.2 m, 경사판 올리기).
+- 결정 대기: 위 초콜릿 수정(공용 도구 + B5 프리팹) 진행 여부, 창고 문 시험 빈 씬 분리, 다른 처리기 `Host.Now` 이전.
