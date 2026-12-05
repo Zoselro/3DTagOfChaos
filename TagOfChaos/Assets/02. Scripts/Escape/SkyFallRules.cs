@@ -24,6 +24,10 @@ public static class SkyFallRules
 
     // Request1202 #29 계단 입구 안내: 본인 쿠키·스파이가 계단 입구(StairEntryMarker)에 처음 들어올 때 판당 한 번, StairNoticeSeconds 동안.
     public const float StairNoticeSeconds = 4f;
+    // 해제 시각에 경고 줄을 지울지: 줄이 켜져 있고 지금 글이 내가 올린 안내일 때만(녹음기 등 같은 줄을 쓰는 다른 경고는 남긴다).
+    public static bool StairNoticeOwnsLane(bool laneOn, string laneMessage, string posted) =>
+        laneOn && posted != null && laneMessage == posted;
+
     public static bool StairNoticeDue(bool mapHasSkyFall, bool isLocalSurvivor, bool shownThisRound) =>
         mapHasSkyFall && isLocalSurvivor && !shownThisRound;
 

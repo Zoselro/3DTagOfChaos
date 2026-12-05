@@ -130,7 +130,7 @@ public class MonsterWarpPresenter : MonoBehaviour
                 if (phase == MonsterWarpRules.Phase.Before) continue;
                 var key = (w.Actor, w.At);
                 IGameCharacter c = CharacterRegistry.FindByOwner(w.Actor);
-                if (started.Add(key) && c != null && phase == MonsterWarpRules.Phase.Depart) GameAudio.PlayAt(SoundId.DoorOpen, c.gameObject.transform.position);   // Request1202 #25
+                if (c != null && started.Add(key) && phase == MonsterWarpRules.Phase.Depart) GameAudio.PlayAt(SoundId.DoorOpen, c.gameObject.transform.position);   // Request1202 #25
                 if (phase >= MonsterWarpRules.Phase.Rattle && gone.Add(key))
                 {
                     if (c != null && phase < MonsterWarpRules.Phase.Opening) DepartFx(c.gameObject.transform.position);

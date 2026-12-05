@@ -130,7 +130,7 @@ public class BazookaSkill : MonoBehaviour
 
     private void UpdateCharge()
     {
-        bool canContinue = aiming && !FireSealed() && (monster == null || monster.Actions.IsIdle(Time.time));
+        bool canContinue = aiming && CanAim() && !FireSealed() && (monster == null || monster.Actions.IsIdle(Time.time));
         switch (BazookaRules.ChargeStep(charging, chargeSince, Net.Clock.Time, canContinue))
         {
             case BazookaRules.Charge.Cancel: CancelCharge(); break;

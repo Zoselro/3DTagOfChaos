@@ -149,9 +149,9 @@ public class Request1202ItemTests
         Assert.AreEqual(MonsterWarpRules.DoneAt(w), MonsterWarpRules.LockUntil(w, false), 1e-9);
         Assert.AreEqual(0, MonsterWarpRules.KnocksDue(w, 100.6));
         Assert.AreEqual(1, MonsterWarpRules.KnocksDue(w, 100.8));
-        Assert.AreEqual(MonsterWarpRules.KnockOffsets.Length, MonsterWarpRules.KnocksDue(w, 102.4));
-        foreach (float o in MonsterWarpRules.KnockOffsets)
-            Assert.LessOrEqual(o + MonsterWarpRules.KnockSeconds, MonsterWarpRules.RattleSeconds, "each knock ends before the door opens");
+        Assert.AreEqual(MonsterWarpRules.KnockCount, MonsterWarpRules.KnocksDue(w, 102.4));
+        for (int i = 0; i < MonsterWarpRules.KnockCount; i++)
+            Assert.LessOrEqual(MonsterWarpRules.KnockOffset(i) + MonsterWarpRules.KnockSeconds, MonsterWarpRules.RattleSeconds, "each knock ends before the door opens");
         Assert.AreEqual(1f, MonsterWarpRules.KnockShake(w, 100.8));
         Assert.AreEqual(0f, MonsterWarpRules.KnockShake(w, 101.4), "quiet between knocks");
         Assert.AreEqual(0f, MonsterWarpRules.KnockShake(w, 100.4), "no shake before vanishing");
@@ -179,5 +179,9 @@ public class Request1202ItemTests
         Assert.IsFalse(SkyFallRules.StairNoticeDue(true, false, false), "other bodies (remote players, items)");
         Assert.IsFalse(SkyFallRules.StairNoticeDue(false, true, false), "other maps");
         Assert.Greater(SkyFallRules.StairNoticeSeconds, 0f);
+        Assert.IsTrue(SkyFallRules.StairNoticeOwnsLane(true, "fall", "fall"));
+        Assert.IsFalse(SkyFallRules.StairNoticeOwnsLane(true, "recorder", "fall"), "another warning took the lane: keep it");
+        Assert.IsFalse(SkyFallRules.StairNoticeOwnsLane(false, "fall", "fall"), "lane already off");
+        Assert.IsFalse(SkyFallRules.StairNoticeOwnsLane(true, "fall", null), "never posted");
     }
 }

@@ -8,7 +8,9 @@ public static class MonsterWarpRules
     public const float DepartSeconds = 0.5f; // Request1202 #25 출발 자리 문 여는 소리 → 사라짐
     public const float RattleSeconds = 2f;   // 벽장 안에서 기다림(노크, 사용자: 2초)
     // 노크 소리(MonsterWarpKnock 0.56초)를 벽장 안 시간 동안 두 번: GoneAt 기준 시작 시각
-    public static readonly float[] KnockOffsets = { 0.2f, 1.1f };
+    private static readonly float[] KnockOffsets = { 0.2f, 1.1f };
+    public static int KnockCount => KnockOffsets.Length;
+    public static float KnockOffset(int i) => KnockOffsets[i];
     public const float KnockSeconds = 0.56f;
     public const float OpenSeconds = 0.5f;
     public const float CloseAfter = 3f;      // 연 뒤 문이 닫히기까지
@@ -50,7 +52,7 @@ public static class MonsterWarpRules
         return UnityEngine.Mathf.SmoothStep(0f, 1f, (float)(t / RiseSeconds));
     }
 
-    // 지금까지 소리가 나야 했던 노크 수(0 ~ KnockOffsets.Length). 화면은 이미 낸 수와 비교해 하나씩 낸다.
+    // 지금까지 소리가 나야 했던 노크 수(0 ~ KnockCount). 화면은 이미 낸 수와 비교해 하나씩 낸다.
     public static int KnocksDue(EscapeState.Warp w, double now)
     {
         double t = now - GoneAt(w);
