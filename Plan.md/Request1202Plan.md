@@ -210,3 +210,17 @@
 ### 3.5 사용자 결정(2026-12-02)
 - 무지개 상자 모자: 막지 않음 — **모자를 든 사람도 다른 상자를 열 수 있게** 거절을 뺌(사용자: "다른 상자도 열 수 있게").
 - P3(#25~#31)와 HOB 술래 통과성 조사: 나중에.
+
+
+## 4. P3 조사(2026-12-05, 담당자 3명 조사 모드 — 수정 없음)
+
+| # | 지금 | 방안 | 담당 | 네트워크 |
+|---|---|---|---|---|
+| 25 순간이동 연출 | `MonsterWarpPresenter`: 출발 자리 연기(`PortalOpen` 742)+숨김 → 도착 벽장 덜컹 2 s(`ClosetRattle` 520) → 열림 0.5 s, 시간은 `MonsterWarpRules`(Lead 0.3·Rattle 2·Open 0.5·CloseAfter 3, 입력~나옴 2.8 s) | 출발 "문 열기" 단계 추가(출발 자리에 문 모델 없음 → 소리·연기로 대신 or 새 모델), 도착 덜컹 → 두드리기(노크 `SoundId` 없음 → 새 번호+소리 파일) | escape-items | 불변(`Warps.At`에서 파생), 시간 상수·시험 갱신 |
+| 26 재료 건물 순간이동 위치 | 도착 = 건물별 `MonsterCloset.StandPoint`(없으면 `BuildingRepairPoint`) — 건물 안 | A 벽장 자체를 건물 밖으로(맵 데이터, map) · B 폴백만 밖으로 · C 도착 뒤 문 앞 밖으로 나오게 | escape-items(+map) | 불변 |
+| 27 대포 표적음 | 술래가 타는 대포 없음(하늘·콜라 대포 모두 술래 거절). 쿠키 대포는 탑승 뒤 2.3 s 조준 구간이 이미 있음 | 조준 구간에 '띠띠띠띠'(새 `SoundId`+파일 또는 `UiTick` 반복) — 판정 영향 0 | escape-items(새 술래 대포면 escape-core 선행) | 소리만이면 불변 |
+| 28 튜토리얼 안내문 | 코드만으로 대상 불확정 — 후보: 판 시작 Toast(`HudNoticeBoard` ToastTop -100, `FallWarningHud` `fallIntro` 등) | 대상 확정 뒤 위치·배경 패널·외곽선 | ui-audio(`UI/Notices`)+escape-core(문구) | 불변 |
+| 29 천국맵 추락 안내문 | `FallWarningHud`: y>12 m + 가장자리 3 m면 0.2 s마다 계속 게시. 계단 영역 데이터 없음 | 테두리 = 알림판 외곽선. 계단 입구 트리거+마커(map) → 1회 게시(escape-items) | map → escape-items(+ui-audio 외곽선) | 불변 |
+| 30 회전목마 천 | `CarouselModelSwap`이 `CUR_Carousel.fbx`(지붕 천 canopy 포함) 붙임, 불투명 Standard 머티리얼 하나 | 머티리얼(양면·따로) = map, 모양(천이 말을 덮음) = art가 FBX 수정 | map/art | 불변 |
+| 31 Tab X 표시 | `PlayerListHud`: 이름·나·역할만 | `RoomState.IsBroken`(+`DeathCause`)·`HasLeftMap`으로 줄에 X — 새 상태 칸 불필요 | escape-core | 불변 |
+| HOB 술래 통과성 | `MapPassabilityCheck`는 NavMesh가 아니라 격자 캡슐 검사, 술래 반지름 1.8 m(실제 이동 캡슐 0.31 m) | 오경보 가능성 큼 → Play Mode로 술래가 방을 나가는지 확인, 맞으면 도구 반지름·문 처리 조정 | map | 불변 |
