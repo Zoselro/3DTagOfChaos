@@ -47,9 +47,10 @@ public static class CarouselModelSwap
         Transform col = instance.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == CollisionName);
         if (col != null)
         {
-            // 프리팹 인스턴스 안 오브젝트는 지울 수 없다 — 겉모습만 끈다
+            // 프리팹 인스턴스 안 오브젝트는 지울 수 없다 — 겉모습(렌더러)만 지운다(제거 덮어쓰기). 끄기만 하면 기본 재질 껍데기가
+            // 다시 켜져(파괴 되돌리기 SetBroken(false) 등) 회전목마 전체를 흰 천처럼 덮었다(Request1202 #30).
             var r = col.GetComponent<MeshRenderer>();
-            if (r != null) r.enabled = false;
+            if (r != null) Object.DestroyImmediate(r);
         }
         foreach (Transform t in instance.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0); // 도는 물체
 

@@ -70,6 +70,16 @@ public static class FifthBuildingTool
         // 천상의 빵집은 새 하늘 섬(SubMap_Butter) 안에 놓는다 — HobButterIsland(H5)
     };
 
+    // Request1202 #26 술래 벽장 자리(건물 뿌리 기준, 앞 +Z = 앞문 쪽): 앞문 바깥 땅, 문 축에서 옆으로 비켜 문을 본다. 에디터에서 맵마다 맞춘 값.
+    private static readonly Dictionary<string, (Vector3 local, float yaw)> ClosetSpots = new Dictionary<string, (Vector3, float)>
+    {
+        { "CandyForest", (new Vector3(6f, 0.01f, 15.5f), 233.13f) },
+        { "CursedCandyCarnival", (new Vector3(-3.4f, 0.01f, 15.083f), 149.04f) },
+        { "ChocolateFactory", (new Vector3(8.6f, 0.01f, 15.244f), 218.66f) },
+        { "GingerbreadVillage", (new Vector3(-2.74f, 0.01f, 15.245f), 146.31f) },
+        { "HeavenOfBakery", (new Vector3(8.6f, 0.01f, 17.109f), 207.55f) },
+    };
+
     [MenuItem("Tools/TagOfChaos/Maps/Add Fifth Building (All Maps)")]
     public static void AddAllMenu() => Debug.Log(AddAll());
 
@@ -126,14 +136,22 @@ public static class FifthBuildingTool
         GameObject model = kind.Build(root.transform, q1);
         if (model == null) { Object.DestroyImmediate(root); return map + ": building model missing"; }
 
-        // 술래 벽장(순간이동해 나오는 곳): Building_Q1의 것을 복사해 건물 옆(건물 반폭 + 2 m)
+        // 술래 벽장(순간이동해 나오는 곳): Building_Q1의 것을 복사해 앞문 바깥 옆 땅(Request1202 #26 — 문 축에서 비켜 통로를 막지 않고 문을 본다)
         MonsterCloset closet = MonsterCloset.For(q1.transform);
         if (closet != null)
         {
             Transform c = Object.Instantiate(closet.gameObject, root.transform).transform;
             c.name = "MonsterCloset_Q5";
-            c.localPosition = new Vector3(kind.HalfSize + 1.5f, closet.transform.position.y - q1.transform.position.y, 0f);
-            c.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            if (ClosetSpots.TryGetValue(map, out (Vector3 local, float yaw) spot))
+            {
+                c.localPosition = spot.local;
+                c.localRotation = Quaternion.Euler(0f, spot.yaw, 0f);
+            }
+            else
+            {
+                c.localPosition = new Vector3(kind.HalfSize + 1.5f, closet.transform.position.y - q1.transform.position.y, 0f);
+                c.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            }
         }
 
         var so = new SerializedObject(manager);
