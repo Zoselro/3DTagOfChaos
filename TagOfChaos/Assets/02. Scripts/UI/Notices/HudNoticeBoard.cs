@@ -36,7 +36,7 @@ public sealed class HudNoticeBoard : MonoBehaviour, INoticeSink
         board.Layout = layout;
         board.lanes[NoticeLaneKind.Timer] = new ValueLane(board.Lane(hudCanvas, "TimerLane", layout, layout.TimerTop, 60f), 400f, 44f, new Color(1f, 0.25f, 0.25f));
         board.lanes[NoticeLaneKind.Toast] = new StackLane(board.Lane(hudCanvas, "ToastLane", layout, layout.ToastTop, StackLane.RowStep * StackLane.Rows), layout.Width);
-        board.lanes[NoticeLaneKind.Warning] = new StickyLane(board.Lane(hudCanvas, "WarningLane", layout, layout.WarningTop, 60f), Mathf.Min(900f, layout.Width), new Color(1f, 0.86f, 0.2f));
+        board.lanes[NoticeLaneKind.Warning] = new StickyLane(board.Lane(hudCanvas, "WarningLane", layout, layout.WarningTop, 60f), Mathf.Min(900f, layout.Width), NoticeRow.WarmText); // A안: soft orange instead of saturated yellow
         Current = board;
         return board;
     }
