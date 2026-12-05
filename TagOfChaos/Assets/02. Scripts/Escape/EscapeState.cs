@@ -264,7 +264,9 @@ public sealed class EscapeState : IEscapeStateView
     internal readonly List<Cannon> Cannons = new List<Cannon>();
     public int NextId = 1; // 폭탄·AI·마차·대포 번호(지워져도 요청이 엉뚱한 것을 가리키지 않게)
 
-    // §90 T2 술래 순간이동: At에 출발 자리에서 사라지고, 그 건물 벽장 문이 덜컹(RattleSeconds) 뒤 열리며 나온다.
+    // §90 T2 monster warp (Request1202 #25): at At a door-open sound plays at the departure spot and the monster freezes (DepartSeconds);
+    // at GoneAt it vanishes in smoke into that building's closet, knocks twice inside (RattleSeconds), then the door opens and it steps out.
+    // All phase times derive from At (MonsterWarpRules).
     public struct Warp { public int Actor; public byte Building; public double At; }
     // §90 G6 껌 웅덩이(빗나간 껌 수류탄): 사라지지 않고, 주인별 최대 4개(가장 오래된 것부터 지움). 술래가 밟으면 TriggeredAt부터 3.5초 동안 줄며 사라진다.
     // 사이렌 함정(Bombs)과 따로 둔다 — 사이렌 규칙(칸 수·철창·건물)이 껌을 세지 않게.

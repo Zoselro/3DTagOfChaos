@@ -23,6 +23,15 @@ public class Request1105Tests
     }
 
     [Test]
+    public void PlayerList_BrokenMarkOnlyOnBrokenCookies()
+    {
+        Assert.IsTrue(PlayerListHud.ShowBrokenMark(false, true), "broken cookie gets the X");
+        Assert.IsFalse(PlayerListHud.ShowBrokenMark(false, false), "living or escaped cookie has no mark");
+        Assert.IsFalse(PlayerListHud.ShowBrokenMark(true, true), "monster rows never show the X");
+        Assert.IsFalse(PlayerListHud.ShowBrokenMark(true, false), "monster row without hits");
+    }
+
+    [Test]
     public void PlayerList_MonstersFirstThenJoinOrder()
     {
         var rows = new List<PlayerListHud.Row>
