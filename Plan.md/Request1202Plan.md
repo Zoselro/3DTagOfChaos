@@ -266,3 +266,10 @@
 - 리뷰(새 리뷰어 3명, Sonnet): High 0 · Medium 1(`BuildingFootprint.Contains` 높이 무시) · Low 9 → PR #4 리뷰 6204551111.
 - 초콜릿 통과성 조사(map, 읽기만): (0,−81) B5 경사판 아래 빈 공간 = `MapPassabilityCheck.Flood`가 판을 뚫고 떨어짐(도구); (−5,−80)·(4,−79) B5 난간 윗면(Thin, Play Mode 확인 필요 — 막이 `MeshyBuildingSetup`); (−101,48)·(−53,69) 계단 앞 골목(r 0.9는 들어감 — 검사 기준 한계, `CheckPassability`에서 계단 앞을 r 0.9 영역으로); Wide 몸은 B5 방에 못 감(셸 턱 0.1~0.2 m, 경사판 올리기).
 - 결정 대기: 위 초콜릿 수정(공용 도구 + B5 프리팹) 진행 여부, 창고 문 시험 빈 씬 분리, 다른 처리기 `Host.Now` 이전.
+
+### 4.6 초콜릿 공장 통과성 마무리(2026-12-05, 사용자 "둘 다 진행해줘" = (a) 검사 도구 + (b) B5 프리팹)
+- 커밋: `101ab017`(map — `MapPassabilityCheck.LandsAbove` 판 뚫고 떨어지기 막기, `StairFoot` 계단 발 앞 r 0.9, `BuildingFootprint` `floorY`, 새 메뉴 `RampGuardAll` — 막이 `COL_RampSideGuard_L/R`·셸이 솟은 건물만 경사판 0.2 m(바깥 이동)·`COL_RampSillFill`), `bfdaeec0`(씬 3개 PC 바이트 그대로), `c1b66659`(리뷰 후속: 다시 돌려도 같은 결과 `LiftedGap`, 이중 상승 막기, 막이 안 빈 땅 경고), `fde3ef06`(주석), `332953c4`(빵집 Q5 받침대 다시 채움, PC 바이트 그대로).
+- 결과: 초콜릿 공장 `CheckPassability` 10/10 CLEAN. Unity(332953c4) 컴파일 ✅ · Console 0 · EditMode 1005개 중 1003 통과 · 새 실패 0(기존 2). 중간 실패 `Request103Tests.HobPlinths_NoSunkCellsLeft_AndGapsClosed`는 Q5 받침대 다시 채우기로 해결(시험 그대로).
+- 리뷰(Sonnet 1명): High 0 · Medium 1 · Low 3 → 3건 반영(리뷰 생략 — 작은 후속). PR #4 리뷰 6204947421, PR Draft 해제.
+- Play Mode: 초콜릿 공장 쿠키가 B5 앞까지 93 m 도착, Console 0. 경사판 오르기는 시험 주행 격자가 이어지지 않아 확인 못 함(사용자 시험 항목).
+- 남은 것: 빵집은 메뉴 뒤 Q5 받침대 다시 채우기 필요, PC `NotoSansKR SDF.asset` 자동 변경(가져오지 않음), 진저브레드·빵집 통과성 전후 비교 없음.
