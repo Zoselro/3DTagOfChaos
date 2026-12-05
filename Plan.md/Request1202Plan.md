@@ -232,7 +232,7 @@
 - #28: 판 시작 위쪽 안내(Toast 줄) 전부 — 조금 아래로, 반투명 검은 배경·테두리·글자 외곽선.
 - #29: 계단 입구 트리거를 새로 넣고 **판당 처음 1회**만 안내, 가장자리 연속 경고는 없앰. 검은 테두리.
 - #30: 에디터에서 직접 확인 → 머티리얼이면 map-specialist, 모델이면 art-specialist.
-- #31: **부서진 사람(괴물·마녀·거대 괴물 — `IsBroken`) 줄에 빨간 X**, 탈출자 표시 없음.
+- #31: **죽은 사람 모두(괴물·마녀·거대 괴물·추락·바주카 — `IsBroken`) 줄에 빨간 X**, 탈출자 표시 없음(사용자 재확인: "추락이나 바주카 등 죽은 사람들은 X야 무조건").
 - HOB 술래 통과성: Play Mode로 술래가 방을 나가는지 확인(메인 세션) → 오경보면 검사 도구 반지름 조정(map).
 
 ### 4.2 계획(승인 대기)
@@ -244,3 +244,9 @@
 | A4 | escape-core | #31 `PlayerListHud` X(순수 계산 분리·시험), `EscapeTextsSO` 칸 | 작업 공간 D |
 | B | map-specialist(에디터, 한 명) | #26 맵마다 벽장 건물 밖으로 · #29 HOB 빌더 다시 실행 · #30 회전목마 확인·머티리얼 | 메인 세션 합치기·푸시 뒤, 검증과 겹치지 않게 |
 | C | 메인 | 합치기 → 푸시 → `verify.py`(PC 받아오기) → Play Mode(순간이동·바주카·추락 안내·Tab X·HOB 술래) → PR → 리뷰 1명(Sonnet) | |
+
+### 4.3 코드 단계 결과(2026-12-05)
+- 커밋: map `05379422`(계단 입구 트리거 — 천국맵 `Stairs_N`은 다리 제거로 안 만들어져 섬마다 나선 경사로 `Ramp_*` 입구 4곳) · ui-audio `77e83a4e`(알림 줄 판·테두리·외곽선, Toast -150·경고 -350, 소리 526·527) · escape-items `85493ae7`(#25·#27 — 플레이어 속성 `BzChg` 추가·#29) · escape-core `a5b512e9`(#31, `EscapeState` 주석).
+- 작업 공간(worktree)은 저장소가 커서 디스크 한도로 만들 수 없음 → 한 명씩 차례로.
+- Unity(a5b512e9): 컴파일 ✅ · Console 오류 0 · EditMode 991개 중 987 통과 · 새 실패 2(`Request1202P1Tests.RainbowHit_RejectedWhileSealed`·`Request1202P2Tests.RainbowHit_RejectsUnplacedOrOutOfRangeBox`) — 이번 변경과 무관한 기존 문제(`RainbowHitHandler.cs:21` `Net.Clock.Time` → 방 밖 EditMode에서 Photon 시계 null, 순서 의존). 별도 수정 필요(escape-core).
+- 남은 것: 에디터 단계 B(#26 벽장 밖으로·HOB 빌더 다시 실행·#30 회전목마) → Play Mode.
