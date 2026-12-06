@@ -15,6 +15,9 @@ public static class P91CannonSetup
     public static readonly string[] Names = Enumerable.Range(0, SkyCannonSkin.VariantCount).Select(SkyCannonSkin.VariantName).ToArray();
     public const float StepsBack = 1.0f, StepsTall = 2.0f;
     public static readonly Vector3 BoxCenter = new Vector3(0f, 2.8f, 0.2f), BoxSize = new Vector3(3.8f, 5.6f, 5.6f);
+    // Request1207: the old HOB_SkyCannon root box still covered the removed steps (z down to -4.53, y up to 3.53),
+    // so seekers dashing behind the cannon hit an invisible wall. Fit it to the visible base (SkyCannon_Base x/z +-2.3, BaseTop y 0.9).
+    public static readonly Vector3 BaseBoxCenter = new Vector3(0f, SkyCannonRules.BaseTop * 0.5f, 0f), BaseBoxSize = new Vector3(4.6f, SkyCannonRules.BaseTop, 4.6f);
 
     [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/P91 Sky Cannons (Meshy 6)")]
     public static void Menu() => Debug.Log(Run());
@@ -165,6 +168,7 @@ public static class P91CannonSetup
         // §91 사용자 요청: 대포 계단은 없앤다(탑승은 뒤쪽 바닥에서 E, 오르는 모습은 SkyCannonView가 그린다)
         foreach (Transform s in b.GetComponentsInChildren<Transform>(true).Where(x => x.name.StartsWith("SkyCannon_Step")).ToArray())
             Object.DestroyImmediate(s.gameObject);
+        int extraColliders = FitBaseCollider(b);
         // 새 대포(받침 윗면 위)
         var holder = new GameObject("Cannon").transform;
         holder.SetParent(root.transform, false);
@@ -192,11 +196,24 @@ public static class P91CannonSetup
         carriage.SetParent(turret, true); barrelMesh.SetParent(barrel, true); hatchMesh.SetParent(hatch, true);
         Object.DestroyImmediate(model);
         Object.DestroyImmediate(holder.gameObject);
-        note = $"pin {barrel.position.y - root.transform.position.y:F2} hinge {hatch.localPosition:F2} flipped={flipped}";
+        note = $"pin {barrel.position.y - root.transform.position.y:F2} hinge {hatch.localPosition:F2} flipped={flipped}" + (extraColliders > 0 ? $" baseExtraColliders={extraColliders}" : "");
         string path = $"{PrefabFolder}/HOB_SkyCannon_{n}.prefab";
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
         Object.DestroyImmediate(root);
         return prefab;
+    }
+
+    // Request1207: the box on Base itself is fitted to the visible base. Other colliders under Base are left alone and only counted (reported in the log).
+    private static int FitBaseCollider(GameObject b)
+    {
+        var box = b.GetComponent<BoxCollider>();
+        if (box == null) box = b.AddComponent<BoxCollider>();
+        box.center = BaseBoxCenter;
+        box.size = BaseBoxSize;
+        int extra = 0;
+        foreach (Collider c in b.GetComponentsInChildren<Collider>(true))
+            if (c != box) extra++;
+        return extra;
     }
 
     public static GameObject[] LoadPrefabs() => Names.Select(n => AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabFolder}/HOB_SkyCannon_{n}.prefab")).ToArray();
