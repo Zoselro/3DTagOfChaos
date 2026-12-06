@@ -129,12 +129,29 @@ public static class HatchTileClear
                 if (kv.Key.sharedMesh != original) { kv.Key.sharedMesh = original; EditorUtility.SetDirty(kv.Key); }
                 continue;
             }
+            if (IsEmpty(cut))
+            {
+                // 통째로 해치 안에 든 조각(빵집 체크 타일 등): 빈 메시는 충돌 메시가 될 수 없어(MeshCollider 오류) 사본 대신 렌더러를 끈다
+                Object.DestroyImmediate(cut);
+                kv.Key.sharedMesh = original;
+                var renderer = kv.Key.GetComponent<MeshRenderer>();
+                if (renderer != null) { renderer.enabled = false; EditorUtility.SetDirty(renderer); }
+                EditorUtility.SetDirty(kv.Key);
+                removed += n;
+                continue;
+            }
             string folder = $"{GeneratedRoot}/{scene.name}";
             kv.Key.sharedMesh = MeshEditKit.Save(cut, $"{folder}/{cut.name}.asset");
             EditorUtility.SetDirty(kv.Key);
             removed += n;
         }
         return removed;
+    }
+
+    public static bool IsEmpty(Mesh m)
+    {
+        for (int sub = 0; sub < m.subMeshCount; sub++) if (m.GetIndexCount(sub) > 0) return false;
+        return true;
     }
 
     // 남은 지울 삼각형 수(시험 — 0이어야 한다)

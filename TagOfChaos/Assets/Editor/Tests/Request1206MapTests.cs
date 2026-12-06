@@ -310,6 +310,9 @@ public class Request1206MapTests
         Scene scene = EditorSceneManager.OpenScene($"Assets/Scenes/Maps/{map}.unity", OpenSceneMode.Single);
         Assert.IsNotEmpty(HatchTileClear.Spots(scene), map + " hatches");
         Assert.AreEqual(0, HatchTileClear.Remaining(scene), map + ": floor tile triangles left under a monster hatch");
+        foreach (MeshFilter f in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<MeshFilter>(true)))
+            if (f.sharedMesh != null && f.sharedMesh.name.Contains("_HatchCut"))
+                Assert.IsFalse(HatchTileClear.IsEmpty(f.sharedMesh), map + ": empty hatch cut mesh on " + f.name + " (not a valid collision mesh — the renderer should be turned off instead)");
     }
 
     [Test]
