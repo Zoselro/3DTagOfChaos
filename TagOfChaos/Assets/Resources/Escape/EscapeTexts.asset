@@ -92,6 +92,7 @@ MonoBehaviour:
   skillUnknown: "\uBBF8\uC815"
   skillSearch: "\uC218\uC0C9 \uD3ED\uD0C4"
   skillWarp: "\uC21C\uAC04\uC774\uB3D9"
+  skillWarpBusy: "\uC0AC\uC6A9 \uC911"
   skillBazooka: "\uBC14\uC8FC\uCE74\uD3EC"
   cageMash: "[{0}] \uC5F0\uD0C0\uB85C \uCCA0\uCC3D\uC744 \uBD80\uC234\uB77C!"
   carriageBoard: "\uD638\uBC15 \uB9C8\uCC28 \uD0C0\uAE30"

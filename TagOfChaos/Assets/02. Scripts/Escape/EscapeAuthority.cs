@@ -927,8 +927,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
         {
             NetEntity v = NetEntity.Find(viewId);
             if (v == null || v.Owner == null || !RoomState.IsMonster(v.Owner.ActorNumber)) continue;
-            AddMonsterEffect(v.Owner.ActorNumber, MonsterEffectKind.GumHit, now);   // Request1202 P1 #9 느려짐 + 스킬 봉인
-            hit = true;
+            if (AddMonsterEffect(v.Owner.ActorNumber, MonsterEffectKind.GumHit, now)) hit = true;   // Request1202 P1 #9 느려짐 + 스킬 봉인(Request1206 Q11 사라진 동안은 맞지 않음 → 웅덩이)
         }
         if (!hit)
         {
@@ -942,11 +941,15 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
 
     // Request1202 P1 #9·#18 술래 효과: 같은 술래·같은 종류는 새로 덮어(다시 맞음 = 새로 셈), 다른 종류는 함께 둔다(MonsterEffectRules가 긴 쪽을 본다).
     // 호출한 쪽이 Commit한다(처리기는 Handle이 true면, GumLanded·TickGum은 스스로).
-    public void AddMonsterEffect(int monster, MonsterEffectKind kind, double now)
+    // Request1206 Q11: 순간이동으로 사라진 동안은 맞지 않고(false), 출발 중에 맞으면 기록 시각을 연출 뒤로 민다(MonsterEffectRules.EffectAt).
+    public bool AddMonsterEffect(int monster, MonsterEffectKind kind, double now)
     {
-        if (Writer == null) return;
+        if (Writer == null) return false;
+        double? at = MonsterEffectRules.EffectAt(State, monster, now);
+        if (!at.HasValue) return false;
         Writer.RemoveAllSlows(x => x.Actor == monster && x.Kind == kind);
-        Writer.AddSlow(new EscapeState.Slow { Actor = monster, At = now, Kind = kind });
+        Writer.AddSlow(new EscapeState.Slow { Actor = monster, At = at.Value, Kind = kind });
+        return true;
     }
 
     // 웅덩이 밟기(술래 발 위치, 방장 화면 기준)·다 줄어든 웅덩이와 끝난 느려짐 지우기.
@@ -960,6 +963,7 @@ public sealed class EscapeAuthority : IChestRoom, IEscapeHost
             foreach (IGameCharacter c in CharacterRegistry.All)
             {
                 if (c.Role != CharacterRole.Monster || !CharacterRegistry.IsAlive(c) || c.View == null || c.View.Owner == null) continue;
+                if (MonsterEffectRules.Untouchable(State, c.View.Owner.ActorNumber, now)) continue;   // Request1206 Q11 사라진 동안은 밟지 않음
                 if (!GumTrapRules.Steps(p.Pos, c.gameObject.transform.position, BodyRadius(c))) continue;
                 p.TriggeredAt = now;
                 p.Victim = c.View.Owner.ActorNumber;
