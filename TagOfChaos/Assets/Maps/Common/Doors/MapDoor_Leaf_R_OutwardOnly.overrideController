@@ -1,0 +1,15 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: MapDoor_Leaf_R_OutwardOnly
+  m_Controller: {fileID: 9100000, guid: fc2d55865ccffa74abcee457530cc5c8, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: 377fc4c827ccc3a4bb3ea568829f9dd9, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 08e0289d5b1fe1246bdd687f29d069f9, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 3b52d2a30fa752346a5b966f477eea5d, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 90cf9fed748168b4a9f541dcdfd7c7e2, type: 2}
