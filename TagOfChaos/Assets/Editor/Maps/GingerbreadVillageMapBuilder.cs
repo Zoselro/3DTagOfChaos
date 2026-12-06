@@ -1232,6 +1232,7 @@ public static class GingerbreadVillageMapBuilder
             MapPassabilityCheck.Result[] results = RunPassability(scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom);
             List<Vector3> points = results.SelectMany(x => x.CookieOnlyPoints).ToList();
             if (points.Count == 0) break;
+            // 이 맵에는 판마다 옮기는 묶음(MapLayoutRandomizer·SubMapTheme)이 없다 — 룬 건물(QuadrantBuilding)이 아니면 Map 아래에 둔다
             rounds.Add(PassabilityGapFill.Fill(points, 0.5f, p => PassabilityGapFill.ParentFor(p, map), keepClear, skip: inRoom));
             if (rounds[rounds.Count - 1] == 0) break;
         }

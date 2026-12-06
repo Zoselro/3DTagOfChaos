@@ -82,6 +82,7 @@ public static class MapPassabilityCheck
         public readonly List<string> IgnoredPockets = new List<string>();
         public readonly List<string> IgnoredCookieOnly = new List<string>();
         public readonly List<Vector3> CookieOnlyPoints = new List<Vector3>(); // 보고한 쿠키 전용 묶음의 칸 발 자리(틈 메우기용, 보고 글에는 안 씀)
+        public readonly List<Vector3> IgnoredCookieOnlyPoints = new List<Vector3>(); // 보고한 뺀 쿠키 전용 묶음의 칸 발 자리(맵별 기준값 비교용)
         public bool CookieSpawnOnGraph, MonsterSpawnOnGraph, SpawnsConnected;
         public readonly List<string> Pockets = new List<string>();
         public readonly List<string> CookieOnly = new List<string>();
@@ -250,7 +251,7 @@ public static class MapPassabilityCheck
                 Clusters(pocket, pocketY, n, half, result.Pockets);
                 Clusters(cookieOnly, cookieOnlyY, n, half, result.CookieOnly, result.CookieOnlyPoints);
                 Clusters(ignoredPocket, ignoredPocketY, n, half, result.IgnoredPockets);
-                Clusters(ignoredCookieOnly, ignoredCookieOnlyY, n, half, result.IgnoredCookieOnly);
+                Clusters(ignoredCookieOnly, ignoredCookieOnlyY, n, half, result.IgnoredCookieOnly, result.IgnoredCookieOnlyPoints);
                 if (b == 0 && !string.IsNullOrEmpty(options.MapImage)) WriteMap(options.MapImage, nodes, cookie, monster, pocket, cookieOnly, n);
                 if (options.Targets != null)
                     foreach ((string name, Vector3 pos) in options.Targets)
@@ -523,7 +524,12 @@ public static class MapPassabilityCheck
 
     private const float ConcaveSlack = 0.1f;            // 오목한 곳에서 더 올리는 몫(반경 배수)
     private const float FlatNormal = 0.995f;            // 이보다 법선 y가 크면 평평한 면(비탈 아님)
-    private static readonly Vector3[] slopeProbe = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+    // 축 4방향 + 대각선 4방향(대각선으로 놓인 경사로 발도 잡는다)
+    private static readonly Vector3[] slopeProbe =
+    {
+        Vector3.right, Vector3.left, Vector3.forward, Vector3.back,
+        new Vector3(1f, 0f, 1f).normalized, new Vector3(1f, 0f, -1f).normalized, new Vector3(-1f, 0f, 1f).normalized, new Vector3(-1f, 0f, -1f).normalized,
+    };
 
     private static bool RisingSlopeNear(Vector3 feet, float radius)
     {

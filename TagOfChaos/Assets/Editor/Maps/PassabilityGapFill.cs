@@ -19,15 +19,20 @@ public static class PassabilityGapFill
     // 씬에서 이 도구가 만든 상자를 모두 지운다(다시 돌리기 전에). 지운 수.
     public static int Clear(IEnumerable<Transform> roots)
     {
+        raised.Clear();
         var old = roots.SelectMany(r => r.GetComponentsInChildren<Transform>(true)).Where(t => t.name == GroupName).Select(t => t.gameObject).Distinct().ToList();
         foreach (GameObject go in old) Object.DestroyImmediate(go);
         return old.Count;
     }
 
-    // points: 칸 발 자리(cell 격자). keepClear: 이 자리에서 반경 안은 메우지 않는다(상자·수리 자리 같은 목표). skip: 메우지 않는 곳(건물 방 안 — 방을 막지 않는다). 만든(높인) 상자 수.
-    public static int Fill(IEnumerable<Vector3> points, float cell, System.Func<Vector3, Transform> parentOf, IEnumerable<Vector3> keepClear = null, float keepRadius = 1.2f, System.Func<Vector3, bool> skip = null)
+    // points: 칸 발 자리(cell 격자). keepClear: 이 자리에서 반경 안은 메우지 않는다(괴물·쿠키 출발점, 상자·수리 자리 같은 목표 — 기본 KeepRadius = 괴물 반경 이상).
+    // skip: 메우지 않는 곳(건물 방 안 — 방을 막지 않는다). 경사로(Ramp_*·입구 경사판) 위와 문(InteractableDoor·탈출구 Door_) 둘레 DoorClear m도 메우지 않는다. 만든(높인) 상자 수.
+    // 한 번 높인 상자는 다음 Clear 전까지 다시 높이지 않는다(Clear 없이 Fill만 거듭 불러도 높이가 쌓이지 않는다).
+    public const float KeepRadius = 2f, DoorClear = 2.5f;
+    public static int Fill(IEnumerable<Vector3> points, float cell, System.Func<Vector3, Transform> parentOf, IEnumerable<Vector3> keepClear = null, float keepRadius = KeepRadius, System.Func<Vector3, bool> skip = null)
     {
         List<Vector3> keep = keepClear?.ToList() ?? new List<Vector3>();
+        List<Vector3> doors = DoorPoints();
         var columns = new Dictionary<(Transform parent, int floor, int top), Dictionary<(int, int), (float floor, float top)>>();
         var raise = new HashSet<BoxCollider>();
         foreach (Vector3 cellFeet in points.Distinct())
@@ -35,6 +40,8 @@ public static class PassabilityGapFill
             Vector3 p = cellFeet;
             if (skip != null && skip(p)) continue;
             if (keep.Any(k => Mathf.Abs(k.y - p.y) < 3f && new Vector2(k.x - p.x, k.z - p.z).magnitude < keepRadius)) continue;
+            if (doors.Any(k => Mathf.Abs(k.y - p.y) < 4f && new Vector2(k.x - p.x, k.z - p.z).magnitude < DoorClear)) continue;
+            if (OnRamp(p)) continue;
             // 이미 놓은 상자 윗면에 선 칸(옆 경사로·턱에서 올라섬): 새 상자를 쌓지 않고(계단이 된다) 그 상자를 Height만큼 더 높인다
             if (Physics.Raycast(p + Vector3.up * 0.2f, Vector3.down, out RaycastHit under, 0.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && under.collider.name == GroupName)
             {
@@ -55,12 +62,34 @@ public static class PassabilityGapFill
             if (!columns.TryGetValue(key, out var set)) columns[key] = set = new Dictionary<(int, int), (float, float)>();
             set[(Mathf.RoundToInt(p.x / cell), Mathf.RoundToInt(p.z / cell))] = (p.y, top);
         }
+        raise.RemoveWhere(b => !raised.Add(b));
         int boxes = raise.Count;
         foreach (BoxCollider b in raise) Raise(b);
         foreach (var group in columns)
             boxes += Merge(group.Key.parent, group.Value, cell);
         Physics.SyncTransforms();
         return boxes;
+    }
+
+    private static readonly HashSet<BoxCollider> raised = new HashSet<BoxCollider>();
+
+    // 문 자리: 열고 닫는 문(InteractableDoor)과 탈출구 문(EscapeGate 아래 Door_*)
+    private static List<Vector3> DoorPoints()
+    {
+        var list = Object.FindObjectsByType<InteractableDoor>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Select(d => d.transform.position).ToList();
+        foreach (EscapeGate g in Object.FindObjectsByType<EscapeGate>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            list.AddRange(g.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Door_")).Select(t => t.position));
+        return list;
+    }
+
+    // 경사로 위 칸: 밟은 충돌체나 그 조상이 경사로(Ramp_* 모델·입구 경사판)
+    private static bool OnRamp(Vector3 p)
+    {
+        if (!Physics.Raycast(p + Vector3.up * 0.3f, Vector3.down, out RaycastHit floor, 0.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+        if (HobPlinthFill.IsRamp(floor.collider)) return true;
+        for (Transform t = floor.collider.transform; t != null; t = t.parent)
+            if (t.name.StartsWith("Ramp_")) return true;
+        return false;
     }
 
     // 칸 기둥 윗면: 바닥 + Height, 위에 천장이 있으면 천장 바로 아래

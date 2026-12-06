@@ -1786,10 +1786,18 @@ public static class HeavenOfBakeryMapBuilder
     {
         Scene scene = SceneManager.GetActiveScene();
         if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-        MapPassabilityCheck.Result[] results = RunPassability(scene, out _, out _);
+        MapPassabilityCheck.Result[] results = RunPassability(scene, out _, out _, out System.Func<Vector3, string> buildingOf);
         var sb = new System.Text.StringBuilder();
         for (int i = 0; i < results.Length; i++)
             sb.Append(results[i].Clean ? "CLEAN " : "ISSUES ").Append(i < results.Length / 2 ? "[map, monster r 1.8] " : $"[building interiors, monster r {InteriorMonsterRadius}] ").Append(results[i]);
+        // 건물 안 숨는 칸(괴물 r 0.9가 2.5 m 안에 못 오는 쿠키 칸) 건물별 수 — 몸 5가지 중 가장 큰 값. 시험(HeavenOfBakeryMapTests)이 기준값과 비교한다.
+        var hiding = results.Skip(results.Length / 2)
+            .SelectMany((r, body) => r.IgnoredCookieOnlyPoints.Select(p => (body, name: buildingOf(p))))
+            .Where(x => x.name != null)
+            .GroupBy(x => x.name)
+            .OrderBy(g => g.Key);
+        foreach (var g in hiding)
+            sb.Append(HidingTag).Append(g.Key).Append(' ').Append(g.GroupBy(x => x.body).Max(b => b.Count())).Append('\n');
         System.IO.Directory.CreateDirectory("Temp");
         System.IO.File.WriteAllText(PassabilityReport, sb.ToString());
         return $"[HeavenOfBakeryMap] passability: {results.Count(r => r.Clean)}/{results.Length} clean — {PassabilityReport}";
@@ -1813,7 +1821,7 @@ public static class HeavenOfBakeryMapBuilder
         var rounds = new List<int>();
         for (int r = 0; r < GapFillRounds; r++)
         {
-            MapPassabilityCheck.Result[] results = RunPassability(scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom);
+            MapPassabilityCheck.Result[] results = RunPassability(scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom, out _);
             List<Vector3> points = results.SelectMany(x => x.CookieOnlyPoints).ToList();
             if (points.Count == 0) break;
             rounds.Add(PassabilityGapFill.Fill(points, 0.5f, p => PassabilityGapFill.ParentFor(p, map, "SubMaps", "FieldBuildings"), keepClear, skip: inRoom));
@@ -1823,8 +1831,12 @@ public static class HeavenOfBakeryMapBuilder
         return $"[HeavenOfBakeryMap] gap fill: cleared {cleared}, boxes per round {string.Join("+", rounds)}";
     }
 
-    // 검사 두 번(맵 전체·건물 안) 결과. keepClear = 목표 자리와 괴물 출발점(틈 메우기에서 비운다). inRoom = 건물 방 안(틈 메우기에서 뺀다).
-    private static MapPassabilityCheck.Result[] RunPassability(Scene scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom)
+    // 보고 파일의 건물 안 숨는 칸 줄 머리(예: "hiding Building_Q3 637")
+    public const string HidingTag = "hiding ";
+
+    // 검사 두 번(맵 전체·건물 안) 결과. keepClear = 목표 자리(쿠키 스폰·상자 등)와 괴물 출발점(틈 메우기에서 비운다). inRoom = 건물 방 안(틈 메우기에서 뺀다).
+    // buildingOf = 그 자리가 든 재료 건물 이름(없으면 null).
+    private static MapPassabilityCheck.Result[] RunPassability(Scene scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom, out System.Func<Vector3, string> buildingOf)
     {
         Transform[] all = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).ToArray();
         var seeds = AxisDeg.Select(d => Polar(RoomOuter + 2f, d) + Vector3.up * (PlazaTop + 0.1f)).ToList();
@@ -1882,6 +1894,8 @@ public static class HeavenOfBakeryMapBuilder
             Bodies = common.Bodies,
             CookieForbidden = common.CookieForbidden,
             IgnorePocket = p => common.IgnorePocket(p) || !Inside(p),
+            // 건물 안 쿠키 전용 칸은 숨는 곳으로 인정한다(사용자 결정 2026-12-06) — 메우지 않고 칸 수만 건물별로 보고한다(늘면 시험 실패)
+            IgnoreCookieOnly = p => common.IgnoreCookieOnly(p) || Inside(p),
             MonsterVerified = p => !Inside(p),
             MonsterRadius = InteriorMonsterRadius,
             SpawnSeedRadius = common.SpawnSeedRadius,
@@ -1892,6 +1906,7 @@ public static class HeavenOfBakeryMapBuilder
         keepClear = targets.Concat(interiorTargets).Select(t => t.Item2).Concat(seeds).ToList();
         // 재료 건물 안(방·입구 복도)은 메우지 않는다 — 방이 좁아 건물 안 괴물이 못 도는 곳까지 메우면 문이 막혀 쿠키도 방에 못 들어간다(밀 방앗간)
         inRoom = Inside;
+        buildingOf = p => buildings.Where(b => b.f.Contains(b.t.InverseTransformPoint(p))).Select(b => b.t.name).FirstOrDefault();
         return MapPassabilityCheck.Run(scene, common).Concat(MapPassabilityCheck.Run(scene, interior)).ToArray();
     }
 

@@ -1,15 +1,45 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 
-// 천국의 베이커리 통행 검사(메뉴 Heaven Of Bakery/Check Passability)가 남긴 보고 — 맵 전체·건물 안, 몸 크기 5가지씩 모두 CLEAN
+// 천국의 베이커리 통행 검사(메뉴 Heaven Of Bakery/Check Passability)가 남긴 보고 — 맵 전체·건물 안, 몸 크기 5가지씩 모두 CLEAN.
+// 건물 안(괴물 r 0.9) 쿠키 전용 칸은 숨는 곳으로 인정한다(사용자 결정 2026-12-06) — 건물별 칸 수가 아래 기준값보다 늘면 실패.
 public class HeavenOfBakeryMapTests
 {
+    // 기준값: 2026-12-06에 잰 건물별 숨는 칸 수(몸 5가지 중 가장 큰 값 — Thin 몸이 가장 크다). 근거 = 사용자 결정 2026-12-06(건물 안은 숨는 곳으로 인정).
+    private static readonly Dictionary<string, int> HidingBaseline = new Dictionary<string, int>
+    {
+        { "Building_Q1", 185 },   // 아몬드 공장
+        { "Building_Q2", 345 },
+        { "Building_Q3", 660 },   // 밀 방앗간
+        { "Building_Q4", 123 },
+        { "Building_Q5", 277 },
+    };
+
+    private static string Report()
+    {
+        Assume.That(System.IO.File.Exists(HeavenOfBakeryMapBuilder.PassabilityReport), "run the passability check first");
+        return System.IO.File.ReadAllText(HeavenOfBakeryMapBuilder.PassabilityReport);
+    }
+
     [Test]
     public void Passability_ReportIsCleanForAllBodies()
     {
-        Assume.That(System.IO.File.Exists(HeavenOfBakeryMapBuilder.PassabilityReport), "run the passability check first");
-        string report = System.IO.File.ReadAllText(HeavenOfBakeryMapBuilder.PassabilityReport);
+        string report = Report();
         Assert.AreEqual(10, report.Split('\n').Count(l => l.StartsWith("CLEAN ")), report);
         StringAssert.DoesNotContain("ISSUES ", report);
+    }
+
+    [Test]
+    public void Passability_InteriorHidingCellsDoNotGrow()
+    {
+        string report = Report();
+        foreach (string line in report.Split('\n').Where(l => l.StartsWith(HeavenOfBakeryMapBuilder.HidingTag)))
+        {
+            string[] parts = line.Substring(HeavenOfBakeryMapBuilder.HidingTag.Length).Trim().Split(' ');
+            int cells = int.Parse(parts[1]);
+            Assert.IsTrue(HidingBaseline.TryGetValue(parts[0], out int baseline), parts[0] + " has hiding cells but no baseline: " + cells);
+            Assert.LessOrEqual(cells, baseline, parts[0] + " hiding cells grew");
+        }
     }
 }
