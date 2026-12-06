@@ -82,9 +82,12 @@ public static class GrabKillAuthority
         // Request1202 P1 #9: 껌에 맞아 봉인된 술래의 잡기는 거절한다(방장 상태 Slows, 공용 시계). 거절 이유 칸은 형식을 바꾸지 않으려고 WrongPhase로 보낸다.
         bool sealedNow = MonsterEffectRules.IsSealed(EscapeSessions.Current.State, monsterActor, Net.Clock.Time);
         verdict = SealedVerdict(verdict, sealedNow);
+        // Request1206 Q8: 순간이동 연출 중(At ~ At + 3.8)인 술래의 잡기도 거절한다(방장 상태 Warps, 공용 시계). 거절 이유는 봉인과 같이 WrongPhase(형식 불변).
+        bool warpLocked = MonsterWarpRules.Locked(EscapeSessions.Current.State, monsterActor, Net.Clock.Time);
+        verdict = WarpLockedVerdict(verdict, warpLocked);
         string detail;
         if (verdict == NetSecurityRules.GrabVerdict.Confirmed) verdict = Judge(cookie, monster, claim, reach, settings.MaxGrabHeight, out detail);
-        else detail = $"phase {phase}, alive {alive}, onMap {onMap}, sealed {sealedNow}, since {since:F1}s";
+        else detail = $"phase {phase}, alive {alive}, onMap {onMap}, sealed {sealedNow}, warp {warpLocked}, since {since:F1}s";
         if (verdict != NetSecurityRules.GrabVerdict.Confirmed && DebugJudgeSameActor)
         {
             NetSecurityRules.GrabVerdict would = Judge(cookie, monster, claim, reach, settings.MaxGrabHeight, out string judged);
@@ -115,6 +118,10 @@ public static class GrabKillAuthority
     // 공통 조건을 통과했어도 봉인 중이면 거절(Request1202 P1 #9).
     public static NetSecurityRules.GrabVerdict SealedVerdict(NetSecurityRules.GrabVerdict preconditions, bool sealedNow) =>
         preconditions == NetSecurityRules.GrabVerdict.Confirmed && sealedNow ? NetSecurityRules.GrabVerdict.WrongPhase : preconditions;
+
+    // 공통 조건을 통과했어도 순간이동 연출 중이면 거절(Request1206 Q8).
+    public static NetSecurityRules.GrabVerdict WarpLockedVerdict(NetSecurityRules.GrabVerdict preconditions, bool warpLocked) =>
+        preconditions == NetSecurityRules.GrabVerdict.Confirmed && warpLocked ? NetSecurityRules.GrabVerdict.WrongPhase : preconditions;
 
     // 위치 판정. 기록이 있으면 되돌림 판정, 없으면(입장 직후·옛 클라이언트) 방장 화면의 지금 위치 + 3 m.
     private static NetSecurityRules.GrabVerdict Judge(HideOrSeekPlayer cookie, MonsterController monster, GrabClaim claim,
