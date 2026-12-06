@@ -15,7 +15,7 @@ public class HeavenOfBakeryMapTests
         { "Building_Q2", 345 },
         { "Building_Q3", 146 },   // 밀 방앗간
         { "Building_Q4", 123 },
-        { "Building_Q5", 277 },
+        { "Building_Q5", 56 },    // 버터 공장 — Request1206(2026-12-06): 계단 2.3 m 뒤로·실내 동쪽 +0.46 m 뒤 다시 잼 277 → 56(계단 묶음 222 사라짐, 받침·오븐 묶음 55 → 56 = 넓힌 만큼)
         { HeavenOfBakeryMapBuilder.HidingOutside, 0 },
     };
 
