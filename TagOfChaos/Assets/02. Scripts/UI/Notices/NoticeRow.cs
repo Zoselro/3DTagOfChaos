@@ -48,6 +48,7 @@ public sealed class NoticeRow
     public bool HasOutline => label.fontSharedMaterial != null && label.fontSharedMaterial.IsKeywordEnabled(ShaderUtilities.Keyword_Outline);
     public bool BadgeShown => badge != null && badge.gameObject.activeSelf;
     public float Scale => back != null ? back.rectTransform.localScale.x : 1f;
+    public bool SingleLine => label.textWrappingMode == TextWrappingModes.NoWrap && label.overflowMode == TextOverflowModes.Ellipsis; // tests read this (test assembly has no TMP reference)
 
     private NoticeRow(RectTransform rect, CanvasGroup group, TMP_Text label, Image back, Image badge, float maxBackWidth, bool wood)
     {
@@ -82,6 +83,9 @@ public sealed class NoticeRow
             HudWood.Text(text);
             text.enableAutoSizing = true;
             text.fontSizeMax = fontSize; text.fontSizeMin = Mathf.Min(MinFontSize, fontSize);
+            // 긴 글도 한 줄: 줄바꿈 없이 자동 크기로 줄이고, 최소 크기에서도 넘치면 말줄임(줄 높이에서 잘리지 않게).
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
         }
         text.color = textColor;
         var row = new NoticeRow(rt, group, text, bg, badge, maxBack, wood);

@@ -119,6 +119,62 @@ public class Request1127Part12Tests
         finally { Object.DestroyImmediate(root); }
     }
 
+    // PR #4 review: the warning row shows the appear motion together with its own fade, and the same text posted again while it fades out does not restart the scale pop.
+    [Test]
+    public void WarningRow_AppearTimesFade_SameTextNoRestart()
+    {
+        var root = new GameObject("TestHud", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            HudNoticeBoard board = HudNoticeBoard.Create(root.transform);
+            var lane = (StickyLane)board.LaneOf(NoticeLaneKind.Warning);
+            NoticeRow row = lane.Row;
+            board.Post(NoticeLaneKind.Warning, new HudNotice("fall"));
+            Assert.AreEqual(NoticeRow.AppearScale, row.Scale, 1e-4f);
+            float dt = NoticeRow.AppearSeconds * 0.5f;
+            lane.Tick(dt);
+            float laneAlpha = dt / StickyLane.FadeSeconds;
+            Assert.Less(row.Alpha, laneAlpha, "appear fade multiplies the lane fade");
+            Assert.Greater(row.Alpha, 0f);
+            Assert.Greater(row.Scale, NoticeRow.AppearScale); Assert.Less(row.Scale, 1f);
+            lane.Tick(StickyLane.FadeSeconds);
+            Assert.AreEqual(1f, row.Alpha, 1e-4f);
+            Assert.AreEqual(1f, row.Scale, 1e-4f);
+
+            lane.Hide(false);
+            lane.Tick(StickyLane.FadeSeconds * 0.5f);
+            Assert.IsTrue(row.Visible, "still fading out");
+            board.Post(NoticeLaneKind.Warning, new HudNotice("fall"));
+            Assert.AreEqual(1f, row.Scale, 1e-4f, "no scale pop for the same text");
+            float before = row.Alpha;
+            lane.Tick(0.05f);
+            Assert.Greater(row.Alpha, before, "fades back in from where it was");
+            Assert.AreEqual(1f, row.Scale, 1e-4f);
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
+    // PR #4 review: a very long notice stays on one line (no wrap, auto size down, then ellipsis) so the 48-high row never clips a second line.
+    [Test]
+    public void NoticeRow_LongTextStaysOneLine()
+    {
+        var root = new GameObject("TestHud", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            HudNoticeBoard board = HudNoticeBoard.Create(root.transform);
+            var stack = (StackLane)board.LaneOf(NoticeLaneKind.Toast);
+            NoticeRow warning = ((StickyLane)board.LaneOf(NoticeLaneKind.Warning)).Row;
+            foreach (NoticeRow row in new[] { stack.PoolRow(0), warning })
+                Assert.IsTrue(row.SingleLine, "no wrap + ellipsis on panel rows");
+            board.Post(NoticeLaneKind.Toast, new HudNotice(new string('W', 400)));
+            NoticeRow longRow = null;
+            for (int i = 0; i < stack.PoolSize; i++) if (stack.PoolRow(i).Visible) longRow = stack.PoolRow(i);
+            Assert.IsNotNull(longRow);
+            Assert.LessOrEqual(longRow.BackWidth, NoticeRow.MaxPanelWidth);
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
     [Test]
     public void NoticeRow_BackWidthFitsText()
     {

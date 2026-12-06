@@ -117,7 +117,8 @@ public sealed class StickyLane : NoticeLane
 
     public override void Show(HudNotice n)
     {
-        if (!want || row.Message != n.Text) row.Set(n.Text, false, -1f);   // keeps its own warm text (the alert tint and badge are for toasts)
+        // 보이는 중이거나 사라지는 중인 같은 글은 다시 Set하지 않는다(크기 연출이 다시 튀지 않게, 줄 알파만 다시 올라간다).
+        if (!row.Visible || row.Message != n.Text) row.Set(n.Text, false, -1f);   // keeps its own warm text (the alert tint and badge are for toasts)
         want = true;
     }
 
@@ -130,8 +131,8 @@ public sealed class StickyLane : NoticeLane
     public override void Tick(float dt)
     {
         alpha = Mathf.MoveTowards(alpha, want ? 1f : 0f, dt / FadeSeconds);
-        row.TickAppear(dt);
-        row.SetAlpha(alpha);
+        float appear = row.TickAppear(dt);
+        row.SetAlpha(appear * alpha);   // 등장 연출(페이드+크기)과 줄 페이드를 함께 쓴다
         if (!want && alpha <= 0f && row.Visible) row.Hide();
     }
 }
