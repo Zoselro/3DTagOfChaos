@@ -6,14 +6,17 @@ using NUnit.Framework;
 // 건물 안(괴물 r 0.9) 쿠키 전용 칸은 숨는 곳으로 인정한다(사용자 결정 2026-12-06) — 건물별 칸 수가 아래 기준값보다 늘면 실패.
 public class HeavenOfBakeryMapTests
 {
-    // 기준값: 2026-12-06에 잰 건물별 숨는 칸 수(몸 5가지 중 가장 큰 값 — Thin 몸이 가장 크다). 근거 = 사용자 결정 2026-12-06(건물 안은 숨는 곳으로 인정).
+    // 기준값: 건물별 숨는 칸 수(몸 5가지 중 가장 큰 값 — Thin 몸이 가장 크다). 근거 = 사용자 결정 2026-12-06(건물 안은 숨는 곳으로 인정).
+    // Q3 밀 방앗간은 같은 날 결정(방 출발점을 홀 안으로, 홀 뒷벽 너머 껍데기 틈을 막음)대로 고친 뒤 다시 재서 660 → 146.
+    // "(none)" = 건물 밖에서 뺀 쿠키 전용 칸 — 지금 0.
     private static readonly Dictionary<string, int> HidingBaseline = new Dictionary<string, int>
     {
         { "Building_Q1", 185 },   // 아몬드 공장
         { "Building_Q2", 345 },
-        { "Building_Q3", 660 },   // 밀 방앗간
+        { "Building_Q3", 146 },   // 밀 방앗간
         { "Building_Q4", 123 },
         { "Building_Q5", 277 },
+        { HeavenOfBakeryMapBuilder.HidingOutside, 0 },
     };
 
     private static string Report()
@@ -34,12 +37,15 @@ public class HeavenOfBakeryMapTests
     public void Passability_InteriorHidingCellsDoNotGrow()
     {
         string report = Report();
-        foreach (string line in report.Split('\n').Where(l => l.StartsWith(HeavenOfBakeryMapBuilder.HidingTag)))
+        string[] lines = report.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith(HeavenOfBakeryMapBuilder.HidingTag)).ToArray();
+        Assert.IsNotEmpty(lines, "report has no '" + HeavenOfBakeryMapBuilder.HidingTag + "<building> <cells>' lines — rerun the passability check with the current builder");
+        foreach (string line in lines)
         {
             string[] parts = line.Substring(HeavenOfBakeryMapBuilder.HidingTag.Length).Trim().Split(' ');
+            Assert.IsTrue(parts.Length == 2 && int.TryParse(parts[1], out _), "malformed hiding line: '" + line + "'");
             int cells = int.Parse(parts[1]);
-            Assert.IsTrue(HidingBaseline.TryGetValue(parts[0], out int baseline), parts[0] + " has hiding cells but no baseline: " + cells);
-            Assert.LessOrEqual(cells, baseline, parts[0] + " hiding cells grew");
+            Assert.IsTrue(HidingBaseline.TryGetValue(parts[0], out int baseline), parts[0] + " has " + cells + " hiding cells but no baseline (new hiding area)");
+            Assert.LessOrEqual(cells, baseline, parts[0] + " hiding cells grew: " + cells + " > baseline " + baseline);
         }
     }
 }

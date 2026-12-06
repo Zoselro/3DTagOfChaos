@@ -32,7 +32,7 @@ public static class PassabilityGapFill
     public static int Fill(IEnumerable<Vector3> points, float cell, System.Func<Vector3, Transform> parentOf, IEnumerable<Vector3> keepClear = null, float keepRadius = KeepRadius, System.Func<Vector3, bool> skip = null)
     {
         List<Vector3> keep = keepClear?.ToList() ?? new List<Vector3>();
-        List<Vector3> doors = DoorPoints();
+        List<Bounds> doors = DoorBounds();
         var columns = new Dictionary<(Transform parent, int floor, int top), Dictionary<(int, int), (float floor, float top)>>();
         var raise = new HashSet<BoxCollider>();
         foreach (Vector3 cellFeet in points.Distinct())
@@ -40,7 +40,7 @@ public static class PassabilityGapFill
             Vector3 p = cellFeet;
             if (skip != null && skip(p)) continue;
             if (keep.Any(k => Mathf.Abs(k.y - p.y) < 3f && new Vector2(k.x - p.x, k.z - p.z).magnitude < keepRadius)) continue;
-            if (doors.Any(k => Mathf.Abs(k.y - p.y) < 4f && new Vector2(k.x - p.x, k.z - p.z).magnitude < DoorClear)) continue;
+            if (doors.Any(d => d.SqrDistance(p) < DoorClear * DoorClear)) continue;
             if (OnRamp(p)) continue;
             // 이미 놓은 상자 윗면에 선 칸(옆 경사로·턱에서 올라섬): 새 상자를 쌓지 않고(계단이 된다) 그 상자를 Height만큼 더 높인다
             if (Physics.Raycast(p + Vector3.up * 0.2f, Vector3.down, out RaycastHit under, 0.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && under.collider.name == GroupName)
@@ -73,13 +73,29 @@ public static class PassabilityGapFill
 
     private static readonly HashSet<BoxCollider> raised = new HashSet<BoxCollider>();
 
-    // 문 자리: 열고 닫는 문(InteractableDoor)과 탈출구 문(EscapeGate 아래 Door_*)
-    private static List<Vector3> DoorPoints()
+    // 문 자리: 열고 닫는 문(InteractableDoor, 꺼진 것도)과 탈출구 문(EscapeGate 아래 Door_*)의 충돌체·렌더러 경계 상자.
+    // 칸과의 거리는 3차원 경계 상자 거리라 다른 층의 문(위·아래로 DoorClear m 넘게 떨어짐)은 막지 않고, 같은 층 문은 피벗이 어디든 잡는다.
+    private static List<Bounds> DoorBounds()
     {
-        var list = Object.FindObjectsByType<InteractableDoor>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Select(d => d.transform.position).ToList();
-        foreach (EscapeGate g in Object.FindObjectsByType<EscapeGate>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-            list.AddRange(g.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Door_")).Select(t => t.position));
+        var roots = Object.FindObjectsByType<InteractableDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None).Select(d => d.transform).ToList();
+        foreach (EscapeGate g in Object.FindObjectsByType<EscapeGate>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            roots.AddRange(g.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Door_")));
+        var list = new List<Bounds>();
+        foreach (Transform door in roots)
+        {
+            var b = new Bounds(door.position, Vector3.zero);
+            // 꺼진 충돌체·렌더러의 bounds는 원점 크기 0이라 쓰지 않는다 — 켜진 충돌체 bounds와 메시 경계(꺼져 있어도 됨)를 쓴다
+            foreach (Collider c in door.GetComponentsInChildren<Collider>(true)) if (c.enabled && c.gameObject.activeInHierarchy) b.Encapsulate(c.bounds);
+            foreach (MeshFilter m in door.GetComponentsInChildren<MeshFilter>(true)) if (m.sharedMesh != null) Encapsulate(ref b, m.transform, m.sharedMesh.bounds);
+            list.Add(b);
+        }
         return list;
+    }
+
+    private static void Encapsulate(ref Bounds b, Transform t, Bounds local)
+    {
+        for (int i = 0; i < 8; i++)
+            b.Encapsulate(t.TransformPoint(local.center + Vector3.Scale(local.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f))));
     }
 
     // 경사로 위 칸: 밟은 충돌체나 그 조상이 경사로(Ramp_* 모델·입구 경사판)
