@@ -47,7 +47,13 @@ public static class MonsterWarpRules
     public static double OpenAt(EscapeState.Warp w) => GoneAt(w) + RattleSeconds;
     public static double DoneAt(EscapeState.Warp w) => OpenAt(w) + OpenSeconds;
     public static double EndAt(EscapeState.Warp w) => DoneAt(w);   // = At + TotalSeconds
-    public static double RemoveAt(EscapeState.Warp w) => DoneAt(w) + CloseAfter;
+    // public static double RemoveAt(EscapeState.Warp w) => DoneAt(w) + CloseAfter;
+    // 연출(도착 벽장 열림 유지)이 끝나는 때. 이 뒤의 항목은 화면이 그리지 않는다(Phase.Done).
+    public static double ShowOverAt(EscapeState.Warp w) => DoneAt(w) + CloseAfter;
+    // PR #5 리뷰 4: 항목을 쿨타임이 끝날 때까지 남긴다 — 방장이 바뀌어도 WarpIndex로 쿨타임 중 요청을 거절한다(상태 형식 불변).
+    // 쿨타임 배율(MonsterModifiers)은 방장 상태(RageActive)만 보므로 방장·본인·새 방장이 같은 값을 계산한다.
+    public static double RemoveAt(EscapeState.Warp w, float cooldown) => System.Math.Max(ShowOverAt(w), ReadyClock(w, cooldown));
+    public static double RemoveAt(EscapeState.Warp w) => RemoveAt(w, MonsterModifiers.Cooldown(Cooldown));
     public static double RiseEndAt(EscapeState.Warp w) => DoneAt(w);   // RiseDelay + RiseSeconds = OpenSeconds
 
     // ---------------- Request1206 행동 막기·쿨타임(단일 출처) ----------------
@@ -285,7 +291,7 @@ public static class MonsterWarpRules
         if (now < GoneAt(w)) return Phase.Depart;
         if (now < OpenAt(w)) return Phase.Rattle;
         if (now < DoneAt(w)) return Phase.Opening;
-        if (now < RemoveAt(w)) return Phase.Out;
+        if (now < ShowOverAt(w)) return Phase.Out;
         return Phase.Done;
     }
 
@@ -299,6 +305,12 @@ public static class MonsterWarpRules
         if (close <= 0) return 1f;
         return (float)System.Math.Max(0, 1 - close / OpenSeconds);
     }
+
+    // 도착 문이 다 닫히는 때(DoorOpen이 0이 되는 때).
+    public static double ClosedAt(EscapeState.Warp w) => ShowOverAt(w) + OpenSeconds;
+
+    // 이 항목의 도착 벽장이 아직 움직이는가(문이 다 닫힌 뒤 쿨타임 동안만 남은 항목은 아니다).
+    public static bool ArrivingAt(EscapeState.Warp w, double now) => now < ClosedAt(w);
 
     // 고를 수 있는 건물: 이번 판 활성(수리 끝난 것 포함).
     public static bool CanPick(IEscapeStateView s, int building) =>

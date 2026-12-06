@@ -182,9 +182,22 @@ public class MonsterWarpPresenter : MonoBehaviour
             for (int wIndex = 0; wIndex < s.Warps.Count; wIndex++)
             {
                 EscapeState.Warp w = s.Warps[wIndex];
-                MonsterCloset closet = MonsterCloset.For(manager.BuildingTransform(w.Building));
                 MonsterWarpRules.Phase phase = MonsterWarpRules.PhaseAt(w, now);
                 if (phase == MonsterWarpRules.Phase.Before) continue;
+                if (phase == MonsterWarpRules.Phase.Done)
+                {
+                    // PR #5 리뷰 4 연출이 끝나고 쿨타임 동안만 남은 항목: 몸·걷기·어둡게·노크는 다시 켜지 않는다(늦게 들어온 화면 포함).
+                    // 도착 문은 닫히는 동안만 계속 닫고(덜컹 없음), 본인 쿨타임만 맞춘다.
+                    if (w.Actor == Net.Session.LocalSlot())
+                        ReadyAt = Time.time + (float)(MonsterWarpRules.ReadyClock(w, MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown)) - now);
+                    if (MonsterWarpRules.ArrivingAt(w, now))
+                    {
+                        MonsterCloset closing = MonsterCloset.For(manager.BuildingTransform(w.Building));
+                        if (closing != null) closing.Pose(MonsterWarpRules.DoorOpen(w, now), 0f, (float)now);
+                    }
+                    continue;
+                }
+                MonsterCloset closet = MonsterCloset.For(manager.BuildingTransform(w.Building));
                 var key = (w.Actor, w.At);
                 IGameCharacter c = CharacterRegistry.FindByOwner(w.Actor);
                 bool mine = c is MonsterController && c.View != null && c.View.IsMine;
@@ -335,16 +348,16 @@ public class MonsterWarpPresenter : MonoBehaviour
         for (int i = 0; i < EscapeState.BuildingCount; i++)
         {
             MonsterCloset c = MonsterCloset.For(manager.BuildingTransform(i));
-            if (c == null || c.Type != MonsterCloset.Kind.Closet || Arriving(s, i)) continue;
+            if (c == null || c.Type != MonsterCloset.Kind.Closet || Arriving(s, i, Net.Clock.Time)) continue;
             return c;
         }
         return null;
     }
 
-    private static bool Arriving(IEscapeStateView s, int building)
+    private static bool Arriving(IEscapeStateView s, int building, double now)
     {
         if (s == null) return false;
-        for (int i = 0; i < s.Warps.Count; i++) if (s.Warps[i].Building == building) return true;
+        for (int i = 0; i < s.Warps.Count; i++) if (s.Warps[i].Building == building && MonsterWarpRules.ArrivingAt(s.Warps[i], now)) return true;
         return false;
     }
 

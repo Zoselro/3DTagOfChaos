@@ -191,6 +191,63 @@ public class EscapeItemHandlerTests
     }
 
     [Test]
+    public void MonsterWarp_EntryKeptUntilCooldownEnds()
+    {
+        var w = new EscapeState.Warp { Actor = 3, Building = 1, At = 100 };
+        float cd = MonsterWarpRules.Cooldown;
+        Assert.AreEqual(MonsterWarpRules.ReadyClock(w, cd), MonsterWarpRules.RemoveAt(w, cd), 1e-9, "kept until the cooldown ends");
+        float rage = MonsterWarpRules.Cooldown * LastIngredientRage.Cooldown;
+        Assert.AreEqual(MonsterWarpRules.ReadyClock(w, rage), MonsterWarpRules.RemoveAt(w, rage), 1e-9, "rage cooldown");
+        Assert.AreEqual(MonsterWarpRules.ShowOverAt(w), MonsterWarpRules.RemoveAt(w, 0f), 1e-9, "never before the show ends");
+        Assert.Greater(MonsterWarpRules.RemoveAt(w, cd), MonsterWarpRules.ShowOverAt(w));
+    }
+
+    [Test]
+    public void MonsterWarp_HostRejectsDuringCooldown_AfterMigration()
+    {
+        EscapeState s = WarpState(3, 100);
+        s.Buildings.Add(new EscapeState.Building { MaterialId = "Oil", Active = true, ItemIndex = 0 });
+        s.Buildings.Add(new EscapeState.Building { MaterialId = "Egg", Active = true, ItemIndex = 1 });
+        float cd = MonsterWarpRules.Cooldown;
+        double ready = MonsterWarpRules.ReadyClock(s.Warps[0], cd);
+        System.Func<double, bool> rejectsAt = now =>
+        {
+            s.Warps.RemoveAll(x => now >= MonsterWarpRules.RemoveAt(x, cd));
+            return MonsterWarpRules.HostRejectsInProgress(s, 3, now);
+        };
+        Assert.IsTrue(rejectsAt(MonsterWarpRules.ShowOverAt(s.Warps[0]) + 1), "old gap: show over, cooldown left");
+        Assert.IsTrue(rejectsAt(ready - 0.01), "just before the cooldown ends");
+        Assert.IsFalse(rejectsAt(ready), "cooldown over: entry removed");
+        Assert.AreEqual(0, s.Warps.Count);
+    }
+
+    [Test]
+    public void MonsterWarp_LeftoverEntry_NotDrawnAndDoesNotHoldTheBuilding()
+    {
+        var w = new EscapeState.Warp { Actor = 3, Building = 1, At = 100 };
+        double over = MonsterWarpRules.ShowOverAt(w);
+        Assert.AreEqual(MonsterWarpRules.Phase.Out, MonsterWarpRules.PhaseAt(w, over - 0.01));
+        Assert.AreEqual(MonsterWarpRules.Phase.Done, MonsterWarpRules.PhaseAt(w, over));
+        Assert.AreEqual(MonsterWarpRules.Phase.Done, MonsterWarpRules.PhaseAt(w, MonsterWarpRules.RemoveAt(w, MonsterWarpRules.Cooldown) - 0.01), "leftover is Done");
+        Assert.IsFalse(MonsterWarpRules.BodyHidden(w, over + 1, true), "body not hidden again");
+        Assert.IsFalse(MonsterWarpRules.WalkingAt(w, over + 1, false), "no walking again");
+        Assert.AreEqual(0f, MonsterWarpRules.Fade01(w, over + 1), "no fade again");
+        Assert.AreEqual(0f, MonsterWarpRules.KnockShake(w, over + 1), "no rattle again");
+        Assert.IsFalse(MonsterWarpRules.Locked(w, over + 1));
+        Assert.IsTrue(MonsterWarpRules.ArrivingAt(w, over + 0.1), "door still closing");
+        Assert.IsFalse(MonsterWarpRules.ArrivingAt(w, MonsterWarpRules.ClosedAt(w)), "door closed: building free for the door template");
+        Assert.AreEqual(0f, MonsterWarpRules.DoorOpen(w, MonsterWarpRules.ClosedAt(w)), "closed for good");
+        Assert.AreEqual(0f, MonsterWarpRules.DoorOpen(w, MonsterWarpRules.RemoveAt(w, MonsterWarpRules.Cooldown) - 0.01), "never reopens");
+        var s = new EscapeState();
+        s.Buildings.Add(new EscapeState.Building { MaterialId = "Oil", Active = true, ItemIndex = 0 });
+        s.Buildings.Add(new EscapeState.Building { MaterialId = "Egg", Active = true, ItemIndex = 1 });
+        s.Warps.Add(w);
+        Assert.IsTrue(MonsterWarpRules.CanPick(s, 1), "another monster can pick the same building");
+        Assert.IsTrue(MonsterWarpRules.Allows(s, 4, 1, true, true, 20f, 10f), "another monster allowed during the leftover");
+        Assert.IsFalse(MonsterWarpRules.Allows(s, 3, 1, true, true, 20f, 10f), "the same monster still waits");
+    }
+
+    [Test]
     public void MonsterWarp_Handler_AsksStateBeforeItsOwnTable()
     {
         string src = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "02. Scripts/Escape/Requests/Items/MonsterWarpHandler.cs"));
