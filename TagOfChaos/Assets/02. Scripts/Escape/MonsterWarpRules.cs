@@ -1,11 +1,24 @@
 // §90 T2 술래 순간이동 규칙(순수 계산 — 시험). T → 작은 지도에서 재료 건물(이번 판 활성 4채 중, 수리 끝난 건물 포함)을 고르면
-// 방장이 State.Warps에 {술래, 건물, At = 지금 + Lead}를 쓴다. Request1202 #25: At에 출발 자리에서 문 여는 소리가 나고(DepartSeconds, 그 자리에 멈춤)
-// GoneAt에 연기와 함께 사라져 그 건물 벽장(낮은 건물은 바닥 뚜껑) 안으로 옮겨, RattleSeconds 동안 문을 두드린 뒤(노크, 방 안에서 들림)
-// OpenSeconds에 걸쳐 열리고 나온다. 모든 시각은 At에서 파생(네트워크 형식 불변). 쿨타임 10초, 사냥·타임어택 시간만.
+// 방장이 State.Warps에 {술래, 건물, At = 지금 + Lead}를 쓴다. 모든 시각·모습은 At과 상수에서 파생(네트워크 형식 불변).
+// Request1206(Request1202Plan §5.4) 시간표(At 기준): 0~0.4 출발 문이 술래 앞에서 솟음 → 0.4~0.7 문 열림(DoorOpen 소리)
+// → 0.7~1.3 술래가 걸어 들어감 → 1.3 몸 숨김(본인 화면 잠깐 어둡게) → 1.3~1.9 출발 문 닫히고 연기와 함께 내려감.
+// 도착: 벽장 안 노크 2번(2초) → 0.5초에 열림(문이 열리는 동안 술래가 걸어 나옴, 뚜껑은 솟아오름) → 3.8초에 잠금 해제·쿨타임 시작.
 public static class MonsterWarpRules
 {
-    public const float Lead = 0.3f;          // 요청 → 출발 문 열기(모든 화면이 받을 여유)
-    public const float DepartSeconds = 0.5f; // Request1202 #25 출발 자리 문 여는 소리 → 사라짐
+    public const float Lead = 0.3f;          // 요청 → 출발(모든 화면이 받을 여유)
+    // 출발 문(Request1206 Q4·Q5)
+    public const float DoorRiseSeconds = 0.4f;     // 땅에서 솟음
+    public const float DoorOpenSeconds = 0.3f;     // 열림(DoorOpen 소리)
+    public const float WalkInSeconds = 0.6f;       // 걸어 들어감
+    public const float DepartSeconds = DoorRiseSeconds + DoorOpenSeconds + WalkInSeconds; // 1.3 — 몸이 사라지는 때
+    public const float DoorCloseSeconds = 0.3f;    // 사라진 뒤 출발 문 닫힘
+    public const float DoorSinkSeconds = 0.3f;     // 닫힌 뒤 땅으로 내려감
+    public const float DoorAhead = 1.5f;           // 술래 앞 거리(문 뿌리 = 술래가 들어가 서는 자리)
+    public const float DoorClearance = 0.6f;       // 앞이 막혔는지 볼 때 더 보는 거리
+    public const float DoorFollowSeconds = 0.2f;   // 처음 이만큼은 각 화면이 보는 술래 위치를 따라간다(보간 차이 줄이기)
+    public const float DoorShrink = 0.7f;          // 문이 크면 줄이는 배율
+    public const float DoorMaxHeight = 3f;         // 이보다 높으면 DoorShrink
+    public const float FadeSeconds = 0.2f;         // 본인 화면: 사라지기 전 어두워짐, 사라진 뒤 밝아짐(각각)
     public const float RattleSeconds = 2f;   // 벽장 안에서 기다림(노크, 사용자: 2초)
     // 노크 소리(MonsterWarpKnock 0.56초)를 벽장 안 시간 동안 두 번: GoneAt 기준 시작 시각
     private static readonly float[] KnockOffsets = { 0.2f, 1.1f };
@@ -13,23 +26,160 @@ public static class MonsterWarpRules
     public static float KnockOffset(int i) => KnockOffsets[i];
     public const float KnockSeconds = 0.56f;
     public const float OpenSeconds = 0.5f;
+    public const float TotalSeconds = DepartSeconds + RattleSeconds + OpenSeconds;   // 3.8 — 잠금 해제·쿨타임 시작
+    // 도착 벽장: 문이 조금 열린 뒤(WalkOutDelay) 다 열릴 때까지 앞으로 걸어 나온다
+    public const float WalkOutDelay = 0.15f;
+    public const float WalkOutDistance = 1.2f;
     public const float CloseAfter = 3f;      // 연 뒤 문이 닫히기까지
-    public const float Cooldown = 10f;       // §90.13 Q2
-    // §92-5 바닥 뚜껑: 술래는 뚜껑 아래(HatchDepth)에서 기다리다가, 뚜껑이 RiseDelay만큼 열린 뒤 RiseSeconds 동안 솟아오른다
-    // (예전에는 바닥 위에 서 있다가 열리기 시작하자마자 보여, 뚜껑이 열리기도 전에 나온 것처럼 보였다).
+    public const float Cooldown = 10f;       // §90.13 Q2 — Request1206 Q12: 연출이 끝난 뒤(EndAt)부터 센다
+    // §92-5 바닥 뚜껑: 술래는 뚜껑 아래(HatchDepth)에서 기다리다가, 뚜껑이 RiseDelay만큼 열린 뒤 RiseSeconds 동안 솟아오른다.
+    // Request1206: 3.8초 안에 끝나도록 RiseDelay + RiseSeconds = OpenSeconds(예전 0.2 + 0.7).
     public const float HatchDepth = 1.8f;
     public const float RiseDelay = 0.2f;
-    public const float RiseSeconds = 0.7f;
+    public const float RiseSeconds = OpenSeconds - RiseDelay;
 
     public enum Phase { Before, Depart, Gone, Rattle, Opening, Out, Done }   // Gone은 예전 이름(쓰지 않음), Rattle = 벽장 안(노크)
 
+    public static double DoorOpenAt(EscapeState.Warp w) => w.At + DoorRiseSeconds;
+    public static double WalkInAt(EscapeState.Warp w) => DoorOpenAt(w) + DoorOpenSeconds;
     public static double GoneAt(EscapeState.Warp w) => w.At + DepartSeconds;
+    public static double DoorGoneAt(EscapeState.Warp w) => GoneAt(w) + DoorCloseSeconds + DoorSinkSeconds;
     public static double OpenAt(EscapeState.Warp w) => GoneAt(w) + RattleSeconds;
     public static double DoneAt(EscapeState.Warp w) => OpenAt(w) + OpenSeconds;
+    public static double EndAt(EscapeState.Warp w) => DoneAt(w);   // = At + TotalSeconds
     public static double RemoveAt(EscapeState.Warp w) => DoneAt(w) + CloseAfter;
-    public static double RiseEndAt(EscapeState.Warp w) => OpenAt(w) + RiseDelay + RiseSeconds;
+    public static double RiseEndAt(EscapeState.Warp w) => DoneAt(w);   // RiseDelay + RiseSeconds = OpenSeconds
 
-    // Request1127 14부 C1: 이 술래가 지금 순간이동 중인가(신청 시각부터 다 나올 때까지 + 여유) — 순간이동 기록 도구가 정상 이동으로 본다
+    // ---------------- Request1206 행동 막기·쿨타임(단일 출처) ----------------
+
+    // 이 순간이동이 연출 중인가(At ≤ now < At + 3.8). 술래 행동(잡기·돌진·바주카·스킬) 막기는 이것만 묻는다.
+    public static bool Locked(EscapeState.Warp w, double now) => now >= w.At && now < EndAt(w);
+
+    public static bool Locked(IEscapeStateView s, int actor, double now)
+    {
+        if (s == null) return false;
+        var warps = s.Warps;
+        for (int i = 0; i < warps.Count; i++) if (warps[i].Actor == actor && Locked(warps[i], now)) return true;
+        return false;
+    }
+
+    // 쿨타임이 끝나는 공용 시각: 연출 끝(At + 3.8) + 쿨타임(강화 포함 값을 넘긴다).
+    public static double ReadyClock(EscapeState.Warp w, float cooldown) => EndAt(w) + cooldown;
+
+    // 요청한 때부터 다시 쓸 수 있을 때까지(방장은 요청을 받은 때, 본인은 고른 때부터 센다): Lead + 3.8 + 쿨타임.
+    public static float ReadyDelayFromRequest(float cooldown) => Lead + TotalSeconds + cooldown;
+
+    // 요청한 때부터 연출이 끝날 때까지(본인 화면 "사용 중" 표시).
+    public const float BusyFromRequest = Lead + TotalSeconds;
+
+    // ---------------- Request1206 Q11 맞는 효과(효과 담당이 묻는다) ----------------
+
+    // 사라진 동안(GoneAt ~ OpenAt)은 맞지 않는다.
+    public static bool Untouchable(EscapeState.Warp w, double now) => now >= GoneAt(w) && now < OpenAt(w);
+
+    public static bool Untouchable(IEscapeStateView s, int actor, double now)
+    {
+        if (s == null) return false;
+        var warps = s.Warps;
+        for (int i = 0; i < warps.Count; i++) if (warps[i].Actor == actor && Untouchable(warps[i], now)) return true;
+        return false;
+    }
+
+    // 출발 중(보이는 동안) 맞은 효과가 끝나는 시각: 사라지기 전까지 흐른 만큼 빼고, 남은 시간은 연출이 끝난 뒤(EndAt)부터 흐른다.
+    // 출발 중이 아니면 hitAt + duration 그대로.
+    public static double DeferredEffectEnd(EscapeState.Warp w, double hitAt, float duration)
+    {
+        if (hitAt < w.At || hitAt >= GoneAt(w)) return hitAt + duration;
+        double left = duration - (GoneAt(w) - hitAt);
+        return left <= 0 ? hitAt + duration : EndAt(w) + left;
+    }
+
+    // ---------------- Request1206 출발 문 모습 ----------------
+
+    // 출발 문이 솟은 정도(0 = 땅 아래, 1 = 다 솟음): 솟음 → 유지 → 닫힌 뒤 내려감.
+    public static float DepartDoorRise01(EscapeState.Warp w, double now)
+    {
+        double t = now - w.At;
+        if (t <= 0) return 0f;
+        if (t < DoorRiseSeconds) return UnityEngine.Mathf.SmoothStep(0f, 1f, (float)(t / DoorRiseSeconds));
+        double sink = now - (GoneAt(w) + DoorCloseSeconds);
+        if (sink <= 0) return 1f;
+        if (sink >= DoorSinkSeconds) return 0f;
+        return UnityEngine.Mathf.SmoothStep(1f, 0f, (float)(sink / DoorSinkSeconds));
+    }
+
+    // 출발 문이 열린 정도(0 = 닫힘, 1 = 다 열림): 솟은 뒤 열림 → 걸어 들어가는 동안 열림 → 사라지면 닫힘.
+    public static float DepartDoorOpen01(EscapeState.Warp w, double now)
+    {
+        double open = now - DoorOpenAt(w);
+        if (open <= 0) return 0f;
+        if (open < DoorOpenSeconds) return (float)(open / DoorOpenSeconds);
+        double close = now - GoneAt(w);
+        if (close <= 0) return 1f;
+        if (close >= DoorCloseSeconds) return 0f;
+        return (float)(1 - close / DoorCloseSeconds);
+    }
+
+    // 출발 문을 그리는 동안.
+    public static bool DepartDoorVisible(EscapeState.Warp w, double now) => now >= w.At && now < DoorGoneAt(w);
+
+    // 걸어 들어간 정도(0 = 제자리, 1 = 문 안 자리).
+    public static float WalkIn01(EscapeState.Warp w, double now)
+    {
+        double t = now - WalkInAt(w);
+        if (t <= 0) return 0f;
+        if (t >= WalkInSeconds) return 1f;
+        return UnityEngine.Mathf.SmoothStep(0f, 1f, (float)(t / WalkInSeconds));
+    }
+
+    // 도착 벽장에서 걸어 나온 정도(0 = 벽장 안, 1 = WalkOutDistance 앞). 뚜껑은 걸어 나오지 않는다(Rise01).
+    public static float WalkOut01(EscapeState.Warp w, double now)
+    {
+        double t = now - OpenAt(w) - WalkOutDelay;
+        double span = OpenSeconds - WalkOutDelay;
+        if (t <= 0) return 0f;
+        if (t >= span) return 1f;
+        return UnityEngine.Mathf.SmoothStep(0f, 1f, (float)(t / span));
+    }
+
+    // 술래가 연출로 걷는 중인가(출발 문으로 들어감, 벽장에서 나옴) — 걷는 애니메이션을 허용할 때 묻는다.
+    public static bool WalkingAt(EscapeState.Warp w, double now, bool hatch)
+    {
+        if (now >= WalkInAt(w) && now < GoneAt(w)) return true;
+        return !hatch && now >= OpenAt(w) + WalkOutDelay && now < DoneAt(w);
+    }
+
+    // 본인 화면 어둡게(0 ~ 1): 사라지기 FadeSeconds 전부터 어두워지고, 사라진 뒤 FadeSeconds 동안 밝아진다.
+    public static float Fade01(EscapeState.Warp w, double now)
+    {
+        double t = now - GoneAt(w);
+        if (t <= -FadeSeconds || t >= FadeSeconds) return 0f;
+        return t < 0 ? (float)(1 + t / FadeSeconds) : (float)(1 - t / FadeSeconds);
+    }
+
+    // 출발 문 뿌리(술래가 들어가 서는 자리): 술래 앞 DoorAhead. 앞이 막혔으면 술래 자리.
+    public static UnityEngine.Vector3 DepartDoorRoot(UnityEngine.Vector3 monster, UnityEngine.Vector3 forward, bool blocked) =>
+        blocked ? monster : monster + Flat(forward) * DoorAhead;
+
+    // 출발 문 방향: 문(벽장 앞면)이 술래를 마주 본다.
+    public static UnityEngine.Quaternion DepartDoorFacing(UnityEngine.Vector3 forward) =>
+        UnityEngine.Quaternion.LookRotation(-Flat(forward), UnityEngine.Vector3.up);
+
+    // 앞이 막혔는지 볼 거리.
+    public const float DoorProbeDistance = DoorAhead + DoorClearance;
+
+    // 모델 높이(m)에 따른 출발 문 배율.
+    public static float DepartDoorScale(float height) => height > DoorMaxHeight ? DoorShrink : 1f;
+
+    public static UnityEngine.Vector3 Flat(UnityEngine.Vector3 v)
+    {
+        v.y = 0f;
+        float m = v.magnitude;
+        return m > 1e-4f ? v / m : UnityEngine.Vector3.forward;
+    }
+
+    // Request1127 14부 C1: 이 술래가 지금 순간이동 중인가(신청 시각부터 다 나올 때까지 + 여유) — 순간이동 기록 도구가 정상 이동으로 본다.
+    // 여유가 붙어 있어 행동 막기에는 쓰지 않는다(행동 막기 = Locked).
     public const double WarpProbeSlack = 1.0;
     public static bool Warping(IEscapeStateView s, int actor, double now)
     {
@@ -71,7 +221,7 @@ public static class MonsterWarpRules
         return 0f;
     }
 
-    // 술래 몸을 숨기는 동안: 사라진 뒤 벽장은 문이 열릴 때까지, 뚜껑은 올라오기 시작할 때까지(출발 문 열기 동안은 보인다).
+    // 술래 몸을 숨기는 동안: 사라진 뒤 벽장은 문이 열릴 때까지, 뚜껑은 올라오기 시작할 때까지(출발 문으로 걸어 들어가는 동안은 보인다).
     public static bool BodyHidden(EscapeState.Warp w, double now, bool hatch)
     {
         if (now < GoneAt(w)) return false;
@@ -79,8 +229,8 @@ public static class MonsterWarpRules
         return hatch && now < OpenAt(w) + RiseDelay;
     }
 
-    // 본인 술래가 못 움직이는 때까지(At부터 — 출발 문 열기 동안도 멈춤): 벽장 = 문이 다 열릴 때, 뚜껑 = 다 올라왔을 때.
-    public static double LockUntil(EscapeState.Warp w, bool hatch) => hatch ? System.Math.Max(DoneAt(w), RiseEndAt(w)) : DoneAt(w);
+    // 본인 술래가 못 움직이는 때까지(At부터): Request1206 벽장·뚜껑 모두 연출 끝(EndAt = DoneAt = RiseEndAt).
+    public static double LockUntil(EscapeState.Warp w, bool hatch) => hatch ? System.Math.Max(EndAt(w), RiseEndAt(w)) : EndAt(w);
 
     public static Phase PhaseAt(EscapeState.Warp w, double now)
     {

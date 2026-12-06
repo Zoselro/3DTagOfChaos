@@ -9,13 +9,18 @@ using TagOfChaos.Networking;
 // §90 T2 술래 순간이동 — 모든 화면. EscapeManager.Start가 붙인다.
 // 본인(술래): T = 화면 가운데 지도(§106 — 구워 둔 맵 그림 위에 재료 건물의 재료 그림·이름·번호·넣었으면 ✓, 내 위치 화살표; 그리기는 MonsterWarpMapView),
 // 1~4 또는 마우스 클릭으로 고름(재료를 넣은 건물도 고를 수 있다 — §106 Q9), T/Esc = 닫기 → EscapeOp.MonsterWarp.
-// 모든 화면(State.Warps 시각): At에 출발 자리 문 여는 소리(DoorOpen) → GoneAt에 연기·술래 몸 숨김 → 벽장 안 2초 노크(MonsterWarpKnock, 방 안에서 들림)
-// → 0.5초에 열리고 술래가 보임 → 3초 뒤 닫힘(Request1202 #25).
-// 본인: At부터 움직이지 못하고, GoneAt에 벽장 안(Stand)으로 옮겨 문이 열릴 때까지 기다린다.
+// 모든 화면(State.Warps 시각, Request1206 — MonsterWarpRules 시간표): 술래 앞에 출발 문(씬 벽장 복제)이 솟고 열림(DoorOpen) → 술래가 걸어 들어감
+// → GoneAt에 연기·몸 숨김, 출발 문 닫히고 내려감 → 벽장 안 2초 노크(MonsterWarpKnock) → 0.5초에 열리며 걸어 나옴 → 3초 뒤 닫힘.
+// 본인: At부터 3.8초 못 움직이고, 걸어 들어감·나옴은 WarpHold로 몸을 옮긴다(다른 화면은 위치 동기화로 본다). 사라질 때 잠깐 어두워진다.
 public class MonsterWarpPresenter : MonoBehaviour
 {
     public static float ReadyAt { get; private set; }
     public static bool MapOpen { get; private set; }
+    // Request1206 Q13 본인 순간이동 연출 중(고른 때부터 연출 끝까지, Time.time 기준) — 스킬 칸 "사용 중"·T 거절음만
+    private static float busyUntil;
+    public static bool Busy => Time.time < busyUntil;
+    // 본인 술래가 지금 연출로 걷는 중(MonsterWarpRules.WalkingAt) — 걷는 애니메이션 허용용
+    public static bool LocalWalking { get; private set; }
 
     private EscapeManager manager;
     private readonly HashSet<(int, double)> started = new HashSet<(int, double)>();   // (actor, At) — 출발 문 소리를 한 번만
@@ -28,6 +33,23 @@ public class MonsterWarpPresenter : MonoBehaviour
     private MonsterWarpMapView view;
     private readonly List<WarpBuildingInfo> buildingInfos = new List<WarpBuildingInfo>();
 
+    // Request1206 출발 문: 씬 벽장 하나를 복제해 쓰고 돌려받는다(술래마다 하나, 재사용).
+    private sealed class DepartDoor
+    {
+        public MonsterCloset Closet;
+        public Transform Root;
+        public float Height;
+        public Vector3 Start, Spot, Forward;
+        public Quaternion Facing;
+    }
+    private readonly Dictionary<(int, double), DepartDoor> departs = new Dictionary<(int, double), DepartDoor>();
+    private readonly Stack<DepartDoor> doorPool = new Stack<DepartDoor>();
+    private readonly List<(int, double)> doorDone = new List<(int, double)>();
+    private readonly HashSet<(int, double)> doorLive = new HashSet<(int, double)>();
+    private readonly RaycastHit[] probeHits = new RaycastHit[8];
+    private bool fading;
+    private static Material smokeMaterial;
+
     public void Init(EscapeManager owner) { manager = owner; }
 
     private void OnDestroy()
@@ -35,6 +57,11 @@ public class MonsterWarpPresenter : MonoBehaviour
         SetMap(false);
         PlayerInput.WarpMapOpen = false;
         if (view != null) view.Destroy();
+        if (fading) CutsceneFade.Set(0f);
+        LocalWalking = false;
+        busyUntil = 0f;
+        foreach (DepartDoor d in departs.Values) if (d.Root != null) Destroy(d.Root.gameObject);
+        foreach (DepartDoor d in doorPool) if (d.Root != null) Destroy(d.Root.gameObject);
     }
 
     private void Update()
@@ -66,7 +93,7 @@ public class MonsterWarpPresenter : MonoBehaviour
         {
             if (MapOpen) { SetMap(false); return; }
             if (m == null) return;
-            if (!CanUse(m) || Time.time < ReadyAt) { UiSoundCues.Error(); if (Time.time < ReadyAt) EscapeHud.Toast(string.Format(EscapeTextsSO.Current.warpCooldown, Mathf.CeilToInt(ReadyAt - Time.time))); return; }
+            if (!CanUse(m) || Time.time < ReadyAt) { UiSoundCues.Error(); if (!Busy && Time.time < ReadyAt) EscapeHud.Toast(string.Format(EscapeTextsSO.Current.warpCooldown, Mathf.CeilToInt(ReadyAt - Time.time))); return; }
             SetMap(true);
         }
         if (!MapOpen) return;
@@ -80,7 +107,9 @@ public class MonsterWarpPresenter : MonoBehaviour
     public bool Pick(int building)
     {
         if (!MonsterWarpRules.CanPick(manager.State, building)) { UiSoundCues.Error(); return false; }
-        ReadyAt = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown);   // §99.5
+        // ReadyAt = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown);   // §99.5
+        ReadyAt = Time.time + MonsterWarpRules.ReadyDelayFromRequest(MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown));   // Request1206 Q12 연출 끝부터(상태가 오면 UpdateWarps가 At 기준으로 맞춘다)
+        busyUntil = Time.time + MonsterWarpRules.BusyFromRequest;
         manager.Request(EscapeOp.MonsterWarp, building, 0, Vector3.zero);
         SetMap(false);
         GameAudio.Play(SoundId.UiConfirm);
@@ -121,6 +150,9 @@ public class MonsterWarpPresenter : MonoBehaviour
         double now = Net.Clock.Time;
         keep.Clear();
         holding.Clear();
+        doorLive.Clear();
+        float fade = 0f;
+        bool walking = false;
         if (s != null)
             for (int wIndex = 0; wIndex < s.Warps.Count; wIndex++)
             {
@@ -130,14 +162,16 @@ public class MonsterWarpPresenter : MonoBehaviour
                 if (phase == MonsterWarpRules.Phase.Before) continue;
                 var key = (w.Actor, w.At);
                 IGameCharacter c = CharacterRegistry.FindByOwner(w.Actor);
-                if (c != null && started.Add(key) && phase == MonsterWarpRules.Phase.Depart) GameAudio.PlayAt(SoundId.DoorOpen, c.gameObject.transform.position);   // Request1202 #25
+                bool mine = c is MonsterController && c.View != null && c.View.IsMine;
+                bool hatch = closet != null && closet.Type == MonsterCloset.Kind.Hatch;
+                DepartDoor door = UpdateDepartDoor(key, w, c, now);   // Request1206 출발 문
+                if (c != null && now >= MonsterWarpRules.DoorOpenAt(w) && now < MonsterWarpRules.WalkInAt(w) && started.Add(key))
+                    GameAudio.PlayAt(SoundId.DoorOpen, door != null ? door.Spot : c.gameObject.transform.position);   // 출발 문이 열릴 때(늦게 들어온 화면은 그 단계일 때만)
                 if (phase >= MonsterWarpRules.Phase.Rattle && gone.Add(key))
                 {
-                    if (c != null && phase < MonsterWarpRules.Phase.Opening) DepartFx(c.gameObject.transform.position);
-                    if (c is MonsterController mine && c.View != null && c.View.IsMine) Arrive(mine, w, closet);
+                    if (c != null && phase < MonsterWarpRules.Phase.Opening) DepartFx(door != null ? door.Spot : c.gameObject.transform.position);
+                    if (mine) Arrive((MonsterController)c, w, closet);
                 }
-                // bool inside = phase == MonsterWarpRules.Phase.Rattle;
-                bool hatch = closet != null && closet.Type == MonsterCloset.Kind.Hatch;
                 bool inside = MonsterWarpRules.BodyHidden(w, now, hatch);   // §92-5 뚜껑은 올라오기 시작할 때까지 숨김
                 if (c != null) { SetHidden(w.Actor, c, inside); if (inside) keep.Add(w.Actor); }
                 if (phase == MonsterWarpRules.Phase.Rattle && closet != null) Knock(key, w, now, closet);
@@ -146,20 +180,184 @@ public class MonsterWarpPresenter : MonoBehaviour
                     float rattle = phase == MonsterWarpRules.Phase.Rattle ? MonsterWarpRules.KnockShake(w, now) : 0f;
                     closet.Pose(MonsterWarpRules.DoorOpen(w, now), rattle, (float)now);
                 }
-                // if (c is MonsterController m2 && c.View != null && c.View.IsMine) m2.WarpLockedUntil = MonsterWarpRules.DoneAt(w);
-                if (c is MonsterController m2 && c.View != null && c.View.IsMine)
+                if (mine)
                 {
+                    var m2 = (MonsterController)c;
                     m2.WarpLockedUntil = MonsterWarpRules.LockUntil(w, hatch);
-                    if (hatch && closet != null) Rise(m2, w, closet, now, holding);
+                    if (now < MonsterWarpRules.EndAt(w))
+                    {
+                        // Request1206 Q12·Q13: 연출 끝(At + 3.8)부터 쿨타임 — 공용 시각을 이 화면의 Time.time으로 옮긴다
+                        float cooldown = MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown);
+                        ReadyAt = Time.time + (float)(MonsterWarpRules.ReadyClock(w, cooldown) - now);
+                        busyUntil = Time.time + (float)(MonsterWarpRules.EndAt(w) - now);
+                    }
+                    fade = Mathf.Max(fade, MonsterWarpRules.Fade01(w, now));
+                    walking |= MonsterWarpRules.WalkingAt(w, now, hatch);
+                    if (now < MonsterWarpRules.GoneAt(w)) WalkIn(m2, w, door, now, holding);
+                    else if (closet != null)
+                    {
+                        if (hatch) Rise(m2, w, closet, now, holding);
+                        else WalkOut(m2, w, closet, now, holding);
+                    }
                 }
             }
-        // §92-5 뚜껑 아래에서 붙잡아 둔 본인 술래: 순간이동이 사라졌으면(방장 정리 등) 놓아 준다
+        ReleaseDepartDoors();
+        LocalWalking = walking;
+        // Request1206 Q10 본인 화면: 사라지는 순간 잠깐 어둡게(다른 연출의 덮개를 건드리지 않게 이 연출이 켠 동안만 쓴다)
+        if (fade > 0f) { CutsceneFade.Set(fade); fading = true; }
+        else if (fading) { CutsceneFade.Set(0f); fading = false; }
+        // §92-5 연출로 붙잡아 둔 본인 술래: 순간이동이 사라졌거나 걷기가 끝났으면 놓아 준다
         MonsterController local = LocalMonster();
         if (local != null && local.WarpHeld && !holding.Contains(local)) local.WarpRelease();
         // 다 끝난 술래 몸 다시 보이기
         release.Clear();
         foreach (int actor in hidden.Keys) if (!keep.Contains(actor)) release.Add(actor);
         foreach (int actor in release) { foreach (Renderer r in hidden[actor]) if (r != null) r.enabled = true; hidden.Remove(actor); }
+    }
+
+    // ---------------- Request1206 출발 문 ----------------
+
+    // 출발 문 하나를 그린다(모든 화면). 자리는 이 화면이 처음 본 술래 위치에서 정하고, 처음 DoorFollowSeconds는 술래를 따라간다.
+    // 사라진 뒤에 처음 본 화면(늦게 들어옴)은 술래가 이미 도착 쪽에 있으므로 출발 문을 그리지 않는다.
+    private DepartDoor UpdateDepartDoor((int, double) key, EscapeState.Warp w, IGameCharacter c, double now)
+    {
+        if (!MonsterWarpRules.DepartDoorVisible(w, now)) return null;
+        departs.TryGetValue(key, out DepartDoor door);
+        if (door == null)
+        {
+            if (c == null || now >= MonsterWarpRules.GoneAt(w)) return null;
+            door = TakeDoor();
+            if (door == null) return null;
+            departs[key] = door;
+            Anchor(door, c.gameObject.transform);
+        }
+        else if (c != null && now < w.At + MonsterWarpRules.DoorFollowSeconds) Anchor(door, c.gameObject.transform);
+        doorLive.Add(key);
+        float rise = MonsterWarpRules.DepartDoorRise01(w, now);
+        door.Root.SetPositionAndRotation(door.Spot + Vector3.up * (-(1f - rise) * door.Height), door.Facing);
+        door.Closet.Pose(MonsterWarpRules.DepartDoorOpen01(w, now), 0f, (float)now);
+        return door;
+    }
+
+    private void Anchor(DepartDoor door, Transform body)
+    {
+        door.Start = body.position;
+        door.Forward = MonsterWarpRules.Flat(body.forward);
+        door.Spot = MonsterWarpRules.DepartDoorRoot(door.Start, door.Forward, Blocked(body, door.Start, door.Forward));
+        door.Facing = MonsterWarpRules.DepartDoorFacing(door.Forward);
+    }
+
+    // 술래 앞이 벽 등으로 막혔는가(술래 몸·움직이는 몸(사람·물건)·트리거는 빼고).
+    private bool Blocked(Transform body, Vector3 at, Vector3 forward)
+    {
+        int n = Physics.RaycastNonAlloc(at + Vector3.up, forward, probeHits, MonsterWarpRules.DoorProbeDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            Collider col = probeHits[i].collider;
+            if (col == null || col.transform.IsChildOf(body)) continue;
+            Rigidbody rb = col.attachedRigidbody;
+            if (rb != null && !rb.isKinematic) continue;
+            return true;
+        }
+        return false;
+    }
+
+    // 다 쓴 출발 문은 숨겨 돌려받는다.
+    private void ReleaseDepartDoors()
+    {
+        if (departs.Count == 0) return;
+        doorDone.Clear();
+        foreach (var pair in departs) if (!doorLive.Contains(pair.Key)) doorDone.Add(pair.Key);
+        foreach (var key in doorDone)
+        {
+            DepartDoor d = departs[key];
+            departs.Remove(key);
+            if (d.Root == null) continue;
+            d.Closet.Pose(0f, 0f, 0f);
+            d.Root.gameObject.SetActive(false);
+            doorPool.Push(d);
+        }
+    }
+
+    private DepartDoor TakeDoor()
+    {
+        while (doorPool.Count > 0)
+        {
+            DepartDoor d = doorPool.Pop();
+            if (d.Root == null) continue;
+            d.Root.gameObject.SetActive(true);
+            return d;
+        }
+        MonsterCloset template = DoorTemplate();
+        if (template == null) return null;
+        GameObject go = Instantiate(template.gameObject);
+        go.name = "MonsterWarpDepartDoor";
+        if (!go.activeSelf) go.SetActive(true);
+        foreach (Collider col in go.GetComponentsInChildren<Collider>(true)) col.enabled = false;   // 연출 전용(길을 막지 않는다)
+        var door = new DepartDoor { Closet = go.GetComponent<MonsterCloset>(), Root = go.transform };
+        go.transform.rotation = Quaternion.identity;
+        go.transform.localScale = Vector3.one;
+        float height = RendererHeight(go);
+        float scale = MonsterWarpRules.DepartDoorScale(height);   // Q5 크면 0.7배
+        go.transform.localScale = Vector3.one * scale;
+        door.Height = height * scale;
+        return door;
+    }
+
+    // 복제할 벽장: 옆으로 미는 벽장(뚜껑 아님) 중 지금 순간이동 도착지가 아닌 것(문이 움직이는 중이면 처음 자세가 틀어진다).
+    private MonsterCloset DoorTemplate()
+    {
+        IEscapeStateView s = manager != null ? manager.State : null;
+        for (int i = 0; i < EscapeState.BuildingCount; i++)
+        {
+            MonsterCloset c = MonsterCloset.For(manager.BuildingTransform(i));
+            if (c == null || c.Type != MonsterCloset.Kind.Closet || Arriving(s, i)) continue;
+            return c;
+        }
+        return null;
+    }
+
+    private static bool Arriving(IEscapeStateView s, int building)
+    {
+        if (s == null) return false;
+        for (int i = 0; i < s.Warps.Count; i++) if (s.Warps[i].Building == building) return true;
+        return false;
+    }
+
+    private static float RendererHeight(GameObject go)
+    {
+        bool any = false;
+        Bounds b = default;
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!any) { b = r.bounds; any = true; }
+            else b.Encapsulate(r.bounds);
+        }
+        return any ? b.size.y : MonsterWarpRules.DoorMaxHeight;
+    }
+
+    // 본인: 출발 문이 열린 뒤 문 안 자리로 걸어 들어간다.
+    private static void WalkIn(MonsterController me, EscapeState.Warp w, DepartDoor door, double now, HashSet<MonsterController> held)
+    {
+        if (door == null || now < MonsterWarpRules.WalkInAt(w)) return;
+        me.WarpHold(Vector3.Lerp(door.Start, door.Spot, MonsterWarpRules.WalkIn01(w, now)));
+        me.transform.rotation = Quaternion.LookRotation(door.Forward, Vector3.up);
+        held.Add(me);
+    }
+
+    // 본인: 도착 벽장 문이 열리는 동안 앞으로 걸어 나온다.
+    private static void WalkOut(MonsterController me, EscapeState.Warp w, MonsterCloset closet, double now, HashSet<MonsterController> held)
+    {
+        if (now < MonsterWarpRules.OpenAt(w) + MonsterWarpRules.WalkOutDelay) return;
+        Vector3 from = closet.StandPoint + Vector3.up * 0.1f;
+        Vector3 dir = MonsterWarpRules.Flat(closet.ExitPoint - closet.StandPoint);
+        if (now >= MonsterWarpRules.DoneAt(w))
+        {
+            if (me.WarpHeld) { me.WarpHold(from + dir * MonsterWarpRules.WalkOutDistance); me.WarpRelease(); }
+            return;
+        }
+        me.WarpHold(from + dir * (MonsterWarpRules.WalkOutDistance * MonsterWarpRules.WalkOut01(w, now)));
+        held.Add(me);
     }
 
     // Request1202 #25 벽장 안 노크: 낼 차례가 된 노크를 하나씩(늦게 들어온 화면은 남은 것만).
@@ -175,6 +373,7 @@ public class MonsterWarpPresenter : MonoBehaviour
     private void Arrive(MonsterController me, EscapeState.Warp w, MonsterCloset closet)
     {
         Vector3 to = closet != null ? closet.StandPoint : manager.BuildingRepairPoint(w.Building);
+        me.WarpRelease();   // Request1206 걸어 들어가며 붙잡았던 몸을 놓고 옮긴다
         // me.TeleportTo(to + Vector3.up * 0.1f);
         if (closet != null && closet.Type == MonsterCloset.Kind.Hatch) me.WarpHold(to + Vector3.up * (0.1f - MonsterWarpRules.HatchDepth));   // §92-5 뚜껑 아래
         else me.TeleportTo(to + Vector3.up * 0.1f);
@@ -218,7 +417,8 @@ public class MonsterWarpPresenter : MonoBehaviour
         m.stopAction = ParticleSystemStopAction.Destroy;
         var em = ps.emission; em.rateOverTime = 0f; em.SetBursts(new[] { new ParticleSystem.Burst(0f, 30) });
         var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 1.5f;
-        go.GetComponent<ParticleSystemRenderer>().sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+        if (smokeMaterial == null) smokeMaterial = new Material(Shader.Find("Sprites/Default"));
+        go.GetComponent<ParticleSystemRenderer>().sharedMaterial = smokeMaterial;
         ps.Play();
         GameAudio.PlayAt(SoundId.PortalOpen, at);
     }

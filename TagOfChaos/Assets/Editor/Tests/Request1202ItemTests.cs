@@ -141,20 +141,104 @@ public class Request1202ItemTests
     public void Warp_DepartDoorThenKnocks_AllDerivedFromAt()
     {
         var w = new EscapeState.Warp { Actor = 1, Building = 0, At = 100 };
-        Assert.AreEqual(100.5, MonsterWarpRules.GoneAt(w), 1e-9);
+        Assert.AreEqual(101.3, MonsterWarpRules.GoneAt(w), 1e-4, "Request1206 door rises, opens, monster walks in: 1.3 s");
         Assert.AreEqual(MonsterWarpRules.Phase.Depart, MonsterWarpRules.PhaseAt(w, 100.4));
-        Assert.IsFalse(MonsterWarpRules.BodyHidden(w, 100.4, false), "visible while the departure door opens");
-        Assert.IsTrue(MonsterWarpRules.BodyHidden(w, 100.5, false), "gone in the smoke");
-        Assert.AreEqual(102.5, MonsterWarpRules.OpenAt(w), 1e-9, "knock wait stays 2 s");
+        Assert.IsFalse(MonsterWarpRules.BodyHidden(w, 101.2, false), "visible while walking into the departure door");
+        Assert.IsTrue(MonsterWarpRules.BodyHidden(w, 101.31, false), "gone in the smoke");
+        Assert.AreEqual(103.3, MonsterWarpRules.OpenAt(w), 1e-4, "knock wait stays 2 s");
         Assert.AreEqual(MonsterWarpRules.DoneAt(w), MonsterWarpRules.LockUntil(w, false), 1e-9);
-        Assert.AreEqual(0, MonsterWarpRules.KnocksDue(w, 100.6));
-        Assert.AreEqual(1, MonsterWarpRules.KnocksDue(w, 100.8));
-        Assert.AreEqual(MonsterWarpRules.KnockCount, MonsterWarpRules.KnocksDue(w, 102.4));
+        Assert.AreEqual(0, MonsterWarpRules.KnocksDue(w, 101.4));
+        Assert.AreEqual(1, MonsterWarpRules.KnocksDue(w, 101.6));
+        Assert.AreEqual(MonsterWarpRules.KnockCount, MonsterWarpRules.KnocksDue(w, 103.2));
         for (int i = 0; i < MonsterWarpRules.KnockCount; i++)
             Assert.LessOrEqual(MonsterWarpRules.KnockOffset(i) + MonsterWarpRules.KnockSeconds, MonsterWarpRules.RattleSeconds, "each knock ends before the door opens");
-        Assert.AreEqual(1f, MonsterWarpRules.KnockShake(w, 100.8));
-        Assert.AreEqual(0f, MonsterWarpRules.KnockShake(w, 101.4), "quiet between knocks");
+        Assert.AreEqual(1f, MonsterWarpRules.KnockShake(w, 101.6));
+        Assert.AreEqual(0f, MonsterWarpRules.KnockShake(w, 102.2), "quiet between knocks");
         Assert.AreEqual(0f, MonsterWarpRules.KnockShake(w, 100.4), "no shake before vanishing");
+    }
+
+    // ---------------- Request1206 순간이동 출발 문·행동 막기·쿨타임(Request1202Plan §5.4) ----------------
+
+    [Test]
+    public void Warp1206_TimelineFromAt()
+    {
+        var w = new EscapeState.Warp { Actor = 1, Building = 0, At = 100 };
+        Assert.AreEqual(100.4, MonsterWarpRules.DoorOpenAt(w), 1e-4);
+        Assert.AreEqual(100.7, MonsterWarpRules.WalkInAt(w), 1e-4);
+        Assert.AreEqual(101.9, MonsterWarpRules.DoorGoneAt(w), 1e-4);
+        Assert.AreEqual(103.8, MonsterWarpRules.EndAt(w), 1e-4);
+        Assert.AreEqual(3.8f, MonsterWarpRules.TotalSeconds, 1e-4f);
+        Assert.AreEqual(MonsterWarpRules.DoneAt(w), MonsterWarpRules.LockUntil(w, true), 1e-9, "hatch rise also ends at 3.8 s");
+        Assert.AreEqual(0f, MonsterWarpRules.DepartDoorRise01(w, 100.0), 1e-6f);
+        Assert.AreEqual(1f, MonsterWarpRules.DepartDoorRise01(w, 100.45), 1e-6f);
+        Assert.AreEqual(1f, MonsterWarpRules.DepartDoorRise01(w, 101.5), 1e-6f, "stays up while closing");
+        Assert.AreEqual(0f, MonsterWarpRules.DepartDoorRise01(w, 101.95), 1e-6f, "sunk after 1.9 s");
+        Assert.AreEqual(0f, MonsterWarpRules.DepartDoorOpen01(w, 100.35), 1e-6f, "closed while rising");
+        Assert.AreEqual(1f, MonsterWarpRules.DepartDoorOpen01(w, 101.0), 1e-6f);
+        Assert.AreEqual(0f, MonsterWarpRules.DepartDoorOpen01(w, 101.65), 1e-6f, "closed after vanishing");
+        Assert.IsTrue(MonsterWarpRules.DepartDoorVisible(w, 101.8));
+        Assert.IsFalse(MonsterWarpRules.DepartDoorVisible(w, 102.0));
+        Assert.AreEqual(0f, MonsterWarpRules.WalkIn01(w, 100.65), 1e-6f);
+        Assert.AreEqual(1f, MonsterWarpRules.WalkIn01(w, 101.31), 1e-6f);
+        Assert.IsTrue(MonsterWarpRules.WalkingAt(w, 100.8, false));
+        Assert.IsFalse(MonsterWarpRules.WalkingAt(w, 100.5, false), "door still opening");
+        Assert.IsTrue(MonsterWarpRules.WalkingAt(w, 103.6, false), "walking out of the closet");
+        Assert.IsFalse(MonsterWarpRules.WalkingAt(w, 103.6, true), "hatch rises instead");
+        Assert.AreEqual(0f, MonsterWarpRules.WalkOut01(w, 103.4), 1e-6f);
+        Assert.AreEqual(1f, MonsterWarpRules.WalkOut01(w, 103.81), 1e-6f);
+        Assert.AreEqual(1f, MonsterWarpRules.Fade01(w, MonsterWarpRules.GoneAt(w)), 1e-4f);
+        Assert.AreEqual(0f, MonsterWarpRules.Fade01(w, 101.0), 1e-6f);
+        Assert.AreEqual(0f, MonsterWarpRules.Fade01(w, 101.6), 1e-6f);
+    }
+
+    [Test]
+    public void Warp1206_LockedOnlyDuringTheShow()
+    {
+        var s = new EscapeState();
+        s.Warps.Add(new EscapeState.Warp { Actor = 3, Building = 1, At = 100 });
+        Assert.IsFalse(MonsterWarpRules.Locked(s, 3, 99.99));
+        Assert.IsTrue(MonsterWarpRules.Locked(s, 3, 100.0));
+        Assert.IsTrue(MonsterWarpRules.Locked(s, 3, 103.79));
+        Assert.IsFalse(MonsterWarpRules.Locked(s, 3, 103.81), "free at 3.8 s");
+        Assert.IsFalse(MonsterWarpRules.Locked(s, 2, 101), "other actor");
+        Assert.IsFalse(MonsterWarpRules.Locked(null, 3, 101));
+    }
+
+    [Test]
+    public void Warp1206_DepartDoorInFrontOrOnTheSpotWhenBlocked()
+    {
+        var at = new Vector3(5f, 1f, 5f);
+        var forward = new Vector3(0f, 0.5f, 2f);
+        Vector3 open = MonsterWarpRules.DepartDoorRoot(at, forward, false);
+        Assert.AreEqual(5f, open.x, 1e-4f);
+        Assert.AreEqual(1f, open.y, 1e-4f, "door stands on the monster's ground");
+        Assert.AreEqual(5f + MonsterWarpRules.DoorAhead, open.z, 1e-4f);
+        Assert.AreEqual(at, MonsterWarpRules.DepartDoorRoot(at, forward, true), "blocked: on the spot");
+        Vector3 face = MonsterWarpRules.DepartDoorFacing(forward) * Vector3.forward;
+        Assert.AreEqual(-1f, face.z, 1e-4f, "door front faces the monster");
+        Assert.AreEqual(MonsterWarpRules.DoorShrink, MonsterWarpRules.DepartDoorScale(4f), 1e-6f);
+        Assert.AreEqual(1f, MonsterWarpRules.DepartDoorScale(2.5f), 1e-6f);
+    }
+
+    [Test]
+    public void Warp1206_CooldownStartsAfterTheShow()
+    {
+        var w = new EscapeState.Warp { Actor = 1, Building = 0, At = 100 };
+        Assert.AreEqual(113.8, MonsterWarpRules.ReadyClock(w, 10f), 1e-4, "At + 3.8 + 10");
+        Assert.AreEqual(MonsterWarpRules.Lead + 3.8f + 10f, MonsterWarpRules.ReadyDelayFromRequest(10f), 1e-4f, "request time + Lead + 3.8 + 10");
+        Assert.AreEqual(MonsterWarpRules.Lead + 3.8f, MonsterWarpRules.BusyFromRequest, 1e-4f);
+    }
+
+    [Test]
+    public void Warp1206_HiddenMonsterIsUntouchable_DepartHitsResumeAfterExit()
+    {
+        var w = new EscapeState.Warp { Actor = 1, Building = 0, At = 100 };
+        Assert.IsFalse(MonsterWarpRules.Untouchable(w, 101.0), "visible while walking in");
+        Assert.IsTrue(MonsterWarpRules.Untouchable(w, 102.0));
+        Assert.IsFalse(MonsterWarpRules.Untouchable(w, 103.5), "door is opening");
+        Assert.AreEqual(105.8, MonsterWarpRules.DeferredEffectEnd(w, 100.3, 3f), 1e-4, "1 s passed before vanishing, 2 s left after 103.8");
+        Assert.AreEqual(101.0, MonsterWarpRules.DeferredEffectEnd(w, 100.5, 0.5f), 1e-4, "ends before vanishing");
+        Assert.AreEqual(102.0, MonsterWarpRules.DeferredEffectEnd(w, 99.0, 3f), 1e-4, "not warping");
     }
 
     [Test]
