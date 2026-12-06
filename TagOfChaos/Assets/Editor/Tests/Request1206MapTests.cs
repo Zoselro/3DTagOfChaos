@@ -249,6 +249,17 @@ public class Request1206MapTests
         Assert.IsNull(DoorLeafOutwardOnly.OutwardOnlyLeaf(door), map);
     }
 
+    // 다시 만들기(Build Meshy Building Prefabs)가 손본 겉 충돌 사본(문 구멍 등)을 원본으로 되돌리면 초콜릿 B5에 쿠키가 못 들어갔다(에디터 단계)
+    [TestCase("CursedCandyCarnival")]
+    [TestCase("ChocolateFactory")]
+    public void B5Prefab_ShellColliderKeepsGeneratedDoorCut(string map)
+    {
+        var root = AssetDatabase.LoadAssetAtPath<GameObject>(MeshyBuildingSetup.PrefabPath(map));
+        MeshCollider shell = root.GetComponentsInChildren<MeshCollider>(true).First(c => c.name == $"COL_B5_{map}_Shell");
+        StringAssert.StartsWith(MeshyBuildingSetup.ShellCutFolder + "/", AssetDatabase.GetAssetPath(shell.sharedMesh), map);
+        StringAssert.Contains("_DoorCut", shell.sharedMesh.name, map);
+    }
+
     private static void AssertShelvesClear(Transform root, string where)
     {
         Transform props = root.Find(FifthInteriorLayout.PropsName);
