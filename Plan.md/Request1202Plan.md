@@ -210,3 +210,77 @@
 ### 3.5 사용자 결정(2026-12-02)
 - 무지개 상자 모자: 막지 않음 — **모자를 든 사람도 다른 상자를 열 수 있게** 거절을 뺌(사용자: "다른 상자도 열 수 있게").
 - P3(#25~#31)와 HOB 술래 통과성 조사: 나중에.
+
+
+## 4. P3 조사(2026-12-05, 담당자 3명 조사 모드 — 수정 없음)
+
+| # | 지금 | 방안 | 담당 | 네트워크 |
+|---|---|---|---|---|
+| 25 순간이동 연출 | `MonsterWarpPresenter`: 출발 자리 연기(`PortalOpen` 742)+숨김 → 도착 벽장 덜컹 2 s(`ClosetRattle` 520) → 열림 0.5 s, 시간은 `MonsterWarpRules`(Lead 0.3·Rattle 2·Open 0.5·CloseAfter 3, 입력~나옴 2.8 s) | 출발 "문 열기" 단계 추가(출발 자리에 문 모델 없음 → 소리·연기로 대신 or 새 모델), 도착 덜컹 → 두드리기(노크 `SoundId` 없음 → 새 번호+소리 파일) | escape-items | 불변(`Warps.At`에서 파생), 시간 상수·시험 갱신 |
+| 26 재료 건물 순간이동 위치 | 도착 = 건물별 `MonsterCloset.StandPoint`(없으면 `BuildingRepairPoint`) — 건물 안 | A 벽장 자체를 건물 밖으로(맵 데이터, map) · B 폴백만 밖으로 · C 도착 뒤 문 앞 밖으로 나오게 | escape-items(+map) | 불변 |
+| 27 대포 표적음 | 술래가 타는 대포 없음(하늘·콜라 대포 모두 술래 거절). 쿠키 대포는 탑승 뒤 2.3 s 조준 구간이 이미 있음 | 조준 구간에 '띠띠띠띠'(새 `SoundId`+파일 또는 `UiTick` 반복) — 판정 영향 0 | escape-items(새 술래 대포면 escape-core 선행) | 소리만이면 불변 |
+| 28 튜토리얼 안내문 | 코드만으로 대상 불확정 — 후보: 판 시작 Toast(`HudNoticeBoard` ToastTop -100, `FallWarningHud` `fallIntro` 등) | 대상 확정 뒤 위치·배경 패널·외곽선 | ui-audio(`UI/Notices`)+escape-core(문구) | 불변 |
+| 29 천국맵 추락 안내문 | `FallWarningHud`: y>12 m + 가장자리 3 m면 0.2 s마다 계속 게시. 계단 영역 데이터 없음 | 테두리 = 알림판 외곽선. 계단 입구 트리거+마커(map) → 1회 게시(escape-items) | map → escape-items(+ui-audio 외곽선) | 불변 |
+| 30 회전목마 천 | `CarouselModelSwap`이 `CUR_Carousel.fbx`(지붕 천 canopy 포함) 붙임, 불투명 Standard 머티리얼 하나 | 머티리얼(양면·따로) = map, 모양(천이 말을 덮음) = art가 FBX 수정 | map/art | 불변 |
+| 31 Tab X 표시 | `PlayerListHud`: 이름·나·역할만 | `RoomState.IsBroken`(+`DeathCause`)·`HasLeftMap`으로 줄에 X — 새 상태 칸 불필요 | escape-core | 불변 |
+| HOB 술래 통과성 | `MapPassabilityCheck`는 NavMesh가 아니라 격자 캡슐 검사, 술래 반지름 1.8 m(실제 이동 캡슐 0.31 m) | 오경보 가능성 큼 → Play Mode로 술래가 방을 나가는지 확인, 맞으면 도구 반지름·문 처리 조정 | map | 불변 |
+
+### 4.1 사용자 결정(2026-12-05)
+- #25: 출발 = 문 여는 소리+연기로 사라짐(문 모델 없음), 도착 = 덜컹 대신 **새 노크 소리**. 전체 시간 약 0.5 s 늘어도 됨.
+- #26: **벽장(도착 지점)을 재료 건물 밖으로** 옮김(맵마다, map-specialist).
+- #27: "술래 대포" = **술래 바주카포**(`BazookaSkill`). **발사 키 → 2 s 띠띠띠띠(주변 3D) → 발사**, 그동안 조준 방향은 바꿀 수 있고 조준을 풀면 취소.
+- #28: 판 시작 위쪽 안내(Toast 줄) 전부 — 조금 아래로, 반투명 검은 배경·테두리·글자 외곽선.
+- #29: 계단 입구 트리거를 새로 넣고 **판당 처음 1회**만 안내, 가장자리 연속 경고는 없앰. 검은 테두리.
+- #30: 에디터에서 직접 확인 → 머티리얼이면 map-specialist, 모델이면 art-specialist.
+- #31: **죽은 사람 모두(괴물·마녀·거대 괴물·추락·바주카 — `IsBroken`) 줄에 빨간 X**, 탈출자 표시 없음(사용자 재확인: "추락이나 바주카 등 죽은 사람들은 X야 무조건").
+- HOB 술래 통과성: Play Mode로 술래가 방을 나가는지 확인(메인 세션) → 오경보면 검사 도구 반지름 조정(map).
+
+### 4.2 계획(승인 대기)
+| 단계 | 담당 | 일 | 비고 |
+|---|---|---|---|
+| A1 | map-specialist | #29 계단 입구 마커 컴포넌트(`Escape/Map/` 작은 MonoBehaviour)+HOB 빌더가 `Stairs_N` 입구에 트리거 배치 | 코드 먼저(작업 공간 A) |
+| A2 | escape-items | #25 `MonsterWarpRules`/`MonsterWarpPresenter` 단계 추가 · #27 `BazookaSkill` 2 s 충전(다른 화면에 경고음을 들려주려면 `BzAim`처럼 플레이어 속성 하나 — 필요 시 형식 추가를 보고) · #29 `FallWarningHud` 마커 진입 판당 1회 | 작업 공간 B, A1 뒤 #29 |
+| A3 | ui-audio-specialist | #28 `HudNoticeBoard` Toast 줄 위치·배경·테두리·외곽선, #29 경고 줄 검은 테두리, 노크·충전 경고음 `SoundId`·카탈로그(프로젝트 안 기존 소리로 만듦) | 작업 공간 C, `SoundId` 번호를 A2에 먼저 알림 |
+| A4 | escape-core | #31 `PlayerListHud` X(순수 계산 분리·시험), `EscapeTextsSO` 칸 | 작업 공간 D |
+| B | map-specialist(에디터, 한 명) | #26 맵마다 벽장 건물 밖으로 · #29 HOB 빌더 다시 실행 · #30 회전목마 확인·머티리얼 | 메인 세션 합치기·푸시 뒤, 검증과 겹치지 않게 |
+| C | 메인 | 합치기 → 푸시 → `verify.py`(PC 받아오기) → Play Mode(순간이동·바주카·추락 안내·Tab X·HOB 술래) → PR → 리뷰 1명(Sonnet) | |
+
+### 4.3 코드 단계 결과(2026-12-05)
+- 커밋: map `05379422`(계단 입구 트리거 — 천국맵 `Stairs_N`은 다리 제거로 안 만들어져 섬마다 나선 경사로 `Ramp_*` 입구 4곳) · ui-audio `77e83a4e`(알림 줄 판·테두리·외곽선, Toast -150·경고 -350, 소리 526·527) · escape-items `85493ae7`(#25·#27 — 플레이어 속성 `BzChg` 추가·#29) · escape-core `a5b512e9`(#31, `EscapeState` 주석).
+- 작업 공간(worktree)은 저장소가 커서 디스크 한도로 만들 수 없음 → 한 명씩 차례로.
+- Unity(a5b512e9): 컴파일 ✅ · Console 오류 0 · EditMode 991개 중 987 통과 · 새 실패 2(`Request1202P1Tests.RainbowHit_RejectedWhileSealed`·`Request1202P2Tests.RainbowHit_RejectsUnplacedOrOutOfRangeBox`) — 이번 변경과 무관한 기존 문제(`RainbowHitHandler.cs:21` `Net.Clock.Time` → 방 밖 EditMode에서 Photon 시계 null, 순서 의존). 별도 수정 필요(escape-core).
+- 남은 것: 에디터 단계 B(#26 벽장 밖으로·HOB 빌더 다시 실행·#30 회전목마) → Play Mode.
+
+### 4.4 리뷰·에디터 단계·Play Mode 결과(2026-12-05)
+- PR #4(Draft). 코드 리뷰(Sonnet 1명): High 0 · Medium 3 · Low 5 → 후속 `ed5e5bb3`(계단 안내가 녹음기 경고를 지우지 않음, 바주카 충전 중 판이 끝나면 취소, 순간이동 문 소리 캐릭터 대기, `KnockOffsets` 읽기 전용) — 리뷰 생략(작은 후속), 관련 시험 99개 중 98 통과·새 실패 0.
+- 에디터 단계(map-specialist): 빌더 `d4db0d02` + PC 씬 5개 바이트 그대로 `79dd4124`. 벽장 26곳 앞문 바깥(통과성 수치 전후 같음, 카니발 Q2만 문에서 약 18 m). 천국맵 경사로 4곳 `StairEntry`. 회전목마 = `COL_Carousel` 충돌 껍데기 렌더러가 기본 재질로 덮음 → 제거(모델 문제 아님).
+- Unity(79dd4124): 컴파일 ✅ · Console 0 · EditMode 991개 중 986 통과 · 새 실패 3 = `RainbowHit` 2개(기존, §4.3) + `ChocolateFactoryMapTests.Passability_ReportIsCleanForAllBodies` — 시험이 PC 캐시 `Temp/ChocolateFactory_Passability.txt`만 읽는데 에디터 단계에서 검사를 다시 돌려 캐시가 새로 써지며 원래부터 있던 ISSUES가 드러남(벽장 옮기기 전후 같은 결과, 5번째 건물 안을 술래 반지름 1.8 m로 재는 검사 도구 한계). 수정은 승인 필요(map — `CheckPassability`가 `Building_Q5` 안을 실내 검사로).
+- Play Mode(HeavenOfBakery 오프라인 쿠키, Photon, 씬 저장 안 함): `StairEntryMarker` 4개, 쿠키가 Ramp_N 입구에 들어가면 경고 줄에 "⚠ 떨어지면 부서져요"가 한 번 뜨고(`stairShown`) 4 s 뒤 내려감, 경고 줄 -350·Toast -150, 검은 반투명 판·테두리·외곽선 글자 확인(캡처). Console 오류 0. 시험 주행 도구(`MapPlaytestDriver`)는 천국맵에서 격자 길을 못 찾아(술래·쿠키 모두 no path) 술래 이동은 Play Mode로 확인하지 못함 — 술래 통과성 0은 검사 격자(반지름 1.8 m, 실제 이동 캡슐 0.31 m)가 스폰 칸에 서지 못하는 것 — 도구 오경보 가능성이 크나 실제 판에서 술래가 방을 나가는지는 아직 확인 못 함(사용자 시험 항목).
+- Play Mode로 못 본 것(사용자·두 대 시험): 순간이동 문 소리·노크, 바주카 충전 경고음·다른 화면 동기, Tab X 화면, 새 소리 청취.
+- 결정 대기: ① `P90MapSetup`(escape-core) 벽장 배치 메뉴를 건물 밖 기준으로 고칠지 ② 초콜릿 통과성 검사 도구 수정 ③ `RainbowHit` 시험 2개 시계 수정(escape-core).
+
+### 4.5 후속 ①②③ + 알림 UI A안(2026-12-05, 사용자 "1, 2, 3 전부 고쳐줘" + "눈이 아파" → A 나무 알림판, create-ui)
+- 커밋: `b3fc1f6b`(escape-core — `P90MapSetup`은 이미 있는 벽장을 그대로 두고 새 벽장을 앞문 바깥에 놓음, `ClosetSpotRules`+시험; `RainbowHitHandler`가 `IEscapeHost.Now`를 읽음, 실행 중엔 `Net.Clock.Time`과 같음), `09485cb6`(map — `CheckPassability`가 B5를 실내(r 0.9)로 잼, `BuildingFootprint`+시험), `ea6da704`(ui-audio — 나무 알림판 A안), `f0f2ac5e`(ui-audio — 시험 어셈블리 TMP 참조 없이 `NoticeRow.UsesHudFont`, CS0012 수정).
+- Unity(f0f2ac5e): 컴파일 ✅ · Console 0 · EditMode 1004개 중 1001 통과 · 새 실패 1 = `ChocolateFactoryMapTests.Passability_ReportIsCleanForAllBodies`(RainbowHit 2개 해결). 창고 문 시험은 열린 씬(HeavenOfBakery)에 걸려 실패 → 빈 씬에서 통과(시험이 열린 씬과 분리 안 됨).
+- Play Mode: 나무 알림판 3줄·긴 글·경고성 표식·경고 줄·짧은 글 캡처 2회 확인, Console 0.
+- 리뷰(새 리뷰어 3명, Sonnet): High 0 · Medium 1(`BuildingFootprint.Contains` 높이 무시) · Low 9 → PR #4 리뷰 6204551111.
+- 초콜릿 통과성 조사(map, 읽기만): (0,−81) B5 경사판 아래 빈 공간 = `MapPassabilityCheck.Flood`가 판을 뚫고 떨어짐(도구); (−5,−80)·(4,−79) B5 난간 윗면(Thin, Play Mode 확인 필요 — 막이 `MeshyBuildingSetup`); (−101,48)·(−53,69) 계단 앞 골목(r 0.9는 들어감 — 검사 기준 한계, `CheckPassability`에서 계단 앞을 r 0.9 영역으로); Wide 몸은 B5 방에 못 감(셸 턱 0.1~0.2 m, 경사판 올리기).
+- 결정 대기: 위 초콜릿 수정(공용 도구 + B5 프리팹) 진행 여부, 창고 문 시험 빈 씬 분리, 다른 처리기 `Host.Now` 이전.
+
+### 4.6 초콜릿 공장 통과성 마무리(2026-12-05, 사용자 "둘 다 진행해줘" = (a) 검사 도구 + (b) B5 프리팹)
+- 커밋: `101ab017`(map — `MapPassabilityCheck.LandsAbove` 판 뚫고 떨어지기 막기, `StairFoot` 계단 발 앞 r 0.9, `BuildingFootprint` `floorY`, 새 메뉴 `RampGuardAll` — 막이 `COL_RampSideGuard_L/R`·셸이 솟은 건물만 경사판 0.2 m(바깥 이동)·`COL_RampSillFill`), `bfdaeec0`(씬 3개 PC 바이트 그대로), `c1b66659`(리뷰 후속: 다시 돌려도 같은 결과 `LiftedGap`, 이중 상승 막기, 막이 안 빈 땅 경고), `fde3ef06`(주석), `332953c4`(빵집 Q5 받침대 다시 채움, PC 바이트 그대로).
+- 결과: 초콜릿 공장 `CheckPassability` 10/10 CLEAN. Unity(332953c4) 컴파일 ✅ · Console 0 · EditMode 1005개 중 1003 통과 · 새 실패 0(기존 2). 중간 실패 `Request103Tests.HobPlinths_NoSunkCellsLeft_AndGapsClosed`는 Q5 받침대 다시 채우기로 해결(시험 그대로).
+- 리뷰(Sonnet 1명): High 0 · Medium 1 · Low 3 → 3건 반영(리뷰 생략 — 작은 후속). PR #4 리뷰 6204947421, PR Draft 해제.
+- Play Mode: 초콜릿 공장 쿠키가 B5 앞까지 93 m 도착, Console 0. 경사판 오르기는 시험 주행 격자가 이어지지 않아 확인 못 함(사용자 시험 항목).
+- 남은 것: 빵집은 메뉴 뒤 Q5 받침대 다시 채우기 필요, PC `NotoSansKR SDF.asset` 자동 변경(가져오지 않음), 진저브레드·빵집 통과성 전후 비교 없음.
+
+### 4.7 진저브레드·천국맵 맵 전용 통과성 검사(2026-12-05, 사용자 "여기도 검사가 필요해보여")
+- 조사(map, 읽기만): 천국맵 술래 도달 0은 `MapPassabilityCheck.Flood`가 스폰 칸에 못 서면 `return seen`으로 출발점(`MonsterSeeds`)을 버리는 도구 결함. 진저브레드는 지하(y −36, r 108) 때문에 격자 ±120 필요, `COL_StairRamp`(43°)가 걷는 면으로 인정 안 돼 쿠키가 지하에 못 감 + 탑 계단 끝–다리 0.5~0.7 m 틈, `Covered`가 지하를 덮인 곳으로 셈, 지상 Q2·Q3 실내는 r 0.9로 따로, 수리 자리는 Stand 점. 천국맵 격자 ±262, Q5 = B5(`FifthFootprint` 재사용), Q1~Q4 발자국 새로.
+- 사용자 결정: ① 진저브레드 탑 계단 틈은 **맵에서 메움** ② 천국맵 술래 스폰은 그대로, **검사에서 정자 문 밖 출발점을 스폰으로 인정** ③ 울타리 밖·1칸 난간 윗면은 **검사에서 빼고**, 판별 안 된 묶음(하늘 섬 등)은 하나씩 확인해 목록 보고.
+- 계획: `MapPassabilityCheck`(출발점 결함·밟은 계단·`Covered` 한계·`gridCell`, 기존 세 맵 재확인) → 공용 도구로 옮기기(`FifthFootprint`·`MoveRepairToStand` 등) → `GingerbreadVillageMapBuilder`·`HeavenOfBakeryMapBuilder`.`CheckPassability` → `GingerbreadVillageMapTests`·새 `HeavenOfBakeryMapTests` 통과성 시험.
+- 코드·씬 1차: `bc2be391`(검사 도구 확장·두 맵 `CheckPassability`·시험 2개) · `e104c50f`(진저브레드 계단 틈, PC 바이트 그대로). Unity(e104c50f) 1007개 중 1003 통과 · 새 실패 = 두 맵 통과성 시험(예상). 리뷰(Sonnet 1명) Medium 2(`ConcaveSlack` 전역 적용, 천국 `IgnorePocket` 높이 제한 없음).
+- 사용자 결정 2차(2026-12-05): 천국 탈출구 **5.6 m**, 화단·덤불 **충돌체 빼기**(바나나 나무·수레·노점 유지), 쿠키만 가는 틈은 **보이지 않는 상자**(`PassabilityGapFill`, 건물 안 제외).
+- 사용자 결정 3차(2026-12-06): 방앗간 자루 옮기기 → 효과 없어 되돌림(원인은 방 출발점이 두 겹 껍데기 틈) → **방 출발점을 홀 안으로**(`HallSeed`) + 껍데기 틈 막기(`FillShellGaps`); 천국 건물 안 쿠키 전용 칸은 **숨는 곳으로 인정**, 건물별 기준값(Q1 185·Q2 345·Q3 146·Q4 123·Q5 277·(none) 0)보다 늘면 실패(`Passability_InteriorHidingCellsDoNotGrow`).
+- 커밋: `b88c03d0`·`bd243a9e`(리뷰 Medium 2 — 오르는 비탈 근처에서만 `ConcaveSlack`, 섬 테두리·아래 턱만 무시 / 탈출구·장식·틈 상자) → `9ead3831`·`e270dc49`(keepClear 2 m, 경사로·문 2.5 m 제외, 대각선 비탈 탐지, 건물 안 기준값 시험) → `71e4c0f7`·`3936ad64`(Q3 홀 출발점, 껍데기 틈, 문 경계상자 거리·꺼진 문 포함, 시험 보강). 씬·NavMesh는 모두 PC 바이트 그대로(SHA-256 확인).
+- 결과: 진저브레드 10/10 CLEAN(틈 상자 998) · 천국 맵 전체 5/5 + 건물 안 5/5 CLEAN(틈 상자 약 2,090) · 초콜릿 10/10 CLEAN · 사탕숲·카니발 ISSUES(범위 밖, 수치만 기록). 진저브레드 "술래 18,663"은 잘린 숫자 오독(실제 184,555). 천국 Wide 58%는 하늘 섬 y≈41 숨은 층 → 상자로 막음. CHEST_Slot_02는 씬에서만 (−59,0,−13)으로 옮김(빌더 코드 없음).
+- 남은 위험: 보이지 않는 상자 약 3,000개가 투명 벽처럼 느껴질 수 있고 장식이 부서져도 남음(Play Mode·사용자 확인 필요). 천국 decoy NavMesh hideSpots 0(전 값 비교 못 함).

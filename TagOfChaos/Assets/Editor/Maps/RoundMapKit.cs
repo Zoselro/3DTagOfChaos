@@ -425,4 +425,54 @@ public static class RoundMapKit
                     yield return (n + (n.StartsWith("Repair_Point") || n == "Zone_Inside" ? "@" + t.parent.parent.name + "/" + t.parent.name : ""), t.position);
             }
     }
+
+    // ---------------------------------------------------------------- passability (building interiors)
+
+    // space가 null이면 b는 월드 경계. 여덟 꼭짓점을 root 기준으로 옮겨 감싼다(초콜릿 공장·진저브레드·천국맵 통행 검사).
+    public static Bounds BoundsIn(Transform root, Transform space, Bounds b)
+    {
+        Bounds result = default;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+            Vector3 l = root.InverseTransformPoint(space != null ? space.TransformPoint(corner) : corner);
+            if (i == 0) result = new Bounds(l, Vector3.zero); else result.Encapsulate(l);
+        }
+        return result;
+    }
+
+    // 5번째 건물(Meshy B5): 방 = 실내 메시(*_Interior) 경계, 복도 = 방 벽 → 문짝 → 경사로(*_Ramp) 끝. 모두 건물 뿌리 기준.
+    public static bool FifthFootprint(Transform root, out BuildingFootprint footprint, out float floorY, out float doorZ)
+    {
+        footprint = null; floorY = 0f; doorZ = 0f;
+        MeshFilter interior = root.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(m => m.name.EndsWith("_Interior") && m.sharedMesh != null);
+        if (interior == null) return false;
+        Bounds room = BoundsIn(root, interior.transform, interior.sharedMesh.bounds);
+        floorY = room.min.y;
+        footprint = new BuildingFootprint(new Vector2(room.min.x, room.min.z), new Vector2(room.max.x, room.max.z), floorY);
+        if (!MeshyBuildingSetup.DoorwayBounds(root, out Bounds doorWorld)) return true;
+        Bounds door = BoundsIn(root, null, doorWorld);
+        float centreZ = footprint.RoomCentre.y;
+        bool front = door.center.z > centreZ;
+        doorZ = front ? door.max.z : door.min.z;
+        foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
+        {
+            if (!c.name.EndsWith("_Ramp")) continue;
+            Bounds ramp = BoundsIn(root, null, c.bounds);
+            doorZ = front ? Mathf.Max(doorZ, ramp.max.z) : Mathf.Min(doorZ, ramp.min.z);
+        }
+        footprint.AddCorridor(door.center.x, doorZ);
+        return true;
+    }
+
+    // 맞는 수리 자리(Repair_Point)를 맵 목표에서 빼고 실내 목표 "Stand@<건물>"(쿠키가 꽂으며 서는 자리)로 옮긴다
+    public static void MoveRepairToStand(List<(string, Vector3)> targets, List<(string, Vector3)> interiorTargets, string label, Vector3 centre, Vector3 fallback, float standOff, System.Func<string, Vector3, bool> match)
+    {
+        for (int i = targets.Count - 1; i >= 0; i--)
+        {
+            if (!match(targets[i].Item1, targets[i].Item2)) continue;
+            interiorTargets.Add(("Stand@" + label, BuildingFootprint.StandPoint(targets[i].Item2, centre, fallback, standOff)));
+            targets.RemoveAt(i);
+        }
+    }
 }

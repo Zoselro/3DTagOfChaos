@@ -14,7 +14,8 @@ public readonly struct NoticeBoardLayout
         OffsetX = offsetX;
     }
 
-    public static readonly NoticeBoardLayout Map = new NoticeBoardLayout(-30f, -100f, -310f, 1100f, 0f);
+    // Request1202 #28: toasts moved down from -100 to -150 (clear of the timer -30..-90), warning from -310 to -350 (below the 3 toast rows -150..-342)
+    public static readonly NoticeBoardLayout Map = new NoticeBoardLayout(-30f, -150f, -350f, 1100f, 0f);
     public static readonly NoticeBoardLayout Lobby = new NoticeBoardLayout(-380f, -140f, -440f, 860f, -170f);
 
     // 줄의 화면 가로 범위(기준 해상도 폭 1920, 가운데 기준) — 시험·점검용

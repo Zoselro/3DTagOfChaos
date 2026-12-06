@@ -86,18 +86,19 @@ public class Request1121Tests
         Assert.AreEqual(10f, BazookaRules.Cooldown);
     }
 
-    // T2: 사라짐 → 2초 덜컹 → 0.5초 열림 → 3초 뒤 닫힘, 쿨타임 10초, 진행 중엔 다시 못 씀.
+    // T2: 출발 문 0.5초(Request1202 #25) → 사라짐 → 2초 노크 → 0.5초 열림 → 3초 뒤 닫힘, 쿨타임 10초, 진행 중엔 다시 못 씀.
     [Test]
     public void Warp_PhasesAndRules()
     {
         var w = new EscapeState.Warp { Actor = 1, Building = 0, At = 100 };
         Assert.AreEqual(MonsterWarpRules.Phase.Before, MonsterWarpRules.PhaseAt(w, 99.9));
+        Assert.AreEqual(MonsterWarpRules.Phase.Depart, MonsterWarpRules.PhaseAt(w, 100.2), "Request1202 #25 departure door 0.5 s");
         Assert.AreEqual(MonsterWarpRules.Phase.Rattle, MonsterWarpRules.PhaseAt(w, 101));
-        Assert.AreEqual(MonsterWarpRules.Phase.Opening, MonsterWarpRules.PhaseAt(w, 102.2));
+        Assert.AreEqual(MonsterWarpRules.Phase.Opening, MonsterWarpRules.PhaseAt(w, 102.7));
         Assert.AreEqual(MonsterWarpRules.Phase.Out, MonsterWarpRules.PhaseAt(w, 104));
-        Assert.AreEqual(MonsterWarpRules.Phase.Done, MonsterWarpRules.PhaseAt(w, 106.1));
-        Assert.AreEqual(1f, MonsterWarpRules.DoorOpen(w, 103));
-        Assert.AreEqual(0f, MonsterWarpRules.DoorOpen(w, 106.5));
+        Assert.AreEqual(MonsterWarpRules.Phase.Done, MonsterWarpRules.PhaseAt(w, 106.6));
+        Assert.AreEqual(1f, MonsterWarpRules.DoorOpen(w, 103.1));
+        Assert.AreEqual(0f, MonsterWarpRules.DoorOpen(w, 107.1));
         var s = new EscapeState();
         s.Buildings.Add(B("Oil", repaired: true));
         s.Buildings.Add(new EscapeState.Building { MaterialId = "X", Active = false, ItemIndex = -1 });

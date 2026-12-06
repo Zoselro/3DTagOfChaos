@@ -78,7 +78,10 @@ public static class HeavenOfBakeryMapBuilder
         ("Exit_N", "N", Polar(77f, 30f)), ("Exit_E", "E", Polar(77f, 150f)),
         ("Exit_S", "S", Polar(77f, 240f)), ("Exit_W", "W", Polar(77f, 300f)),
     };
-    private static readonly RoundMapKit.ExitSize Exit = new RoundMapKit.ExitSize { Opening = 4f, PostWidth = 1.5f, Height = 5f, PadDepth = 6f };
+    // private static readonly RoundMapKit.ExitSize Exit = new RoundMapKit.ExitSize { Opening = 4f, PostWidth = 1.5f, Height = 5f, PadDepth = 6f };
+    // Request1202 4.7: 문 폭 4 → 5.6 m(초콜릿 공장과 같은 폭 — 4 m 통로 규칙 괴물이 비스듬한 문도 지나가게). 문틀 모델은 폭 비율만큼 가로로 늘리고 기둥 충돌도 같은 비율.
+    private const float PortalModelOpening = 4f, ExitOpening = 5.6f;
+    private static readonly RoundMapKit.ExitSize Exit = new RoundMapKit.ExitSize { Opening = ExitOpening, PostWidth = 1.5f * ExitOpening / PortalModelOpening, Height = 5f, PadDepth = 6f };
     private static readonly Color ExitColor = new Color(1f, 0.82f, 0.4f);
     private static readonly Color RoomColor = new Color(1f, 0.45f, 0.7f);
 
@@ -405,6 +408,8 @@ public static class HeavenOfBakeryMapBuilder
         GameObject ramp = Put("HOB_SwitchRamp_Wide_48m", group, RampOrigin(s), RampRot(s));
         // if (ramp != null) ramp.name = s == 0 ? "Ramp_W" : "Ramp_E";
         if (ramp != null) ramp.name = $"Ramp_{Slots[s].name.Substring(8)}";
+        // Request1202 #29: 1줄 시작(땅, y 0)에 걸친 입구 트리거 — 오르는 쪽 = 바깥(RampOut). 버터 섬(HobButterIsland)도 이 함수를 쓴다.
+        if (ramp != null) StairEntry(ramp.transform, RampLocal(s, RampLane, -0.25f), RampOut(s), RampWidth);
         float mid = (RampEndY - RampBackY) / 2f;
         keepOut.Add((RampLocal(s, 0f, mid), RampRot(s), new Vector2(RampLane + RampWidth / 2f + 2f, (RampEndY + RampBackY) / 2f + 2f)));
         // 꼭대기 끝 → 떠 있는 섬 가장자리: 하늘 다리
@@ -476,8 +481,31 @@ public static class HeavenOfBakeryMapBuilder
         // 경사판은 계단 턱 모서리(30턱: 앞 0.38 m·높이 0.2 m)보다 0.15 m 이상 위 — 가까우면 통행 검사 몸이 모서리에 걸려 칸이 비었다.
         // 위 끝(층계참 위 0.5 m)에서 짧은 판이 섬 윗면 아래로 내려가 묻힌다 — 판 끝이 위로 튀어나와 계단 꼭대기에서 길이 끊기지 않게.
         float baseZ = BridgeZ + PadHalf;
+        // Request1202 #29: 계단 입구(아래 시작) 트리거 — 처음 오를 때 낙하 안내(FallWarningHud가 StairEntryMarker.Entered를 듣는다)
+        StairEntry(stairs != null ? stairs.transform : group, new Vector3(0f, BridgeY, baseZ), Vector3.forward, StairsWidth);
         SlopeBox(group, "COL_StairsSlope", new Vector3(0f, BridgeY, baseZ - 1.2f), new Vector3(0f, BridgeY + 6.43f, baseZ + 11.4f));
         SlopeBox(group, "COL_StairsTop", new Vector3(0f, BridgeY + 6.43f, baseZ + 11.4f), new Vector3(0f, BridgeY + 5.9f, baseZ + 15f));
+    }
+
+    public const string StairEntryName = "StairEntry";
+    public const float StairsWidth = 4.6f, StairEntryHeight = 2.5f, StairEntryDepth = 1.5f;
+
+    // 계단 입구 트리거: bottom(첫 턱 앞 바닥) 위에 폭 × 2.5 m × 1.5 m 상자, 오르는 방향(up)으로 0.25 m 걸침.
+    // 같은 이름의 예전 것은 지우고 새로 만든다(여러 번 돌려도 하나).
+    public static Transform StairEntry(Transform parent, Vector3 bottom, Vector3 up, float width)
+    {
+        foreach (Transform old in parent.Cast<Transform>().Where(c => c.name == StairEntryName).ToList()) Object.DestroyImmediate(old.gameObject);
+        var entry = new GameObject(StairEntryName).transform;
+        entry.SetParent(parent, false);
+        Vector3 flat = new Vector3(up.x, 0f, up.z).normalized;
+        entry.SetPositionAndRotation(bottom + flat * 0.25f + Vector3.up * (StairEntryHeight / 2f), Quaternion.LookRotation(flat));
+        Vector3 s = parent.lossyScale;
+        var box = entry.gameObject.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = new Vector3(width / Mathf.Max(0.01f, s.x), StairEntryHeight / Mathf.Max(0.01f, s.y), StairEntryDepth / Mathf.Max(0.01f, s.z));
+        entry.gameObject.AddComponent<StairEntryMarker>();
+        entry.gameObject.layer = StairEntryMarker.TriggerLayer;
+        return entry;
     }
 
     // 보이지 않는 걷는 판: low → high를 윗면으로 하는 4.6 m 폭 상자(두께 0.2 m)
@@ -514,21 +542,50 @@ public static class HeavenOfBakeryMapBuilder
         foreach ((string name, string key, Vector3 pos) in Exits)
         {
             Transform root = Empty(group, name, pos, FaceCenter(pos));
-            GameObject portal = Put("HOB_ExitPortal", root, root.position, root.rotation, false);
-            if (portal != null) portal.name = "Portal";
-            RoundMapKit.ExitColliders(root, key, Exit);
-            var door = new GameObject("Door_" + key).transform;
-            door.SetParent(root, false);
-            var box = door.gameObject.AddComponent<BoxCollider>();
-            box.center = new Vector3(0f, Exit.Height / 2f, 0f);
-            box.size = new Vector3(Exit.Opening, Exit.Height, 0.8f);
-            GameObject leaf = Put("HOB_Gate", door, door.position, door.rotation, false, new Vector3(Exit.Opening / 3.2f, Exit.Height / 3.2f, 1f));
-            if (leaf != null) leaf.name = "DoorModel";
-            RoundMapKit.ExitOpenLook(root, key, Exit, ExitColor, GeneratedFolder, "HOB_");
+            ExitParts(root, key);
             placed.Take(pos, 9f);
             n++;
         }
         return n;
+    }
+
+    // 탈출구 뿌리 아래 부품(문틀 모델·충돌·트리거 자리·문·열린 표시). 뿌리(EscapeGate가 붙음)는 건드리지 않는다.
+    private static void ExitParts(Transform root, string key)
+    {
+        GameObject portal = Put("HOB_ExitPortal", root, root.position, root.rotation, false, new Vector3(Exit.Opening / PortalModelOpening, 1f, 1f));
+        if (portal != null) portal.name = "Portal";
+        RoundMapKit.ExitColliders(root, key, Exit);
+        var door = new GameObject("Door_" + key).transform;
+        door.SetParent(root, false);
+        var box = door.gameObject.AddComponent<BoxCollider>();
+        box.center = new Vector3(0f, Exit.Height / 2f, 0f);
+        box.size = new Vector3(Exit.Opening, Exit.Height, 0.8f);
+        GameObject leaf = Put("HOB_Gate", door, door.position, door.rotation, false, new Vector3(Exit.Opening / 3.2f, Exit.Height / 3.2f, 1f));
+        if (leaf != null) leaf.name = "DoorModel";
+        RoundMapKit.ExitOpenLook(root, key, Exit, ExitColor, GeneratedFolder, "HOB_");
+    }
+
+    // 지금 열린 천국 씬의 탈출구 4곳을 지금 크기(Exit)로 다시 만든다(맵을 다시 짓지 않고 고칠 때). 뿌리 자리·EscapeGate는 그대로.
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Request1202 Rebuild Exits (current size)")]
+    public static void RebuildExitsMenu() => Debug.Log(RebuildExits());
+
+    public static string RebuildExits()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) return "[HeavenOfBakeryMap] open " + ScenePath + " first";
+        Transform group = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Map")?.transform.Find("Exits");
+        if (group == null) return "[HeavenOfBakeryMap] Map/Exits missing";
+        int n = 0;
+        foreach ((string name, string key, Vector3 _) in Exits)
+        {
+            Transform root = group.Find(name);
+            if (root == null) continue;
+            foreach (Transform c in root.Cast<Transform>().ToList()) Object.DestroyImmediate(c.gameObject);
+            ExitParts(root, key);
+            n++;
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        return $"[HeavenOfBakeryMap] exits rebuilt {n} (opening {Exit.Opening} m)";
     }
 
     // ---------------------------------------------------------------- lots (material building + general buildings)
@@ -962,7 +1019,7 @@ public static class HeavenOfBakeryMapBuilder
             Vector3 p = Polar(18f, a);   // 13 m는 광장 둘레 돌 고리 위였다(걷는 길)
             bool bench = k % 2 == 0;
             Quaternion face = Quaternion.LookRotation(-Polar(1f, a));
-            if (Free(p, bench ? 1.0f : 1.1f) && Put(bench ? "HOB_Bench" : "HOB_FlowerBed", shared, p, face) != null) { blocked.Add(p); n++; }
+            if (Free(p, bench ? 1.0f : 1.1f) && Put(bench ? "HOB_Bench" : "HOB_FlowerBed", shared, p, face, bench) != null) { blocked.Add(p); n++; }
             if (bench)
             {
                 Vector3 lp = Polar(19.4f, a + 6f);
@@ -1448,6 +1505,33 @@ public static class HeavenOfBakeryMapBuilder
         return placed.IsFree(p, r);
     }
 
+    // Request1202 4.7: 밟고 지나가도 되는 작은 들판 장식(꽃밭·덤불)은 모양만 두고 충돌체를 뺀다 — 빽빽한 장식 사이에 4 m 통로가 없어 쿠키만 숨는 틈이 생겼다.
+    // 바나나나무·과일·수레·노점·바위·벤치는 그대로 막는다.
+    private static readonly HashSet<string> WalkThroughDeco = new HashSet<string> { "HOB_FlowerBed", "HOB_FlowerBush", "HOB_Bush_Berry", "HOB_Bush_Round" };
+
+    // 지금 열린 천국 씬의 큰 섬 들판 장식(FieldDeco·Shared_Decor) 중 WalkThroughDeco의 충돌체를 뺀다. 여러 번 돌려도 같다.
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Request1202 Walk-through Field Deco")]
+    public static void WalkThroughFieldDecoMenu() => Debug.Log(WalkThroughFieldDeco());
+
+    public static string WalkThroughFieldDeco()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) return "[HeavenOfBakeryMap] open " + ScenePath + " first";
+        Transform map = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Map")?.transform;
+        if (map == null) return "[HeavenOfBakeryMap] Map missing";
+        int n = 0;
+        foreach (Transform t in map.GetComponentsInChildren<Transform>(true))
+        {
+            if (t.parent == null || (t.parent.name != "FieldDeco" && t.parent.name != "Shared_Decor")) continue;
+            GameObject source = PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject);
+            if (source == null || !WalkThroughDeco.Contains(source.name) || t.GetComponentInChildren<Collider>(true) == null) continue;
+            RoundMapKit.StripColliders(t.gameObject);
+            n++;
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        return $"[HeavenOfBakeryMap] walk-through deco {n}";
+    }
+
     private static int BuildFieldDeco(Transform map, System.Random rng)
     {
         Transform group = Group(map, "FieldDeco");
@@ -1472,7 +1556,7 @@ public static class HeavenOfBakeryMapBuilder
                     if (!FieldFree(p, r)) continue;
                     Quaternion rot = prefab.StartsWith("HOB_House_") || prefab == "HOB_MarketStall" || prefab == "HOB_Bench"
                         ? FaceCenter(p) : Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f);
-                    if (Put(prefab, group, p, rot) != null) { placed.Take(p, r); n++; }
+                    if (Put(prefab, group, p, rot, !WalkThroughDeco.Contains(prefab)) != null) { placed.Take(p, r); n++; }
                     break;
                 }
         return n;
@@ -1678,5 +1762,308 @@ public static class HeavenOfBakeryMapBuilder
             foreach (Transform c in t.GetComponentsInChildren<Transform>(true))
                 GameObjectUtility.SetStaticEditorFlags(c.gameObject, 0);
         }
+    }
+
+    // ---------------------------------------------------------------- passability (Request1202 4.7)
+
+    public const string PassabilityReport = "Temp/HeavenOfBakery_Passability.txt";
+    public const float InteriorMonsterRadius = 0.9f;
+    private const float RepairStandOff = 1.5f;      // 쿠키가 재료를 꽂으며 서는 자리(받침에서 문 쪽, 초콜릿 공장과 같은 값)
+    private const float FifthAltarClear = 1.5f;     // 5번째 건물 가운데 받침을 비켜 둘 괴물 출발점 거리
+    private const float SeedFromWall = 1.8f;        // 베이커리 건물 괴물 출발점: 방 벽에서 안쪽으로(문 쪽)
+    private const float SkyLayerY = SkyTop / 2f;    // 큰 섬 층과 하늘 섬 층을 가르는 높이
+    private const float RimTopY = 1.5f, RimBottomY = -1.5f;   // 큰 섬 울타리 밖 테두리(섬 가장자리 r 81~85 띠, 땅 높이 0 근처)만 놀이 공간이 아니다
+    private const float SkySideDrop = 3f;          // 하늘 섬 옆면 턱(윗면보다 이만큼 아래, 섬 반지름 끝) — 아무도 못 가는 장식 턱
+
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Check Passability (5 body sizes)")]
+    public static void CheckPassabilityMenu() => Debug.Log(CheckPassability());
+
+    // 두 번 잰다(몸 크기 5가지씩):
+    //   ① 맵 전체 — 기준 괴물(반경 1.8 m). 술래방(정자)은 괴물 전용, 큰 섬 울타리 밖(탈출구 구역 제외)은 놀이 공간이 아님.
+    //      괴물 스폰은 정자 가운데 기둥 속이라 격자 괴물이 설 수 없다(게임 동작은 그대로 — 2026-12-05 사용자 결정) → 정자 문 바깥 출발점을 스폰으로 본다.
+    //   ② 건물 안 — 괴물 반경 0.9 m: 재료 건물 방·입구 경사판(Q1~Q4 베이커리, Q5 Meshy B5).
+    public static string CheckPassability()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        MapPassabilityCheck.Result[] results = RunPassability(scene, out _, out _, out System.Func<Vector3, string> buildingOf);
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < results.Length; i++)
+            sb.Append(results[i].Clean ? "CLEAN " : "ISSUES ").Append(i < results.Length / 2 ? "[map, monster r 1.8] " : $"[building interiors, monster r {InteriorMonsterRadius}] ").Append(results[i]);
+        // 건물 안 숨는 칸(괴물 r 0.9가 2.5 m 안에 못 오는 쿠키 칸) 건물별 수 — 몸 5가지 중 가장 큰 값. 시험(HeavenOfBakeryMapTests)이 기준값과 비교한다.
+        var hiding = results.Skip(results.Length / 2)
+            .SelectMany((r, body) => r.IgnoredCookieOnlyPoints.Select(p => (body, name: buildingOf(p) ?? HidingOutside)))
+            .GroupBy(x => x.name)
+            .OrderBy(g => g.Key);
+        foreach (var g in hiding)
+            sb.Append(HidingTag).Append(g.Key).Append(' ').Append(g.GroupBy(x => x.body).Max(b => b.Count())).Append('\n');
+        sb.Append(InteriorCheckDone).Append('\n');
+        foreach (string w in passWarnings.Concat(ShellGapViolations(scene)))
+        {
+            Debug.LogWarning("[HeavenOfBakeryMap] " + w);
+            sb.Append(WarnTag).Append(w).Append('\n');
+        }
+        System.IO.Directory.CreateDirectory("Temp");
+        System.IO.File.WriteAllText(PassabilityReport, sb.ToString());
+        return $"[HeavenOfBakeryMap] passability: {results.Count(r => r.Clean)}/{results.Length} clean — {PassabilityReport}";
+    }
+
+    // 남은 쿠키 전용 틈을 보이지 않는 상자(PassabilityGapFill)로 메운다 — 먼저 있던 상자를 지우고, 검사 → 메우기를 GapFillRounds번(남은 틈이 없으면 그만).
+    // 목표(상자·수리 자리 등)와 괴물 출발점 둘레는 메우지 않는다. 씬은 저장하지 않는다(확인 뒤 저장).
+    private const int GapFillRounds = 3;
+
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Request1202 Fill Passability Gaps")]
+    public static void FillPassabilityGapsMenu() => Debug.Log(FillPassabilityGaps());
+
+    public static string FillPassabilityGaps()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) return "[HeavenOfBakeryMap] open " + ScenePath + " first";
+        Transform map = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Map")?.transform;
+        if (map == null) return "[HeavenOfBakeryMap] Map missing";
+        int cleared = PassabilityGapFill.Clear(scene.GetRootGameObjects().Select(g => g.transform));
+        Physics.SyncTransforms();
+        int shell = FillShellGaps(scene);
+        var rounds = new List<int>();
+        for (int r = 0; r < GapFillRounds; r++)
+        {
+            MapPassabilityCheck.Result[] results = RunPassability(scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom, out _);
+            List<Vector3> points = results.SelectMany(x => x.CookieOnlyPoints).ToList();
+            if (points.Count == 0) break;
+            rounds.Add(PassabilityGapFill.Fill(points, 0.5f, p => PassabilityGapFill.ParentFor(p, map, "SubMaps", "FieldBuildings"), keepClear, skip: inRoom));
+            if (rounds[rounds.Count - 1] == 0) break;
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        return $"[HeavenOfBakeryMap] gap fill: cleared {cleared}, shell gaps {shell}, boxes per round {string.Join("+", rounds)}";
+    }
+
+    // 밀 방앗간 홀 뒷벽 너머 두 겹 껍데기 사이 틈(모델 로컬 x·z 직사각형, 바닥 = 로컬 y WheatMillFloorY) — 쿠키가 벽 사이에 숨지 못하게 막는다(사용자 결정 2026-12-06).
+    // 홀(로컬 z < 6)과 동쪽 입구 복도(로컬 x > 5)는 빼고 잡았다.
+    private const string WheatMillModel = "HOB_BLD_WheatMill";
+    private const float WheatMillFloorY = 2.7f, ShellGapFloorTolerance = 0.4f;
+    private static readonly Rect WheatMillShellGap = Rect.MinMaxRect(-15.5f, 6.6f, 4.6f, 9.4f);
+
+    // 껍데기 상자가 막으면 안 되는 곳(모델 로컬): 홀(z < 6)과 동쪽 입구 복도(x > 5) — 바닥 위 1 m에서 0.5 m 간격으로 잰다
+    private static readonly Rect WheatMillHall = Rect.MinMaxRect(-15.5f, -6f, 8f, 5.9f), WheatMillEntry = Rect.MinMaxRect(5.2f, 6f, 8f, 15f);
+    private const float ShellCheckLift = 1f, ShellCheckStep = 0.5f, ShellCheckRadius = 0.1f;
+
+    // 방앗간 껍데기 틈 상자(그 건물 아래 COL_GapFill)가 홀·입구 칸과 그 건물 방 출발점(기준 괴물 r 1.8 캡슐)을 막는지. 위반마다 한 줄.
+    // 사각형은 모델 로컬이고 칸은 model.TransformPoint로 바꿔 재므로 모델을 돌리거나 키워도 홀과 함께 움직인다.
+    private static List<string> ShellGapViolations(Scene scene)
+    {
+        var found = new List<string>();
+        foreach (Transform model in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).Where(t => t.name == WheatMillModel).ToList())
+        {
+            QuadrantBuilding building = model.GetComponentInParent<QuadrantBuilding>();
+            if (building == null) continue;
+            bool Mine(Collider c) => c.name == PassabilityGapFill.GroupName && c.transform.IsChildOf(building.transform);
+            foreach (var (label, rect) in new[] { ("hall", WheatMillHall), ("entry", WheatMillEntry) })
+            {
+                int hits = 0;
+                for (float x = rect.xMin; x <= rect.xMax; x += ShellCheckStep)
+                    for (float z = rect.yMin; z <= rect.yMax; z += ShellCheckStep)
+                        if (Physics.OverlapSphere(model.TransformPoint(new Vector3(x, WheatMillFloorY + ShellCheckLift, z)), ShellCheckRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Any(Mine)) hits++;
+                if (hits > 0) found.Add($"shell-gap fill blocks {building.name} {label}: {hits} points");
+            }
+            if (roomSeeds.TryGetValue(building.name, out Vector3 seed))
+            {
+                float r = MapPassabilityCheck.MonsterRadius;
+                Vector3 floor = seed - Vector3.up * 0.1f;
+                if (Physics.OverlapCapsule(floor + Vector3.up * (r + 0.2f), floor + Vector3.up * Mathf.Max(r + 0.2f, 3f - r), r, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Any(Mine))
+                    found.Add($"shell-gap fill blocks {building.name} room seed {seed}");
+            }
+        }
+        return found;
+    }
+
+    // 껍데기 틈 칸(월드 0.5 m 격자 중 직사각형 안, 바닥이 홀 높이)을 PassabilityGapFill로 메운다. 만든 상자 수.
+    private static int FillShellGaps(Scene scene)
+    {
+        const float cell = 0.5f;
+        int boxes = 0;
+        foreach (Transform model in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).Where(t => t.name == WheatMillModel).ToList())
+        {
+            QuadrantBuilding building = model.GetComponentInParent<QuadrantBuilding>();
+            if (building == null) continue;
+            var corners = new[] { new Vector2(WheatMillShellGap.xMin, WheatMillShellGap.yMin), new Vector2(WheatMillShellGap.xMax, WheatMillShellGap.yMin), new Vector2(WheatMillShellGap.xMin, WheatMillShellGap.yMax), new Vector2(WheatMillShellGap.xMax, WheatMillShellGap.yMax) }
+                .Select(c => model.TransformPoint(new Vector3(c.x, WheatMillFloorY, c.y))).ToArray();
+            float floorY = model.TransformPoint(new Vector3(0f, WheatMillFloorY, 0f)).y;
+            var points = new List<Vector3>();
+            for (float x = Mathf.Floor(corners.Min(c => c.x) / cell) * cell; x <= corners.Max(c => c.x); x += cell)
+                for (float z = Mathf.Floor(corners.Min(c => c.z) / cell) * cell; z <= corners.Max(c => c.z); z += cell)
+                {
+                    Vector3 local = model.InverseTransformPoint(new Vector3(x, floorY, z));
+                    if (!WheatMillShellGap.Contains(new Vector2(local.x, local.z))) continue;
+                    if (!Physics.Raycast(new Vector3(x, floorY + 1.5f, z), Vector3.down, out RaycastHit floor, 1.5f + ShellGapFloorTolerance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                    if (floor.normal.y < 0.7f || Mathf.Abs(floor.point.y - floorY) > ShellGapFloorTolerance) continue;
+                    points.Add(floor.point);
+                }
+            boxes += PassabilityGapFill.Fill(points, cell, p => building.transform);
+        }
+        return boxes;
+    }
+
+    // 보고 파일의 건물 안 숨는 칸 줄 머리(예: "hiding Building_Q3 637")
+    public const string HidingTag = "hiding ";
+    public const string HidingOutside = "(none)";
+    public const string InteriorCheckDone = "interior-check done";   // 건물 안 검사를 한 보고(hiding 줄이 0개여도 됨)
+    public const string WarnTag = "WARN ";                           // 출발점 못 찾음·껍데기 상자가 홀을 막음 — 시험이 실패한다
+
+    // 마지막 RunPassability의 경고(HallSeed가 설 자리를 못 찾음)와 건물별 방 출발점
+    private static readonly List<string> passWarnings = new List<string>();
+    private static readonly Dictionary<string, Vector3> roomSeeds = new Dictionary<string, Vector3>();   // 건물 밖에서 뺀 쿠키 전용 칸(울타리 밖 테두리 등)
+
+    // 검사 두 번(맵 전체·건물 안) 결과. keepClear = 목표 자리(쿠키 스폰·상자 등)와 괴물 출발점(틈 메우기에서 비운다). inRoom = 건물 방 안(틈 메우기에서 뺀다).
+    // buildingOf = 그 자리가 든 재료 건물 이름(없으면 null).
+    private static MapPassabilityCheck.Result[] RunPassability(Scene scene, out List<Vector3> keepClear, out System.Func<Vector3, bool> inRoom, out System.Func<Vector3, string> buildingOf)
+    {
+        Transform[] all = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).ToArray();
+        var seeds = AxisDeg.Select(d => Polar(RoomOuter + 2f, d) + Vector3.up * (PlazaTop + 0.1f)).ToList();
+        var targets = RoundMapKit.PassTargets(scene).ToList();
+        var interiorTargets = new List<(string, Vector3)>();
+        passWarnings.Clear();
+        roomSeeds.Clear();
+        var buildings = new List<(Transform t, BuildingFootprint f)>();
+        foreach (Transform t in all)
+        {
+            if (!t.name.StartsWith("Building_Q") || t.GetComponent<QuadrantBuilding>() == null) continue;
+            Transform repair = t.GetComponentsInChildren<Transform>(true).FirstOrDefault(c => c.name.StartsWith("Repair_Point"));
+            if (repair == null) continue;
+            Transform model = t.Cast<Transform>().FirstOrDefault(c => c.name.StartsWith("B5_") || c.name.StartsWith("HOB_BLD_"));
+            if (model == null) continue;
+            BuildingFootprint f;
+            float floorY, doorZ;
+            if (model.name.StartsWith("B5_")) { if (!RoundMapKit.FifthFootprint(t, out f, out floorY, out doorZ)) continue; }
+            else if (!BakeryFootprint(t, out f, out floorY, out doorZ)) continue;
+            buildings.Add((t, f));
+            Vector2 c = f.RoomCentre;
+            float sign = Mathf.Sign(doorZ - c.y);
+            Vector3 repairLocal = t.InverseTransformPoint(repair.position);
+            Vector2 seedXZ = f.SeedXZ(new Vector2(repairLocal.x, repairLocal.z), doorZ, FifthAltarClear);
+            if (seedXZ == c && !model.name.StartsWith("B5_")) seedXZ = new Vector2(c.x, (sign > 0f ? f.RoomMax.y : f.RoomMin.y) - sign * SeedFromWall);
+            // B5(Q5)는 받침 비움 규칙(FifthAltarClear)으로 정한 자리를 그대로 쓴다(선반 옆이라 HallSeed의 서기 검사에 걸리지만 방 안이다)
+            Vector3 seed = model.name.StartsWith("B5_") ? t.TransformPoint(new Vector3(seedXZ.x, floorY + 0.1f, seedXZ.y)) : HallSeed(t, f, seedXZ, floorY);
+            roomSeeds[t.name] = seed;
+            seeds.Add(seed);
+            interiorTargets.Add(("Room@" + t.name, seed));
+            Vector3 toDoor = t.TransformDirection(Vector3.forward * sign);
+            RoundMapKit.MoveRepairToStand(targets, interiorTargets, t.name, t.TransformPoint(new Vector3(c.x, floorY, c.y)), toDoor, RepairStandOff,
+                (name, p) => name.StartsWith("Repair_Point") && f.Contains(t.InverseTransformPoint(p)));
+        }
+        bool Inside(Vector3 p) => buildings.Any(b => b.f.Contains(b.t.InverseTransformPoint(p)));
+        // 탈출구 받침 벽(높이 6 m·폭 0.8 m) 윗면 — 아무도 못 가는 담 위(주머니로 보지 않는다)
+        Transform[] exitRoots = all.Where(t => t.parent != null && t.parent.name == "Exits" && t.name.StartsWith("Exit_")).ToArray();
+        bool OnExitPad(Vector3 p) => exitRoots.Any(e =>
+        {
+            Vector3 l = e.InverseTransformPoint(p);
+            return Mathf.Abs(l.x) <= Exit.WallX + 0.6f && l.z >= -Exit.PadDepth - 1.5f && l.z <= 1.5f;
+        });
+        var common = new MapPassabilityCheck.Options
+        {
+            Half = MapRadius - 8f,
+            Bodies = MapPassabilityCheck.DesignRange,
+            CookieForbidden = p => p.y < SkyLayerY && new Vector2(p.x, p.z).magnitude < RoomOuter,
+            IgnorePocket = p => p.y < SkyLayerY ? OutsideFenceRim(p) || BelowRim(p) || OnExitPad(p) : SkySide(p),
+            IgnoreCookieOnly = OutsideFenceRim,
+            MonsterVerified = Inside,
+            SpawnSeedRadius = RoomOuter + 3f,
+            Targets = targets.ToArray(),
+            MonsterSeeds = seeds.ToArray(),
+            MapImage = "Temp/HeavenOfBakery_PassabilityMap.png",
+        };
+        var interior = new MapPassabilityCheck.Options
+        {
+            Half = common.Half,
+            Bodies = common.Bodies,
+            CookieForbidden = common.CookieForbidden,
+            IgnorePocket = p => common.IgnorePocket(p) || !Inside(p),
+            // 건물 안 쿠키 전용 칸은 숨는 곳으로 인정한다(사용자 결정 2026-12-06) — 메우지 않고 칸 수만 건물별로 보고한다(늘면 시험 실패)
+            IgnoreCookieOnly = p => common.IgnoreCookieOnly(p) || Inside(p),
+            MonsterVerified = p => !Inside(p),
+            MonsterRadius = InteriorMonsterRadius,
+            SpawnSeedRadius = common.SpawnSeedRadius,
+            Targets = interiorTargets.ToArray(),
+            MonsterSeeds = common.MonsterSeeds,
+            MapImage = "Temp/HeavenOfBakery_PassabilityInterior.png",
+        };
+        keepClear = targets.Concat(interiorTargets).Select(t => t.Item2).Concat(seeds).ToList();
+        // 재료 건물 안(방·입구 복도)은 메우지 않는다 — 방이 좁아 건물 안 괴물이 못 도는 곳까지 메우면 문이 막혀 쿠키도 방에 못 들어간다(밀 방앗간)
+        inRoom = Inside;
+        buildingOf = p => buildings.Where(b => b.f.Contains(b.t.InverseTransformPoint(p))).Select(b => b.t.name).FirstOrDefault();
+        return MapPassabilityCheck.Run(scene, common).Concat(MapPassabilityCheck.Run(scene, interior)).ToArray();
+    }
+
+    // 큰 섬 울타리 밖 테두리 띠(땅 높이 근처) — 경사로 바닥 칸은 빼지 않는다(경사로는 놀이 공간)
+    private static bool OutsideFenceRim(Vector3 p) =>
+        p.y > RimBottomY && p.y < RimTopY && new Vector2(p.x, p.z).magnitude > FenceRadius + 0.5f && !OnRamp(p);
+
+    // 건물 방 출발점(Room@ 목표·괴물 출발점): 계산한 자리에 건물 안 괴물(InteriorMonsterRadius)이 서면 그대로.
+    // 못 서면(밀 방앗간 — 보이는 실내 경계가 걷는 방보다 넓어 홀 뒷벽 너머 두 겹 껍데기 사이 틈에 떨어졌다) 방 경계 안에서
+    // 가장 가까운, 기준 괴물(반경 1.8 m)이 서는 홀 바닥으로 옮긴다(0.5 m 나선, HallSeedReach m 안, 바닥 높이 ±0.4 m) — 사용자 결정 2026-12-06.
+    private const float HallSeedReach = 14f;
+
+    private static Vector3 HallSeed(Transform t, BuildingFootprint f, Vector2 local, float floorY)
+    {
+        Vector3 start = t.TransformPoint(new Vector3(local.x, floorY + 0.1f, local.y));
+        float expected = start.y - 0.1f;
+        if (SeedStands(start, expected, InteriorMonsterRadius, out Vector3 here)) return here;
+        const float step = 0.5f;
+        for (float r = step; r <= HallSeedReach; r += step)
+            for (int k = 0, n = Mathf.RoundToInt(2f * Mathf.PI * r / step); k < n; k++)
+            {
+                float a = 2f * Mathf.PI * k / n;
+                Vector2 q = local + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                if (q.x < f.RoomMin.x || q.x > f.RoomMax.x || q.y < f.RoomMin.y || q.y > f.RoomMax.y) continue;
+                if (SeedStands(t.TransformPoint(new Vector3(q.x, floorY + 0.1f, q.y)), expected, MapPassabilityCheck.MonsterRadius, out Vector3 feet)) return feet;
+            }
+        passWarnings.Add($"hall-seed not found {t.name} within {HallSeedReach} m — kept {start}");
+        return start;
+    }
+
+    // 그 자리 바닥(기대 높이 ±0.4 m, 평평)에 반경 radius 괴물 캡슐(높이 3 m)이 비어 있는지. feet = 바닥 + 0.1 m.
+    private static bool SeedStands(Vector3 p, float expectedFloor, float radius, out Vector3 feet)
+    {
+        feet = p;
+        if (!Physics.Raycast(new Vector3(p.x, expectedFloor + 1.5f, p.z), Vector3.down, out RaycastHit floor, 2.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            || floor.normal.y < 0.9f || Mathf.Abs(floor.point.y - expectedFloor) > 0.4f) return false;
+        float lift = radius + 0.2f;
+        if (Physics.CheckCapsule(floor.point + Vector3.up * lift, floor.point + Vector3.up * Mathf.Max(lift, 3f - radius), radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+        feet = floor.point + Vector3.up * 0.1f;
+        return true;
+    }
+
+    // 큰 섬 울타리 밖 절벽 아래 턱(섬 밑 −29 m 근처 — 섬 가장자리에서 떨어져야만 닿는 곳)
+    private static bool BelowRim(Vector3 p) => p.y < BelowRimY && new Vector2(p.x, p.z).magnitude > FenceRadius + 0.5f && !OnRamp(p);
+    private const float BelowRimY = -20f;
+
+    // 경사로 바닥(Ramp_* 모델) 위 칸인지 — 경사로는 놀이 공간이라 울타리 밖이어도 빼지 않는다
+    private static bool OnRamp(Vector3 p)
+    {
+        if (!Physics.Raycast(p + Vector3.up * 0.3f, Vector3.down, out RaycastHit hit, 0.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+        for (Transform t = hit.collider.transform; t != null; t = t.parent)
+            if (t.name.StartsWith("Ramp_")) return true;
+        return false;
+    }
+
+    // 하늘 섬 옆면(섬 윗면보다 SkySideDrop 아래, 섬 중심에서 반지름 − 1 m 밖): 경사로 꼭대기 옆 섬 가장자리 장식 턱(y 42)
+    private static bool SkySide(Vector3 p) => Slots.Any(s => p.y < s.top - SkySideDrop && new Vector2(p.x - s.pos.x, p.z - s.pos.z).magnitude > s.topR - 1f);
+
+    // 베이커리 재료 건물(HOB_BLD_*): 방 = 보이는 실내(*_Interior) 경계, 복도 = 방 벽 → 입구 경사판(COL_EntryRamp*) 끝. 모두 건물 뿌리(Building_Qn) 기준.
+    private static bool BakeryFootprint(Transform root, out BuildingFootprint footprint, out float floorY, out float doorZ)
+    {
+        footprint = null; floorY = 0f; doorZ = 0f;
+        MeshFilter interior = root.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(m => m.name.EndsWith("_Interior") && m.sharedMesh != null);
+        if (interior == null) return false;
+        Bounds room = RoundMapKit.BoundsIn(root, interior.transform, interior.sharedMesh.bounds);
+        floorY = room.min.y;
+        footprint = new BuildingFootprint(new Vector2(room.min.x, room.min.z), new Vector2(room.max.x, room.max.z), floorY);
+        Collider[] ramps = root.GetComponentsInChildren<Collider>(true).Where(c => c.name.StartsWith("COL_EntryRamp")).ToArray();
+        if (ramps.Length == 0) return true;
+        Bounds ramp = RoundMapKit.BoundsIn(root, null, ramps[0].bounds);
+        foreach (Collider c in ramps) ramp.Encapsulate(RoundMapKit.BoundsIn(root, null, c.bounds));
+        bool front = ramp.center.z > footprint.RoomCentre.y;
+        doorZ = front ? ramp.max.z : ramp.min.z;
+        footprint.AddCorridor(ramp.center.x, doorZ);
+        return true;
     }
 }

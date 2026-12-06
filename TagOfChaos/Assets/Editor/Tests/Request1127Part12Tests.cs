@@ -14,7 +14,11 @@ public class Request1127Part12Tests
     public void NoticeLayout_MapUnchanged_LobbyClearOfButtonsAndPanel()
     {
         NoticeBoardLayout m = NoticeBoardLayout.Map;
-        Assert.AreEqual(-30f, m.TimerTop); Assert.AreEqual(-100f, m.ToastTop); Assert.AreEqual(-310f, m.WarningTop);
+        // Request1202 #28: toasts moved down (-100 -> -150) and the warning below them (-310 -> -350)
+        Assert.AreEqual(-30f, m.TimerTop); Assert.AreEqual(-150f, m.ToastTop); Assert.AreEqual(-350f, m.WarningTop);
+        Assert.AreEqual(HudNoticeBoard.ToastTop, m.ToastTop); Assert.AreEqual(HudNoticeBoard.WarningTop, m.WarningTop);
+        Assert.GreaterOrEqual(m.TimerTop - 60f - 40f, m.ToastTop, "a clear gap under the timer");
+        Assert.GreaterOrEqual(m.ToastTop - StackLane.RowStep * StackLane.Rows, m.WarningTop, "three toast rows end above the warning");
         Assert.AreEqual(1100f, m.Width); Assert.AreEqual(0f, m.OffsetX);
         Assert.AreEqual(HudNoticeBoard.Width, m.Width, "the old constant is still the map width");
 
@@ -22,6 +26,161 @@ public class Request1127Part12Tests
         Assert.LessOrEqual(l.ToastTop, -SkinPanelBottom - 10f, "below the character buttons");
         Assert.LessOrEqual(l.Right(1920f), RoomPanelLeft - 20f, "left of the room panel");
         Assert.GreaterOrEqual(l.Left(1920f), 0f, "on screen");
+    }
+
+    // Request1202 #28·#29 plan A: toast and warning rows sit on the HUD wood frame (Frame_List, like the requirement list) with cream NotoSansKR text,
+    // no black border edges and no text outline. Alert toasts get a soft red tint and a small red badge; the timer row keeps its plain look.
+    [Test]
+    public void NoticeRows_WoodPanelCreamTextNoOutline()
+    {
+        var root = new GameObject("TestHud", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            HudNoticeBoard board = HudNoticeBoard.Create(root.transform);
+            var stack = (StackLane)board.LaneOf(NoticeLaneKind.Toast);
+            NoticeRow toast = stack.PoolRow(0);
+            NoticeRow warning = ((StickyLane)board.LaneOf(NoticeLaneKind.Warning)).Row;
+            WoodSkinSO skin = WoodSkinSO.Current;
+            foreach (NoticeRow row in new[] { toast, warning })
+            {
+                Assert.IsTrue(row.HasBackground, "panel behind the text");
+                Transform back = row.Rect.Find("Back");
+                Assert.IsNotNull(back);
+                Assert.IsNull(back.Find("Top"), "no black border edges");
+                Assert.IsNotNull(back.Find("Text"), "text sits inside the panel");
+                Assert.IsNotNull(back.Find("Badge"), "alert badge made once");
+                Assert.IsFalse(row.HasOutline, "no text outline");
+                Assert.IsFalse(row.BadgeShown);
+                Assert.LessOrEqual(row.BackWidth, NoticeRow.MaxPanelWidth, "the 9-slice frame is not stretched across the whole lane");
+                if (HudWood.Available)
+                {
+                    Assert.AreEqual(skin.subPanel, row.BackSprite, "same wood frame as the requirement list");
+                    Assert.IsTrue(row.UsesHudFont, "game Korean font");
+                }
+            }
+            if (HudWood.Available) Assert.AreEqual(skin.cream, toast.TextColor, "cream toast text");
+            Assert.AreEqual(NoticeRow.WarmText, warning.TextColor, "soft orange warning text");
+
+            int objects = root.GetComponentsInChildren<Transform>(true).Length;
+            board.Post(NoticeLaneKind.Toast, new HudNotice("a"));
+            board.Post(NoticeLaneKind.Toast, new HudNotice("bb", alert: true));
+            board.Post(NoticeLaneKind.Warning, new HudNotice("fall", alert: true));
+            Assert.AreEqual(objects, root.GetComponentsInChildren<Transform>(true).Length, "no objects created per notice");
+            Assert.LessOrEqual(warning.BackWidth, Mathf.Min(900f, HudNoticeBoard.Width));
+            Assert.IsFalse(warning.BadgeShown, "the warning keeps its own look");
+
+            NoticeRow alert = null, plain = null;
+            for (int i = 0; i < stack.PoolSize; i++)
+            {
+                NoticeRow r = stack.PoolRow(i);
+                if (r.Message == "bb") alert = r; else if (r.Message == "a") plain = r;
+            }
+            Assert.IsNotNull(alert); Assert.IsNotNull(plain);
+            Assert.IsTrue(alert.BadgeShown, "red badge before alert text");
+            Assert.AreEqual(NoticeRow.WarmText, alert.TextColor);
+            Assert.IsFalse(plain.BadgeShown);
+            if (HudWood.Available)
+            {
+                Assert.Less(alert.BackColor.g, plain.BackColor.g, "soft red tint on the alert panel");
+                Assert.Greater(alert.BackColor.r, 0.9f, "a tint, not a dark red plate");
+            }
+
+            Transform timer = board.LaneOf(NoticeLaneKind.Timer).Area.Find("Value");
+            Assert.IsNotNull(timer); Assert.IsNull(timer.Find("Back"), "timer row has no panel");
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
+    // Plan A motion: a new row fades in over 0.15 s while its panel grows from 0.92 to 1, then the old hold and fade apply.
+    [Test]
+    public void NoticeRow_AppearsWithFadeAndScale()
+    {
+        var root = new GameObject("TestHud", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            HudNoticeBoard board = HudNoticeBoard.Create(root.transform);
+            var stack = (StackLane)board.LaneOf(NoticeLaneKind.Toast);
+            board.Post(NoticeLaneKind.Toast, new HudNotice("a", hold: 1f));
+            NoticeRow row = null;
+            for (int i = 0; i < stack.PoolSize; i++) if (stack.PoolRow(i).Message == "a") row = stack.PoolRow(i);
+            Assert.IsNotNull(row);
+            Assert.AreEqual(0f, row.Alpha, 1e-4f);
+            Assert.AreEqual(NoticeRow.AppearScale, row.Scale, 1e-4f);
+            stack.Tick(NoticeRow.AppearSeconds * 0.5f);
+            Assert.Greater(row.Alpha, 0.5f, "ease-out: more than half way at half time");
+            Assert.Less(row.Alpha, 1f);
+            Assert.Greater(row.Scale, NoticeRow.AppearScale); Assert.Less(row.Scale, 1f);
+            stack.Tick(NoticeRow.AppearSeconds);
+            Assert.AreEqual(1f, row.Alpha, 1e-4f);
+            Assert.AreEqual(1f, row.Scale, 1e-4f);
+            stack.Tick(1f + NoticeRow.FadeSeconds);
+            Assert.IsFalse(row.Visible, "the old fade still ends the row");
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
+    // PR #4 review: the warning row shows the appear motion together with its own fade, and the same text posted again while it fades out does not restart the scale pop.
+    [Test]
+    public void WarningRow_AppearTimesFade_SameTextNoRestart()
+    {
+        var root = new GameObject("TestHud", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            HudNoticeBoard board = HudNoticeBoard.Create(root.transform);
+            var lane = (StickyLane)board.LaneOf(NoticeLaneKind.Warning);
+            NoticeRow row = lane.Row;
+            board.Post(NoticeLaneKind.Warning, new HudNotice("fall"));
+            Assert.AreEqual(NoticeRow.AppearScale, row.Scale, 1e-4f);
+            float dt = NoticeRow.AppearSeconds * 0.5f;
+            lane.Tick(dt);
+            float laneAlpha = dt / StickyLane.FadeSeconds;
+            Assert.Less(row.Alpha, laneAlpha, "appear fade multiplies the lane fade");
+            Assert.Greater(row.Alpha, 0f);
+            Assert.Greater(row.Scale, NoticeRow.AppearScale); Assert.Less(row.Scale, 1f);
+            lane.Tick(StickyLane.FadeSeconds);
+            Assert.AreEqual(1f, row.Alpha, 1e-4f);
+            Assert.AreEqual(1f, row.Scale, 1e-4f);
+
+            lane.Hide(false);
+            lane.Tick(StickyLane.FadeSeconds * 0.5f);
+            Assert.IsTrue(row.Visible, "still fading out");
+            board.Post(NoticeLaneKind.Warning, new HudNotice("fall"));
+            Assert.AreEqual(1f, row.Scale, 1e-4f, "no scale pop for the same text");
+            float before = row.Alpha;
+            lane.Tick(0.05f);
+            Assert.Greater(row.Alpha, before, "fades back in from where it was");
+            Assert.AreEqual(1f, row.Scale, 1e-4f);
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
+    // PR #4 review: a very long notice stays on one line (no wrap, auto size down, then ellipsis) so the 48-high row never clips a second line.
+    [Test]
+    public void NoticeRow_LongTextStaysOneLine()
+    {
+        var root = new GameObject("TestHud", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            HudNoticeBoard board = HudNoticeBoard.Create(root.transform);
+            var stack = (StackLane)board.LaneOf(NoticeLaneKind.Toast);
+            NoticeRow warning = ((StickyLane)board.LaneOf(NoticeLaneKind.Warning)).Row;
+            foreach (NoticeRow row in new[] { stack.PoolRow(0), warning })
+                Assert.IsTrue(row.SingleLine, "no wrap + ellipsis on panel rows");
+            board.Post(NoticeLaneKind.Toast, new HudNotice(new string('W', 400)));
+            NoticeRow longRow = null;
+            for (int i = 0; i < stack.PoolSize; i++) if (stack.PoolRow(i).Visible) longRow = stack.PoolRow(i);
+            Assert.IsNotNull(longRow);
+            Assert.LessOrEqual(longRow.BackWidth, NoticeRow.MaxPanelWidth);
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
+    [Test]
+    public void NoticeRow_BackWidthFitsText()
+    {
+        Assert.AreEqual(NoticeRow.MinBackWidth, NoticeRow.BackWidthFor(0f, 1100f));
+        Assert.AreEqual(400f + NoticeRow.BackPadding * 2f, NoticeRow.BackWidthFor(400f, 1100f));
+        Assert.AreEqual(1100f, NoticeRow.BackWidthFor(5000f, 1100f), "never wider than the lane");
     }
 
     [Test]

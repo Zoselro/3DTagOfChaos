@@ -5,11 +5,15 @@ using System.Collections.Generic;
 using TagOfChaos.Networking;
 
 // §90 B3 술래 바주카포(MonsterController가 붙인다). 본인: 우클릭(시점 키)을 누르고 있으면 어깨에 메고 조준(걷기 50%, 돌진·잡기 불가, 시야 0.85배),
-// 그 상태에서 좌클릭 = 발사(쿨타임 10초, 사냥 시간만). 로켓은 ProjectileSystem(방장 판정)으로 날고, 터지면 EscapeAuthority.BazookaExplode가 판정한다.
-// 다른 화면: 조준 여부는 플레이어 속성(BzAim)으로, 발사 동작은 ProjectileSystem이 로켓을 받을 때(PlayFireRemote) 보인다.
+// 그 상태에서 좌클릭 = 2초 충전(경고음, 조준 방향은 계속 바꿀 수 있음) 뒤 그때의 방향으로 발사(Request1202 #27, 쿨타임 10초, 사냥 시간만).
+// 충전 중 조준을 풀거나 쏠 수 없게 되면(처형·기절·봉인 등) 취소, 충전 중 다시 누른 좌클릭은 무시.
+// 로켓은 ProjectileSystem(방장 판정)으로 날고, 터지면 EscapeAuthority.BazookaExplode가 판정한다.
+// 다른 화면: 조준 여부는 플레이어 속성(BzAim), 충전 시작 시각은 플레이어 속성(BzChg, 0 = 아님)으로 경고음을 낸다.
+// 발사 동작은 ProjectileSystem이 로켓을 받을 때(PlayFireRemote) 보인다.
 public class BazookaSkill : MonoBehaviour
 {
     public const string AimProp = "BzAim";
+    public const string ChargeProp = "BzChg";   // Request1202 #27 충전 시작 시각(double, Net.Clock.Time), 0 = 충전 아님
     private const float FireShowSeconds = 0.7f;
     private const float AimFovScale = 0.85f;
     private static readonly Vector3 MuzzleLocal = new Vector3(0f, 0.585f, 2.62f); // 모델 기준 포구(원점 = 손잡이, 앞 +Z)
@@ -26,8 +30,13 @@ public class BazookaSkill : MonoBehaviour
     private bool aimArmed = true; // §109 B
     private float aimSince = -10f, fireUntil = -10f;
     private float baseFov;
+    private bool charging;
+    private double chargeSince;
+    private AudioHandle chargeBeep;
+    private double remoteBeepSince;   // 다른 화면: 경고음을 낸 충전 시작 시각(같은 충전에 두 번 내지 않음)
 
     public bool IsAiming => aiming;
+    public bool IsCharging => charging;
 
     public void Init(MonsterController owner)
     {
@@ -45,6 +54,8 @@ public class BazookaSkill : MonoBehaviour
     {
         ProjectileSystem.ThrowRejected -= OnThrowRejected;
         ProjectileSystem.Finished -= OnRocketFinished;
+        if (charging) CancelCharge();
+        chargeBeep.Stop();
         if (Local == this) { Local = null; PlayerInput.BazookaAiming = false; RestoreFov(); }
         if (model != null) Destroy(model);
     }
@@ -74,7 +85,11 @@ public class BazookaSkill : MonoBehaviour
         if (pv == null) return;
         // if (pv.IsMine) UpdateLocal();
         if (pv.IsMine && pv.Owner != null) UpdateLocal(); // §91 씬에 직접 놓은 술래 복사본은 입력을 받지 않는다(그 자리에서 쏘면 방장이 거절)
-        else aiming = pv.Owner != null && Net.State.TryGetPlayer(RoomState.IdOf(pv.Owner), AimProp, out object v) && v is bool b && b;
+        else
+        {
+            aiming = pv.Owner != null && Net.State.TryGetPlayer(RoomState.IdOf(pv.Owner), AimProp, out object v) && v is bool b && b;
+            UpdateRemoteBeep();
+        }
         UpdateVisual();
     }
 
@@ -94,16 +109,69 @@ public class BazookaSkill : MonoBehaviour
             Net.State.SetPlayer(Net.Session.Local, new NetProps { { AimProp, aiming } });
         }
         UpdateFov();
-        if (aiming && PlayerInput.BazookaFirePressed) TryFire();
+        if (aiming && !charging && PlayerInput.BazookaFirePressed) BeginCharge();
+        UpdateCharge();
     }
 
-    // 발사(시험에서도 부른다). 쐈으면 true.
+    // Request1202 #27 발사 키: 지금 쏠 수 있는지 먼저 보고(안 되면 바로 오류음) 2초 충전을 시작한다(시험에서도 부른다). 시작했으면 true.
+    public bool BeginCharge()
+    {
+        if (charging || !aiming || Time.time - aimSince < BazookaRules.AimHoldSeconds) return false;
+        if (Time.time < ReadyAt || FireSealed()) { UiSoundCues.Error(); return false; }
+        if (Item == null || ProjectileSystem.Instance == null) return false;
+        if (monster != null && !monster.Actions.IsIdle(Time.time)) return false;
+        charging = true;
+        chargeSince = Net.Clock.Time;
+        chargeBeep.Stop();
+        chargeBeep = GameAudio.StartLoop(SoundId.BazookaChargeBeep, null);   // 본인은 2D(캐릭터 소리 규칙), 다른 화면은 3D
+        SendCharge(chargeSince);
+        return true;
+    }
+
+    private void UpdateCharge()
+    {
+        bool canContinue = aiming && CanAim() && !FireSealed() && (monster == null || monster.Actions.IsIdle(Time.time));
+        switch (BazookaRules.ChargeStep(charging, chargeSince, Net.Clock.Time, canContinue))
+        {
+            case BazookaRules.Charge.Cancel: CancelCharge(); break;
+            case BazookaRules.Charge.Fire: CancelCharge(); TryFire(); break;
+        }
+    }
+
+    private void CancelCharge()
+    {
+        charging = false;
+        chargeBeep.Stop();
+        SendCharge(0d);
+    }
+
+    private void SendCharge(double since)
+    {
+        if (NetPlayer.Local == null || pv == null || !pv.IsMine) return;
+        Net.State.SetPlayer(Net.Session.Local, new NetProps { { ChargeProp, since } });
+    }
+
+    private bool FireSealed() =>
+        pv != null && pv.Owner != null && EscapeManager.Instance != null
+        && BazookaRules.SealBlocksFire(EscapeManager.Instance.State, pv.Owner.ActorNumber, Net.Clock.Time);
+
+    // 다른 화면: 그 술래가 충전 중이면 몸을 따라가는 3D 경고음, 충전이 끝나거나 취소되면 멈춘다.
+    private void UpdateRemoteBeep()
+    {
+        double since = pv.Owner != null && Net.State.TryGetPlayer(RoomState.IdOf(pv.Owner), ChargeProp, out object v) && v is double d ? d : 0d;
+        if (BazookaRules.ChargeAudible(since, Net.Clock.Time))
+        {
+            if (since != remoteBeepSince) { chargeBeep.Stop(); chargeBeep = GameAudio.StartLoop(SoundId.BazookaChargeBeep, transform); remoteBeepSince = since; }
+        }
+        else if (remoteBeepSince != 0d) { chargeBeep.Stop(); remoteBeepSince = 0d; }
+    }
+
+    // 발사(충전이 끝나면 부른다, 시험에서도 부른다). 쐈으면 true.
     public bool TryFire()
     {
         if (!aiming || Time.time - aimSince < BazookaRules.AimHoldSeconds) return false;
         if (Time.time < ReadyAt) { UiSoundCues.Error(); return false; }
-        if (pv != null && pv.Owner != null && EscapeManager.Instance != null
-            && BazookaRules.SealBlocksFire(EscapeManager.Instance.State, pv.Owner.ActorNumber, Net.Clock.Time)) { UiSoundCues.Error(); return false; }   // Request1202 P1 #9
+        if (FireSealed()) { UiSoundCues.Error(); return false; }   // Request1202 P1 #9
         ItemSO item = Item;
         if (item == null || ProjectileSystem.Instance == null) return false;
         float flight = BazookaRules.MaxLifeSeconds + 0.5f;   // 결과가 끝내 안 와도 이 뒤에는 풀린다

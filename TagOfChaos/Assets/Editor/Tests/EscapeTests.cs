@@ -518,6 +518,7 @@ public class EscapeTests
     // 쿠키 스폰에서 네 건물 수리 자리와 네 탈출구까지 걸어갈 수 있다.
     [TestCase("CandyForest")]
     [TestCase("HeavenOfBakery")]
+    [Timeout(600000)]   // HeavenOfBakery는 느린 PC에서 기본 한도 180000 ms를 넘는다(전체 검증 8dc2df97)
     public void TestMap_BuildingsAndExitsReachable(string map)
     {
         EditorSceneManager.OpenScene(PlayableMapPath(map), OpenSceneMode.Single);

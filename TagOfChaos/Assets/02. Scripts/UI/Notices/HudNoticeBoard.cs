@@ -3,12 +3,12 @@ using UnityEngine;
 
 // 화면 위 가운데 알림판(Request1009Plan.md §101.3). 예전에는 알림(−170)·낙하 경고(−170)·마녀 타이머(−110)·ScreenToast(−90~−146)가
 // 서로 겹치는 자리에 따로 글 상자를 만들었고, 알림은 한 칸이라 새 알림이 앞 알림을 바로 지웠다.
-// 줄을 나눠(위에서) 타이머 −30 · 알림 3줄 −100부터 64씩 · 경고 −310에 둔다(1920×1080 기준, 위 기준 위쪽 변).
+// 줄을 나눠(위에서) 타이머 −30 · 알림 3줄 −150부터 64씩 · 경고 −350에 둔다(1920×1080 기준, 위 기준 위쪽 변 — Request1202 #28에서 −100·−310을 내림).
 // 캡슐화: 줄 자리·풀·합치기는 이 클래스와 줄(NoticeLane)만 안다. 부르는 쪽은 INoticeSink(Post·Clear)만 쓴다.
 public sealed class HudNoticeBoard : MonoBehaviour, INoticeSink
 {
     public const float Width = 1100f;
-    public const float TimerTop = -30f, ToastTop = -100f, WarningTop = -310f;
+    public const float TimerTop = -30f, ToastTop = -150f, WarningTop = -350f; // same as NoticeBoardLayout.Map (Request1202 #28)
 
     public static HudNoticeBoard Current { get; private set; }
 
@@ -36,7 +36,7 @@ public sealed class HudNoticeBoard : MonoBehaviour, INoticeSink
         board.Layout = layout;
         board.lanes[NoticeLaneKind.Timer] = new ValueLane(board.Lane(hudCanvas, "TimerLane", layout, layout.TimerTop, 60f), 400f, 44f, new Color(1f, 0.25f, 0.25f));
         board.lanes[NoticeLaneKind.Toast] = new StackLane(board.Lane(hudCanvas, "ToastLane", layout, layout.ToastTop, StackLane.RowStep * StackLane.Rows), layout.Width);
-        board.lanes[NoticeLaneKind.Warning] = new StickyLane(board.Lane(hudCanvas, "WarningLane", layout, layout.WarningTop, 60f), Mathf.Min(900f, layout.Width), new Color(1f, 0.86f, 0.2f));
+        board.lanes[NoticeLaneKind.Warning] = new StickyLane(board.Lane(hudCanvas, "WarningLane", layout, layout.WarningTop, 60f), Mathf.Min(900f, layout.Width), NoticeRow.WarmText); // A안: soft orange instead of saturated yellow
         Current = board;
         return board;
     }

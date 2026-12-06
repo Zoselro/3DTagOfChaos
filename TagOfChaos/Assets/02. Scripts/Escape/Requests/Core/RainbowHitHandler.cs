@@ -18,7 +18,7 @@ public sealed class RainbowHitHandler : EscapeRequestHandler
     {
         IEscapeStateView state = Host.View;
         int actor = request.Sender;
-        double now = Net.Clock.Time;
+        double now = Host.Now;   // 방장 공용 시계(Net.Clock.Time) — 시험은 고정 시각을 넣는다
         if (MonsterEffectRules.IsSealed(state, actor, now)) return false;   // Request1202 P1 #9 껌 봉인 중에는 내려찍기도 받지 않는다
         int box = request.A;   // Request1202 P2 #19 상자 칸 번호
         if (!RainbowRules.ValidBox(state, box)) return false;

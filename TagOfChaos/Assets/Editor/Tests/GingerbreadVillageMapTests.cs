@@ -178,4 +178,14 @@ public class GingerbreadVillageMapTests
         Assert.IsFalse(Physics.CheckCapsule(bottom.ArrivalPoint + Vector3.up * 1.2f, bottom.ArrivalPoint + Vector3.up * 3f, 1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore), "bottom arrival clear");
         Assert.IsFalse(Physics.CheckCapsule(top.ArrivalPoint + Vector3.up * 1.2f, top.ArrivalPoint + Vector3.up * 3f, 1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore), "top arrival clear");
     }
+
+    // 통행 검사(메뉴 Check Gingerbread Village Passability)가 남긴 보고 — 맵 전체·건물 안, 몸 크기 5가지씩 모두 CLEAN
+    [Test]
+    public void Passability_ReportIsCleanForAllBodies()
+    {
+        Assume.That(System.IO.File.Exists(GingerbreadVillageMapBuilder.PassabilityReport), "run the passability check first");
+        string report = System.IO.File.ReadAllText(GingerbreadVillageMapBuilder.PassabilityReport);
+        Assert.AreEqual(10, report.Split('\n').Count(l => l.StartsWith("CLEAN ")), report);
+        StringAssert.DoesNotContain("ISSUES ", report);
+    }
 }

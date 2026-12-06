@@ -199,6 +199,8 @@ public static class SoundDefaults
                 }
                 else if (id == SoundId.HeliHatRotor) { e.pitchRange = Vector2.one; e.cooldown = 0f; } // 반복음(헬리콥터 모자)
                 else if (id == SoundId.ColaCannonFire || id == SoundId.SkyCannonFire) { e.maxInstances = 2; e.importance = SoundImportance.High; }
+                else if (id == SoundId.MonsterWarpKnock) e.importance = SoundImportance.High; // Request1202 #25 warp arrival knock
+                else if (id == SoundId.BazookaChargeBeep) { e.pitchRange = Vector2.one; e.maxInstances = 2; e.importance = SoundImportance.High; } // Request1202 #27 target warning
                 else if (id == SoundId.WitchStep) { Flat(e, SoundBus.Sfx); e.maxInstances = 2; e.importance = SoundImportance.High; } // 거인의 발걸음 — 맵 어디서나 들린다
                 break;
             case 6: // 도구
@@ -295,6 +297,8 @@ public static class SoundDefaults
             case SoundId.HeliHatRotor: falloff = SoundFalloff.Action; min = 2f; max = 30f; return;
             case SoundId.ColaCannonFire: falloff = SoundFalloff.Heavy; min = 3f; max = 40f; return;
             case SoundId.SkyCannonFire: falloff = SoundFalloff.Heavy; min = 3f; max = 45f; return;
+            case SoundId.MonsterWarpKnock: falloff = SoundFalloff.Landmark; min = 4f; max = 32f; return;   // Request1202 #25 same reach as ClosetRattle
+            case SoundId.BazookaChargeBeep: falloff = SoundFalloff.Action; min = 2f; max = 30f; return;   // Request1202 #27 heard around the monster
             case SoundId.GumBurst: falloff = SoundFalloff.Action; min = 2f; max = 22f; return;
             case SoundId.StunShock: falloff = SoundFalloff.Action; min = 2f; max = 22f; return;      // §99.8 감전(3초)       // 예전 GumSplat과 같게
             case SoundId.BreakWood: case SoundId.BreakMetal: case SoundId.BreakCandy: case SoundId.BreakTent:

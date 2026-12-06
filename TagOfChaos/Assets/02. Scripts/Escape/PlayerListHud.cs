@@ -8,7 +8,8 @@ using UnityEngine.UI;
 using TagOfChaos.Networking;
 
 // 참가자 목록(Request1009Plan.md §59 PL): 게임 맵에서 목록 키(기본 Tab, KeyAction.PlayerList)를 누르고 있는 동안만 보이고 떼면 숨는다.
-// 한 줄 = 닉네임 + 역할(괴물/쿠키) + 나·방장 표시. 상태(잡힘·탈출)는 보여 주지 않는다(사용자 결정).
+// 한 줄 = 닉네임 + 역할(괴물/쿠키) + 나·방장 표시. 탈출 상태는 보여 주지 않는다(사용자 결정).
+// Request1202 #31: 부서진 쿠키(RoomState.IsBroken — 괴물·마녀·거대 괴물 등에게 부서짐)는 이름 앞에 빨간 X, 이름은 흐리게.
 // 스파이는 쿠키로 보인다 — 본인 화면과 판이 끝나 공개된 뒤(RevealedSpies)에만 스파이 표시.
 // 보이는 동안에만, 사람이 들어오고 나가거나 방·플레이어 속성이 바뀔 때 다시 그린다(줄은 미리 만든 것을 재사용). 문구는 EscapeTextsSO.
 public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */
@@ -18,6 +19,10 @@ public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
     private static readonly Color MonsterColor = new Color(1f, 0.42f, 0.42f);
     private static readonly Color CookieColor = new Color(1f, 0.86f, 0.6f);
     private static readonly Color SpyColor = new Color(0.75f, 0.55f, 1f);
+    private static readonly Color BrokenMarkColor = new Color(1f, 0.2f, 0.2f);
+    private const string BrokenMark = "X";
+    private const float BrokenNameAlpha = 0.5f;
+    private const float MarkLeft = 14f, MarkWidth = 30f, NameLeft = 50f;
 
     public struct Row
     {
@@ -27,9 +32,10 @@ public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
         public bool Spy;   // 이 화면에 스파이로 보여 줄지(ShowSpy로 이미 걸렀다)
         public bool Local;
         public bool Host;
+        public bool Broken; // 이 줄에 부서짐 X를 보일지(ShowBrokenMark로 이미 걸렀다)
     }
 
-    private struct RowView { public GameObject Root; public TMP_Text Name; public TMP_Text Role; public Image Back; }
+    private struct RowView { public GameObject Root; public TMP_Text Name; public TMP_Text Role; public TMP_Text Mark; public Image Back; }
 
     private static PlayerListHud instance;
     private CanvasGroup group;
@@ -77,11 +83,17 @@ public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
             rowBack.color = new Color(1f, 1f, 1f, i % 2 == 0 ? 0.06f : 0.02f);
             Place(rowBack.rectTransform, TitleHeight + i * RowHeight, RowHeight - 6f, Width - 30f);
             TMP_Text name = EscapeHud.NewText("Name", rowBack.transform, 26f, TextAlignmentOptions.MidlineLeft);
-            Stretch(name.rectTransform, 18f, 200f);
+            Stretch(name.rectTransform, NameLeft, 200f);
             name.overflowMode = TextOverflowModes.Ellipsis;
+            TMP_Text mark = EscapeHud.NewText("BrokenMark", rowBack.transform, 30f, TextAlignmentOptions.Center);
+            Stretch(mark.rectTransform, MarkLeft, Width - 30f - MarkLeft - MarkWidth);
+            mark.text = BrokenMark;
+            mark.color = BrokenMarkColor;
+            mark.fontStyle = FontStyles.Bold;
+            mark.gameObject.SetActive(false);
             TMP_Text role = EscapeHud.NewText("Role", rowBack.transform, 24f, TextAlignmentOptions.MidlineRight);
             Stretch(role.rectTransform, Width - 30f - 190f, 18f);
-            views[i] = new RowView { Root = rowBack.gameObject, Name = name, Role = role, Back = rowBack };
+            views[i] = new RowView { Root = rowBack.gameObject, Name = name, Role = role, Mark = mark, Back = rowBack };
         }
     }
 
@@ -148,16 +160,20 @@ public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
         bool localSpy = RoomState.IsLocalSpy();
         int roomOwner = RoomState.HostActor(); // Request1127: 방장 표시 = 방을 만든 사람(남은 사람 중 가장 먼저 들어온 사람, 시작 버튼 주인) — 한 번만 계산
         foreach (NetPlayer p in RoomState.Players)
+        {
+            bool monster = RoomState.IsMonster(p.ActorNumber);
             rows.Add(new Row
             {
                 Actor = p.ActorNumber,
                 Name = string.IsNullOrEmpty(p.NickName) ? "#" + p.ActorNumber : p.NickName,
-                Monster = RoomState.IsMonster(p.ActorNumber),
+                Monster = monster,
                 Spy = RoomState.IsSpy(p.ActorNumber) && ShowSpy(p.ActorNumber, local, localSpy, revealed),
                 Local = p.ActorNumber == local,
                 // Host = p.IsMasterClient,
                 Host = p.ActorNumber == roomOwner, // 진행 방장(판정하는 PC — 술래가 되면 넘어감)이 아니라 방 주인을 보여 준다
+                Broken = ShowBrokenMark(monster, RoomState.IsBroken(p)),
             });
+        }
         Sort(rows);
         title.text = $"{t.playerListTitle}  {rows.Count}";
         panel.sizeDelta = new Vector2(Width, TitleHeight + RowHeight * Mathf.Clamp(rows.Count, 1, MaxRows) + 20f);
@@ -169,6 +185,8 @@ public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
             Row r = rows[i];
             views[i].Name.text = r.Local ? $"{r.Name} {t.playerListYou}" : r.Name;
             views[i].Name.fontStyle = r.Local ? FontStyles.Bold : FontStyles.Normal;
+            views[i].Name.alpha = r.Broken ? BrokenNameAlpha : 1f;
+            if (views[i].Mark.gameObject.activeSelf != r.Broken) views[i].Mark.gameObject.SetActive(r.Broken);
             string role = r.Monster ? t.playerListMonster : r.Spy ? t.spyBadge : t.playerListCookie;
             views[i].Role.text = r.Host ? $"{t.playerListHost}  {role}" : role;
             views[i].Role.color = r.Monster ? MonsterColor : r.Spy ? SpyColor : CookieColor;
@@ -180,6 +198,9 @@ public class PlayerListHud : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCa
     // 스파이 표시: 본인이 스파이면 자기 줄에만, 판이 끝나 공개되면(RevealedSpies) 모두에게.
     public static bool ShowSpy(int actor, int localActor, bool localIsSpy, int[] revealed) =>
         (actor == localActor && localIsSpy) || (revealed != null && System.Array.IndexOf(revealed, actor) >= 0);
+
+    // Request1202 #31 부서짐 X: 부서진(HitCount 2) 쿠키 줄에만. 괴물 줄은 표시하지 않는다. 탈출자는 부서지지 않으므로 표시 없음.
+    public static bool ShowBrokenMark(bool monster, bool broken) => broken && !monster;
 
     // 괴물 먼저, 그다음 들어온 순서(액터 번호).
     public static void Sort(List<Row> list) =>

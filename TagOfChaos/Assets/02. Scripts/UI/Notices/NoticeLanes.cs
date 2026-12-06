@@ -35,7 +35,8 @@ public abstract class NoticeLane
 public sealed class StackLane : NoticeLane
 {
     public const int Rows = 3;
-    public const float RowHeight = 56f, RowStep = 64f;
+    public const float RowHeight = 48f, RowStep = 56f;   // A안: 줄 사이 8(간격 단계 4·8·16)
+    public const float FontSize = 26f;      // A안: 글자 단계 22(재료 글)·26(알림)·28(경고)·44(타이머)
     public const float MergeSeconds = 1f;   // 같은 글이 이 안에 또 오면 합친다
 
     private readonly NoticeRow[] pool = new NoticeRow[Rows];
@@ -45,13 +46,14 @@ public sealed class StackLane : NoticeLane
     {
         for (int i = 0; i < Rows; i++)
         {
-            pool[i] = NoticeRow.Create(root, "Row" + i, width, RowHeight, 30f, new Color(0f, 0f, 0f, 0.6f), Color.white);
+            pool[i] = NoticeRow.Create(root, "Row" + i, width, RowHeight, FontSize, HudWood.TextColor);
             pool[i].SlideTo(0f, instant: true);
         }
     }
 
     public int VisibleCount => shown.Count;
     public int PoolSize => pool.Length;
+    public NoticeRow PoolRow(int i) => pool[i];
     public string TextAt(int i) => i < shown.Count ? shown[i].Shown : null;
 
     public override void Show(HudNotice n)
@@ -97,22 +99,26 @@ public sealed class StackLane : NoticeLane
 public sealed class StickyLane : NoticeLane
 {
     public const float FadeSeconds = 0.3f;
+    public const float FontSize = 28f;      // A안: 나무 알림판 + 연한 주황 글(알림 26보다 한 단계 크게)
+    public const float RowHeight = 52f;
     private readonly NoticeRow row;
     private bool want;
     private float alpha;
 
     public StickyLane(RectTransform root, float width, Color textColor) : base(root)
     {
-        row = NoticeRow.Create(root, "Warning", width, 60f, 34f, Color.clear, textColor, withBackground: false);
+        row = NoticeRow.Create(root, "Warning", width, RowHeight, FontSize, textColor);
         row.SlideTo(0f, instant: true);
     }
 
     public bool IsOn => want;
     public string Text => row.Shown;
+    public NoticeRow Row => row;
 
     public override void Show(HudNotice n)
     {
-        if (!want || row.Message != n.Text) row.Set(n.Text, n.Alert, -1f);
+        // 보이는 중이거나 사라지는 중인 같은 글은 다시 Set하지 않는다(크기 연출이 다시 튀지 않게, 줄 알파만 다시 올라간다).
+        if (!row.Visible || row.Message != n.Text) row.Set(n.Text, false, -1f);   // keeps its own warm text (the alert tint and badge are for toasts)
         want = true;
     }
 
@@ -125,7 +131,8 @@ public sealed class StickyLane : NoticeLane
     public override void Tick(float dt)
     {
         alpha = Mathf.MoveTowards(alpha, want ? 1f : 0f, dt / FadeSeconds);
-        row.SetAlpha(alpha);
+        float appear = row.TickAppear(dt);
+        row.SetAlpha(appear * alpha);   // 등장 연출(페이드+크기)과 줄 페이드를 함께 쓴다
         if (!want && alpha <= 0f && row.Visible) row.Hide();
     }
 }
@@ -138,7 +145,7 @@ public sealed class ValueLane : NoticeLane
 
     public ValueLane(RectTransform root, float width, float fontSize, Color textColor) : base(root)
     {
-        row = NoticeRow.Create(root, "Value", width, 60f, fontSize, Color.clear, textColor, withBackground: false);
+        row = NoticeRow.Create(root, "Value", width, 60f, fontSize, textColor, withBackground: false);
         row.SlideTo(0f, instant: true);
     }
 

@@ -82,7 +82,8 @@ public class Request1122Tests
     {
         var w = new EscapeState.Warp { Actor = 1, Building = 0, At = 100 };
         double open = MonsterWarpRules.OpenAt(w);
-        Assert.IsTrue(MonsterWarpRules.BodyHidden(w, 100.5, true), "rattling: hidden");
+        Assert.IsFalse(MonsterWarpRules.BodyHidden(w, 100.2, true), "departure door: still visible");
+        Assert.IsTrue(MonsterWarpRules.BodyHidden(w, 101, true), "knocking: hidden");
         Assert.IsTrue(MonsterWarpRules.BodyHidden(w, open + 0.1, true), "lid just started opening: still hidden below");
         Assert.IsFalse(MonsterWarpRules.BodyHidden(w, open + MonsterWarpRules.RiseDelay + 0.01, true));
         Assert.IsFalse(MonsterWarpRules.BodyHidden(w, open + 0.1, false), "closet doors hide the body themselves");

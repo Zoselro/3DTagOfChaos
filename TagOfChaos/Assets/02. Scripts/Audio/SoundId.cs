@@ -83,6 +83,8 @@ public enum SoundId
     ColaCannonFire = 523,// 콜라 대포 발사(예전 FlashBang + BalloonSplash 대신)
     SkyCannonFire = 524, // Heaven Of Bakery 하늘 대포 발사(예전 FlashBang + BalloonSplash 대신)
     WitchCloseUp = 525,  // 마녀 얼굴 클로즈업에 다가가 닿는 순간(사용자 효과음 2026-11-26). 등장(WitchAppear) = 내 시점 → 마녀로 카메라 이동 소리
+    MonsterWarpKnock = 526,  // Request1202 #25: monster warp arrival, knocking on a wooden door three times (3D)
+    BazookaChargeBeep = 527, // Request1202 #27: monster bazooka 2.0 s target warning beeps before firing (one-shot clip, 3D)
 
     // 도구
     StunAimHum = 600,
