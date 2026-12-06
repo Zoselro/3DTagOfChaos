@@ -105,6 +105,9 @@ public static class FifthInteriorLayout
         var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"Assets/Scenes/Maps/{map}.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
         Transform props = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Transform>(true)).FirstOrDefault(t => t.name == PropsName);
         if (layout == null || props == null) return map + ": no scene copy";
+        // 프리팹 인스턴스(카니발·초콜릿)는 프리팹 쪽 배치(Apply)를 그대로 받는다 — 여기서 다시 놓으면 인스턴스 자식은 지워지지 않아
+        // 같은 소품이 한 벌 더 생겼다(Request1206 에디터 단계).
+        if (PrefabUtility.IsPartOfPrefabInstance(props)) return map + ": prefab instance (uses the prefab layout)";
         string note = Place(props.parent.gameObject, layout);
         UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
         UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
