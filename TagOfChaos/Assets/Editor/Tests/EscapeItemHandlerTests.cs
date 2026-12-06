@@ -150,6 +150,56 @@ public class EscapeItemHandlerTests
         Assert.AreEqual(0, ready.Count);
     }
 
+    private static EscapeState WarpState(int actor, double at)
+    {
+        var s = new EscapeState();
+        s.Warps.Add(new EscapeState.Warp { Actor = actor, Building = 1, At = at });
+        return s;
+    }
+
+    [Test]
+    public void MonsterWarp_Accepted_OnlyMyEntryAfterTheRequest()
+    {
+        Assert.IsFalse(MonsterWarpRules.Accepted(null, 3, 100), "no state");
+        Assert.IsFalse(MonsterWarpRules.Accepted(new EscapeState(), 3, 100), "no entry");
+        Assert.IsTrue(MonsterWarpRules.Accepted(WarpState(3, 100 + MonsterWarpRules.Lead), 3, 100), "my entry after the request");
+        Assert.IsFalse(MonsterWarpRules.Accepted(WarpState(2, 100 + MonsterWarpRules.Lead), 3, 100), "other monster");
+        Assert.IsFalse(MonsterWarpRules.Accepted(WarpState(3, 90), 3, 100), "older entry");
+    }
+
+    [Test]
+    public void MonsterWarp_ShouldRollBack_OnlyAfterConfirmWindowWithoutEntry()
+    {
+        float t0 = 50f;
+        Assert.AreEqual(MonsterWarpRules.Lead + MonsterWarpRules.ConfirmSlack, MonsterWarpRules.ConfirmSeconds, 1e-6f);
+        Assert.IsFalse(MonsterWarpRules.ShouldRollBack(false, false, t0 + 10f, t0), "nothing pending");
+        Assert.IsFalse(MonsterWarpRules.ShouldRollBack(true, false, t0 + MonsterWarpRules.ConfirmSeconds - 0.01f, t0), "still waiting");
+        Assert.IsTrue(MonsterWarpRules.ShouldRollBack(true, false, t0 + MonsterWarpRules.ConfirmSeconds, t0), "rejected: roll back");
+        Assert.IsFalse(MonsterWarpRules.ShouldRollBack(true, true, t0 + 10f, t0), "accepted: keep");
+    }
+
+    [Test]
+    public void MonsterWarp_HostRejectsInProgress_FromStateOnly()
+    {
+        Assert.IsFalse(MonsterWarpRules.HostRejectsInProgress(null, 3, 100), "no state");
+        Assert.IsFalse(MonsterWarpRules.HostRejectsInProgress(new EscapeState(), 3, 100), "no entry");
+        EscapeState s = WarpState(3, 100);
+        Assert.IsTrue(MonsterWarpRules.HostRejectsInProgress(s, 3, 99.9), "entry before the show");
+        Assert.IsTrue(MonsterWarpRules.HostRejectsInProgress(s, 3, 101), "locked during the show");
+        Assert.IsTrue(MonsterWarpRules.HostRejectsInProgress(s, 3, 100 + MonsterWarpRules.TotalSeconds + 1), "entry still kept after the show");
+        Assert.IsFalse(MonsterWarpRules.HostRejectsInProgress(s, 2, 101), "other monster");
+    }
+
+    [Test]
+    public void MonsterWarp_Handler_AsksStateBeforeItsOwnTable()
+    {
+        string src = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "02. Scripts/Escape/Requests/Items/MonsterWarpHandler.cs"));
+        int busy = src.IndexOf("MonsterWarpRules.HostRejectsInProgress(state, actor, Net.Clock.Time)", System.StringComparison.Ordinal);
+        int allows = src.IndexOf("MonsterWarpRules.AllowsUnsealed(", System.StringComparison.Ordinal);
+        Assert.GreaterOrEqual(busy, 0, "state check present");
+        Assert.Less(busy, allows, "state check before the cooldown table check");
+    }
+
     [Test]
     public void Throw_Forget_RemovesOnlyThatPlayersMonsterCooldowns()
     {

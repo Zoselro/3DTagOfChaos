@@ -22,6 +22,13 @@ public class MonsterWarpPresenter : MonoBehaviour
     // 본인 술래가 지금 연출로 걷는 중(MonsterWarpRules.WalkingAt) — 걷는 애니메이션 허용용
     public static bool LocalWalking { get; private set; }
 
+    // PR #5 리뷰 1 방장 확인을 기다리는 내 요청(거절되면 ReadyAt·busyUntil을 요청 전 값으로 되돌린다)
+    private bool pending;
+    private float pendingTime;
+    private double pendingClock;
+    private float pendingPrevReadyAt;
+    private float pendingPrevBusyUntil;
+
     private EscapeManager manager;
     private readonly HashSet<(int, double)> started = new HashSet<(int, double)>();   // (actor, At) — 출발 문 소리를 한 번만
     private readonly HashSet<(int, double)> gone = new HashSet<(int, double)>();      // 사라짐(연기·벽장으로 옮김)을 한 번만
@@ -68,6 +75,19 @@ public class MonsterWarpPresenter : MonoBehaviour
     {
         UpdateInput();
         UpdateWarps();
+        UpdatePending();
+    }
+
+    private void UpdatePending()
+    {
+        if (!pending) return;
+        IEscapeStateView s = manager != null ? manager.State : null;
+        bool accepted = MonsterWarpRules.Accepted(s, Net.Session.LocalSlot(), pendingClock);
+        if (accepted) { pending = false; return; }
+        if (!MonsterWarpRules.ShouldRollBack(pending, accepted, Time.time, pendingTime)) return;
+        ReadyAt = pendingPrevReadyAt;
+        busyUntil = pendingPrevBusyUntil;
+        pending = false;
     }
 
     // ---------------- 본인 입력·지도 ----------------
@@ -107,6 +127,11 @@ public class MonsterWarpPresenter : MonoBehaviour
     public bool Pick(int building)
     {
         if (!MonsterWarpRules.CanPick(manager.State, building)) { UiSoundCues.Error(); return false; }
+        pending = true;
+        pendingTime = Time.time;
+        pendingClock = Net.Clock.Time;
+        pendingPrevReadyAt = ReadyAt;
+        pendingPrevBusyUntil = busyUntil;
         // ReadyAt = Time.time + MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown);   // §99.5
         ReadyAt = Time.time + MonsterWarpRules.ReadyDelayFromRequest(MonsterModifiers.Cooldown(MonsterWarpRules.Cooldown));   // Request1206 Q12 연출 끝부터(상태가 오면 UpdateWarps가 At 기준으로 맞춘다)
         busyUntil = Time.time + MonsterWarpRules.BusyFromRequest;

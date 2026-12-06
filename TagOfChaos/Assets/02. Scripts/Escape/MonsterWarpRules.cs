@@ -72,6 +72,28 @@ public static class MonsterWarpRules
     // 요청한 때부터 연출이 끝날 때까지(본인 화면 "사용 중" 표시).
     public const float BusyFromRequest = Lead + TotalSeconds;
 
+    // PR #5 리뷰 1: 본인 화면은 고른 때 쿨타임·"사용 중"을 먼저 세우고, 이 시간 안에 방장이 쓴 내 Warps 항목이 안 보이면(거절) 요청 전 값으로 되돌린다.
+    public const float ConfirmSlack = 1.0f;                     // 넉넉한 왕복 지연
+    public const float ConfirmSeconds = Lead + ConfirmSlack;    // 요청 → 확인 기한(Time.time 기준)
+
+    // 내 요청이 받아들여졌는가: 내 항목(Actor)이 있고 At이 요청 시각(requestClock = 보낸 때의 Net.Clock.Time) 이후.
+    public static bool Accepted(IEscapeStateView s, int actor, double requestClock)
+    {
+        if (s == null) return false;
+        var warps = s.Warps;
+        for (int i = 0; i < warps.Count; i++) if (warps[i].Actor == actor && warps[i].At >= requestClock) return true;
+        return false;
+    }
+
+    // 기다리는 요청을 되돌릴 때인가: 받아들여지지 않은 채 확인 기한(requestTime + ConfirmSeconds, Time.time 기준)이 지났다.
+    public static bool ShouldRollBack(bool pending, bool accepted, float now, float requestTime) =>
+        pending && !accepted && now >= requestTime + ConfirmSeconds;
+
+    // PR #5 리뷰 4: 방장 검사 — 이 술래가 연출 중(Locked)이거나 Warps 항목이 아직 남아 있으면 거절한다.
+    // 상태만 보므로 방장이 바뀌어도(처리기의 warpReadyAt이 비어도) 같은 답이다.
+    public static bool HostRejectsInProgress(IEscapeStateView s, int actor, double clock) =>
+        s != null && (Locked(s, actor, clock) || s.WarpIndex(actor) >= 0);
+
     // ---------------- Request1206 Q11 맞는 효과(효과 담당이 묻는다) ----------------
 
     // 사라진 동안(GoneAt ~ OpenAt)은 맞지 않는다.
