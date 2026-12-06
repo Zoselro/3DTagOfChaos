@@ -87542,7 +87542,11 @@ PrefabInstance:
     - target: {fileID: 2024856940890372235, guid: f67c11bc2e346384e83d20c1a52933c9, type: 3}
       propertyPath: m_Mesh
       value: 
-      objectReference: {fileID: 4300000, guid: 56dc71790c28ab34c888e353b096386d, type: 2}
+      objectReference: {fileID: -6432935426623801866, guid: b4fbf7995371ef24e90493fca50cf4ff, type: 3}
+    - target: {fileID: 3333438437997834215, guid: f67c11bc2e346384e83d20c1a52933c9, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3712119749029089593, guid: f67c11bc2e346384e83d20c1a52933c9, type: 3}
       propertyPath: m_StaticEditorFlags
       value: 22
