@@ -33,12 +33,22 @@ public class HeavenOfBakeryMapTests
         StringAssert.DoesNotContain("ISSUES ", report);
     }
 
+    // 방 출발점을 못 찾음(HallSeed)·방앗간 껍데기 상자가 홀·입구·출발점을 막음 — 보고의 WARN 줄
+    [Test]
+    public void Passability_ReportHasNoWarnings()
+    {
+        string[] warnings = Report().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith(HeavenOfBakeryMapBuilder.WarnTag)).ToArray();
+        Assert.IsEmpty(warnings, string.Join("\n", warnings));
+    }
+
     [Test]
     public void Passability_InteriorHidingCellsDoNotGrow()
     {
         string report = Report();
-        string[] lines = report.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith(HeavenOfBakeryMapBuilder.HidingTag)).ToArray();
-        Assert.IsNotEmpty(lines, "report has no '" + HeavenOfBakeryMapBuilder.HidingTag + "<building> <cells>' lines — rerun the passability check with the current builder");
+        string[] all = report.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        // 건물 안 검사를 한 보고인지는 표시 줄로 본다(숨는 칸이 하나도 없으면 hiding 줄이 0개일 수 있다)
+        Assert.Contains(HeavenOfBakeryMapBuilder.InteriorCheckDone, all, "report has no '" + HeavenOfBakeryMapBuilder.InteriorCheckDone + "' line — old report, rerun the passability check with the current builder");
+        string[] lines = all.Where(l => l.StartsWith(HeavenOfBakeryMapBuilder.HidingTag)).ToArray();
         foreach (string line in lines)
         {
             string[] parts = line.Substring(HeavenOfBakeryMapBuilder.HidingTag.Length).Trim().Split(' ');

@@ -1797,6 +1797,12 @@ public static class HeavenOfBakeryMapBuilder
             .OrderBy(g => g.Key);
         foreach (var g in hiding)
             sb.Append(HidingTag).Append(g.Key).Append(' ').Append(g.GroupBy(x => x.body).Max(b => b.Count())).Append('\n');
+        sb.Append(InteriorCheckDone).Append('\n');
+        foreach (string w in passWarnings.Concat(ShellGapViolations(scene)))
+        {
+            Debug.LogWarning("[HeavenOfBakeryMap] " + w);
+            sb.Append(WarnTag).Append(w).Append('\n');
+        }
         System.IO.Directory.CreateDirectory("Temp");
         System.IO.File.WriteAllText(PassabilityReport, sb.ToString());
         return $"[HeavenOfBakeryMap] passability: {results.Count(r => r.Clean)}/{results.Length} clean — {PassabilityReport}";
@@ -1837,6 +1843,39 @@ public static class HeavenOfBakeryMapBuilder
     private const float WheatMillFloorY = 2.7f, ShellGapFloorTolerance = 0.4f;
     private static readonly Rect WheatMillShellGap = Rect.MinMaxRect(-15.5f, 6.6f, 4.6f, 9.4f);
 
+    // 껍데기 상자가 막으면 안 되는 곳(모델 로컬): 홀(z < 6)과 동쪽 입구 복도(x > 5) — 바닥 위 1 m에서 0.5 m 간격으로 잰다
+    private static readonly Rect WheatMillHall = Rect.MinMaxRect(-15.5f, -6f, 8f, 5.9f), WheatMillEntry = Rect.MinMaxRect(5.2f, 6f, 8f, 15f);
+    private const float ShellCheckLift = 1f, ShellCheckStep = 0.5f, ShellCheckRadius = 0.1f;
+
+    // 방앗간 껍데기 틈 상자(그 건물 아래 COL_GapFill)가 홀·입구 칸과 그 건물 방 출발점(기준 괴물 r 1.8 캡슐)을 막는지. 위반마다 한 줄.
+    // 사각형은 모델 로컬이고 칸은 model.TransformPoint로 바꿔 재므로 모델을 돌리거나 키워도 홀과 함께 움직인다.
+    private static List<string> ShellGapViolations(Scene scene)
+    {
+        var found = new List<string>();
+        foreach (Transform model in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).Where(t => t.name == WheatMillModel).ToList())
+        {
+            QuadrantBuilding building = model.GetComponentInParent<QuadrantBuilding>();
+            if (building == null) continue;
+            bool Mine(Collider c) => c.name == PassabilityGapFill.GroupName && c.transform.IsChildOf(building.transform);
+            foreach (var (label, rect) in new[] { ("hall", WheatMillHall), ("entry", WheatMillEntry) })
+            {
+                int hits = 0;
+                for (float x = rect.xMin; x <= rect.xMax; x += ShellCheckStep)
+                    for (float z = rect.yMin; z <= rect.yMax; z += ShellCheckStep)
+                        if (Physics.OverlapSphere(model.TransformPoint(new Vector3(x, WheatMillFloorY + ShellCheckLift, z)), ShellCheckRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Any(Mine)) hits++;
+                if (hits > 0) found.Add($"shell-gap fill blocks {building.name} {label}: {hits} points");
+            }
+            if (roomSeeds.TryGetValue(building.name, out Vector3 seed))
+            {
+                float r = MapPassabilityCheck.MonsterRadius;
+                Vector3 floor = seed - Vector3.up * 0.1f;
+                if (Physics.OverlapCapsule(floor + Vector3.up * (r + 0.2f), floor + Vector3.up * Mathf.Max(r + 0.2f, 3f - r), r, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Any(Mine))
+                    found.Add($"shell-gap fill blocks {building.name} room seed {seed}");
+            }
+        }
+        return found;
+    }
+
     // 껍데기 틈 칸(월드 0.5 m 격자 중 직사각형 안, 바닥이 홀 높이)을 PassabilityGapFill로 메운다. 만든 상자 수.
     private static int FillShellGaps(Scene scene)
     {
@@ -1866,7 +1905,13 @@ public static class HeavenOfBakeryMapBuilder
 
     // 보고 파일의 건물 안 숨는 칸 줄 머리(예: "hiding Building_Q3 637")
     public const string HidingTag = "hiding ";
-    public const string HidingOutside = "(none)";   // 건물 밖에서 뺀 쿠키 전용 칸(울타리 밖 테두리 등)
+    public const string HidingOutside = "(none)";
+    public const string InteriorCheckDone = "interior-check done";   // 건물 안 검사를 한 보고(hiding 줄이 0개여도 됨)
+    public const string WarnTag = "WARN ";                           // 출발점 못 찾음·껍데기 상자가 홀을 막음 — 시험이 실패한다
+
+    // 마지막 RunPassability의 경고(HallSeed가 설 자리를 못 찾음)와 건물별 방 출발점
+    private static readonly List<string> passWarnings = new List<string>();
+    private static readonly Dictionary<string, Vector3> roomSeeds = new Dictionary<string, Vector3>();   // 건물 밖에서 뺀 쿠키 전용 칸(울타리 밖 테두리 등)
 
     // 검사 두 번(맵 전체·건물 안) 결과. keepClear = 목표 자리(쿠키 스폰·상자 등)와 괴물 출발점(틈 메우기에서 비운다). inRoom = 건물 방 안(틈 메우기에서 뺀다).
     // buildingOf = 그 자리가 든 재료 건물 이름(없으면 null).
@@ -1876,6 +1921,8 @@ public static class HeavenOfBakeryMapBuilder
         var seeds = AxisDeg.Select(d => Polar(RoomOuter + 2f, d) + Vector3.up * (PlazaTop + 0.1f)).ToList();
         var targets = RoundMapKit.PassTargets(scene).ToList();
         var interiorTargets = new List<(string, Vector3)>();
+        passWarnings.Clear();
+        roomSeeds.Clear();
         var buildings = new List<(Transform t, BuildingFootprint f)>();
         foreach (Transform t in all)
         {
@@ -1896,6 +1943,7 @@ public static class HeavenOfBakeryMapBuilder
             if (seedXZ == c && !model.name.StartsWith("B5_")) seedXZ = new Vector2(c.x, (sign > 0f ? f.RoomMax.y : f.RoomMin.y) - sign * SeedFromWall);
             // B5(Q5)는 받침 비움 규칙(FifthAltarClear)으로 정한 자리를 그대로 쓴다(선반 옆이라 HallSeed의 서기 검사에 걸리지만 방 안이다)
             Vector3 seed = model.name.StartsWith("B5_") ? t.TransformPoint(new Vector3(seedXZ.x, floorY + 0.1f, seedXZ.y)) : HallSeed(t, f, seedXZ, floorY);
+            roomSeeds[t.name] = seed;
             seeds.Add(seed);
             interiorTargets.Add(("Room@" + t.name, seed));
             Vector3 toDoor = t.TransformDirection(Vector3.forward * sign);
@@ -1968,6 +2016,7 @@ public static class HeavenOfBakeryMapBuilder
                 if (q.x < f.RoomMin.x || q.x > f.RoomMax.x || q.y < f.RoomMin.y || q.y > f.RoomMax.y) continue;
                 if (SeedStands(t.TransformPoint(new Vector3(q.x, floorY + 0.1f, q.y)), expected, MapPassabilityCheck.MonsterRadius, out Vector3 feet)) return feet;
             }
+        passWarnings.Add($"hall-seed not found {t.name} within {HallSeedReach} m — kept {start}");
         return start;
     }
 
