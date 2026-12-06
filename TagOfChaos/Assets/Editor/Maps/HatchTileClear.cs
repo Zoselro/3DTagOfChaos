@@ -1,0 +1,174 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+// 술래 해치(MonsterCloset Kind.Hatch) 자리의 바닥 타일 비우기(Request1202Plan.md §5 Request1206). 타일·이끼·바닥 판이 해치 판(바닥 + 3 cm)과
+// 문짝(바닥 + 15 cm) 사이·위로 3~28 mm에 깔려 z-fighting·뚫고 나옴이 보였다(빵집 섬 타일 48.13~48.19, 사탕숲 CF_Tile_Moss 등).
+// 씬의 해치 위치를 읽어(Q1~Q4 자리는 P90MapSetup, Q5는 FifthBuildingTool이 놓는다) 그 칸 안의 납작한 바닥 메시 삼각형을 지운 사본으로 바꾼다.
+//  - 납작한 것만(경계 높이 MaxCoverHeight 이하, 해치 바닥 높이 ±) — 땅 몸체·건물·소품은 건드리지 않는다.
+//  - 해치 밖으로 길게 뻗은 큰 삼각형은 남긴다(구멍이 해치 밖으로 보이지 않게) — 무게중심이 칸 안이고 삼각형 범위가 칸 + Reach 안일 때만 지운다.
+//  - 지운 사본은 GeneratedRoot/<씬>/<이름>_<경로 해시>.asset(이미 있으면 내용만 덮어씀). 다시 돌려도 더 지울 것이 없으면 그대로.
+public static class HatchTileClear
+{
+    public const string GeneratedRoot = "Assets/09. Environment/Escape/Generated/HatchTileCut";
+    public const float Margin = 0.1f, Reach = 0.6f, MaxCoverHeight = 0.5f, Below = 0.1f, Above = 0.35f;
+    public static readonly string[] Maps = { "CandyForest", "ChocolateFactory", "CursedCandyCarnival", "GingerbreadVillage", "HeavenOfBakery" };
+
+    [MenuItem("Tools/TagOfChaos/Maps/Clear Floor Tiles Under Monster Hatches (All Maps)")]
+    public static void Menu() => Debug.Log(ApplyAll());
+
+    public static string ApplyAll()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return "[HatchTileClear] stop Play Mode first";
+        var report = new List<string>();
+        foreach (string map in Maps)
+        {
+            Scene scene = EditorSceneManager.OpenScene($"Assets/Scenes/Maps/{map}.unity", OpenSceneMode.Single);
+            report.Add($"{map} {Apply(scene)}");
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+        }
+        AssetDatabase.SaveAssets();
+        return "[HatchTileClear] " + string.Join(" | ", report);
+    }
+
+    // 해치 자리(벽장 뿌리 로컬 XZ): 해치 틀 메시 꼭짓점 범위
+    public readonly struct Spot
+    {
+        public readonly Transform Closet; public readonly Rect Area;
+        public Spot(Transform closet, Rect area) { Closet = closet; Area = area; }
+        public float GroundY => Closet.position.y;
+    }
+
+    public static List<Spot> Spots(Scene scene)
+    {
+        var spots = new List<Spot>();
+        foreach (MonsterCloset c in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<MonsterCloset>(true)))
+        {
+            if (c.Type != MonsterCloset.Kind.Hatch) continue;
+            MeshFilter frame = c.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(f => f.name == "SK_MonsterHatch" && f.sharedMesh != null);
+            if (frame == null) continue;
+            Matrix4x4 m = c.transform.worldToLocalMatrix * frame.transform.localToWorldMatrix;
+            float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+            foreach (Vector3 v in frame.sharedMesh.vertices)
+            {
+                Vector3 p = m.MultiplyPoint3x4(v);
+                x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.z); z1 = Mathf.Max(z1, p.z);
+            }
+            spots.Add(new Spot(c.transform, Rect.MinMaxRect(x0, z0, x1, z1)));
+        }
+        return spots;
+    }
+
+    // 지울 삼각형인지(순수 계산 — 시험). 셋 다 벽장 뿌리 로컬 XZ. area = 해치 틀 범위.
+    public static bool ShouldCut(Vector2 a, Vector2 b, Vector2 c, Rect area)
+    {
+        Vector2 centre = (a + b + c) / 3f;
+        Rect inner = Grow(area, Margin), outer = Grow(area, Reach);
+        if (!inner.Contains(centre)) return false;
+        return outer.Contains(a) && outer.Contains(b) && outer.Contains(c);
+    }
+
+    private static Rect Grow(Rect r, float d) => Rect.MinMaxRect(r.xMin - d, r.yMin - d, r.xMax + d, r.yMax + d);
+
+    // 해치 자리에 걸친 납작한 바닥 렌더러(벽장 자신 제외)
+    public static IEnumerable<MeshFilter> Candidates(Scene scene, Spot spot)
+    {
+        Bounds zone = WorldZone(spot);
+        foreach (MeshRenderer r in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<MeshRenderer>(true)))
+        {
+            if (!r.enabled || !r.gameObject.activeInHierarchy || r.transform.IsChildOf(spot.Closet)) continue;
+            if (r.GetComponentInParent<MonsterCloset>() != null) continue;
+            Bounds b = r.bounds;
+            if (b.size.y > MaxCoverHeight || !b.Intersects(zone)) continue;
+            var f = r.GetComponent<MeshFilter>();
+            if (f != null && f.sharedMesh != null) yield return f;
+        }
+    }
+
+    private static Bounds WorldZone(Spot s)
+    {
+        Rect a = Grow(s.Area, Reach);
+        var b = new Bounds(s.Closet.TransformPoint(new Vector3(a.center.x, 0f, a.center.y)), Vector3.zero);
+        foreach (Vector2 c in new[] { new Vector2(a.xMin, a.yMin), new Vector2(a.xMax, a.yMin), new Vector2(a.xMin, a.yMax), new Vector2(a.xMax, a.yMax) })
+            b.Encapsulate(s.Closet.TransformPoint(new Vector3(c.x, 0f, c.y)));
+        b.min = new Vector3(b.min.x, s.GroundY - Below, b.min.z);
+        b.max = new Vector3(b.max.x, s.GroundY + Above, b.max.z);
+        return b;
+    }
+
+    // 씬 하나: 지운 삼각형 수
+    public static int Apply(Scene scene)
+    {
+        List<Spot> spots = Spots(scene);
+        var targets = new Dictionary<MeshFilter, List<Spot>>();
+        foreach (Spot s in spots)
+            foreach (MeshFilter f in Candidates(scene, s))
+            {
+                if (!targets.TryGetValue(f, out List<Spot> list)) targets[f] = list = new List<Spot>();
+                list.Add(s);
+            }
+        int removed = 0;
+        foreach (var kv in targets)
+        {
+            Mesh cut = Cut(kv.Key, kv.Value, out int n);
+            if (cut == null) continue;
+            string folder = $"{GeneratedRoot}/{scene.name}";
+            kv.Key.sharedMesh = MeshEditKit.Save(cut, $"{folder}/{cut.name}.asset");
+            EditorUtility.SetDirty(kv.Key);
+            removed += n;
+        }
+        return removed;
+    }
+
+    // 남은 지울 삼각형 수(시험 — 0이어야 한다)
+    public static int Remaining(Scene scene)
+    {
+        int left = 0;
+        foreach (Spot s in Spots(scene))
+            foreach (MeshFilter f in Candidates(scene, s))
+                left += Count(f, new List<Spot> { s });
+        return left;
+    }
+
+    private static int Count(MeshFilter f, List<Spot> spots)
+    {
+        Mesh cut = Cut(f, spots, out int n);
+        if (cut != null) Object.DestroyImmediate(cut);
+        return n;
+    }
+
+    private static Mesh Cut(MeshFilter f, List<Spot> spots, out int removed)
+    {
+        removed = 0;
+        var edit = new MeshEdit(f.sharedMesh);
+        var toLocal = spots.Select(s => s.Closet.worldToLocalMatrix * f.transform.localToWorldMatrix).ToArray();
+        for (int sub = 0; sub < edit.SubMeshCount; sub++)
+        {
+            List<int> tris = edit.Triangles(sub);
+            var keep = new List<int>(tris.Count);
+            for (int i = 0; i < tris.Count; i += 3)
+            {
+                bool cut = false;
+                for (int k = 0; k < spots.Count && !cut; k++)
+                {
+                    Vector3 a = toLocal[k].MultiplyPoint3x4(edit.Position(tris[i])), b = toLocal[k].MultiplyPoint3x4(edit.Position(tris[i + 1])), c = toLocal[k].MultiplyPoint3x4(edit.Position(tris[i + 2]));
+                    float y = (a.y + b.y + c.y) / 3f;
+                    if (y < -Below || y > Above) continue;
+                    cut = ShouldCut(new Vector2(a.x, a.z), new Vector2(b.x, b.z), new Vector2(c.x, c.z), spots[k].Area);
+                }
+                if (cut) { removed++; continue; }
+                keep.Add(tris[i]); keep.Add(tris[i + 1]); keep.Add(tris[i + 2]);
+            }
+            tris.Clear(); tris.AddRange(keep);
+        }
+        if (removed == 0) return null;
+        string baseName = f.sharedMesh.name;
+        int hash = baseName.LastIndexOf("_HatchCut");
+        if (hash >= 0) baseName = baseName.Substring(0, hash);
+        return edit.ToMesh(baseName + "_HatchCut_" + MeshEditKit.StableName(f.transform).Split('_').Last());
+    }
+}

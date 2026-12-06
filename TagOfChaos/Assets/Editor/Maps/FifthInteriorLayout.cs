@@ -37,11 +37,11 @@ public static class FifthInteriorLayout
     {
         // 천상의 빵집 버터 공장(복층): 1층 = 버터 만드는 곳(통·보일러·오븐·작업대·선반), 2층 = 창고(포대·상자·케이크 진열·의자)
         new WallLayout("HeavenOfBakery",
-            new InteriorItem("HOB_BrassBoiler", Wall.Back, 0.20f, 4.2f),
+            new InteriorItem("HOB_BrassBoiler", Wall.Back, 0.40f, 4.2f),     // Request1206: 0.20 → 0.40 — 서쪽 선반(JamShelf)과 겹치지 않게(넓힌 실내)
             new InteriorItem("HOB_BrickOven", Wall.Back, 0.62f, 3.4f),
             new InteriorItem("HOB_Barrel", Wall.Back, 0.92f, 1.5f),
-            new InteriorItem("HOB_JamShelf", Wall.West, 0.25f, 3.2f),
-            new InteriorItem("HOB_AlmondShelf", Wall.West, 0.62f, 3.2f),
+            new InteriorItem("HOB_JamShelf", Wall.West, 0.15f, 3.2f),        // Request1206: 0.25/0.62에서 두 선반이 0.6 m 겹쳐 뒷판이 z-fighting
+            new InteriorItem("HOB_AlmondShelf", Wall.West, 0.75f, 3.2f),
             new InteriorItem("HOB_WorkTable", Wall.East, 0.45f, 1.2f),   // 예전 FrontWest — 서쪽에 계단이 있어 문틀 안에 놓여 입구를 막았다(사용자 보고)
             new InteriorItem("HOB_Barrel", Wall.East, 0.85f, 1.5f),
             new InteriorItem("HOB_FlourSack", Wall.FrontEast, 0.9f, 1.1f),

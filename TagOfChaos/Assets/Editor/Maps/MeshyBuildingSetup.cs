@@ -123,6 +123,7 @@ public static class MeshyBuildingSetup
         if (spin != null) { spin.gameObject.AddComponent<SpinPart>().EditorSetup(spin.InverseTransformDirection(root.transform.forward), PinwheelSpeed); notes += ", pinwheel"; }
         if (fx != null) { BuildBulbGlow(fx, dir); notes += ", bulb glow"; }
         if (stairsPos != null) notes += ", " + PlaceStairs(stairsPos, root.transform);
+        notes += ", " + FifthBuildingReshape.Apply(root.transform, map);   // Request1206: 문 통로 끝 판·문지방, 계단 뒤로·실내 동쪽(계단 있는 B5)
         string path = PrefabPath(map);
         PrefabUtility.SaveAsPrefabAsset(root, path);
         Object.DestroyImmediate(root);

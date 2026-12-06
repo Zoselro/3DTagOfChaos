@@ -288,7 +288,7 @@ public static class GingerbreadVillageMapBuilder
             Vector3 dir = Polar(1f, AxisDeg[i]);
             RoundMapKit.RoomDoor(room, i, dir, RoomInner, RoomRadius, RoomWallHeight, RoomDoorWidth, doorModel);
             RoundMapKit.BeaconPart(room, "DoorGlow_" + i, Resources.GetBuiltinResource<Mesh>("Quad.fbx"), RoundMapKit.BeaconMaterial(GeneratedFolder, "GIN_RoomDoorGlow", RoomColor * 1.2f, 1f, 1.5f, 1f),
-                dir * RoomRadius + Vector3.up * 0.15f, Quaternion.Euler(90f, 0f, 0f), new Vector3(7f, 7f, 1f));
+                dir * RoomRadius + Vector3.up * DoorGlowLift, Quaternion.Euler(90f, 0f, 0f), new Vector3(7f, 7f, 1f));
         }
         var spawn = new GameObject("Spawn_Monster").transform;
         spawn.SetParent(room, false);
@@ -305,6 +305,40 @@ public static class GingerbreadVillageMapBuilder
 
     // 괴물 전용 엘리베이터(§58): 술래방 가운데(지상)와 지하 동굴 가운데의 발판 한 쌍. 발판 위에서 E → 빛기둥 연출 → 반대쪽 발판.
     private const float ElevatorRadius = 2.2f, ElevatorBeamHeight = 6f;
+
+    // Request1206 z-fighting: 빛 판이 술래방 바닥(약 0.145 m)·발판(0.08 m)·포털 무늬(약 0.11 m)와 5~10 mm였다 → 2.5 cm 이상 띄운다.
+    public const float DoorGlowLift = 0.19f;        // 예전 0.15
+    public const float ElevatorGlowLift = 0.135f;   // 예전 0.10
+
+    // 이미 지은 씬의 빛 판만 새 높이로(맵 전체를 다시 짓지 않는다). 다시 돌려도 같다.
+    [MenuItem(MenuRoot + "Gingerbread Lift Room Glow Quads (Request1206)")]
+    public static void LiftGlowsMenu() => Debug.Log(LiftGlows());
+
+    public static string LiftGlows()
+    {
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(ScenePath, UnityEditor.SceneManagement.OpenSceneMode.Single);
+        int moved = 0;
+        foreach (Transform t in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Transform>(true)))
+        {
+            float lift = GlowLiftFor(t);
+            if (lift < 0f || Mathf.Approximately(t.localPosition.y, lift)) continue;
+            t.localPosition = new Vector3(t.localPosition.x, lift, t.localPosition.z);
+            EditorUtility.SetDirty(t);
+            moved++;
+        }
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+        UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+        return $"[GingerbreadVillageMap] glow quads lifted: {moved}";
+    }
+
+    // 술래방 문 빛 판(MonsterRoom/DoorGlow_i) → DoorGlowLift, 엘리베이터 빛 판(Elevator_*/Glow) → ElevatorGlowLift, 아니면 −1
+    public static float GlowLiftFor(Transform t)
+    {
+        if (t.parent == null) return -1f;
+        if (t.name.StartsWith("DoorGlow_") && t.parent.name == "MonsterRoom") return DoorGlowLift;
+        if (t.name == "Glow" && t.parent.GetComponent<MonsterElevator>() != null) return ElevatorGlowLift;
+        return -1f;
+    }
 
     private static void BuildElevator(Transform map, Transform ug)
     {
@@ -330,7 +364,7 @@ public static class GingerbreadVillageMapBuilder
         pad.AddComponent<MeshFilter>().sharedMesh = cylinder;
         pad.AddComponent<MeshRenderer>().sharedMaterial = Mat("stone_lilac");
         RoundMapKit.BeaconPart(root.transform, "Glow", Resources.GetBuiltinResource<Mesh>("Quad.fbx"), RoundMapKit.BeaconMaterial(GeneratedFolder, "GIN_ElevatorGlow", RoomColor * 1.4f, 1f, 1.5f, 1f),
-            Vector3.up * 0.1f, Quaternion.Euler(90f, 0f, 0f), new Vector3(ElevatorRadius * 2.6f, ElevatorRadius * 2.6f, 1f));
+            Vector3.up * ElevatorGlowLift, Quaternion.Euler(90f, 0f, 0f), new Vector3(ElevatorRadius * 2.6f, ElevatorRadius * 2.6f, 1f));
         RoundMapKit.BeaconPart(root.transform, "Beam", cylinder, RoundMapKit.BeaconMaterial(GeneratedFolder, "GIN_ElevatorBeam", RoomColor * 1.6f, 0f, 1.2f, 1.5f),
             Vector3.up * (ElevatorBeamHeight / 2f), Quaternion.identity, new Vector3(ElevatorRadius * 1.8f, ElevatorBeamHeight / 2f, ElevatorRadius * 1.8f));
         RoundMapKit.Point(root.transform, pos + Vector3.up * 3f, 8f, 2f, RoomColor);
