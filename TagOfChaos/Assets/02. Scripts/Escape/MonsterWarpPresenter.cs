@@ -183,7 +183,6 @@ public class MonsterWarpPresenter : MonoBehaviour
                 if (mine)
                 {
                     var m2 = (MonsterController)c;
-                    m2.WarpLockedUntil = MonsterWarpRules.LockUntil(w, hatch);
                     if (now < MonsterWarpRules.EndAt(w))
                     {
                         // Request1206 Q12·Q13: 연출 끝(At + 3.8)부터 쿨타임 — 공용 시각을 이 화면의 Time.time으로 옮긴다

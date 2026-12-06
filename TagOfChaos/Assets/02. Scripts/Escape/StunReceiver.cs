@@ -14,6 +14,19 @@ public class StunReceiver : MonoBehaviour
 
     public bool IsStunned => Time.time < stunnedUntil;
 
+    // Request1206 Q11 순간이동 출발 중 맞은 기절: 연출이 끝난 뒤(Time.time 기준 atTime)에 apply를 부른다(같은 연출 중 여러 번 맞으면 모두).
+    private float deferredAt;
+    private System.Action deferred;
+
+    public void Defer(float atTime, System.Action apply)
+    {
+        if (apply == null) return;
+        deferredAt = deferred == null ? atTime : Mathf.Max(deferredAt, atTime);
+        deferred += apply;
+    }
+
+    public bool HasDeferred => deferred != null;   // 시험용
+
     // 물풍선에 갇힘(Request1009Plan.md §45.7 — 옛 감옥 풍선을 합쳤다): 맞는 순간(hitAt, PhotonNetwork.Time)부터 5 m 공중의 물방울 안에
     // seconds 동안 갇힌다 — 움직일 수 없고, 괴물은 갇힌 쿠키를 잡지 못한다(MonsterGrabKillTrigger). 그 뒤 물방울이 터지고 떨어진다.
     // 별 대신 물방울이 보인다. 모든 화면이 같은 시각표로 돈다(늦게 받은 화면은 지난 만큼 건너뛴다).
@@ -87,6 +100,12 @@ public class StunReceiver : MonoBehaviour
 
     private void Update()
     {
+        if (deferred != null && Time.time >= deferredAt)
+        {
+            System.Action run = deferred;
+            deferred = null;
+            run();
+        }
         if (bubble != null && !IsJailed) EndTrap();
         if (starRoot == null || !starRoot.gameObject.activeSelf) return;
         if (IsJailed) { starRoot.gameObject.SetActive(false); return; }

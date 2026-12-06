@@ -94,6 +94,31 @@ public static class MonsterWarpRules
         return left <= 0 ? hitAt + duration : EndAt(w) + left;
     }
 
+    // 기절(도구에 맞음)을 언제 줄지: Ignore = 사라진 동안이라 맞지 않음, Deferred = 출발 중에 맞아 연출이 끝난 뒤(startAt = EndAt)부터
+    // remaining초(끝 시각 = DeferredEffectEnd), Now = 바로 seconds초(출발 중 맞았어도 사라지기 전에 끝나면 바로).
+    public enum HitTiming { Now, Ignore, Deferred }
+
+    public static HitTiming StunTiming(IEscapeStateView s, int actor, double hitAt, float seconds, out double startAt, out float remaining)
+    {
+        startAt = hitAt;
+        remaining = seconds;
+        if (s == null) return HitTiming.Now;
+        var warps = s.Warps;
+        for (int i = 0; i < warps.Count; i++)
+        {
+            EscapeState.Warp w = warps[i];
+            if (w.Actor != actor) continue;
+            if (Untouchable(w, hitAt)) return HitTiming.Ignore;
+            if (hitAt < w.At || hitAt >= GoneAt(w)) continue;
+            double end = DeferredEffectEnd(w, hitAt, seconds);
+            if (end <= hitAt + seconds) continue;
+            startAt = EndAt(w);
+            remaining = (float)(end - startAt);
+            return HitTiming.Deferred;
+        }
+        return HitTiming.Now;
+    }
+
     // ---------------- Request1206 출발 문 모습 ----------------
 
     // 출발 문이 솟은 정도(0 = 땅 아래, 1 = 다 솟음): 솟음 → 유지 → 닫힌 뒤 내려감.

@@ -268,4 +268,48 @@ public class Request1202ItemTests
         Assert.IsFalse(SkyFallRules.StairNoticeOwnsLane(false, "fall", "fall"), "lane already off");
         Assert.IsFalse(SkyFallRules.StairNoticeOwnsLane(true, "fall", null), "never posted");
     }
+    [Test]
+    public void Warp1206_StunWhileHiddenIgnored_DepartStunAfterTheShow()
+    {
+        var s = new EscapeState();
+        s.Warps.Add(new EscapeState.Warp { Actor = 3, Building = 0, At = 100 });
+        Assert.AreEqual(MonsterWarpRules.HitTiming.Ignore, MonsterWarpRules.StunTiming(s, 3, 102.0, 3f, out _, out _), "hidden: not hit");
+        Assert.AreEqual(MonsterWarpRules.HitTiming.Deferred, MonsterWarpRules.StunTiming(s, 3, 100.3, 3f, out double start, out float left));
+        Assert.AreEqual(103.8, start, 1e-4, "starts when the show ends");
+        Assert.AreEqual(2f, left, 1e-4f, "1 s passed before vanishing");
+        Assert.AreEqual(MonsterWarpRules.DeferredEffectEnd(s.Warps[0], 100.3, 3f), start + left, 1e-4);
+        Assert.AreEqual(MonsterWarpRules.HitTiming.Now, MonsterWarpRules.StunTiming(s, 3, 100.5, 0.5f, out _, out float whole), "ends before vanishing");
+        Assert.AreEqual(0.5f, whole, 1e-6f);
+        Assert.AreEqual(MonsterWarpRules.HitTiming.Now, MonsterWarpRules.StunTiming(s, 3, 103.5, 3f, out _, out _), "door opening: normal");
+        Assert.AreEqual(MonsterWarpRules.HitTiming.Now, MonsterWarpRules.StunTiming(s, 2, 102.0, 3f, out _, out _), "other actor");
+        Assert.AreEqual(MonsterWarpRules.HitTiming.Now, MonsterWarpRules.StunTiming(null, 3, 102.0, 3f, out _, out _));
+    }
+
+    [Test]
+    public void Warp1206_StunReceiverDefersUntilCalled()
+    {
+        var go = new GameObject("StunDeferTest");
+        try
+        {
+            StunReceiver stun = go.AddComponent<StunReceiver>();
+            Assert.IsFalse(stun.HasDeferred);
+            stun.Defer(Time.time + 10f, () => { });
+            Assert.IsTrue(stun.HasDeferred);
+            Assert.IsFalse(stun.IsStunned, "nothing applied before the show ends");
+        }
+        finally { Object.DestroyImmediate(go); }
+    }
+
+    [Test]
+    public void Gum1206_StuckGumStaysDrawnWhileADeferredHitWaits()
+    {
+        var s = new EscapeState();
+        s.Slows.Add(new EscapeState.Slow { Actor = 3, At = 99, Kind = MonsterEffectKind.GumPuddle });
+        s.Slows.Add(new EscapeState.Slow { Actor = 3, At = 102.5, Kind = MonsterEffectKind.GumHit });   // departing hit pushed past the show
+        Assert.AreEqual(99.0, GumTrapRules.LatestStartedHit(s, 3, 100.5).Value, 1e-9, "the stuck puddle gum keeps showing");
+        Assert.AreEqual(102.5, GumTrapRules.LatestStartedHit(s, 3, 102.5).Value, 1e-9, "the deferred hit shows once it starts");
+        Assert.AreEqual(102.5, GumTrapRules.LatestHit(s, 3).Value, 1e-9, "movement rules unchanged");
+        Assert.IsNull(GumTrapRules.LatestStartedHit(s, 3, 98));
+        Assert.IsNull(GumTrapRules.LatestStartedHit(s, 4, 100));
+    }
 }
