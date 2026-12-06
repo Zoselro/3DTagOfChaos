@@ -14,22 +14,24 @@ public class Request1206CoreTests
         return s;
     }
 
+    private static readonly float Life = MonsterEffectRules.LifeOf(MonsterEffectKind.GumHit);
+
     private static EscapeState.Warp Warp => new EscapeState.Warp { Actor = Monster, Building = 0, At = WarpAt };
 
     [Test]
     public void EffectAt_NoWarp_IsHitTime()
     {
-        Assert.AreEqual(50.0, MonsterEffectRules.EffectAt(new EscapeState(), Monster, 50));
-        Assert.AreEqual(50.0, MonsterEffectRules.EffectAt(null, Monster, 50));
-        Assert.AreEqual(WarpAt + 0.5, MonsterEffectRules.EffectAt(WithWarp(), 3, WarpAt + 0.5), "other monster");
+        Assert.AreEqual(50.0, MonsterEffectRules.EffectAt(new EscapeState(), Monster, 50, Life));
+        Assert.AreEqual(50.0, MonsterEffectRules.EffectAt(null, Monster, 50, Life));
+        Assert.AreEqual(WarpAt + 0.5, MonsterEffectRules.EffectAt(WithWarp(), 3, WarpAt + 0.5, Life), "other monster");
     }
 
     [Test]
     public void EffectAt_WhileGone_IsIgnored()
     {
         EscapeState s = WithWarp();
-        Assert.IsNull(MonsterEffectRules.EffectAt(s, Monster, MonsterWarpRules.GoneAt(Warp)));
-        Assert.IsNull(MonsterEffectRules.EffectAt(s, Monster, MonsterWarpRules.OpenAt(Warp) - 0.01));
+        Assert.IsNull(MonsterEffectRules.EffectAt(s, Monster, MonsterWarpRules.GoneAt(Warp), Life));
+        Assert.IsNull(MonsterEffectRules.EffectAt(s, Monster, MonsterWarpRules.OpenAt(Warp) - 0.01, Life));
         Assert.IsTrue(MonsterEffectRules.Untouchable(s, Monster, WarpAt + 2));
     }
 
@@ -38,19 +40,54 @@ public class Request1206CoreTests
     {
         EscapeState s = WithWarp();
         double shift = MonsterWarpRules.EndAt(Warp) - MonsterWarpRules.GoneAt(Warp);
-        Assert.AreEqual(WarpAt + shift, (double)MonsterEffectRules.EffectAt(s, Monster, WarpAt), 1e-9);
-        Assert.AreEqual(WarpAt + 1 + shift, (double)MonsterEffectRules.EffectAt(s, Monster, WarpAt + 1), 1e-9);
+        Assert.AreEqual(WarpAt + shift, (double)MonsterEffectRules.EffectAt(s, Monster, WarpAt, Life), 1e-9);
+        Assert.AreEqual(WarpAt + 1 + shift, (double)MonsterEffectRules.EffectAt(s, Monster, WarpAt + 1, Life), 1e-9);
     }
 
     [Test]
     public void EffectAt_BeforeOrAfterWarp_Unchanged()
     {
         EscapeState s = WithWarp();
-        Assert.AreEqual(WarpAt - 0.1, MonsterEffectRules.EffectAt(s, Monster, WarpAt - 0.1));
+        Assert.AreEqual(WarpAt - 0.1, MonsterEffectRules.EffectAt(s, Monster, WarpAt - 0.1, Life));
         double opening = MonsterWarpRules.OpenAt(Warp) + 0.1;
-        Assert.AreEqual(opening, MonsterEffectRules.EffectAt(s, Monster, opening), "visible again while walking out");
+        Assert.AreEqual(opening, MonsterEffectRules.EffectAt(s, Monster, opening, Life), "visible again while walking out");
         double after = MonsterWarpRules.EndAt(Warp) + 1;
-        Assert.AreEqual(after, MonsterEffectRules.EffectAt(s, Monster, after));
+        Assert.AreEqual(after, MonsterEffectRules.EffectAt(s, Monster, after, Life));
+    }
+
+    // PR #5 리뷰: 끝나는 시각은 DeferredEffectEnd 하나 — 사라지기 전에 끝나는 짧은 효과는 미루지 않는다(기절 StunTiming과 같은 기준).
+    [Test]
+    public void EffectAt_ShortEffect_EndsBeforeVanishing_NotDeferred()
+    {
+        EscapeState s = WithWarp();
+        double hit = WarpAt + 0.5;
+        float shortDuration = (float)(MonsterWarpRules.GoneAt(Warp) - hit) - 0.1f;
+        Assert.AreEqual(hit, (double)MonsterEffectRules.EffectAt(s, Monster, hit, shortDuration), 1e-9);
+        Assert.AreEqual(MonsterWarpRules.DeferredEffectEnd(Warp, hit, shortDuration), hit + shortDuration, 1e-6);
+        Assert.AreEqual(MonsterWarpRules.HitTiming.Now, MonsterWarpRules.StunTiming(s, Monster, hit, shortDuration, out _, out _));
+    }
+
+    [Test]
+    public void EffectAt_LongEffect_Deferred_SameEndAsStun()
+    {
+        EscapeState s = WithWarp();
+        double hit = WarpAt + 0.5;
+        const float longDuration = 3f;
+        double at = (double)MonsterEffectRules.EffectAt(s, Monster, hit, longDuration);
+        Assert.AreEqual(MonsterWarpRules.DeferredEffectEnd(Warp, hit, longDuration), at + longDuration, 1e-6);
+        Assert.AreEqual(MonsterWarpRules.HitTiming.Deferred, MonsterWarpRules.StunTiming(s, Monster, hit, longDuration, out double start, out float left));
+        Assert.AreEqual(start + left, at + longDuration, 1e-4);
+    }
+
+    // 순간이동 항목은 쿨타임이 끝날 때까지 남는다(MonsterWarpRules.RemoveAt) — 연출 창(At~EndAt) 밖의 남은 항목은 효과에 끼어들지 않는다.
+    [Test]
+    public void EffectAt_LeftoverWarpDuringCooldown_Ignored()
+    {
+        EscapeState s = WithWarp();
+        double during = MonsterWarpRules.EndAt(Warp) + MonsterWarpRules.Cooldown * 0.5;
+        Assert.Less(during, MonsterWarpRules.RemoveAt(Warp, MonsterWarpRules.Cooldown));
+        Assert.AreEqual(during, (double)MonsterEffectRules.EffectAt(s, Monster, during, Life), 1e-9);
+        Assert.IsFalse(MonsterEffectRules.Untouchable(s, Monster, during));
     }
 
     // 출발 중 맞으면 느려짐·봉인이 연출이 끝난 뒤(EndAt) 정확히 남은 만큼 흐른다(MonsterWarpRules.DeferredEffectEnd와 같은 끝).
@@ -59,7 +96,7 @@ public class Request1206CoreTests
     {
         double hit = WarpAt + 0.5;
         var s = WithWarp();
-        double at = (double)MonsterEffectRules.EffectAt(s, Monster, hit);
+        double at = (double)MonsterEffectRules.EffectAt(s, Monster, hit, Life);
         s.Slows.Add(new EscapeState.Slow { Actor = Monster, At = at, Kind = MonsterEffectKind.GumHit });
         double end = MonsterWarpRules.EndAt(Warp);
         double elapsed = MonsterWarpRules.GoneAt(Warp) - hit;
