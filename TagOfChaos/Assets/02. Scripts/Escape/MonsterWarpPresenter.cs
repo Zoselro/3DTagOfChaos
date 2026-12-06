@@ -67,6 +67,7 @@ public class MonsterWarpPresenter : MonoBehaviour
         if (fading) CutsceneFade.Set(0f);
         LocalWalking = false;
         busyUntil = 0f;
+        pending = false;
         foreach (DepartDoor d in departs.Values) if (d.Root != null) Destroy(d.Root.gameObject);
         foreach (DepartDoor d in doorPool) if (d.Root != null) Destroy(d.Root.gameObject);
     }
@@ -126,6 +127,7 @@ public class MonsterWarpPresenter : MonoBehaviour
     // 고르기(시험에서도 부른다). 보냈으면 true.
     public bool Pick(int building)
     {
+        if (pending) { UiSoundCues.Error(); return false; }   // PR #5 리뷰 Low: 확인을 기다리는 동안 다시 보내지 않는다(되돌릴 값 보존)
         if (!MonsterWarpRules.CanPick(manager.State, building)) { UiSoundCues.Error(); return false; }
         pending = true;
         pendingTime = Time.time;

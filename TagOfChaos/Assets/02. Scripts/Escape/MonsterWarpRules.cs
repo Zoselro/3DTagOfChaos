@@ -53,6 +53,8 @@ public static class MonsterWarpRules
     // PR #5 리뷰 4: 항목을 쿨타임이 끝날 때까지 남긴다 — 방장이 바뀌어도 WarpIndex로 쿨타임 중 요청을 거절한다(상태 형식 불변).
     // 쿨타임 배율(MonsterModifiers)은 방장 상태(RageActive)만 보므로 방장·본인·새 방장이 같은 값을 계산한다.
     public static double RemoveAt(EscapeState.Warp w, float cooldown) => System.Math.Max(ShowOverAt(w), ReadyClock(w, cooldown));
+    // Intentional: uses the rage factor at the moment of the check (state-only, so host, owner and a new host agree).
+    // Rage only shortens the cooldown and never turns off, so a late switch can only remove the entry earlier, never extend it.
     public static double RemoveAt(EscapeState.Warp w) => RemoveAt(w, MonsterModifiers.Cooldown(Cooldown));
     public static double RiseEndAt(EscapeState.Warp w) => DoneAt(w);   // RiseDelay + RiseSeconds = OpenSeconds
 
@@ -93,7 +95,7 @@ public static class MonsterWarpRules
 
     // 기다리는 요청을 되돌릴 때인가: 받아들여지지 않은 채 확인 기한(requestTime + ConfirmSeconds, Time.time 기준)이 지났다.
     public static bool ShouldRollBack(bool pending, bool accepted, float now, float requestTime) =>
-        pending && !accepted && now >= requestTime + ConfirmSeconds;
+        pending && !accepted && now >= (float)(requestTime + ConfirmSeconds);   // explicit cast: the runtime may keep the sum in higher precision than a float deadline
 
     // PR #5 리뷰 4: 방장 검사 — 이 술래가 연출 중(Locked)이거나 Warps 항목이 아직 남아 있으면 거절한다.
     // 상태만 보므로 방장이 바뀌어도(처리기의 warpReadyAt이 비어도) 같은 답이다.
