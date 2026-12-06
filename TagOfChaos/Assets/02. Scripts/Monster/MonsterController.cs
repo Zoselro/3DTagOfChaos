@@ -83,6 +83,8 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
 
     // Request1206 잠금 중 애니메이션: 연출로 걷는 동안(출발 문으로 들어감·벽장에서 나옴)은 Walk, 나머지는 Idle. 상태는 동기화되어 다른 화면도 같은 동작을 본다.
     public static MonsterMoveState WarpLockedState(bool walking) => walking ? MonsterMoveState.Walk : MonsterMoveState.Idle;
+    // Request1206 잠금이 켜졌을 때 진행 중인 돌진 준비·돌진·돌진 동작·내려찍기를 끊는가(순간이동은 끊지 않는다).
+    public static bool CutsForWarp(bool actionBusy, bool warpLocked) => actionBusy && warpLocked;
     public MonsterActionGate Actions { get; } = new MonsterActionGate(); // §109 B 처형·바주카는 한 번에 하나(본인 화면)
 
     // 처형 연출(CookieLifeStatePresenter)이 쓰는 값. 진행도는 이 클라이언트 Animator 기준이라 원격 괴물에서도 그 화면의 손 움직임과 맞는다.
@@ -325,6 +327,13 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
         }
 
         tentacleDash.TickCooldown(Time.deltaTime);
+        bool actionBusy = IsSlamming || IsDashWindingUp || tentacleDash.IsDashing || tentacleDashAnimRemaining > 0f;
+        if (CutsForWarp(actionBusy, actionBusy && IsWarpLocked))
+        {
+            // Request1206 순간이동 연출이 시작되면 진행 중인 돌진 준비·돌진·내려찍기를 끊는다(기절로 끊는 경로와 같다). 돌진 끝 알림은 바로 아래에서 보낸다.
+            if (IsSlamming) Slam.Cancel(Time.time);
+            StopDashForGrab();
+        }
         if (dashIntentOpen && !IsDashWindingUp && !tentacleDash.IsDashing)
         {
             // 예고한 돌진의 이동이 끝났다(다 감·벽·닿음·취소) — 다른 화면이 여기서 멈추게 알린다(§70.2.5 D6).

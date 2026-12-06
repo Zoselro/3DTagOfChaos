@@ -65,4 +65,29 @@ public class Request1206MonsterTests
         string authority = File.ReadAllText(Path.Combine(root, "Monster/GrabKillAuthority.cs"));
         StringAssert.Contains("verdict = WarpLockedVerdict(verdict, warpLocked);", authority);
     }
+
+    [Test]
+    public void WarpLock_CutsRunningDashOrSlamOnly()
+    {
+        Assert.IsTrue(MonsterController.CutsForWarp(true, true), "dash or slam already running when the lock starts");
+        Assert.IsFalse(MonsterController.CutsForWarp(false, true), "nothing running");
+        Assert.IsFalse(MonsterController.CutsForWarp(true, false), "no lock");
+        Assert.IsFalse(MonsterController.CutsForWarp(false, false));
+
+        var s = StateWithWarp(3, 100);
+        bool busy = true;
+        Assert.IsFalse(MonsterController.CutsForWarp(busy, MonsterWarpRules.Locked(s, 3, 99.8)), "dash started during the 0.3 s lead keeps going until At");
+        Assert.IsTrue(MonsterController.CutsForWarp(busy, MonsterWarpRules.Locked(s, 3, 100.1)), "cut once the show starts");
+    }
+
+    [Test]
+    public void Sources_WarpCutUsesStunCancelPaths()
+    {
+        string mc = File.ReadAllText(Path.Combine(Application.dataPath, "02. Scripts", "Monster/MonsterController.cs"));
+        int cut = mc.IndexOf("if (CutsForWarp(actionBusy, actionBusy && IsWarpLocked))", System.StringComparison.Ordinal);
+        int end = mc.IndexOf("NetRpc.ToOthers(pv.ViewID, OpDashEnd, rb.position);", System.StringComparison.Ordinal);
+        Assert.Greater(cut, 0, "Update asks CutsForWarp");
+        Assert.Greater(end, cut, "the dash end message is sent right after the cut, in the same frame");
+        StringAssert.Contains("if (IsSlamming) Slam.Cancel(Time.time);\n            StopDashForGrab();", mc.Replace("\r\n", "\n"));
+    }
 }
