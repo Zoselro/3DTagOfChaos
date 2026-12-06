@@ -125,6 +125,28 @@ public class Request1206MapTests
         finally { Object.DestroyImmediate(room); Object.DestroyImmediate(other); }
     }
 
+    [Test]
+    public void OutwardOnlyClip_StairsLeafTakesOutwardCurve_OtherLeafKeepsInward()
+    {
+        var open = AssetDatabase.LoadAssetAtPath<AnimationClip>(DoorLeafOutwardOnly.OpenClip);
+        var openOut = AssetDatabase.LoadAssetAtPath<AnimationClip>(DoorLeafOutwardOnly.OpenOutClip);
+        AnimationClip mixed = DoorLeafOutwardOnly.MixClip(open, openOut, "Leaf_R", "mixed");
+        try
+        {
+            Assert.AreEqual(EndYaw(openOut, "Leaf_R"), EndYaw(mixed, "Leaf_R"), 1e-3f, "Leaf_R opens outward");
+            Assert.AreEqual(EndYaw(open, "Leaf_L"), EndYaw(mixed, "Leaf_L"), 1e-3f, "Leaf_L still opens inward");
+            Assert.AreNotEqual(Mathf.Sign(EndYaw(open, "Leaf_R")), Mathf.Sign(EndYaw(mixed, "Leaf_R")));
+        }
+        finally { Object.DestroyImmediate(mixed); }
+    }
+
+    private static float EndYaw(AnimationClip clip, string path)
+    {
+        EditorCurveBinding b = AnimationUtility.GetCurveBindings(clip).First(x => x.path == path && x.propertyName.EndsWith(".y"));
+        AnimationCurve c = AnimationUtility.GetEditorCurve(clip, b);
+        return c.Evaluate(c.keys[c.length - 1].time);
+    }
+
     // ---------------------------------------------------------------- 프리팹·씬(에디터 단계 뒤)
 
     private static void AssertDoorwayClean(Transform root, string map, string where)
@@ -189,6 +211,41 @@ public class Request1206MapTests
     {
         Scene scene = EditorSceneManager.OpenScene($"Assets/Scenes/Maps/{Butter}.unity", OpenSceneMode.Single);
         foreach (Transform r in FifthBuildingReshape.BuildingRoots(scene, Butter)) AssertButterShape(r, "scene");
+    }
+
+    private static void AssertStairsLeafOutwardOnly(Transform root, string where, bool checkSwing)
+    {
+        InteractableDoor door = root.GetComponentInChildren<InteractableDoor>(true);
+        Assert.NotNull(door, where + " door");
+        string leaf = DoorLeafOutwardOnly.StairsLeaf(root, door);
+        Assert.AreEqual("Leaf_R", leaf, where + ": right leaf is the one by the stairs");
+        Assert.AreEqual(leaf, DoorLeafOutwardOnly.OutwardOnlyLeaf(door), where + ": stairs leaf opens outward only");
+        Assert.IsInstanceOf<AnimatorOverrideController>(door.GetComponent<Animator>().runtimeAnimatorController);
+        Assert.GreaterOrEqual(FifthBuildingReshape.DoorOpenGap(root), 1.8f, where + ": monster (r 0.9) passes the stairs foot with the door open");
+        if (checkSwing) CollectionAssert.IsEmpty(DoorLeafOutwardOnly.OutwardSwingBlockers(door, leaf), where + ": outward swing hits something");
+    }
+
+    [Test]
+    public void ButterFactory_Prefab_StairsLeafOpensOutwardOnly()
+    {
+        var root = AssetDatabase.LoadAssetAtPath<GameObject>(MeshyBuildingSetup.PrefabPath(Butter));
+        AssertStairsLeafOutwardOnly(root.transform, "prefab", false);
+    }
+
+    [Test]
+    public void ButterFactory_Scene_StairsLeafOpensOutwardOnly_SwingClear()
+    {
+        Scene scene = EditorSceneManager.OpenScene($"Assets/Scenes/Maps/{Butter}.unity", OpenSceneMode.Single);
+        foreach (Transform r in FifthBuildingReshape.BuildingRoots(scene, Butter)) AssertStairsLeafOutwardOnly(r, "scene", true);
+    }
+
+    [TestCase("CursedCandyCarnival")]
+    [TestCase("ChocolateFactory")]
+    public void B5WithoutStairs_DoorKeepsBothWays(string map)
+    {
+        var root = AssetDatabase.LoadAssetAtPath<GameObject>(MeshyBuildingSetup.PrefabPath(map));
+        InteractableDoor door = root.GetComponentInChildren<InteractableDoor>(true);
+        Assert.IsNull(DoorLeafOutwardOnly.OutwardOnlyLeaf(door), map);
     }
 
     private static void AssertShelvesClear(Transform root, string where)

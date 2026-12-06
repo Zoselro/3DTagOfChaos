@@ -67,8 +67,9 @@ public static class FifthBuildingReshape
     public static string Apply(Transform root, string map)
     {
         string door = CutDoorway(root, map);
+        string sides = DoorLeafOutwardOnly.Apply(root);   // §5.5: 계단 쪽 문짝은 바깥으로만(계단 줄 방향만 보므로 계단 밀기 전후 같다)
         string shape = Reshape(root, map);
-        return door + "; " + shape;
+        return door + "; " + shape + "; " + sides;
     }
 
     public static string FbxPath(string map) => $"{MeshyBuildingSetup.Root}/{map}/B5_{map}.fbx";
@@ -372,22 +373,23 @@ public static class FifthBuildingReshape
     }
 
     // 문을 안쪽으로 활짝 연 문짝 끝(계단 쪽 문짝)과 계단 발치 사이 거리(문 두께 축). 계단이 없으면 −1.
+    // 바깥으로만 여는 문짝(DoorLeafOutwardOnly)은 실내로 돌지 않으므로 빼고, 남은 문짝이 없으면 발치 앞 여유(FootClearance)와 같다.
     public static float DoorOpenGap(Transform root)
     {
         BoxCollider box = StairBox(root, "_Stairs");
         if (box == null || !TryFrame(root, out DoorFrame f)) return -1f;
         StairLine(box, root, out _, out Vector3 foot);
-        float gap = float.MaxValue;
+        float gap = -f.Depth(foot);
         foreach (InteractableDoor d in root.GetComponentsInChildren<InteractableDoor>(true))
             foreach (BoxCollider leaf in d.GetComponentsInChildren<BoxCollider>(true))
             {
-                if (!leaf.name.StartsWith("Leaf_")) continue;
+                if (!leaf.name.StartsWith("Leaf_") || leaf.name == DoorLeafOutwardOnly.OutwardOnlyLeaf(d)) continue;
                 Bounds b = BoundsInRoot(root, leaf.transform, new Bounds(leaf.center, leaf.size));
                 Vector3 hinge = root.InverseTransformPoint(leaf.transform.position);
                 if (Mathf.Abs(hinge[f.Across] - foot[f.Across]) > Mathf.Abs(b.size[f.Across]) + 3f) continue;   // 계단에서 먼 문짝
                 float end = f.Depth(hinge) - b.size[f.Across];                                                // 안쪽으로 연 문짝 끝(문 폭만큼 실내로)
                 gap = Mathf.Min(gap, end - f.Depth(foot));
             }
-        return gap == float.MaxValue ? -1f : gap;
+        return gap;
     }
 }
