@@ -58,7 +58,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
     public bool TryCatchOnContact(HideOrSeekPlayer cookie, DecoyView decoy, Vector3 stopAt)
     {
         if (onCooldown || monsterPv == null || !monsterPv.IsMine) return false;
-        if (monsterController.IsSkillSealed) return false; // Request1202 P1 #9
+        if (monsterController.IsSkillSealed || monsterController.IsWarpLocked) return false; // Request1202 P1 #9 · Request1206 Q8 순간이동 연출 중
         if (cookie != null) return IsCatchable(cookie) && TryGrabKill(cookie, stopAt);
         return decoy != null && TryGrabDecoy(decoy);
     }
@@ -183,7 +183,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         if (monsterPv == null || !monsterPv.IsMine || (cookie == null && decoy == null)) return;
 
         Transform body = cookie != null ? cookie.transform : decoy.transform;
-        bool catchable = !monsterController.IsStunned && (cookie != null ? IsCatchable(cookie) : decoy.IsCatchable); // 선딜레이 중 기절하면 헛손질
+        bool catchable = !monsterController.IsStunned && !monsterController.IsWarpLocked && (cookie != null ? IsCatchable(cookie) : decoy.IsCatchable); // 선딜레이 중 기절·순간이동 연출이 시작되면 헛손질(Request1206 Q8)
         GameSettingsSO settings = GameSettings.Current;
         if (!GrabActionClock.ShouldStrike(catchable, monsterController.IsSkillSealed, monsterPv.transform.position, body.position,
                 bodyFrontOffset + settings.GrabReachFromFront, settings.MaxGrabHeight))

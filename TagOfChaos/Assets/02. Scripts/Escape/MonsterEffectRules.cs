@@ -33,6 +33,31 @@ public static class MonsterEffectRules
 
     public static bool ShouldRemove(EscapeState.Slow x, double now) => now >= x.At + LifeOf(x.Kind) + RemoveGrace;
 
+    // Request1206 Q11 순간이동 중 맞은 효과의 기록 시각(방장 AddMonsterEffect가 duration = LifeOf(kind)로 묻는다). null = 무시(사라진 동안 — MonsterWarpRules.Untouchable).
+    // 끝나는 시각은 MonsterWarpRules.DeferredEffectEnd 하나로 정한다(기절 StunTiming과 같은 기준): 출발 중(At ≤ hit < GoneAt)에 맞았고
+    // 사라지기 전에 끝나지 않으면(남은 시간 > 0) 기록 시각 = 끝 − duration(= hit + (EndAt − GoneAt))으로 밀어 연출이 끝난 뒤(EndAt) 남은 만큼 흐르게 한다.
+    // 남은 시간 ≤ 0이면(사라지기 전에 끝남) 미루지 않고 hit 그대로. 출발 중이 아니면(연출 창 밖에 남은 쿨타임 중 항목 포함) hit 그대로.
+    // 한 기록에 느려짐·봉인이 함께 있으면 duration은 긴 쪽(LifeOf) 기준이다 — 짧은 쪽도 같은 At에서 센다.
+    // 기록 시각만 바꾸므로 상태 형식은 그대로이고, 방장 교체·늦게 들어온 사람도 같은 Slows로 같은 값을 본다(Remaining·ShouldRemove는 At 기준).
+    public static double? EffectAt(IEscapeStateView s, int monsterActor, double hitAt, float duration)
+    {
+        if (s == null) return hitAt;
+        var warps = s.Warps;
+        double at = hitAt;
+        for (int i = 0; i < warps.Count; i++)
+        {
+            EscapeState.Warp w = warps[i];
+            if (w.Actor != monsterActor) continue;
+            if (MonsterWarpRules.Untouchable(w, hitAt)) return null;
+            double end = MonsterWarpRules.DeferredEffectEnd(w, hitAt, duration);
+            if (end > hitAt + duration) at = end - duration;
+        }
+        return at;
+    }
+
+    // 사라진 동안인 술래는 맞지 않는다(웅덩이 밟기도 일어나지 않음).
+    public static bool Untouchable(IEscapeStateView s, int monsterActor, double now) => MonsterWarpRules.Untouchable(s, monsterActor, now);
+
     public static bool IsSlowed(IEscapeStateView s, int monsterActor, double now) => Remaining(s, monsterActor, now, false) > 0f;
 
     // 이동속도 배율: 느려짐 효과가 하나라도 있으면 SlowScale(겹쳐도 곱하지 않음), 없으면 1.

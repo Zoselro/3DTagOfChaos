@@ -29,6 +29,21 @@ public static class GumTrapRules
         return best >= 0 ? best : (double?)null;
     }
 
+    // Request1206 Q11 그리기용: now까지 시작한 가장 최근 껌 기록 시각. 순간이동 출발 중 맞은 기록은 At이 연출 뒤로 밀려 있어(MonsterEffectRules.EffectAt),
+    // LatestHit을 그대로 쓰면 이미 붙어 있던 껌이 그 미래 기록에 가려 연출 끝까지 안 보인다. 이동 판정(IsSlowed)은 LatestHit 그대로.
+    public static double? LatestStartedHit(IEscapeStateView s, int monsterActor, double now)
+    {
+        if (s == null) return null;
+        double best = -1;
+        var slows = s.Slows;
+        for (int i = 0; i < slows.Count; i++)
+        {
+            EscapeState.Slow x = slows[i];
+            if (x.Actor == monsterActor && IsGum(x.Kind) && x.At <= now && x.At > best) best = x.At;
+        }
+        return best >= 0 ? best : (double?)null;
+    }
+
     public static bool IsGum(MonsterEffectKind kind) => kind != MonsterEffectKind.DecoyCatch;
 
     // 몸에 붙은 껌 크기: 맞은 순간 1 → SlowSeconds 뒤 0.

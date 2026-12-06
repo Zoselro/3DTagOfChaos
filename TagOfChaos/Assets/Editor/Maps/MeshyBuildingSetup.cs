@@ -123,11 +123,33 @@ public static class MeshyBuildingSetup
         if (spin != null) { spin.gameObject.AddComponent<SpinPart>().EditorSetup(spin.InverseTransformDirection(root.transform.forward), PinwheelSpeed); notes += ", pinwheel"; }
         if (fx != null) { BuildBulbGlow(fx, dir); notes += ", bulb glow"; }
         if (stairsPos != null) notes += ", " + PlaceStairs(stairsPos, root.transform);
+        notes += ", " + FifthBuildingReshape.Apply(root.transform, map);   // Request1206: 문 통로 끝 판·문지방, 계단 뒤로·실내 동쪽(계단 있는 B5)
         string path = PrefabPath(map);
+        notes += KeepGeneratedShell(root.transform, path);
         PrefabUtility.SaveAsPrefabAsset(root, path);
         Object.DestroyImmediate(root);
         AssetDatabase.SaveAssets();
         return $"{map}: {path} ({notes})";
+    }
+
+    // 겉 충돌(COL_B5_*_Shell)은 FBX에서 다시 만들면 원본 메시가 된다. 예전 프리팹이 Generated의 손본 사본(문 구멍 _DoorCut·_DoorOpen, 카니발 _StairsOff 등
+    // — 그때그때 메뉴·일회성 작업으로 만든 것)을 쓰고 있었으면 그 사본을 그대로 이어 쓴다(Request1206 에디터 단계: 다시 만들기로 사본이 빠져
+    // 초콜릿 B5에 쿠키가 못 들어갔다).
+    private static string KeepGeneratedShell(Transform root, string prefabPath)
+    {
+        var old = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+        if (old == null) return "";
+        int kept = 0;
+        foreach (MeshCollider prev in old.GetComponentsInChildren<MeshCollider>(true))
+        {
+            if (!prev.name.StartsWith("COL_B5_") || !prev.name.EndsWith("_Shell") || prev.sharedMesh == null) continue;
+            if (!AssetDatabase.GetAssetPath(prev.sharedMesh).StartsWith(ShellCutFolder + "/")) continue;
+            MeshCollider now = root.GetComponentsInChildren<MeshCollider>(true).FirstOrDefault(c => c.name == prev.name);
+            if (now == null) continue;
+            now.sharedMesh = prev.sharedMesh;
+            kept++;
+        }
+        return kept > 0 ? $", kept generated shell collider x{kept}" : "";
     }
 
     private static Material Plain(string path, Color c, float metal, float gloss)

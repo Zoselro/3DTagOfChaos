@@ -112,7 +112,7 @@ public class GumTrapPresenter : MonoBehaviour
         stale.Clear();
         foreach (var kv in stuck)
         {
-            double? at = GumTrapRules.LatestHit(s, kv.Key);
+            double? at = GumTrapRules.LatestStartedHit(s, kv.Key, now);   // Request1206 Q11 미래(연출 뒤로 민) 기록은 아직 그리지 않는다
             if (!at.HasValue || at.Value != kv.Value.At || now >= at.Value + GumTrapRules.SlowSeconds) stale.Add(kv.Key);
         }
         foreach (int id in stale) { Clear(stuck[id]); stuck.Remove(id); }
@@ -122,7 +122,7 @@ public class GumTrapPresenter : MonoBehaviour
             if (now < x.At || now >= x.At + GumTrapRules.SlowSeconds) continue;
             // Request1202 P1 #18: AI 잡기(DecoyCatch)는 껌이 아니다. 술래마다 가장 최근 껌 기록 하나만 그린다
             // (적중 + 웅덩이 기록이 함께 있으면 예전에는 매 프레임 다시 만들어 GumStick 소리가 연달아 났다).
-            if (!GumTrapRules.IsGum(x.Kind) || GumTrapRules.LatestHit(s, x.Actor) != x.At) continue;
+            if (!GumTrapRules.IsGum(x.Kind) || GumTrapRules.LatestStartedHit(s, x.Actor, now) != x.At) continue;
             if (!stuck.TryGetValue(x.Actor, out Stuck st))
             {
                 IGameCharacter c = CharacterRegistry.FindByOwner(x.Actor);

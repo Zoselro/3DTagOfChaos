@@ -76,6 +76,15 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     // Request1202 P1 #9 껌 적중 봉인: 잡기·돌진·내려찍기 입구가 묻는다(방장 상태 Slows, 공용 시계).
     public bool IsSkillSealed => pv != null && pv.Owner != null
         && MonsterEffectRules.IsSealed(EscapeSessions.Current.State, pv.Owner.ActorNumber, Net.Clock.Time);
+
+    // Request1206 Q8 순간이동 연출 중(At ~ At + 3.8): 잡기·돌진·바주카·스킬·상호작용을 모두 막는다(방장 상태 Warps, 공용 시계 — 단일 출처 MonsterWarpRules.Locked).
+    public bool IsWarpLocked => pv != null && pv.Owner != null
+        && MonsterWarpRules.Locked(EscapeSessions.Current.State, pv.Owner.ActorNumber, Net.Clock.Time);
+
+    // Request1206 잠금 중 애니메이션: 연출로 걷는 동안(출발 문으로 들어감·벽장에서 나옴)은 Walk, 나머지는 Idle. 상태는 동기화되어 다른 화면도 같은 동작을 본다.
+    public static MonsterMoveState WarpLockedState(bool walking) => walking ? MonsterMoveState.Walk : MonsterMoveState.Idle;
+    // Request1206 잠금이 켜졌을 때 진행 중인 돌진 준비·돌진·돌진 동작·내려찍기를 끊는가(순간이동은 끊지 않는다).
+    public static bool CutsForWarp(bool actionBusy, bool warpLocked) => actionBusy && warpLocked;
     public MonsterActionGate Actions { get; } = new MonsterActionGate(); // §109 B 처형·바주카는 한 번에 하나(본인 화면)
 
     // 처형 연출(CookieLifeStatePresenter)이 쓰는 값. 진행도는 이 클라이언트 Animator 기준이라 원격 괴물에서도 그 화면의 손 움직임과 맞는다.
@@ -135,7 +144,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     public bool IsSpectatable => true;
     public bool IsBroken => false;              // IGameCharacter(6단계): 괴물은 부서지지 않는다
     public bool IsDodgeInvulnerable => false;   // IGameCharacter(6단계): 괴물은 구르기 무적이 없다
-    public bool CanInteract => !IsGrabKilling && !IsTentacleDashing && !IsStunned && !IsSlamming; // 처형·돌진 연출·기절·내려찍기 중에는 상호작용 불가
+    public bool CanInteract => !IsGrabKilling && !IsTentacleDashing && !IsStunned && !IsSlamming && !IsWarpLocked; // 처형·돌진 연출·기절·내려찍기·순간이동 연출 중에는 상호작용 불가(Request1206 Q8 — 잡기·바주카·스킬 입구도 이것을 본다)
 
     // ---------------- §110 W 내려찍기(무지개 상자) ----------------
     private MonsterSlamAction slamAction;
@@ -318,6 +327,13 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
         }
 
         tentacleDash.TickCooldown(Time.deltaTime);
+        bool actionBusy = IsSlamming || IsDashWindingUp || tentacleDash.IsDashing || tentacleDashAnimRemaining > 0f;
+        if (CutsForWarp(actionBusy, actionBusy && IsWarpLocked))
+        {
+            // Request1206 순간이동 연출이 시작되면 진행 중인 돌진 준비·돌진·내려찍기를 끊는다(기절로 끊는 경로와 같다). 돌진 끝 알림은 바로 아래에서 보낸다.
+            if (IsSlamming) Slam.Cancel(Time.time);
+            StopDashForGrab();
+        }
         if (dashIntentOpen && !IsDashWindingUp && !tentacleDash.IsDashing)
         {
             // 예고한 돌진의 이동이 끝났다(다 감·벽·닿음·취소) — 다른 화면이 여기서 멈추게 알린다(§70.2.5 D6).
@@ -360,7 +376,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
             dashWindupRemaining -= Time.deltaTime;
             if (dashWindupRemaining > 0f && NetAuthority.Time < dashMoveStartsAt) return;
             dashWindupRemaining = 0f;
-            if (!IsStunned && !IsSkillSealed && tentacleDash.TryStartDash(dashWindupForward)) // Request1202 P1 #9 준비 중 봉인되면 나가지 않는다(기절과 같이 취소)
+            if (!IsWarpLocked && !IsStunned && !IsSkillSealed && tentacleDash.TryStartDash(dashWindupForward)) // Request1202 P1 #9 준비 중 봉인되면 나가지 않는다(기절과 같이 취소)
             {
                 if (passThrough != null) passThrough.Begin(rb.position, dashWindupForward, GameSettings.Current.TentacleDashDistance, bodyRadius, bodyHeight);
                 // 실제로 출발했다고 늘 알린다(§71 C1) — 다른 화면은 이것을 받은 뒤에만 길을 따라 움직인다(준비 중 기절·잡기로 취소되면 움직이지 않음).
@@ -388,11 +404,11 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
             tentacleDashAnimRemaining = 0f;
         }
 
-        if (Net.Clock.Time < WarpLockedUntil)
+        if (IsWarpLocked)
         {
-            // §90 T2 벽장 안에서 문이 열리기를 기다린다
+            // §90 T2·Request1206 연출 중에는 입력을 받지 않는다. 걸어 들어감·나옴은 MonsterWarpPresenter가 WarpHold로 몸을 옮기고, 여기서는 동작만 Walk로 둔다.
             moveInput = Vector3.zero;
-            ChangeState(MonsterMoveState.Idle);
+            ChangeState(WarpLockedState(MonsterWarpPresenter.LocalWalking));
             return;
         }
 
@@ -430,6 +446,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     // §90 B3 바주카포 조준 중 걷기 배율(BazookaSkill이 정한다).
     public float AimSpeedScale { get; set; } = 1f;
     // §90 T2 순간이동: 벽장 문이 열릴 때까지(PhotonNetwork.Time) 움직이지 못한다.
+    // Request1206: 잠금 판단은 IsWarpLocked(MonsterWarpRules.Locked)로 옮겼다. 값을 넣는 곳(MonsterWarpPresenter)이 남아 있어 둔다 — 더는 읽지 않는다.
     public double WarpLockedUntil { get; set; }
 
     // §92-5 순간이동 바닥 뚜껑 아래에서 기다리고 올라오는 동안 물리를 끄고 자리를 직접 정한다(MonsterWarpPresenter).

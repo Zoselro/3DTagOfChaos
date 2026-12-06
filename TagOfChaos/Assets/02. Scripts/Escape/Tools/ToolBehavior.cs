@@ -69,6 +69,13 @@ public abstract class ToolBehavior : IToolBehavior
     // 모든 화면에 별 이펙트, 본인은 움직임도 막힌다.
     protected virtual void StunCharacter(StunReceiver stun, float seconds, bool isMonster, double hitAt) => stun.Stun(seconds, stars: true);
 
+    // Request1206 Q11 연출 끝(공용 시각 startAt)에 남은 seconds만큼 같은 기절을 준다(술래만 — 이벤트 한 번이라 대리자 하나 할당).
+    private void DeferStun(StunReceiver stun, float seconds, double startAt)
+    {
+        float atTime = Time.time + (float)(startAt - Net.Clock.Time);
+        stun.Defer(atTime, () => { if (stun != null) StunCharacter(stun, seconds, true, startAt); });
+    }
+
     // 기절 뒤 맞은 사람 쪽 추가 반응(섬광탄 흰 화면).
     protected virtual void OnCharacterHit(NetEntity view) { }
 
@@ -92,6 +99,19 @@ public abstract class ToolBehavior : IToolBehavior
             if (isMonster && !CanHitMonster) continue; // 스턴건만 괴물을 맞힌다(§59 AT4 — 옛 클라이언트·경합 대비)
             float seconds = isMonster ? tool.StunSecondsMonster : tool.StunSecondsCookie;
             StunReceiver stun = view.GetComponent<StunReceiver>();
+            // if (stun != null) StunCharacter(stun, seconds, isMonster, hit.HitAt);
+            if (isMonster)
+            {
+                // Request1206 Q11 순간이동: 사라진 동안은 맞지 않고, 출발 중에 맞으면 문을 나온 뒤(연출 끝) 남은 시간만큼
+                MonsterWarpRules.HitTiming timing = MonsterWarpRules.StunTiming(EscapeSessions.Current.State, view.OwnerActorNr, hit.HitAt, seconds, out double startAt, out float remaining);
+                if (timing == MonsterWarpRules.HitTiming.Ignore) continue;
+                if (timing == MonsterWarpRules.HitTiming.Deferred)
+                {
+                    if (stun != null) DeferStun(stun, remaining, startAt);
+                    OnCharacterHit(view);
+                    continue;
+                }
+            }
             if (stun != null) StunCharacter(stun, seconds, isMonster, hit.HitAt);
             OnCharacterHit(view);
 

@@ -88,6 +88,7 @@ public class EscapeTextsSO : ScriptableObject
     public string skillUnknown = "TBD";        // 생존자 스킬(아직 미정)
     public string skillSearch = "Search bomb"; // 술래 수색 폭탄(§68 GP5)
     public string skillWarp = "Teleport"; // §90 T2 술래 순간이동 칸
+    public string skillWarpBusy = "In use"; // Request1206 Q13 순간이동 연출 중 스킬 칸(어둡게)
     public string skillBazooka = "Bazooka"; // §90 B3 술래 바주카포 칸(우클릭 조준 + 좌클릭 발사)
     public string cageMash = "Mash [{0}] to break the cage!"; // 사이렌 철창 안({0} = 점프 키)
     public string carriageBoard = "Ride Pumpkin Carriage";   // 호박 마차 문 앞 E 안내(§68.7)

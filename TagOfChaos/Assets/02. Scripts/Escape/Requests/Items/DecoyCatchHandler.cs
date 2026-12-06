@@ -30,6 +30,11 @@ public sealed class DecoyCatchHandler : EscapeRequestHandler
             Host.NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, ItemRequestRules.DecoyRejectText(id, "Sealed"));
             return false;
         }
+        if (MonsterWarpRules.Locked(state, actor, now))   // Request1206 Q8 순간이동 연출 중에는 AI도 잡지 못한다(사람 잡기 GrabKillAuthority와 같은 규칙)
+        {
+            Host.NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, ItemRequestRules.DecoyRejectText(id, "Warping"));
+            return false;
+        }
         if (Host.World.Routes.TryActive(id, now, out DecoyRoute flying) && flying.Gait == DecoyGait.Fly && now < flying.EndsAt)
         {
             Host.NoticeTo(actor, EscapeNoticeKind.DecoyCatchRejected, ItemRequestRules.DecoyRejectText(id, "Protected")); // §89.24 대포 안·비행 중인 AI는 잡지 못한다

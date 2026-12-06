@@ -42,6 +42,7 @@ public static class IslandTileFloor
             if (island == null) { report.Add(sub + " missing"); continue; }
             report.Add($"{theme} {Build(island.transform, new PlainPattern(theme), theme)}");
         }
+        report.Add($"hatch cut {HatchTileClear.Apply(EditorSceneManager.GetActiveScene())} tris");   // Request1206: 술래 해치 자리 타일 비우기
         AssetDatabase.SaveAssets();
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         return "[IslandTileFloor] " + string.Join(", ", report);
