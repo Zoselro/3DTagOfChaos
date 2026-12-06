@@ -77,6 +77,19 @@ public class ClosetSpotRulesTests
     }
 
     [Test]
+    public void Candidates_TiedScoresKeepSidesOrder()
+    {
+        const float front = 11f;
+        List<ClosetSpotRules.Spot> spots = ClosetSpotRules.Candidates(front, 0f, Half);
+        Assert.GreaterOrEqual(spots.Count, 2);
+        Assert.AreEqual(spots[0].Score, spots[1].Score, 1e-5f, "mirrored best spots tie");
+        Assert.AreEqual(ClosetSpotRules.SideOffset, spots[0].Local.x, 1e-4f, "right side listed first in Sides");
+        Assert.AreEqual(-ClosetSpotRules.SideOffset, spots[1].Local.x, 1e-4f, "left side follows");
+        Assert.AreEqual(front + ClosetSpotRules.MinGap, spots[0].Local.y, 1e-4f);
+        Assert.AreEqual(front + ClosetSpotRules.MinGap, spots[1].Local.y, 1e-4f);
+    }
+
+    [Test]
     public void Candidates_FollowDoorAxisOffset()
     {
         List<ClosetSpotRules.Spot> spots = ClosetSpotRules.Candidates(8f, 2f, Half);

@@ -81,7 +81,7 @@ public static class ClosetSpotRules
     // 통로를 막는 후보는 뺀다. 점수 = 옆 거리가 SideOffset에서 벗어난 정도 × 2 + 앞면에서 떨어진 거리.
     public static List<Spot> Candidates(float front, float doorX, Vector2 half)
     {
-        var list = new List<Spot>();
+        var ordered = new List<(Spot spot, int order)>();
         var door = new Vector2(doorX, front);
         for (float gap = MinGap; gap <= MaxGap + 1e-4f; gap += GapStep)
             foreach (float side in Sides)
@@ -89,9 +89,16 @@ public static class ClosetSpotRules
                 var at = new Vector2(doorX + side, front + gap);
                 float yaw = YawToward(at, door);
                 if (!ClearOfCorridor(at, yaw, half, doorX, CorridorHalf)) continue;
-                list.Add(new Spot { Local = at, Yaw = yaw, Score = Mathf.Abs(Mathf.Abs(side) - SideOffset) * 2f + gap });
+                ordered.Add((new Spot { Local = at, Yaw = yaw, Score = Mathf.Abs(Mathf.Abs(side) - SideOffset) * 2f + gap }, ordered.Count));
             }
-        list.Sort((a, b) => a.Score.CompareTo(b.Score));
+        // 점수가 같으면 넣은 순서(gap 다음 Sides 순서)를 지킨다 — List.Sort는 안정 정렬이 아니다.
+        ordered.Sort((a, b) =>
+        {
+            int c = a.spot.Score.CompareTo(b.spot.Score);
+            return c != 0 ? c : a.order.CompareTo(b.order);
+        });
+        var list = new List<Spot>(ordered.Count);
+        for (int i = 0; i < ordered.Count; i++) list.Add(ordered[i].spot);
         return list;
     }
 }
