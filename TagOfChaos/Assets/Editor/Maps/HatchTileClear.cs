@@ -9,12 +9,14 @@ using UnityEngine.SceneManagement;
 // 문짝(바닥 + 15 cm) 사이·위로 3~28 mm에 깔려 z-fighting·뚫고 나옴이 보였다(빵집 섬 타일 48.13~48.19, 사탕숲 CF_Tile_Moss 등).
 // 씬의 해치 위치를 읽어(Q1~Q4 자리는 P90MapSetup, Q5는 FifthBuildingTool이 놓는다) 그 칸 안의 납작한 바닥 메시 삼각형을 지운 사본으로 바꾼다.
 //  - 납작한 것만(경계 높이 MaxCoverHeight 이하, 해치 바닥 높이 ±) — 땅 몸체·건물·소품은 건드리지 않는다.
-//  - 해치 밖으로 길게 뻗은 큰 삼각형은 남긴다(구멍이 해치 밖으로 보이지 않게) — 무게중심이 칸 안이고 삼각형 범위가 칸 + Reach 안일 때만 지운다.
+//  - 해치 틀 밖으로 조금이라도 나간 삼각형은 남긴다(구멍이 해치 밖으로 보이지 않게) — 세 꼭짓점이 모두 틀 범위 + Margin(2 cm) 안일 때만 지운다.
+//    (처음에는 무게중심 기준 + 0.6 m까지 지워 틀 밖으로 최대 0.6 m 구멍이 날 수 있었다 — 에디터 단계에서 고침.)
+//  - 땅 몸체(경계 가로·세로가 MaxCoverSpan 넘는 큰 바닥, 예: HOB_SubGround)는 건드리지 않는다.
 //  - 지운 사본은 GeneratedRoot/<씬>/<이름>_<경로 해시>.asset(이미 있으면 내용만 덮어씀). 다시 돌려도 더 지울 것이 없으면 그대로.
 public static class HatchTileClear
 {
     public const string GeneratedRoot = "Assets/09. Environment/Escape/Generated/HatchTileCut";
-    public const float Margin = 0.1f, Reach = 0.6f, MaxCoverHeight = 0.5f, Below = 0.1f, Above = 0.35f;
+    public const float Margin = 0.02f, MaxCoverHeight = 0.5f, MaxCoverSpan = 100f, Below = 0.1f, Above = 0.35f;
     public static readonly string[] Maps = { "CandyForest", "ChocolateFactory", "CursedCandyCarnival", "GingerbreadVillage", "HeavenOfBakery" };
 
     [MenuItem("Tools/TagOfChaos/Maps/Clear Floor Tiles Under Monster Hatches (All Maps)")]
@@ -66,10 +68,8 @@ public static class HatchTileClear
     // 지울 삼각형인지(순수 계산 — 시험). 셋 다 벽장 뿌리 로컬 XZ. area = 해치 틀 범위.
     public static bool ShouldCut(Vector2 a, Vector2 b, Vector2 c, Rect area)
     {
-        Vector2 centre = (a + b + c) / 3f;
-        Rect inner = Grow(area, Margin), outer = Grow(area, Reach);
-        if (!inner.Contains(centre)) return false;
-        return outer.Contains(a) && outer.Contains(b) && outer.Contains(c);
+        Rect inner = Grow(area, Margin);
+        return inner.Contains(a) && inner.Contains(b) && inner.Contains(c);
     }
 
     private static Rect Grow(Rect r, float d) => Rect.MinMaxRect(r.xMin - d, r.yMin - d, r.xMax + d, r.yMax + d);
@@ -83,7 +83,7 @@ public static class HatchTileClear
             if (!r.enabled || !r.gameObject.activeInHierarchy || r.transform.IsChildOf(spot.Closet)) continue;
             if (r.GetComponentInParent<MonsterCloset>() != null) continue;
             Bounds b = r.bounds;
-            if (b.size.y > MaxCoverHeight || !b.Intersects(zone)) continue;
+            if (b.size.y > MaxCoverHeight || b.size.x > MaxCoverSpan || b.size.z > MaxCoverSpan || !b.Intersects(zone)) continue;
             var f = r.GetComponent<MeshFilter>();
             if (f != null && f.sharedMesh != null) yield return f;
         }
@@ -91,7 +91,7 @@ public static class HatchTileClear
 
     private static Bounds WorldZone(Spot s)
     {
-        Rect a = Grow(s.Area, Reach);
+        Rect a = Grow(s.Area, Margin);
         var b = new Bounds(s.Closet.TransformPoint(new Vector3(a.center.x, 0f, a.center.y)), Vector3.zero);
         foreach (Vector2 c in new[] { new Vector2(a.xMin, a.yMin), new Vector2(a.xMax, a.yMin), new Vector2(a.xMin, a.yMax), new Vector2(a.xMax, a.yMax) })
             b.Encapsulate(s.Closet.TransformPoint(new Vector3(c.x, 0f, c.y)));

@@ -88,9 +88,10 @@ public class Request1206MapTests
     {
         Rect area = Rect.MinMaxRect(-2.2f, -2.2f, 2.2f, 2.2f);
         Assert.IsTrue(HatchTileClear.ShouldCut(new Vector2(0f, 0f), new Vector2(0.3f, 0f), new Vector2(0f, 0.3f), area));
-        Assert.IsTrue(HatchTileClear.ShouldCut(new Vector2(2.1f, 2.1f), new Vector2(2.5f, 2.1f), new Vector2(2.1f, 2.5f), area), "edge tile under the rim");
+        Assert.IsTrue(HatchTileClear.ShouldCut(new Vector2(1.9f, 1.9f), new Vector2(2.21f, 1.9f), new Vector2(1.9f, 2.21f), area), "touching the frame edge");
+        Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(2.1f, 2.1f), new Vector2(2.5f, 2.1f), new Vector2(2.1f, 2.5f), area), "sticks out of the frame = would leave a hole outside");
         Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(3f, 3f), new Vector2(3.3f, 3f), new Vector2(3f, 3.3f), area), "outside");
-        Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(-4f, -4f), new Vector2(4f, -4f), new Vector2(0f, 6f), area), "big ground triangle would leave a hole outside the hatch");
+        Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(-4f, -4f), new Vector2(4f, -4f), new Vector2(0f, 6f), area), "big ground triangle");
     }
 
     [Test]
