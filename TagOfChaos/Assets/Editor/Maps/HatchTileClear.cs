@@ -9,8 +9,9 @@ using UnityEngine.SceneManagement;
 // 문짝(바닥 + 15 cm) 사이·위로 3~28 mm에 깔려 z-fighting·뚫고 나옴이 보였다(빵집 섬 타일 48.13~48.19, 사탕숲 CF_Tile_Moss 등).
 // 씬의 해치 위치를 읽어(Q1~Q4 자리는 P90MapSetup, Q5는 FifthBuildingTool이 놓는다) 그 칸 안의 납작한 바닥 메시 삼각형을 지운 사본으로 바꾼다.
 //  - 납작한 것만(경계 높이 MaxCoverHeight 이하, 해치 바닥 높이 ±) — 땅 몸체·건물·소품은 건드리지 않는다.
-//  - 해치 틀 밖으로 조금이라도 나간 삼각형은 남긴다(구멍이 해치 밖으로 보이지 않게) — 세 꼭짓점이 모두 틀 범위 + Margin(2 cm) 안일 때만 지운다.
-//    (처음에는 무게중심 기준 + 0.6 m까지 지워 틀 밖으로 최대 0.6 m 구멍이 날 수 있었다 — 에디터 단계에서 고침.)
+//  - 해치 틀(둥근 판) 밖으로 조금이라도 나간 삼각형은 남긴다(구멍이 해치 밖으로 보이지 않게) — 세 꼭짓점이 모두 틀 반지름 + Margin(2 cm) 안일 때만 지운다.
+//    (처음에는 사각 범위 + 0.6 m까지 지워 틀 밖·네 모서리에 구멍이 보였다 — 에디터 단계 캡처에서 고침.)
+//  - 늘 원본 메시(이름에서 _HatchCut_… 를 뗀 에셋)에서 다시 자른다 — 규칙이 바뀌어도 다시 돌리면 맞춰진다.
 //  - 땅 몸체(경계 가로·세로가 MaxCoverSpan 넘는 큰 바닥, 예: HOB_SubGround)는 건드리지 않는다.
 //  - 지운 사본은 GeneratedRoot/<씬>/<이름>_<경로 해시>.asset(이미 있으면 내용만 덮어씀). 다시 돌려도 더 지울 것이 없으면 그대로.
 public static class HatchTileClear
@@ -40,8 +41,8 @@ public static class HatchTileClear
     // 해치 자리(벽장 뿌리 로컬 XZ): 해치 틀 메시 꼭짓점 범위
     public readonly struct Spot
     {
-        public readonly Transform Closet; public readonly Rect Area;
-        public Spot(Transform closet, Rect area) { Closet = closet; Area = area; }
+        public readonly Transform Closet; public readonly Rect Area; public readonly Vector2 Centre; public readonly float Radius;
+        public Spot(Transform closet, Rect area, Vector2 centre, float radius) { Closet = closet; Area = area; Centre = centre; Radius = radius; }
         public float GroundY => Closet.position.y;
     }
 
@@ -60,16 +61,23 @@ public static class HatchTileClear
                 Vector3 p = m.MultiplyPoint3x4(v);
                 x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.z); z1 = Mathf.Max(z1, p.z);
             }
-            spots.Add(new Spot(c.transform, Rect.MinMaxRect(x0, z0, x1, z1)));
+            var centre = new Vector2((x0 + x1) / 2f, (z0 + z1) / 2f);
+            float radius = 0f;
+            foreach (Vector3 v in frame.sharedMesh.vertices)
+            {
+                Vector3 p = m.MultiplyPoint3x4(v);
+                radius = Mathf.Max(radius, Vector2.Distance(new Vector2(p.x, p.z), centre));
+            }
+            spots.Add(new Spot(c.transform, Rect.MinMaxRect(x0, z0, x1, z1), centre, radius));
         }
         return spots;
     }
 
-    // 지울 삼각형인지(순수 계산 — 시험). 셋 다 벽장 뿌리 로컬 XZ. area = 해치 틀 범위.
-    public static bool ShouldCut(Vector2 a, Vector2 b, Vector2 c, Rect area)
+    // 지울 삼각형인지(순수 계산 — 시험). 셋 다 벽장 뿌리 로컬 XZ. centre·radius = 해치 틀(둥근 판)의 가운데·바깥 반지름.
+    public static bool ShouldCut(Vector2 a, Vector2 b, Vector2 c, Vector2 centre, float radius)
     {
-        Rect inner = Grow(area, Margin);
-        return inner.Contains(a) && inner.Contains(b) && inner.Contains(c);
+        float r = radius + Margin;
+        return (a - centre).sqrMagnitude <= r * r && (b - centre).sqrMagnitude <= r * r && (c - centre).sqrMagnitude <= r * r;
     }
 
     private static Rect Grow(Rect r, float d) => Rect.MinMaxRect(r.xMin - d, r.yMin - d, r.xMax + d, r.yMax + d);
@@ -114,8 +122,13 @@ public static class HatchTileClear
         int removed = 0;
         foreach (var kv in targets)
         {
-            Mesh cut = Cut(kv.Key, kv.Value, out int n);
-            if (cut == null) continue;
+            Mesh original = Original(kv.Key.sharedMesh);
+            Mesh cut = Cut(kv.Key, original, kv.Value, out int n);
+            if (cut == null)
+            {
+                if (kv.Key.sharedMesh != original) { kv.Key.sharedMesh = original; EditorUtility.SetDirty(kv.Key); }
+                continue;
+            }
             string folder = $"{GeneratedRoot}/{scene.name}";
             kv.Key.sharedMesh = MeshEditKit.Save(cut, $"{folder}/{cut.name}.asset");
             EditorUtility.SetDirty(kv.Key);
@@ -136,15 +149,29 @@ public static class HatchTileClear
 
     private static int Count(MeshFilter f, List<Spot> spots)
     {
-        Mesh cut = Cut(f, spots, out int n);
+        Mesh cut = Cut(f, f.sharedMesh, spots, out int n);
         if (cut != null) Object.DestroyImmediate(cut);
         return n;
     }
 
-    private static Mesh Cut(MeshFilter f, List<Spot> spots, out int removed)
+    // 잘라 낸 사본이면 원본 메시 에셋(이름 = _HatchCut 앞부분)을 찾아 돌려준다. 못 찾으면 지금 메시.
+    public static Mesh Original(Mesh mesh)
+    {
+        if (mesh == null) return null;
+        int at = mesh.name.LastIndexOf("_HatchCut");
+        if (at < 0) return mesh;
+        string baseName = mesh.name.Substring(0, at);
+        foreach (string guid in AssetDatabase.FindAssets(baseName + " t:Mesh"))
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GUIDToAssetPath(guid)))
+                if (o is Mesh m && m.name == baseName) return m;
+        Debug.LogWarning($"[HatchTileClear] original mesh '{baseName}' not found — cutting the copy");
+        return mesh;
+    }
+
+    private static Mesh Cut(MeshFilter f, Mesh source, List<Spot> spots, out int removed)
     {
         removed = 0;
-        var edit = new MeshEdit(f.sharedMesh);
+        var edit = new MeshEdit(source);
         var toLocal = spots.Select(s => s.Closet.worldToLocalMatrix * f.transform.localToWorldMatrix).ToArray();
         for (int sub = 0; sub < edit.SubMeshCount; sub++)
         {
@@ -158,7 +185,7 @@ public static class HatchTileClear
                     Vector3 a = toLocal[k].MultiplyPoint3x4(edit.Position(tris[i])), b = toLocal[k].MultiplyPoint3x4(edit.Position(tris[i + 1])), c = toLocal[k].MultiplyPoint3x4(edit.Position(tris[i + 2]));
                     float y = (a.y + b.y + c.y) / 3f;
                     if (y < -Below || y > Above) continue;
-                    cut = ShouldCut(new Vector2(a.x, a.z), new Vector2(b.x, b.z), new Vector2(c.x, c.z), spots[k].Area);
+                    cut = ShouldCut(new Vector2(a.x, a.z), new Vector2(b.x, b.z), new Vector2(c.x, c.z), spots[k].Centre, spots[k].Radius);
                 }
                 if (cut) { removed++; continue; }
                 keep.Add(tris[i]); keep.Add(tris[i + 1]); keep.Add(tris[i + 2]);
@@ -166,7 +193,7 @@ public static class HatchTileClear
             tris.Clear(); tris.AddRange(keep);
         }
         if (removed == 0) return null;
-        string baseName = f.sharedMesh.name;
+        string baseName = source.name;
         int hash = baseName.LastIndexOf("_HatchCut");
         if (hash >= 0) baseName = baseName.Substring(0, hash);
         return edit.ToMesh(baseName + "_HatchCut_" + MeshEditKit.StableName(f.transform).Split('_').Last());

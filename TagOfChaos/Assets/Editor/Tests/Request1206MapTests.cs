@@ -84,14 +84,14 @@ public class Request1206MapTests
     }
 
     [Test]
-    public void HatchTileClear_CutsOnlySmallTrianglesInsideTheHatch()
+    public void HatchTileClear_CutsOnlyTrianglesInsideTheRoundFrame()
     {
-        Rect area = Rect.MinMaxRect(-2.2f, -2.2f, 2.2f, 2.2f);
-        Assert.IsTrue(HatchTileClear.ShouldCut(new Vector2(0f, 0f), new Vector2(0.3f, 0f), new Vector2(0f, 0.3f), area));
-        Assert.IsTrue(HatchTileClear.ShouldCut(new Vector2(1.9f, 1.9f), new Vector2(2.21f, 1.9f), new Vector2(1.9f, 2.21f), area), "touching the frame edge");
-        Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(2.1f, 2.1f), new Vector2(2.5f, 2.1f), new Vector2(2.1f, 2.5f), area), "sticks out of the frame = would leave a hole outside");
-        Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(3f, 3f), new Vector2(3.3f, 3f), new Vector2(3f, 3.3f), area), "outside");
-        Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(-4f, -4f), new Vector2(4f, -4f), new Vector2(0f, 6f), area), "big ground triangle");
+        Vector2 o = Vector2.zero; const float r = 2.2f;
+        Assert.IsTrue(HatchTileClear.ShouldCut(new Vector2(0f, 0f), new Vector2(0.3f, 0f), new Vector2(0f, 0.3f), o, r));
+        Assert.IsTrue(HatchTileClear.ShouldCut(new Vector2(1.9f, 0f), new Vector2(2.21f, 0f), new Vector2(1.9f, 0.3f), o, r), "touching the rim");
+        Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(1.6f, 1.6f), new Vector2(1.9f, 1.6f), new Vector2(1.6f, 1.9f), o, r), "square corner outside the round frame = would leave a hole");
+        Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(2.1f, 0f), new Vector2(2.5f, 0f), new Vector2(2.1f, 0.3f), o, r), "sticks out of the frame");
+        Assert.IsFalse(HatchTileClear.ShouldCut(new Vector2(-4f, -4f), new Vector2(4f, -4f), new Vector2(0f, 6f), o, r), "big ground triangle");
     }
 
     [Test]
