@@ -43,11 +43,24 @@ MIRROR_LEFT = {"Montblanc"}
 LID_CELLS = {"Lemonade": {"from_slot": 0, "cells": {1: "angry", 2: "sad"}}}
 LID = {
     # cut line, as a fraction of the eye height from the top: (outer, inner)
-    "angry": {"cut": (0.20, 0.52), "brow_gap": 30, "brow_tilt": (-14, 6)},
-    "sad": {"cut": (0.50, 0.20), "brow_gap": 30, "brow_tilt": (12, -10)},
+    "angry": {"cut": (0.20, 0.52), "brow_gap": 50, "brow_tilt": (-14, 6)},
+    "sad": {"cut": (0.50, 0.20), "brow_gap": 50, "brow_tilt": (12, -10)},
 }
 LID_RADIUS = 6.5     # lid line half thickness (atlas px), close to the eye rim
-BROW_RADIUS = 11.0   # brow half thickness, heavier than the lashes
+# Thin pink brows vanish on her pink face and white glass hair (user decision
+# 2026-12-07): every Lemonade cell gets a thick, near-black wine brow.
+BROW_RADIUS = 21.0   # brow half thickness (about twice the old 11)
+BROW_TONE = {"dark": (30, 0, 8), "mid": (58, 2, 24), "light": (118, 14, 62)}
+BROW_SEGMENTS = 32   # polyline resolution of a curved brow
+BROW_MARGIN = 24     # min distance (atlas px) from the brow to the cell edge
+# brows for cells taken straight from the sheet: (left-eye polyline arch in px,
+# gap in px between the brow underside and the highest eye part)
+BROW_CELLS = {"Lemonade": {0: {"bulge": 9, "gap": 14}, 3: {"bulge": 26, "gap": 22}}}
+# the laugh cell's source brows are replaced, so they are cut out first
+BROW_REPLACE = {"Lemonade": {3}}
+BROW_SPECK_AREA = 400   # leftover pieces of a replaced brow smaller than this are dropped
+BROW_GLOW_LUM = 170     # edge pixels lighter than this are leftover glow, not the strokes
+BROW_BULGE_LID = 5   # slight roundness of the angry / sad brows
 LASH_TONE_FRACTION = 0.45   # darker share of the default cell used as the brow palette
 
 CELL_W = 512
@@ -335,6 +348,7 @@ def recolor_cell(atlas, slot, from_slot):
     out[yellow] = _ramp_map(rgb[yellow], lash_rgb)
     out[other] = _ramp_map(rgb[other], eye_rgb)
     cell[..., :3] = np.clip(out, 0, 255).round().astype(np.uint8)
+    return yellow
 
 
 def _palette(ref):
@@ -380,6 +394,127 @@ def _tube(shape, p0, p1, radius, dark, mid, light):
     return out
 
 
+def _brow_tone():
+    return tuple(np.array(BROW_TONE[k], dtype=np.float64) for k in ("dark", "mid", "light"))
+
+
+def _curve_tube(shape, p0, p1, bulge, radius, dark, mid, light):
+    """Thick shaded stroke along a quadratic arc from p0 to p1.
+
+    Same shading as _tube (highlight on the upper side, dark rim), with the
+    normal taken from the nearest polyline segment. `bulge` lifts the middle
+    of the arc upwards by that many px. The stroke tapers slightly towards
+    both ends. Returns premultiplied RGBA (float, 0..1)."""
+    h, w = shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    d = p1 - p0
+    up = np.array([d[1], -d[0]]) / max(np.hypot(*d), 1e-6)
+    if up[1] > 0:
+        up = -up
+    ctrl = (p0 + p1) / 2.0 + up * (2.0 * bulge)
+    ts = np.linspace(0.0, 1.0, BROW_SEGMENTS + 1)
+    pts = ((1 - ts) ** 2)[:, None] * p0 + (2 * (1 - ts) * ts)[:, None] * ctrl + (ts ** 2)[:, None] * p1
+    best = np.full((h, w), np.inf)
+    v = np.zeros((h, w))
+    rad = np.zeros((h, w))
+    for i in range(BROW_SEGMENTS):
+        a, b = pts[i], pts[i + 1]
+        sd = b - a
+        t = np.clip(((xx - a[0]) * sd[0] + (yy - a[1]) * sd[1]) / max(sd @ sd, 1e-6), 0.0, 1.0)
+        dist = np.hypot(xx - (a[0] + t * sd[0]), yy - (a[1] + t * sd[1]))
+        nrm = np.array([sd[1], -sd[0]]) / max(np.hypot(*sd), 1e-6)
+        if nrm[1] > 0:
+            nrm = -nrm
+        g = (i + t) / BROW_SEGMENTS
+        r = radius * (0.8 + 0.2 * np.sin(np.pi * g))
+        m = dist < best
+        best = np.where(m, dist, best)
+        rad = np.where(m, r, rad)
+        v = np.where(m, (xx - a[0]) * nrm[0] + (yy - a[1]) * nrm[1], v)
+    alpha = np.clip(rad + 0.5 - best, 0.0, 1.0)
+    v = np.clip(v / rad, -1.0, 1.0)
+    hi = np.clip(1.0 - np.abs(v - 0.35) / 0.65, 0.0, 1.0) ** 1.5
+    lo = np.clip(-v, 0.0, 1.0)
+    col = mid[None, None, :] * (1 - hi[..., None]) + light[None, None, :] * hi[..., None]
+    col = col * (1 - lo[..., None] * 0.6) + dark[None, None, :] * (lo[..., None] * 0.6)
+    edge = np.clip((best - rad * 0.6) / (rad * 0.4), 0.0, 1.0)
+    col = col * (1 - edge[..., None]) + dark[None, None, :] * edge[..., None]
+    out = np.zeros((h, w, 4))
+    out[..., :3] = col / 255.0 * alpha[..., None]
+    out[..., 3] = alpha
+    return out
+
+
+def _eye_ellipse(src_alpha):
+    """Eye ellipse (cx, ax, cy, by) of a left-half cell from its solid body."""
+    solid = src_alpha > 0.5
+    body = dilate(erode(solid, 14), 14)
+    widths = body.sum(1)
+    rows = np.nonzero(widths)[0]
+    bottom = rows.max()
+    lower = rows[rows > (rows.min() + bottom) // 2 - 20]
+    r0 = lower[np.argmax(widths[lower])]
+    cols = np.nonzero(body[r0])[0]
+    cx, ax = (cols.min() + cols.max()) / 2.0, (cols.max() - cols.min() + 1) / 2.0
+    return cx, ax, float(r0), float(bottom - r0)
+
+
+def _check_margin(layer, what):
+    ys, xs = np.nonzero(layer[..., 3] > 0.01)
+    w = layer.shape[1]
+    if ys.min() < BROW_MARGIN or xs.min() < BROW_MARGIN:
+        raise RuntimeError("%s brow too close to the cell edge" % what)
+    if xs.max() > w - 3:
+        raise RuntimeError("%s brow crosses the cell centre" % what)
+
+
+def add_brow_cell(atlas, slot, cfg, replace_mask=None):
+    """Draw a symmetric thick brow pair over a cell taken from the sheet.
+
+    The brow arc is placed over the left eye, its underside `gap` px above the
+    highest eye part (lashes included), then mirrored for the right eye."""
+    half = CELL_W // 2
+    cell = atlas[:, slot * CELL_W:(slot + 1) * CELL_W]
+    if replace_mask is not None:
+        cut = dilate(replace_mask, 2)
+        cell[cut] = 0
+        # the brows' faint glow fringe is left as loose specks: keep only the
+        # large parts (the eye strokes)
+        lab, sizes, _ = label(cell[..., 3] > 0)
+        small = sizes < BROW_SPECK_AREA
+        small[0] = False
+        cell[small[lab]] = 0
+        # and the light glow threads still hanging on the stroke edges
+        light = _lum(cell[..., :3].astype(np.float64)) > BROW_GLOW_LUM
+        cell[light & ~erode(cell[..., 3] > 250, 2)] = 0
+        # thin slivers do not survive an opening; the thick strokes do
+        cell[~dilate(erode(cell[..., 3] > 128, 4), 7)] = 0
+    left = cell[:, :half]
+    vis = left[..., 3] > 8
+    ys, xs = np.nonzero(vis)
+    top = ys.min()
+    x0, x1 = xs.min(), xs.max()
+    if replace_mask is None:
+        cx, ax, _, _ = _eye_ellipse(left[..., 3].astype(np.float64) / 255.0)
+        x0, x1 = cx - ax * 1.05, cx + ax * 1.05
+    else:
+        x0, x1 = x0 - 6.0, x1 + 6.0
+    y = top - cfg["gap"] - BROW_RADIUS
+    p0 = np.array([x0, y + 4.0])   # outer end a touch lower: soft round shape
+    p1 = np.array([x1, y])
+    dark, mid, light = _brow_tone()
+    layer = _curve_tube((CELL_H, half), p0, p1, cfg["bulge"], BROW_RADIUS, dark, mid, light)
+    _check_margin(layer, "slot %d" % slot)
+    layer = np.concatenate([layer, layer[:, ::-1]], axis=1)
+    pm = cell.astype(np.float64) / 255.0
+    pm[..., :3] *= pm[..., 3:4]
+    pm = _over(pm, layer)
+    al = pm[..., 3:4]
+    rgb = np.where(al > 1e-4, pm[..., :3] / np.maximum(al, 1e-4), 0.0)
+    out = np.dstack([rgb * 255.0, al[..., 0] * 255.0])
+    atlas[:, slot * CELL_W:(slot + 1) * CELL_W] = np.clip(out, 0, 255).round().astype(np.uint8)
+
+
 def _over(dst, src):
     """Premultiplied 'over'."""
     return src + dst * (1.0 - src[..., 3:4])
@@ -396,16 +531,7 @@ def build_lid_cell(atlas, slot, from_slot, kind):
     src = ref[:, :half].astype(np.float64) / 255.0
     h, w = src.shape[:2]
     # eye ellipse from the solid body (lashes removed by an opening)
-    solid = src[..., 3] > 0.5
-    body = dilate(erode(solid, 14), 14)
-    widths = body.sum(1)
-    rows = np.nonzero(widths)[0]
-    bottom = rows.max()
-    lower = rows[rows > (rows.min() + bottom) // 2 - 20]
-    r0 = lower[np.argmax(widths[lower])]
-    cols = np.nonzero(body[r0])[0]
-    cx, ax = (cols.min() + cols.max()) / 2.0, (cols.max() - cols.min() + 1) / 2.0
-    cy, by = float(r0), float(bottom - r0)
+    cx, ax, cy, by = _eye_ellipse(src[..., 3])
     top = cy - by
     eh = 2.0 * by
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
@@ -437,7 +563,10 @@ def build_lid_cell(atlas, slot, from_slot, kind):
     to, ti = LID[kind]["brow_tilt"]
     b0 = np.array([cx - ax * 0.95, p_out[1] + (l0[0] - p_out[0]) * d[1] / d[0] - gap + to])
     b1 = np.array([cx + ax * 1.0, p_out[1] + (cx + ax * 1.0 - p_out[0]) * d[1] / d[0] - gap + ti])
-    pm = _over(pm, _tube((h, w), b0, b1, BROW_RADIUS, dark, dark * 0.4 + mid * 0.6, light))
+    bd, bm, bl = _brow_tone()
+    brow = _curve_tube((h, w), b0, b1, BROW_BULGE_LID, BROW_RADIUS, bd, bm, bl)
+    _check_margin(brow, kind)
+    pm = _over(pm, brow)
     al = pm[..., 3:4]
     rgb = np.where(al > 1e-4, pm[..., :3] / np.maximum(al, 1e-4), 0.0)
     left = np.dstack([rgb * 255.0, al[..., 0] * 255.0])
@@ -592,8 +721,14 @@ def main():
             cfg = LID_CELLS[name]
             for slot, kind in cfg["cells"].items():
                 build_lid_cell(atlas, slot, cfg["from_slot"], kind)
+        brow_src = {}
         if name in RECOLOR:
-            recolor_cell(atlas, RECOLOR[name]["slot"], RECOLOR[name]["from_slot"])
+            m = recolor_cell(atlas, RECOLOR[name]["slot"], RECOLOR[name]["from_slot"])
+            brow_src[RECOLOR[name]["slot"]] = m
+        # last, since the lid and recolour steps read the plain default cell
+        for slot, bcfg in sorted(BROW_CELLS.get(name, {}).items(), reverse=True):
+            mask = brow_src.get(slot) if slot in BROW_REPLACE.get(name, ()) else None
+            add_brow_cell(atlas, slot, bcfg, mask)
         if clipped:
             print("WARNING %s clipped in %s" % (name, clipped))
         Image.fromarray(atlas).save(os.path.join(args.out, "Eyes_%s.png" % name), optimize=True)
