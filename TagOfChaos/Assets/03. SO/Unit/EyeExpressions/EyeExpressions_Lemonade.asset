@@ -15,7 +15,7 @@ MonoBehaviour:
   atlas: {fileID: 2800000, guid: e090ea148ed447ddb6a8db302fdc57e3, type: 3}
   material: {fileID: 2100000, guid: 430ead36937a45718f71fec5500e6951, type: 2}
   cellCount: 4
-  headOffset: {x: 0, y: 0.218, z: 0.3}
+  headOffset: {x: 0, y: 0.218, z: 0.33}
   headEuler: {x: 0, y: 0, z: 0}
   size: {x: 0.65, y: 0.65}
   curveRadius: 0.36
