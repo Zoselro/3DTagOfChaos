@@ -16,6 +16,6 @@ MonoBehaviour:
   material: {fileID: 2100000, guid: c4b407b9935842378e0401098131bf21, type: 2}
   cellCount: 4
   headOffset: {x: 0, y: 0.285, z: 0.315}
-  headEuler: {x: 0, y: 0, z: 0}
+  headEuler: {x: 4, y: 0, z: 0}
   size: {x: 0.88, y: 0.88}
   curveRadius: 1.2
