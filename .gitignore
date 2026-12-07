@@ -110,3 +110,7 @@ __pycache__/
 
 # Agent worktrees (temporary workspaces for parallel owners)
 .claude/worktrees/
+
+# Unity MCP camera screenshots (manage_camera screenshot)
+/TagOfChaos/Assets/Screenshots/
+/TagOfChaos/Assets/Screenshots.meta
