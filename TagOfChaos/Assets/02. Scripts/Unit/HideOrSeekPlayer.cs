@@ -7,7 +7,7 @@ using System.Collections.Generic;
 // 쿠키 캐릭터 조정자. 이동·점프·회피 물리와 동기화를 맡고, 입력(PlayerInput)·접지(CharacterGroundDetector)·
 // 애니메이션(PlayerAnimationDriver)·캐리 추종(PlayerCarryFollower)은 협력 객체에 맡긴다.
 // 캐릭터 공통 계약(IGameCharacter·IRespawnable)으로 관전·카메라·낙하 복귀가 종류와 무관하게 동작한다.
-public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */, /* IPunObservable, */ IRespawnable, IGameCharacter, INetRpcTarget, INetSyncTarget
+public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPunCallbacks */, /* IPunObservable, */ IRespawnable, IGameCharacter, INetRpcTarget, INetSyncTarget, IEmoteWheelCharacter
 {
     [Header("Options")]
     [SerializeField] private float speed;
@@ -160,6 +160,17 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
                                     || IsFlying // 헬리콥터 모자 비행은 HatFlight가 움직인다(§25.5 H)
                                     || IsGliding // §90 P5 패러글라이더는 GliderFlight가 움직인다
                                     || (pv != null && pv.Owner != null && EscapeSessions.Current.IsRidingVehicle(pv.Owner.ActorNumber)); // 호박 마차·콜라 대포에 타는 중(§68.7·§68.9)
+    // 표정 바퀴를 막는 이 쿠키의 상태(Request1202Plan.md 8.1 E9): 관전(맵을 떠남) · 부서짐 · 잡혀 들림 · 탈것 안에 숨음.
+    // 기절·비행·활공은 막지 않는다(E9에 없음).
+    public void FillEmoteConditions(ref EmoteWheelConditions c)
+    {
+        int actor = pv != null && pv.Owner != null ? pv.Owner.ActorNumber : -1;
+        c.Broken |= IsBroken;
+        c.Spectating |= actor >= 0 && EscapeSessions.Current.HasLeftMap(actor);
+        c.Carried |= awaitingDeathUntil > 0f || (carryFollower != null && carryFollower.IsCarried) || (lifePresenter != null && lifePresenter.IsBeingGrabKilled);
+        c.Hidden |= actor >= 0 && EscapeSessions.Current.IsRidingVehicle(actor);
+    }
+
     private StunReceiver stun; // 도구에 맞아 기절(EscapePlan.md §1.8)
     private readonly IMotionOverride flightMotion = new FlightIdleOverride(); // §109 H1
     private PlayerActionPose actionPose;
@@ -455,8 +466,12 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
         actionPose = gameObject.AddComponent<PlayerActionPose>(); // 조준·던지기·휘두르기·갇힘 동작(§45.4)
         stun.Init(2.3f);
         AttachEscapeMode();
+        EyeExpressionPresenter eyes = gameObject.AddComponent<EyeExpressionPresenter>(); // 눈 표정(Request1202Plan.md 8.2, 모든 화면)
+        eyes.Init(pv);
 
         if (!pv.IsMine) return;
+
+        gameObject.AddComponent<EmoteWheelInput>().Init(this, eyes); // C 표정 바퀴(본인만)
 
         Camera_Ctrl camCtrl = Camera.main != null ? Camera.main.GetComponent<Camera_Ctrl>() : null;
         if (camCtrl != null)

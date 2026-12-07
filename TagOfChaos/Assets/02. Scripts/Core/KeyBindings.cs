@@ -32,6 +32,7 @@ public enum KeyAction
     MonsterGrab,   // 술래 잡기(§69 F3 — 예전에는 E)
     MonsterWarp,   // §90 T2 술래 순간이동(재료 건물 고르기) — 끝에 붙인다
     MonsterAim,    // §109 KB1 술래 바주카 조준(예전에는 생존자 도구 조준과 같은 CameraRotate 키) — 끝에 붙인다
+    EmoteWheel,    // Request1202Plan.md 8.2 표정 바퀴(기본 C) — 끝에 붙여 저장된 키 번호가 밀리지 않게 한다
 }
 
 // 같은 때 쓰이는 조작끼리의 묶음 — 겹침(빨간 경고)은 같은 묶음 안에서만 본다(쿠키 달리기와 괴물 돌진은 같은 Shift여도 된다).
@@ -103,6 +104,8 @@ public static class KeyBindings
             case KeyAction.MonsterWarp:
             case KeyAction.MonsterAim:
                 return KeyGroup.Monster;
+            case KeyAction.EmoteWheel: // 표정 바퀴는 쿠키만(E8 술래는 못 연다)
+                return KeyGroup.Cookie;
             case KeyAction.SpectateNext:
                 return KeyGroup.Spectate;
             case KeyAction.CameraRotate: // §109 KB1 생존자 도구 조준(술래는 MonsterAim)
@@ -162,6 +165,7 @@ public static class KeyBindings
             case KeyAction.MonsterSearch: return KeyCode.R;
             case KeyAction.MonsterGrab: return KeyCode.Mouse0;
             case KeyAction.MonsterAim: return KeyCode.Mouse0 + b.CameraRotateButton;   // §109 KB1 기본 = 우클릭(예전과 같음)
+            case KeyAction.EmoteWheel: return b.EmoteWheelKey;
             case KeyAction.MonsterWarp: return KeyCode.T;   // §90.13 Q2 사용자 결정(말하기 키와 같으면 설정에서 바꿀 수 있다)
             default: return KeyCode.None;
         }

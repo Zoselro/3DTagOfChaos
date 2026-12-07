@@ -187,6 +187,16 @@ public static class PlayerInput
     public static bool EditorShowCursorHeld;
     public static bool IsChatting => chatSuppressed;
 
+    // 표정 바퀴(Request1202Plan.md 8.2 "입력"): 누르면 열고, 누르고 있는 동안 떠 있고, 떼면 고른다. 열지 말지(E7~E9)는 EmoteWheelInput이 정한다.
+    public static bool EmoteWheelPressed => !IsGameplaySuppressed && (Down(KeyAction.EmoteWheel) || EditorTakeEmoteWheelPress());
+    public static bool EmoteWheelHeld => Held(KeyAction.EmoteWheel) || EditorEmoteWheelHeld;
+    public static bool EmoteWheelReleased => Up(KeyAction.EmoteWheel);
+    public static bool EditorEmoteWheelPress;
+    public static bool EditorEmoteWheelHeld;
+    private static bool EditorTakeEmoteWheelPress() { bool p = EditorEmoteWheelPress; EditorEmoteWheelPress = false; return p; }
+    // 표정 바퀴가 떠 있는 동안 true — 커서를 풀고 시점을 멈춘다(CursorPolicy, E5). 이동은 막지 않는다. 켠 쪽(EmoteWheelInput)이 닫을 때 되돌린다.
+    public static bool EmoteWheelOpen;
+
     // 1인칭 시점 회전(GameFixPlan.md F6): 우클릭 없이 마우스 이동만으로 돌린다. 채팅 중에는 멈춘다.
     public static Vector2 LookDelta => IsGameplaySuppressed ? Vector2.zero : CameraRotateDelta;
 }

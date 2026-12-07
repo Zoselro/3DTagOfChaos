@@ -13,7 +13,7 @@ public static class KeyLayout
     public static readonly KeyAction[] Survivor =
     {
         KeyAction.Run, KeyAction.Dodge, KeyAction.Grab, KeyAction.Drop, KeyAction.UseTool,
-        KeyAction.Slot1, KeyAction.Slot2, KeyAction.Slot3, KeyAction.Slot4, KeyAction.CameraRotate, KeyAction.Dance,
+        KeyAction.Slot1, KeyAction.Slot2, KeyAction.Slot3, KeyAction.Slot4, KeyAction.CameraRotate, KeyAction.Dance, KeyAction.EmoteWheel,
     };
 
     public static readonly KeyAction[] Monster =

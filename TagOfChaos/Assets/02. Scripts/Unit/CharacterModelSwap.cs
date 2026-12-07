@@ -9,6 +9,7 @@ using UnityEngine;
 // - 이미 돌던 Animator(대기실에서 움직이는 중 스킨 교체)는 Rebind 앞뒤로 상태·층 가중치·파라미터를 기억했다가 되돌린다
 //   (Request1009Plan.md §81 S1, AnimatorSnapshot) — 들고 달리던 중이면 Run + 드는 자세 그대로.
 // 플레이어(PlayerSkinApplier)·AI 본보기(DecoyPresenter)가 같은 코드를 쓴다. 마녀 대역은 살아 있는 캐릭터를 복제하므로 따라온다.
+// - 목록(SkinCatalogSO)에 그 모델의 눈 표정 세트가 있으면 머리 뼈에 눈(EyeExpressionView)을 붙인다 — 모델과 함께 지워진다.
 public static class CharacterModelSwap
 {
     public const string ModelName = "CharacterModel";
@@ -38,6 +39,7 @@ public static class CharacterModelSwap
         {
             SetCookieVisible(root, true);
             if (animator != null && CookieAvatar != null) { animator.avatar = CookieAvatar; animator.Rebind(); snap?.Restore(animator); }
+            BindEyes(root, null);
             return true;
         }
 
@@ -58,13 +60,29 @@ public static class CharacterModelSwap
         foreach (Animator a in model.GetComponentsInChildren<Animator>(true)) Object.DestroyImmediate(a); // 루트 Animator 하나만 뼈를 움직인다
         model.layer = root.gameObject.layer;
         foreach (Transform t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = root.gameObject.layer;
+        // 눈 표정(Request1202Plan.md 8.2): 애니메이터가 돌기 전 바인드 자세에서 머리 뼈 자식으로 붙인다.
+        EyeExpressionView eyes = EyeExpressionView.Attach(root, model.transform, avatar, EyeSetFor(modelPrefab));
         if (animator != null)
         {
             animator.avatar = avatar;
             animator.Rebind();
             snap?.Restore(animator);
         }
+        BindEyes(root, eyes);
         return true;
+    }
+
+    private static EyeExpressionSetSO EyeSetFor(GameObject modelPrefab)
+    {
+        SkinCatalogSO catalog = GameSettings.Current != null ? GameSettings.Current.CharacterCatalog : null;
+        return catalog != null ? catalog.EyesForModel(modelPrefab) : null;
+    }
+
+    // 그 캐릭터의 표정 표시(EyeExpressionPresenter)에 새 눈을 알린다(없으면 null — 쿠키 몸으로 되돌림).
+    private static void BindEyes(Transform root, EyeExpressionView eyes)
+    {
+        EyeExpressionPresenter presenter = root.GetComponent<EyeExpressionPresenter>();
+        if (presenter != null) presenter.Bind(eyes);
     }
 
     // 쿠키 기본 아바타(되돌릴 때). 처음 바꿀 때 기억한다.

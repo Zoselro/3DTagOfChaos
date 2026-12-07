@@ -40,6 +40,7 @@ public class InputBindingsSO : ScriptableObject
     [SerializeField] private KeyCode danceKey = KeyCode.B; // 춤(Request1009Plan.md §44.9)
     [SerializeField] private KeyCode playerListKey = KeyCode.Tab;      // 참가자 목록(§59 PL1)
     [SerializeField] private KeyCode showCursorKey = KeyCode.LeftAlt;  // 커서 보이기(§59 CL)
+    [SerializeField] private KeyCode emoteWheelKey = KeyCode.C;        // 표정 바퀴(Request1202Plan.md 8.2)
 
     [Header("Mouse")]
     [Tooltip("0=왼쪽, 1=오른쪽, 2=가운데")]
@@ -55,6 +56,7 @@ public class InputBindingsSO : ScriptableObject
     public KeyCode DanceKey => danceKey;
     public KeyCode PlayerListKey => playerListKey;
     public KeyCode ShowCursorKey => showCursorKey;
+    public KeyCode EmoteWheelKey => emoteWheelKey;
     public KeyCode RunKey => runKey;
     public KeyCode JumpKey => jumpKey;
     public KeyCode DodgeKey => dodgeKey;
