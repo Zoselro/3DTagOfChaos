@@ -56,6 +56,7 @@ public class EscapeTextsSO : ScriptableObject
     // Request1009Plan.md §26
     public string materialRestored = "{0} appeared again in a chest"; // D 안전장치({0} = 재료 이름)
     public string allDecoysGone = "All AIs are gone!";
+    public string cloneCaught = "It was a clone!"; // Request1207 #2 술래가 분신 AI를 잡으면 잡은 술래 본인 화면
     public string noRecording = "No recorded voice";
     public string repairRetry = "Try again";
     public string rocketKitHalf = "50%";

@@ -145,4 +145,12 @@ public class Request1206CoreTests
         try { Assert.AreEqual("In use", texts.skillWarpBusy); }
         finally { Object.DestroyImmediate(texts); }
     }
+
+    [Test]
+    public void Texts_CloneCaught_HasEnglishDefault()
+    {
+        EscapeTextsSO texts = ScriptableObject.CreateInstance<EscapeTextsSO>();
+        try { Assert.AreEqual("It was a clone!", texts.cloneCaught); }
+        finally { Object.DestroyImmediate(texts); }
+    }
 }

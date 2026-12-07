@@ -71,15 +71,28 @@ public sealed class DecoyCatchHandler : EscapeRequestHandler
         double seenAt = now - Mathf.Max(0f, age);
         double from = seenAt - NetSecurityRules.GrabRewindWindow;
         DecoyRouteBook routes = Host.World.Routes;
-        float error = routes.TryGet(d.Id, out _) ? routes.MinDistance(d.Id, seen, from, now) : Vector3.Distance(seen, pose.Position);
+        float error = routes.TryGet(d.Id, out _) ? PathError(routes, d.Id, seen, seenAt, now) : Vector3.Distance(seen, pose.Position);
         bool reach = MonsterCouldReach(actor, seen, from, now, seenAt, out float monsterGap, out string dashNote);
-        bool fresh = claimAge <= NetSecurityRules.GrabClaimMaxAge && claimAge >= -0.1f;
+        bool fresh = ClaimFresh(claimAge);
         bool ok = fresh && error <= NetSecurityRules.GrabClaimPathTolerance && reach;
         why = ok ? null : !fresh ? nameof(NetSecurityRules.GrabVerdict.ClaimTooOld) : error > NetSecurityRules.GrabClaimPathTolerance ? nameof(NetSecurityRules.GrabVerdict.CookieMismatch) : nameof(NetSecurityRules.GrabVerdict.OutOfReach);
         Debug.Log($"[GrabKill] Decoy {d.Id} {(ok ? "caught" : "rejected")}: path error {error:F1} m, now {Vector3.Distance(seen, pose.Position):F1} m apart, " +
                   $"monster gap {monsterGap:F1} m{dashNote}, age {age * 1000f:F0} ms (clock-corrected {claimAge * 1000f:F0} ms).");
         return ok;
     }
+
+    // 받는 시각 범위(Request1207 #1): 좌클릭 잡기는 선딜레이가 시작된 순간의 시각을 보내므로 선딜레이만큼은 오래돼도 받는다
+    // (사람 잡기 GrabKillAuthority.WindupAdjustedAge와 같은 규칙 — 요청에 좌클릭·돌진 구분 칸이 없어 돌진 접촉 잡기도 같게 적용).
+    // 위치는 그 시각부터 잰다(본 시각 − GrabRewindWindow ~ 지금의 경로·괴물 길) — 선딜레이 동안 달아나도 그 시작 위치로 맞는다.
+    public static bool ClaimFresh(float claimAge)
+    {
+        float age = GrabKillAuthority.WindupAdjustedAge(claimAge);
+        return age <= NetSecurityRules.GrabClaimMaxAge && age >= -0.1f;
+    }
+
+    // 본 위치와 [본 시각 − GrabRewindWindow, 지금] 동안의 경로 사이 가장 가까운 거리(직전 경로 포함 — DecoyRouteBook.MinDistance).
+    public static float PathError(DecoyRouteBook routes, int id, Vector3 seen, double seenAt, double now)
+        => routes.MinDistance(id, seen, seenAt - NetSecurityRules.GrabRewindWindow, now);
 
     // 괴물이 본 AI 자리에 손이 닿았는지: 방장 기록의 괴물 길(마지막 패킷에서 앞으로 늘림)이 그 자리에서 InteractReach 안을 지났는지(§46 후속),
     // 또는 예고된 돌진 길이 그 안을 지났는지(§70.2.5 D2 — 돌진은 위치 패킷으로 따라갈 수 없다).

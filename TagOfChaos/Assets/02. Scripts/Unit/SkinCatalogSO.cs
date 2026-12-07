@@ -16,6 +16,9 @@ public class SkinCatalogSO : ScriptableObject
         // 잡혀 부서질 때 가루 색 3~4개(Request1009Plan.md §45.10). 모델 텍스처에서 뽑는다(Tools/Characters/Build Characters).
         [Tooltip("Crumb colors when this character is crushed (filled from the model texture).")]
         public Color[] crumbColors;
+        // 눈 표정 세트(Request1202Plan.md 8.2). 비어 있으면 눈이 없다. 직렬화 호환을 위해 칸 끝에 둔다.
+        [Tooltip("Eye expression set for this character (empty = no eyes).")]
+        public EyeExpressionSetSO eyes;
     }
 
     [SerializeField] private SkinEntry[] skins = new SkinEntry[0];
@@ -28,6 +31,16 @@ public class SkinCatalogSO : ScriptableObject
     public string GetLabel(int index) => Count == 0 ? string.Empty : skins[ClampIndex(index)].label;
     public GameObject GetModel(int index) => Count == 0 ? null : skins[ClampIndex(index)].modelPrefab;
     public Color[] GetCrumbColors(int index) => Count == 0 ? null : skins[ClampIndex(index)].crumbColors;
+    public EyeExpressionSetSO GetEyes(int index) => Count == 0 ? null : skins[ClampIndex(index)].eyes;
+
+    // 모델 프리팹으로 눈 세트를 찾는다(CharacterModelSwap — 모델만 넘겨받는 곳). 없으면 null.
+    public EyeExpressionSetSO EyesForModel(GameObject modelPrefab)
+    {
+        if (modelPrefab == null || skins == null) return null;
+        for (int i = 0; i < skins.Length; i++)
+            if (skins[i].modelPrefab == modelPrefab) return skins[i].eyes;
+        return null;
+    }
 
 #if UNITY_EDITOR
     public void EditorSet(SkinEntry[] entries) => skins = entries;

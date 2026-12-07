@@ -58,7 +58,7 @@ public class Request108Tests
         Assert.AreEqual("12", EscapeAuthority.DecoyRejectText(12, null));
         string root = Path.Combine(Application.dataPath, "02. Scripts");
         string manager = File.ReadAllText(Path.Combine(root, "Escape/EscapeManager.cs"));
-        StringAssert.Contains("me.CancelGrabKill(\"AI \" + (rejected.Length > 1 ? rejected[1] : \"rejected\"))", manager);
+        StringAssert.Contains("me.CancelGrabKillForDecoy(int.TryParse(rejected[0], out int aiId) ? aiId : int.MinValue, \"AI \" + (rejected.Length > 1 ? rejected[1] : \"rejected\"))", manager);
         string grab = File.ReadAllText(Path.Combine(root, "Monster/GrabKillAuthority.cs"));
         StringAssert.Contains("NetSecurityRules.JudgeGrabClaim(claim.Monster, claim.Cookie, reach, maxHeight, claimAge,", grab);
         StringAssert.Contains("Clock.SenderNowStamp(monsterActor) + FutureSlackMs", grab);

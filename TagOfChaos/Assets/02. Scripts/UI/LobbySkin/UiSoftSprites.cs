@@ -4,7 +4,7 @@ using UnityEngine;
 // 빛 판(둥근 사각형 바깥 빛, 9분할), 동그란 빛 점, 네 갈래 별, 이어지는 안개 무늬.
 public static class UiSoftSprites
 {
-    private static Sprite glow, dot, star;
+    private static Sprite glow, dot, star, disc;
     private static Texture2D fog;
 
     // 둥근 사각형 둘레가 부드럽게 퍼지는 빛(가운데는 투명에 가깝다). 9분할 — 어떤 크기에도 늘어난다.
@@ -128,6 +128,31 @@ public static class UiSoftSprites
             fog.Apply(false, true);
             fog.name = "UiFog";
             return fog;
+        }
+    }
+
+    // 가장자리만 살짝 부드러운 꽉 찬 원(표정 바퀴 칸 — Image.Type.Filled 원형 채우기에 쓴다).
+    public static Sprite Disc
+    {
+        get
+        {
+            if (disc != null) return disc;
+            const int size = 256;
+            var tex = NewTexture(size, size);
+            var px = new Color32[size * size];
+            float c = (size - 1) * 0.5f, r = size * 0.5f - 1f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - c, dy = y - c;
+                    float a = Mathf.Clamp01(r - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(255 * a));
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            disc = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+            disc.name = "UiDisc";
+            return disc;
         }
     }
 

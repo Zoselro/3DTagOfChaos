@@ -31,6 +31,7 @@ MonoBehaviour:
   danceKey: 98
   playerListKey: 9
   showCursorKey: 308
+  emoteWheelKey: 99
   cameraRotateButton: 1
   mouseXAxis: Mouse X
   mouseYAxis: Mouse Y

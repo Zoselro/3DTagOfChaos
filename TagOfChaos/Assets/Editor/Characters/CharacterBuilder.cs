@@ -42,11 +42,19 @@ public static class CharacterBuilder
         var entries = new SkinCatalogSO.SkinEntry[Names.Length + 1];
         entries[0] = new SkinCatalogSO.SkinEntry { label = LabelFor(old, 0, null), material = cookieMat, modelPrefab = null, crumbColors = new[] { CookieCrumb, CookieCrumb * 0.8f, new Color(0.72f, 0.45f, 0.2f) } };
         for (int i = 0; i < Names.Length; i++)
-            entries[i + 1] = new SkinCatalogSO.SkinEntry { label = LabelFor(old, i + 1, prefabs[i]), material = prefabs[i].GetComponentInChildren<Renderer>().sharedMaterial, modelPrefab = prefabs[i], crumbColors = crumbs[i] };
+            entries[i + 1] = new SkinCatalogSO.SkinEntry { label = LabelFor(old, i + 1, prefabs[i]), material = prefabs[i].GetComponentInChildren<Renderer>().sharedMaterial, modelPrefab = prefabs[i], crumbColors = crumbs[i], eyes = EyesFor(old, prefabs[i]) };
         catalog.EditorSet(entries);
         EditorUtility.SetDirty(catalog);
         AssetDatabase.SaveAssets();
         return $"[CharacterBuilder] {Names.Length} prefabs, catalog = {entries.Length} entries ({AssetDatabase.GetAssetPath(catalog)}).";
+    }
+
+    // 이미 이 모델이 들어 있던 칸의 눈 표정 세트를 지킨다(Request1202Plan.md 8.2).
+    private static EyeExpressionSetSO EyesFor(List<SkinCatalogSO.SkinEntry> old, GameObject prefab)
+    {
+        foreach (SkinCatalogSO.SkinEntry e in old)
+            if (e.modelPrefab != null && e.modelPrefab == prefab) return e.eyes;
+        return null;
     }
 
     // 이미 이 모델이 들어 있던 칸의 이름을 지킨다. 없으면 빈칸(에셋에서 입력).

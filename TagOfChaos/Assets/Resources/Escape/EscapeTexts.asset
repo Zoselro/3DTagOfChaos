@@ -50,6 +50,7 @@ MonoBehaviour:
   noMicrophone: "\uB9C8\uC774\uD06C\uAC00 \uC5C6\uC5B4\uC694"
   materialRestored: "\uC0C1\uC790\uC5D0 {0} \uC7AC\uB8CC\uAC00 \uB2E4\uC2DC \uC0DD\uACBC\uB2E4!"
   allDecoysGone: "\uBAA8\uB4E0 \uBD84\uC2E0\uC774 \uC0AC\uB77C\uC84C\uB2E4!"
+  cloneCaught: "\uBD84\uC2E0\uC774\uC5C8\uB2E4!"
   noRecording: "\uB179\uC74C\uB41C \uBAA9\uC18C\uB9AC\uAC00 \uC5C6\uC5B4\uC694"
   repairRetry: "\uB2E4\uC2DC \uC2DC\uB3C4"
   rocketKitHalf: 50%
