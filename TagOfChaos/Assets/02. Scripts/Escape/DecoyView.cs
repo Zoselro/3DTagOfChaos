@@ -84,11 +84,24 @@ public class DecoyView : MonoBehaviour
         }
     }
 
-    public void RequestCatch()
+    // 돌진 접촉 잡기(선딜레이 없음): 지금 본 경로 위치·시각으로 요청한다.
+    public void RequestCatch() => RequestCatch(RoutePosition, Net.Clock.Stamp);
+
+    // 좌클릭 잡기(Request1207 #1): 선딜레이가 시작된 순간에 본 경로 위치·시각으로 요청한다(§46.2 GK4, §71 A2).
+    public void RequestCatch(Vector3 seenRoutePosition, int seenStamp)
     {
         requestedAt = Time.unscaledTime;
-        manager.Request(EscapeOp.DecoyCatch, id, Net.Clock.Stamp, RoutePosition); // 본 순간의 경로 위치·시각(§46.2 GK4, §71 A2)
+        manager.Request(EscapeOp.DecoyCatch, id, seenStamp, seenRoutePosition);
     }
+
+    // Request1207 #2: 분신을 잡은 술래 본인 화면에만 "분신이었다!"를 한 번 띄운다.
+    // 이 모습이 잡힘을 처음 볼 때 한 번만 따진다 — 방장이 바뀌어도 모습은 그대로라 다시 뜨지 않고,
+    // 잡힌 지 오래된 분신을 처음 보는 화면(늦게 들어옴)에는 띄우지 않는다. 바주카 폭발(CaughtBy 음수)은 해당 없음.
+    public const double CloneNoticeWindow = 3.0;
+    public static bool ShowsCloneCaught(in EscapeState.Decoy d, int localActor, double now)
+        => d.Clone && d.CaughtBy > 0 && d.CaughtBy == localActor && now - d.CaughtAt <= CloneNoticeWindow;
+    private bool cloneNoticeChecked;
+    private static int LocalActor => NetPlayer.Local != null ? Net.Session.LocalSlot() : -1;
 
     // 상태가 바뀔 때: 경로가 없는 AI만 상태의 자리에 놓는다(경로가 있으면 Tick이 따라간다).
     private void OnDestroy()
@@ -120,7 +133,7 @@ public class DecoyView : MonoBehaviour
     public void Tick(EscapeState.Decoy d, double now)
     {
         footDown = driver != null && runSteps.Tick(driver.Animator) > 0; // 매 프레임 읽어야 박자를 놓치지 않는다
-        if (d.Caught) { TickCaught(d); return; }
+        if (d.Caught) { NoticeCloneCaught(d, now); TickCaught(d); return; }
         Follow(d, now);
         if (d.VoiceAt <= 0 || Time.unscaledTime < nextVoiceCheck) return;
         nextVoiceCheck = Time.unscaledTime + VoiceCheckSeconds;
@@ -237,6 +250,13 @@ public class DecoyView : MonoBehaviour
         public void Tick(DecoyView view, EscapeState.Decoy d) => view.BreakOnSpot();
     }
     private ICatchPresentation catchFx;
+
+    private void NoticeCloneCaught(EscapeState.Decoy d, double now)
+    {
+        if (cloneNoticeChecked) return;
+        cloneNoticeChecked = true;
+        if (ShowsCloneCaught(d, LocalActor, now)) EscapeHud.Toast(EscapeTextsSO.Current.cloneCaught);
+    }
 
     private void TickCaught(EscapeState.Decoy d)
     {
