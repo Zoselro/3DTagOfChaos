@@ -37,6 +37,17 @@ RECOLOR = {"Lemonade": {"slot": 3, "from_slot": 0}}
 # 3D model already has one (user decision 2026-12-07). Rebuild the right half
 # of every cell by mirroring the left half about the cell centre.
 MIRROR_LEFT = {"Montblanc"}
+# Lemonade's angry / sad cells differ from her default only by the lashes, which
+# is unreadable at in-game size (user decision 2026-12-07). Rebuild them from
+# the default eye with a cut upper lid, a lid line and a thick brow.
+LID_CELLS = {"Lemonade": {"from_slot": 0, "cells": {1: "angry", 2: "sad"}}}
+LID = {
+    # cut line, as a fraction of the eye height from the top: (outer, inner)
+    "angry": {"cut": (0.20, 0.52), "brow_gap": 30, "brow_tilt": (-14, 6)},
+    "sad": {"cut": (0.50, 0.20), "brow_gap": 30, "brow_tilt": (12, -10)},
+}
+LID_RADIUS = 6.5     # lid line half thickness (atlas px), close to the eye rim
+BROW_RADIUS = 11.0   # brow half thickness, heavier than the lashes
 LASH_TONE_FRACTION = 0.45   # darker share of the default cell used as the brow palette
 
 CELL_W = 512
@@ -326,6 +337,115 @@ def recolor_cell(atlas, slot, from_slot):
     cell[..., :3] = np.clip(out, 0, 255).round().astype(np.uint8)
 
 
+def _palette(ref):
+    """Dark / mid / light tones of a cell (rim, body, highlight side)."""
+    px = ref[ref[..., 3] >= 250][:, :3].astype(np.float64)
+    l = _lum(px)
+    o = np.argsort(l)
+    n = len(o)
+
+    def band(a, b):
+        return px[o[int(a * n):max(int(b * n), int(a * n) + 1)]].mean(0)
+    return band(0.02, 0.10), band(0.18, 0.30), band(0.50, 0.62)
+
+
+def _segment_dist(xx, yy, p0, p1):
+    d = p1 - p0
+    t = np.clip(((xx - p0[0]) * d[0] + (yy - p0[1]) * d[1]) / max(d @ d, 1e-6), 0.0, 1.0)
+    return np.hypot(xx - (p0[0] + t * d[0]), yy - (p0[1] + t * d[1]))
+
+
+def _tube(shape, p0, p1, radius, dark, mid, light):
+    """Antialiased capsule shaded like the sheet's rounded strokes.
+
+    Returns premultiplied RGBA (float, 0..1)."""
+    h, w = shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    dist = _segment_dist(xx, yy, p0, p1)
+    alpha = np.clip(radius + 0.5 - dist, 0.0, 1.0)
+    d = p1 - p0
+    nrm = np.array([d[1], -d[0]]) / max(np.hypot(*d), 1e-6)
+    if nrm[1] > 0:
+        nrm = -nrm  # point upwards (image y grows downwards)
+    v = np.clip(((xx - p0[0]) * nrm[0] + (yy - p0[1]) * nrm[1]) / radius, -1.0, 1.0)
+    hi = np.clip(1.0 - np.abs(v - 0.35) / 0.65, 0.0, 1.0) ** 1.5
+    lo = np.clip(-v, 0.0, 1.0)
+    col = mid[None, None, :] * (1 - hi[..., None]) + light[None, None, :] * hi[..., None]
+    col = col * (1 - lo[..., None] * 0.6) + dark[None, None, :] * (lo[..., None] * 0.6)
+    edge = np.clip((dist - radius * 0.6) / (radius * 0.4), 0.0, 1.0)
+    col = col * (1 - edge[..., None]) + dark[None, None, :] * edge[..., None]
+    out = np.zeros((h, w, 4))
+    out[..., :3] = col / 255.0 * alpha[..., None]
+    out[..., 3] = alpha
+    return out
+
+
+def _over(dst, src):
+    """Premultiplied 'over'."""
+    return src + dst * (1.0 - src[..., 3:4])
+
+
+def build_lid_cell(atlas, slot, from_slot, kind):
+    """Build an expression cell from the default eye with a cut upper lid.
+
+    The left eye is processed and mirrored, so both eyes are symmetric.
+    """
+    half = CELL_W // 2
+    ref = atlas[:, from_slot * CELL_W:(from_slot + 1) * CELL_W]
+    dark, mid, light = _palette(ref)
+    src = ref[:, :half].astype(np.float64) / 255.0
+    h, w = src.shape[:2]
+    # eye ellipse from the solid body (lashes removed by an opening)
+    solid = src[..., 3] > 0.5
+    body = dilate(erode(solid, 14), 14)
+    widths = body.sum(1)
+    rows = np.nonzero(widths)[0]
+    bottom = rows.max()
+    lower = rows[rows > (rows.min() + bottom) // 2 - 20]
+    r0 = lower[np.argmax(widths[lower])]
+    cols = np.nonzero(body[r0])[0]
+    cx, ax = (cols.min() + cols.max()) / 2.0, (cols.max() - cols.min() + 1) / 2.0
+    cy, by = float(r0), float(bottom - r0)
+    top = cy - by
+    eh = 2.0 * by
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    q = np.sqrt(((xx - cx) / ax) ** 2 + ((yy - cy) / by) ** 2)
+    keep_ellipse = np.clip((1.035 - q) / 0.03, 0.0, 1.0)
+    # cut line: outer side is the left (away from the nose) for the left eye
+    co, ci = LID[kind]["cut"]
+    p_out = np.array([cx - ax * 1.1, top + co * eh])
+    p_in = np.array([cx + ax * 1.1, top + ci * eh])
+    d = p_in - p_out
+    nrm = np.array([d[1], -d[0]]) / np.hypot(*d)
+    if nrm[1] > 0:
+        nrm = -nrm
+    sdist = (xx - p_out[0]) * nrm[0] + (yy - p_out[1]) * nrm[1]
+    keep_cut = np.clip(0.5 - sdist, 0.0, 1.0)
+    a = src[..., 3] * keep_ellipse * keep_cut
+    pm = np.zeros((h, w, 4))
+    pm[..., :3] = src[..., :3] * a[..., None]
+    pm[..., 3] = a
+    # lid line between the two points where the cut meets the eye outline
+    ts = np.linspace(0.0, 1.0, 400)
+    pts = p_out[None, :] + ts[:, None] * d[None, :]
+    qq = np.sqrt(((pts[:, 0] - cx) / ax) ** 2 + ((pts[:, 1] - cy) / by) ** 2)
+    inside = np.nonzero(qq <= 1.0)[0]
+    l0, l1 = pts[inside[0]], pts[inside[-1]]
+    pm = _over(pm, _tube((h, w), l0, l1, LID_RADIUS, dark, dark * 0.3 + mid * 0.7, light))
+    # brow: the lid direction lifted by a gap, with extra tilt
+    gap = LID[kind]["brow_gap"]
+    to, ti = LID[kind]["brow_tilt"]
+    b0 = np.array([cx - ax * 0.95, p_out[1] + (l0[0] - p_out[0]) * d[1] / d[0] - gap + to])
+    b1 = np.array([cx + ax * 1.0, p_out[1] + (cx + ax * 1.0 - p_out[0]) * d[1] / d[0] - gap + ti])
+    pm = _over(pm, _tube((h, w), b0, b1, BROW_RADIUS, dark, dark * 0.4 + mid * 0.6, light))
+    al = pm[..., 3:4]
+    rgb = np.where(al > 1e-4, pm[..., :3] / np.maximum(al, 1e-4), 0.0)
+    left = np.dstack([rgb * 255.0, al[..., 0] * 255.0])
+    left = np.clip(left, 0, 255).round().astype(np.uint8)
+    cell = np.concatenate([left, left[:, ::-1]], axis=1)
+    atlas[:, slot * CELL_W:(slot + 1) * CELL_W] = cell
+
+
 def find_bands(profile, count, min_gap=6):
     """Split a 1D occupancy profile into `count` bands separated by empty gaps."""
     occ = profile > 0
@@ -468,6 +588,10 @@ def main():
                 half = CELL_W // 2
                 cell[:, half:] = cell[:, :half][:, ::-1]
             atlas[:, slot * CELL_W:(slot + 1) * CELL_W] = cell
+        if name in LID_CELLS:
+            cfg = LID_CELLS[name]
+            for slot, kind in cfg["cells"].items():
+                build_lid_cell(atlas, slot, cfg["from_slot"], kind)
         if name in RECOLOR:
             recolor_cell(atlas, RECOLOR[name]["slot"], RECOLOR[name]["from_slot"])
         if clipped:
