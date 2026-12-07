@@ -30,6 +30,10 @@ NAMES = ["Macaron", "Montblanc", "Lemonade", "Bungeo"]
 SLOT_ORDER = ["default", "angry", "sad", "laugh"]
 SRC_COL_FOR_SLOT = [3, 0, 1, 2]
 SRC_COLS = 5
+# The source draws Lemonade's laugh cell with Bungeo-like yellow brows and a
+# brown "> <". Recolour it from her default cell (user decision 2026-12-07).
+RECOLOR = {"Lemonade": {"slot": 3, "from_slot": 0}}
+LASH_TONE_FRACTION = 0.45   # darker share of the default cell used as the brow palette
 
 CELL_W = 512
 CELL_H = 512
@@ -259,6 +263,65 @@ def soft_alpha(obj, rgb, bg_color):
     return np.clip(color, 0, 255), alpha
 
 
+def _lum(c):
+    return c @ np.array([0.299, 0.587, 0.114])
+
+
+def _ramp(ref_rgb, bins=32):
+    """Mean reference colour per luminance bin -> smooth luminance->colour ramp."""
+    l = _lum(ref_rgb)
+    lo, hi = np.quantile(l, 0.02), np.quantile(l, 0.98)
+    edges = np.linspace(lo, hi, bins + 1)
+    idx = np.clip(np.digitize(l, edges) - 1, 0, bins - 1)
+    keys, cols = [], []
+    for i in range(bins):
+        m = idx == i
+        if m.sum() >= 3:
+            keys.append(_lum(ref_rgb[m].mean(0)))
+            cols.append(ref_rgb[m].mean(0))
+    return np.array(keys), np.array(cols)
+
+
+def _ramp_map(src_rgb, ref_rgb):
+    """Recolour by luminance: the source shading range is stretched onto the
+    reference ramp, so the 3D shading is kept and only the palette changes."""
+    if len(src_rgb) == 0:
+        return src_rgb
+    keys, cols = _ramp(ref_rgb)
+    l = _lum(src_rgb)
+    s_lo, s_hi = np.quantile(l, 0.02), np.quantile(l, 0.98)
+    t = np.clip((l - s_lo) / max(s_hi - s_lo, 1e-6), 0.0, 1.0)
+    tl = keys[0] + t * (keys[-1] - keys[0])
+    return np.stack([np.interp(tl, keys, cols[:, c]) for c in range(3)], axis=1)
+
+
+def recolor_cell(atlas, slot, from_slot):
+    """Recolour one atlas cell with the palette of another cell of the same atlas.
+
+    Yellow parts (brows) take the darker tones of the reference (lashes and
+    brows); everything else (the eye shapes) takes the reference eye ramp
+    (dark rim, mid tone, highlight). Alpha is untouched.
+    """
+    cell = atlas[:, slot * CELL_W:(slot + 1) * CELL_W]
+    ref = atlas[:, from_slot * CELL_W:(from_slot + 1) * CELL_W]
+    ref_rgb = ref[ref[..., 3] >= 250][:, :3].astype(np.float64)
+    ref_l = _lum(ref_rgb)
+    lash_rgb = ref_rgb[ref_l <= np.quantile(ref_l, LASH_TONE_FRACTION)]
+    eye_rgb = ref_rgb
+    rgb = cell[..., :3].astype(np.float64)
+    vis = cell[..., 3] > 0
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    core = vis & (g - b > 35) & (r > 140)
+    dark = vis & (_lum(rgb) < 110) & ~core
+    # brow edge pixels are blended and lose their yellow; grow the brow region
+    yellow = dilate(core, 3) & vis & ~dilate(dark, 1)
+    other = vis & ~yellow
+    out = rgb.copy()
+    out[yellow] = _ramp_map(rgb[yellow], lash_rgb)
+    out[other] = _ramp_map(rgb[other], eye_rgb)
+    cell[..., :3] = np.clip(out, 0, 255).round().astype(np.uint8)
+
+
 def find_bands(profile, count, min_gap=6):
     """Split a 1D occupancy profile into `count` bands separated by empty gaps."""
     occ = profile > 0
@@ -388,6 +451,8 @@ def main():
             rgbc = np.where(a_[..., None] > 0.5, cell[..., :3] * 255.0 / np.maximum(a_[..., None], 1e-3), 0)
             cell = np.dstack([np.clip(rgbc, 0, 255), a_]).round().astype(np.uint8)
             atlas[:, slot * CELL_W:(slot + 1) * CELL_W] = cell
+        if name in RECOLOR:
+            recolor_cell(atlas, RECOLOR[name]["slot"], RECOLOR[name]["from_slot"])
         if clipped:
             print("WARNING %s clipped in %s" % (name, clipped))
         Image.fromarray(atlas).save(os.path.join(args.out, "Eyes_%s.png" % name), optimize=True)
