@@ -1,0 +1,81 @@
+{
+  "source": "\ub124 \uce90\ub9ad\ud130 \ub208 \ud45c\uc815 \uc2a4\ud504\ub77c\uc774\ud2b8 \uc2dc\ud2b8.png",
+  "cellSize": [
+    512,
+    512
+  ],
+  "atlasSize": [
+    2048,
+    512
+  ],
+  "cellOrder": [
+    "default",
+    "angry",
+    "sad",
+    "laugh"
+  ],
+  "sourceScale": 2.0,
+  "uvNote": "x from left, y from top, normalised to one cell; eyeCenter is the midpoint of the two eyeballs and is placed at the cell centre",
+  "characters": {
+    "Macaron": {
+      "file": "Eyes_Macaron.png",
+      "eyeCenter": [
+        0.5,
+        0.5
+      ],
+      "eyeLineY": 0.5,
+      "eyeDistance": 0.3606,
+      "eyeDistancePerCell": {
+        "default": 0.3697,
+        "angry": 0.3504,
+        "sad": 0.3629,
+        "laugh": 0.3595
+      }
+    },
+    "Montblanc": {
+      "file": "Eyes_Montblanc.png",
+      "eyeCenter": [
+        0.5,
+        0.5
+      ],
+      "eyeLineY": 0.5,
+      "eyeDistance": 0.4313,
+      "eyeDistancePerCell": {
+        "default": 0.4123,
+        "angry": 0.4397,
+        "sad": 0.4205,
+        "laugh": 0.4526
+      }
+    },
+    "Lemonade": {
+      "file": "Eyes_Lemonade.png",
+      "eyeCenter": [
+        0.5,
+        0.5
+      ],
+      "eyeLineY": 0.5,
+      "eyeDistance": 0.4049,
+      "eyeDistancePerCell": {
+        "default": 0.4034,
+        "angry": 0.4305,
+        "sad": 0.3929,
+        "laugh": 0.3929
+      }
+    },
+    "Bungeo": {
+      "file": "Eyes_Bungeo.png",
+      "eyeCenter": [
+        0.5,
+        0.5
+      ],
+      "eyeLineY": 0.5,
+      "eyeDistance": 0.373,
+      "eyeDistancePerCell": {
+        "default": 0.3747,
+        "angry": 0.3841,
+        "sad": 0.3627,
+        "laugh": 0.3704
+      }
+    }
+  }
+}
