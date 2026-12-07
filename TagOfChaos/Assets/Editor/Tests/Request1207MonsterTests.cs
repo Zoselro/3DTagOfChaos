@@ -77,7 +77,7 @@ public class Request1207MonsterTests
         string trigger = File.ReadAllText(Path.Combine(root, "Monster/MonsterGrabKillTrigger.cs"));
         StringAssert.DoesNotContain("Whiffed", trigger, "no reach check at the windup end");
         StringAssert.DoesNotContain("ShouldStrike", trigger);
-        StringAssert.Contains("pendingStamp = Net.Clock.Stamp;", trigger);
+        StringAssert.Contains("pendingStamp = decoy != null ? decoy.RouteStamp : Net.Clock.Stamp;", trigger, "the decoy route position and its stamp come from the same moment");
         StringAssert.Contains("SendGrabKill(cookie, pendingMonsterAt, pendingTargetAt, pendingStamp)", trigger);
         StringAssert.Contains("decoy.RequestCatch(pendingTargetAt, pendingStamp)", trigger);
         StringAssert.Contains("decoy.RoutePosition", trigger);

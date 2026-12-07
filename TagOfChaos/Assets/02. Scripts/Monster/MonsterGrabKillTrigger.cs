@@ -168,7 +168,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         pendingDecoy = decoy;
         pendingMonsterAt = monsterPv.transform.position;
         pendingTargetAt = cookie != null ? cookie.transform.position : decoy.RoutePosition; // AI는 요청에 싣는 경로 위치(DecoyView.RoutePosition)
-        pendingStamp = Net.Clock.Stamp;
+        pendingStamp = decoy != null ? decoy.RouteStamp : Net.Clock.Stamp; // Request1207 #1: the decoy route position and its stamp come from the same moment
         MarkTarget(cookie, decoy);
         monsterController.BeginGrabWindup();
         return true;
