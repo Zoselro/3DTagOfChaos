@@ -33,6 +33,10 @@ SRC_COLS = 5
 # The source draws Lemonade's laugh cell with Bungeo-like yellow brows and a
 # brown "> <". Recolour it from her default cell (user decision 2026-12-07).
 RECOLOR = {"Lemonade": {"slot": 3, "from_slot": 0}}
+# The source gives Montblanc a flat monocle and chain on his right eye, but his
+# 3D model already has one (user decision 2026-12-07). Rebuild the right half
+# of every cell by mirroring the left half about the cell centre.
+MIRROR_LEFT = {"Montblanc"}
 LASH_TONE_FRACTION = 0.45   # darker share of the default cell used as the brow palette
 
 CELL_W = 512
@@ -403,6 +407,7 @@ def main():
         cols = find_bands(band_obj.sum(0), SRC_COLS)
         atlas = np.zeros((CELL_H, CELL_W * len(SLOT_ORDER), 4), dtype=np.uint8)
         dists = []
+        line_off = []
         clipped = []
         for slot, sc in enumerate(SRC_COL_FOR_SLOT):
             x0, x1 = cols[sc]
@@ -418,7 +423,16 @@ def main():
             lc = np.array([xs[left].mean(), ys[left].mean()])
             rc = np.array([xs[~left].mean(), ys[~left].mean()])
             center = (lc + rc) / 2.0 + np.array([cx0, cy0])
-            dists.append(float(rc[0] - lc[0]))
+            if name in MIRROR_LEFT:
+                # mirrored about the cell centre: right eye = reflected left eye
+                # keep the horizontal centre; take the eye line from the left eye
+                lc_src_x = lc[0] + cx0
+                dists.append(float(2.0 * (center[0] - lc_src_x)))
+                center[1] = lc[1] + cy0
+                line_off.append(0.0)
+            else:
+                dists.append(float(rc[0] - lc[0]))
+                line_off.append(float((lc[1] + rc[1]) / 2.0 + cy0 - center[1]))
             # object bounding box in this cell region
             o = obj[cy0:cy1, cx0:cx1]
             oy, ox = np.nonzero(o)
@@ -450,6 +464,9 @@ def main():
             a_ = np.clip(cell[..., 3], 0, 255)
             rgbc = np.where(a_[..., None] > 0.5, cell[..., :3] * 255.0 / np.maximum(a_[..., None], 1e-3), 0)
             cell = np.dstack([np.clip(rgbc, 0, 255), a_]).round().astype(np.uint8)
+            if name in MIRROR_LEFT:
+                half = CELL_W // 2
+                cell[:, half:] = cell[:, :half][:, ::-1]
             atlas[:, slot * CELL_W:(slot + 1) * CELL_W] = cell
         if name in RECOLOR:
             recolor_cell(atlas, RECOLOR[name]["slot"], RECOLOR[name]["from_slot"])
@@ -459,8 +476,9 @@ def main():
         d = float(np.mean(dists)) * SCALE
         layout["characters"][name] = {
             "file": "Eyes_%s.png" % name,
+            "rightHalfMirroredFromLeft": name in MIRROR_LEFT,
             "eyeCenter": [0.5, 0.5],
-            "eyeLineY": 0.5,
+            "eyeLineY": round(0.5 + float(np.mean(line_off)) * SCALE / CELL_H, 4),
             "eyeDistance": round(d / CELL_W, 4),
             "eyeDistancePerCell": {SLOT_ORDER[i]: round(dists[i] * SCALE / CELL_W, 4) for i in range(4)},
         }
