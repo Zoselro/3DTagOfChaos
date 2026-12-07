@@ -60,6 +60,7 @@ public static class NetKeys
     public const string HasVoice = "HasVoice";         // bool — 대기실에서 목소리를 녹음했다(본인이 쓴다, Request1009Plan.md §26 Q11·Q26)
     public const string Ready = "Ready";               // bool — 대기실에서 "준비 완료"를 눌렀다(본인이 쓴다, Request1127 16부 — 판이 끝나면 지워짐)
     public const string LoadedScene = "LoadedScene";   // string — 지금 들어와 있는 씬(본인이 쓴다, RoomSceneFollower — Request1009Plan.md §43)
+    public const string EyeExpression = "EyeExpression"; // long — 눈 표정(0~3)과 고른 시각(Net.Clock.Stamp)을 한 값에 묶음(본인이 쓴다, NetEyeExpression — Request1202Plan.md 8장 E4·E6·E7)
 
     public enum Target { Room, Player }
 
@@ -128,6 +129,7 @@ public static class NetKeys
         new Scope(HasVoice, Target.Player, Lifetime.Session, Writer.Self),
         new Scope(LoadedScene, Target.Player, Lifetime.Session, Writer.Self),
         new Scope(Ready, Target.Player, Lifetime.Round, Writer.Self), // 16부: 판이 끝나 대기실로 돌아오면 각자 지운다(RoundStateResetter)
+        new Scope(EyeExpression, Target.Player, Lifetime.Round, Writer.Self), // 꾸밈 값: 판이 끝나 대기실로 오거나 방을 나가면 지워 옛 시각(다른 방·다른 시계 기준)이 따라가지 않게 한다
     };
 
     // 한 판이 끝나 GameLobbyScene으로 돌아올 때 초기화해야 하는 키 목록(RoundStateResetter, research.md §8.7).
