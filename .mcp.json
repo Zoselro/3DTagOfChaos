@@ -2,7 +2,7 @@
   "mcpServers": {
     "unityMCP": {
       "type": "http",
-      "url": "https://regime-burke-municipality-hawaii.trycloudflare.com/mcp"
+      "url": "https://tagged-adopt-education-liquid.trycloudflare.com/mcp"
     },
     "blenderMCP": {
       "type": "http",
