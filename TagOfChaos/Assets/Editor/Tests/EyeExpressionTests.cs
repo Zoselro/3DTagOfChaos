@@ -182,6 +182,7 @@ public class EyeExpressionTests
             Assert.AreSame(set.Atlas, set.Material.mainTexture, model.name + ": material uses its atlas");
             Assert.AreEqual(new Vector2(1f / set.CellCount, 1f), set.Material.mainTextureScale, model.name + ": material shows cell 0");
             Assert.Greater(set.Size.x, 0f);
+            Assert.Greater(set.CurveRadius, 0f, model.name + ": eyes bend around the head");
         }
         Assert.AreEqual(4, withModel, "four characters");
     }
@@ -196,6 +197,44 @@ public class EyeExpressionTests
         Assert.AreEqual(new Vector4(0.25f, 1f, 0.5f, 0f), set.CellScaleOffset(Sad));
         Assert.AreEqual(new Rect(0.75f, 0f, 0.25f, 1f), set.CellUv(Happy));
         Assert.AreEqual(new Vector4(0.25f, 1f, 0.75f, 0f), set.CellScaleOffset(99), "clamped");
+    }
+
+    // ---------------- 휜 눈 면(EyeCurveMesh) ----------------
+
+    [Test]
+    public void CurveMesh_VertexCount_FlatWhenRadiusZero()
+    {
+        Mesh flat = EyeCurveMesh.Build(0f);
+        Assert.AreEqual(EyeCurveMesh.VertexCount, flat.vertexCount);
+        Assert.AreEqual((EyeCurveMesh.Segments + 1) * 2, flat.vertexCount);
+        Assert.GreaterOrEqual(EyeCurveMesh.Segments, 8);
+        Assert.LessOrEqual(EyeCurveMesh.Segments, 16);
+        Assert.AreEqual(EyeCurveMesh.Segments * 6, flat.triangles.Length);
+        foreach (Vector3 v in flat.vertices) Assert.AreEqual(0f, v.z, 1e-6f, "radius 0 = flat");
+        Assert.AreEqual(1f, flat.bounds.size.x, 1e-4f);
+        Assert.IsTrue(EyeCurveMesh.IsFlat(1000f), "very large radius = flat");
+
+        Mesh bent = EyeCurveMesh.Build(0.6f);
+        Vector3[] vs = bent.vertices;
+        Vector2[] uv = bent.uv;
+        Assert.AreEqual(0f, vs[EyeCurveMesh.Segments].z, 1e-4f, "centre column at the front");
+        Assert.Greater(vs[0].z, 0.1f, "edges bend back toward the head (+z, the face looks at -z)");
+        Assert.AreEqual(vs[0].z, vs[vs.Length - 1].z, 1e-5f, "symmetric");
+        Assert.Less(bent.bounds.size.x, 1f, "bent width is shorter than the unrolled width");
+        Assert.AreEqual(0f, uv[0].x, 1e-6f);
+        Assert.AreEqual(1f, uv[vs.Length - 1].x, 1e-6f, "uv unrolled across the full width");
+        Assert.AreEqual(0.5f, uv[EyeCurveMesh.Segments].x, 1e-6f);
+        Object.DestroyImmediate(flat);
+        Object.DestroyImmediate(bent);
+    }
+
+    [Test]
+    public void CurveMesh_CachedPerRatio()
+    {
+        Assert.AreSame(EyeCurveMesh.Get(0.55f), EyeCurveMesh.Get(0.5501f), "same ratio shares one mesh");
+        Assert.AreNotSame(EyeCurveMesh.Get(0.55f), EyeCurveMesh.Get(0.7f));
+        Assert.AreSame(EyeCurveMesh.Get(0f), EyeCurveMesh.Get(-1f), "all flat ratios share the flat mesh");
+        Assert.AreSame(EyeCurveMesh.Get(0f), EyeCurveMesh.Get(500f));
     }
 
     // ---------------- 눈 붙이기(CharacterModelSwap → EyeExpressionView) ----------------
@@ -223,6 +262,7 @@ public class EyeExpressionTests
                 Assert.Less(Vector3.Dot(eyes.transform.forward, player.transform.forward), -0.99f, model.name + ": quad faces the character's front");
                 Assert.Greater(Vector3.Dot(eyes.transform.position - head.position, player.transform.forward), 0f, model.name + ": in front of the head");
                 Assert.Contains(eyes.Renderer, CharacterModelSwap.BodyRenderers(player.transform), model.name + ": hidden with the body");
+                Assert.AreSame(EyeCurveMesh.Get(c.GetEyes(i).CurveRatio), eyes.GetComponent<MeshFilter>().sharedMesh, model.name + ": shared curved mesh");
                 Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.Off, eyes.Renderer.shadowCastingMode);
                 Assert.IsFalse(eyes.Renderer.HasPropertyBlock(), "default eyes use the material as is");
                 eyes.Show(Happy);
