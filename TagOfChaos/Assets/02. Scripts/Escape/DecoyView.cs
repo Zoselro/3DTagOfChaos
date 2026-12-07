@@ -48,6 +48,10 @@ public class DecoyView : MonoBehaviour
     private int seenRouteRevision = -1;
     private const float BlendSeconds = 0.25f, BlendMin = 0.3f, BlendMax = 6f;
     public Vector3 RoutePosition => transform.position - correction;
+    // RoutePosition을 계산한 순간의 서버 시각(Request1207 #1): 잡기 요청에는 위치와 이 시각을 짝으로 싣는다.
+    // 화면이 멈췄다 돌아온 프레임(긴 프레임·에디터 정지)에는 지금 시각과 마지막으로 그린 위치가 어긋나 방장이 경로 오차로 거절했다.
+    private int routeStamp;
+    public int RouteStamp => routeStamp != 0 ? routeStamp : Net.Clock.Stamp;
 
     public int Id => id;
     // 괴물 조준에 잡히는지(아직 잡히지 않았고, 방금 잡기 요청을 보내지 않았고, 물풍선에 갇히지 않았다 — §76 A8).
@@ -85,7 +89,7 @@ public class DecoyView : MonoBehaviour
     }
 
     // 돌진 접촉 잡기(선딜레이 없음): 지금 본 경로 위치·시각으로 요청한다.
-    public void RequestCatch() => RequestCatch(RoutePosition, Net.Clock.Stamp);
+    public void RequestCatch() => RequestCatch(RoutePosition, RouteStamp);
 
     // 좌클릭 잡기(Request1207 #1): 선딜레이가 시작된 순간에 본 경로 위치·시각으로 요청한다(§46.2 GK4, §71 A2).
     public void RequestCatch(Vector3 seenRoutePosition, int seenStamp)
@@ -152,6 +156,7 @@ public class DecoyView : MonoBehaviour
     // 경로를 따라간다: 위치·방향·애니메이션·발소리.
     private void Follow(EscapeState.Decoy d, double now)
     {
+        routeStamp = Net.Clock.Stamp;
         if (!manager.Routes.TryActive(d.Id, now, out DecoyRoute route)) { SetMotion(PlayerMoveState.Idle, 0); ApplyLiftOnly(); return; }
         DecoyRoute.Pose pose = DecoyRoute.Sample(route, now, yawSet ? yaw : d.Yaw);
         bool flyRoute = route.Gait == DecoyGait.Fly; // §89.24 하늘 대포: 경로 높이 그대로(땅 맞춤 없음), 병 안에서는 몸을 그리지 않는다
