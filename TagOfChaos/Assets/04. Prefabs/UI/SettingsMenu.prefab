@@ -10261,6 +10261,9 @@ MonoBehaviour:
   - "\uCEE4\uC11C \uBCF4\uC774\uAE30"
   - "\uC220\uB798: \uC218\uC0C9 \uD3ED\uD0C4"
   - "\uC220\uB798: \uC7A1\uAE30"
+  - "\uC220\uB798: \uC21C\uAC04\uC774\uB3D9 \uC9C0\uB3C4"
+  - "\uC220\uB798: \uBC14\uC8FC\uCE74 \uC870\uC900"
+  - "\uD45C\uC815 \uBC14\uD034"
   listeningText: "\uD0A4\uB97C \uB204\uB974\uC138\uC694 (Esc: \uCDE8\uC18C)"
   normalKeyColor: {r: 0, g: 0, b: 0, a: 1}
   conflictKeyColor: {r: 0.9, g: 0.1, b: 0.1, a: 1}

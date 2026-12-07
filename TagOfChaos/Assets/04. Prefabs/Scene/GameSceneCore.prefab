@@ -4590,10 +4590,6 @@ PrefabInstance:
     m_TransformParent: {fileID: 2194030400373469910}
     m_Modifications:
     - target: {fileID: 27294681952927748, guid: 9548a94f9a87df244a9eb9ecd8da9caa, type: 3}
-      propertyPath: actionLabels.Array.size
-      value: 26
-      objectReference: {fileID: 0}
-    - target: {fileID: 27294681952927748, guid: 9548a94f9a87df244a9eb9ecd8da9caa, type: 3}
       propertyPath: 'actionLabels.Array.data[21]'
       value: "\uCDA4"
       objectReference: {fileID: 0}
