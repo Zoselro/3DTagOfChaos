@@ -152,7 +152,8 @@ public class MonsterGrabKillTrigger : MonoBehaviour
     }
 
     // 상호작용 키로 조준 대상을 잡는다. 잡기를 시작했으면 true(CharacterInteractor가 문 등보다 먼저 호출, F1-1).
-    // Request1202 P1 #8: 바로 요청하지 않고 선딜레이(GrabTiming.WindupSeconds)를 시작한다 — 끝나는 순간 Strike()가 다시 범위를 보고 요청한다.
+    // Request1202 P1 #8: 바로 요청하지 않고 선딜레이(GrabTiming.WindupSeconds)를 시작한다 — 끝나는 순간 Strike()가 요청한다.
+    // Request1207 #1: 잡기 동작이 시작됐으면 잡힌 것이다 — 시작한 순간의 술래·대상 위치와 시각을 저장해 두고 그 값으로 요청한다.
     public bool TryGrabAimTarget()
     {
         if (!monsterController.CanInteract || onCooldown || monsterPv == null || !monsterPv.IsMine) return false;
@@ -165,15 +166,37 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         onCooldown = true;
         pendingCookie = cookie;
         pendingDecoy = decoy;
+        pendingMonsterAt = monsterPv.transform.position;
+        pendingTargetAt = cookie != null ? cookie.transform.position : decoy.RoutePosition; // AI는 요청에 싣는 경로 위치(DecoyView.RoutePosition)
+        pendingStamp = Net.Clock.Stamp;
+        MarkTarget(cookie, decoy);
         monsterController.BeginGrabWindup();
         return true;
     }
 
-    // 선딜레이 중인 좌클릭 잡기의 대상(본인 화면).
+    // 선딜레이 중인 좌클릭 잡기의 대상과 시작한 순간(본인 화면).
     private HideOrSeekPlayer pendingCookie;
     private DecoyView pendingDecoy;
+    private Vector3 pendingMonsterAt;
+    private Vector3 pendingTargetAt;
+    private int pendingStamp;
 
-    // 선딜레이가 끝난 순간(MonsterController가 부른다): 대상이 아직 잡을 수 있고 범위 안이면 그때 요청, 아니면 헛손질(동작·쿨다운은 그대로).
+    // 지금 잡는 동작의 대상(본인 화면) — 늦게 온 다른 대상의 거절이 이 잡기를 끊지 않게 한다(Request1207 #1).
+    private int targetCookieViewId;
+    private int targetDecoyId = NoDecoy;
+    private const int NoDecoy = int.MinValue;
+
+    public bool IsGrabbingCookie(int cookieViewId) => cookieViewId != 0 && targetCookieViewId == cookieViewId;
+    public bool IsGrabbingDecoy(int decoyId) => targetDecoyId != NoDecoy && targetDecoyId == decoyId;
+
+    private void MarkTarget(HideOrSeekPlayer cookie, DecoyView decoy)
+    {
+        targetCookieViewId = cookie != null && cookie.View != null ? cookie.View.ViewID : 0;
+        targetDecoyId = decoy != null ? decoy.Id : NoDecoy;
+    }
+
+    // 선딜레이가 끝난 순간(MonsterController가 부른다): 시작한 순간의 위치·시각으로 요청한다(Request1207 #1 — 그 사이 달아나거나 굴러도 범위를 다시 재지 않는다).
+    // 대상 자체가 없어졌거나(사라짐·이미 부서짐) 술래가 기절·순간이동 연출·봉인에 걸렸으면 요청하지 않는다(동작·쿨다운은 그대로).
     public void Strike()
     {
         HideOrSeekPlayer cookie = pendingCookie;
@@ -182,17 +205,19 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         pendingDecoy = null;
         if (monsterPv == null || !monsterPv.IsMine || (cookie == null && decoy == null)) return;
 
-        Transform body = cookie != null ? cookie.transform : decoy.transform;
-        bool catchable = !monsterController.IsStunned && !monsterController.IsWarpLocked && (cookie != null ? IsCatchable(cookie) : decoy.IsCatchable); // 선딜레이 중 기절·순간이동 연출이 시작되면 헛손질(Request1206 Q8)
-        GameSettingsSO settings = GameSettings.Current;
-        if (!GrabActionClock.ShouldStrike(catchable, monsterController.IsSkillSealed, monsterPv.transform.position, body.position,
-                bodyFrontOffset + settings.GrabReachFromFront, settings.MaxGrabHeight))
+        bool monsterReady = !monsterController.IsStunned && !monsterController.IsWarpLocked && !monsterController.IsSkillSealed; // 선딜레이 중 기절·순간이동 연출·봉인(Request1206 Q8, Request1202 P1 #9)
+        if (!monsterReady)
         {
-            Debug.Log("[MonsterGrabKill] Whiffed: target left reach or became uncatchable during the windup.");
+            Debug.Log("[MonsterGrabKill] Strike skipped: the monster was stunned, warp-locked or sealed during the windup.");
             return;
         }
-        if (cookie != null) SendGrabKill(cookie, monsterPv.transform.position);
-        else decoy.RequestCatch();
+        if (cookie != null && cookie.IsBroken) // 사라진 대상(파괴된 개체)은 위 null 검사가 걸러 낸다
+        {
+            Debug.Log("[MonsterGrabKill] Strike skipped: the target is gone (destroyed or already broken).");
+            return;
+        }
+        if (cookie != null) SendGrabKill(cookie, pendingMonsterAt, pendingTargetAt, pendingStamp);
+        else decoy.RequestCatch(pendingTargetAt, pendingStamp);
     }
 
     // AI 잡기: 진짜 쿠키와 같은 잡는 동작을 시작하고 방장에게 알린다. 방장이 잡힘(CaughtBy)을 쓰면 모든 화면의 DecoyView가
@@ -202,6 +227,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         if (onCooldown || decoy == null || !decoy.IsCatchable || !monsterPv.IsMine) return false;
         if (!monsterController.Actions.TryEnter(MonsterActionKind.Grab, Time.time, GrabGateSeconds)) return false; // §109 B 로켓 비행 중·직후에는 잡지 않는다
         onCooldown = true;
+        MarkTarget(null, decoy);
         monsterController.PlayGrabKill();
         decoy.RequestCatch();
         return true;
@@ -226,22 +252,24 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         if (!monsterController.Actions.TryEnter(MonsterActionKind.Grab, Time.time, GrabGateSeconds)) return false; // §109 B 로켓 비행 중·직후에는 잡지 않는다
 
         onCooldown = true;
+        MarkTarget(cookie, null);
         monsterController.PlayGrabKill(); // 상태 동기화로 전원에게 GrabKill 애니메이션 전파(진행 중인 돌진은 여기서 끊긴다)
-        SendGrabKill(cookie, monsterAt);
+        SendGrabKill(cookie, monsterAt, cookie.transform.position, Net.Clock.Stamp);
         return true;
     }
 
     // 방장(과 모든 화면)에게 잡기를 알린다 — 돌진 접촉은 닿은 즉시, 좌클릭은 선딜레이가 끝난 순간(Strike).
-    private void SendGrabKill(HideOrSeekPlayer cookie, Vector3 monsterAt)
+    // monsterAt·cookieAt·seenStamp: 잡기를 시작한 순간의 두 위치와 시각(돌진 접촉은 닿은 순간, 좌클릭은 선딜레이를 시작한 순간 — Request1207 #1).
+    private void SendGrabKill(HideOrSeekPlayer cookie, Vector3 monsterAt, Vector3 cookieAt, int seenStamp)
     {
         var cookiePv = cookie.GetComponent<NetEntity>();
         if (cookiePv == null || cookiePv.Owner == null || RoomState.IsBroken(cookiePv.Owner)) return;
 
         // 전원에게 보낸다: 모든 클라이언트가 쿠키를 이 괴물의 Grab_Socket에 붙여 처형 연출을 보여야 하므로 괴물 ViewID를 함께 넘긴다.
         // 파괴 확정(HitCount)은 여전히 피해자 본인 클라이언트만 한다(소유권 원칙, Bug-fix-plan.md §36).
-        // 이 화면이 판정한 순간의 두 위치와 시각을 함께 보낸다 — 방장이 그 순간으로 되돌려 잰다(§46.2 GK1).
+        // 이 화면이 잡기를 시작한 순간의 두 위치와 시각을 함께 보낸다 — 방장이 그 순간으로 되돌려 잰다(§46.2 GK1, 칸은 그대로).
         NetRpc.ToAll(cookiePv.ViewID, HideOrSeekPlayer.OpRequestGrabKill, monsterPv.ViewID,
-            monsterAt, cookie.transform.position, Net.Clock.Stamp); // §115 S4a
+            monsterAt, cookieAt, seenStamp); // §115 S4a
         // 파괴·잡은 횟수는 방장이 거리·단계를 검증한 뒤 쓴다(GrabKillAuthority, AuditFixPlan.md §8.1).
     }
 
@@ -251,5 +279,7 @@ public class MonsterGrabKillTrigger : MonoBehaviour
         onCooldown = false;
         pendingCookie = null;
         pendingDecoy = null;
+        targetCookieViewId = 0;
+        targetDecoyId = NoDecoy;
     }
 }

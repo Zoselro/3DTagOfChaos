@@ -5,8 +5,6 @@ using UnityEngine;
 // Request1202 P1 #8 술래 잡기 선·후딜레이, #9 껌 적중 봉인(괴물 화면 입구·방장 잡기 거절).
 public class Request1202MonsterTests
 {
-    private const float Reach = 3.87f, MaxHeight = 6f;
-
     [Test]
     public void GrabClock_WindupThenStrikeThenRecover()
     {
@@ -51,16 +49,7 @@ public class Request1202MonsterTests
         Assert.AreEqual(GrabTiming.WindupSeconds, GrabTiming.StrikeAt, 1e-6f);
     }
 
-    [Test]
-    public void ShouldStrike_ChecksReachCatchableAndSealAtWindupEnd()
-    {
-        Vector3 m = Vector3.zero;
-        Assert.IsTrue(GrabActionClock.ShouldStrike(true, false, m, new Vector3(3f, 0f, 0f), Reach, MaxHeight));
-        Assert.IsFalse(GrabActionClock.ShouldStrike(true, false, m, new Vector3(4.5f, 0f, 0f), Reach, MaxHeight), "ran out of reach during the windup");
-        Assert.IsFalse(GrabActionClock.ShouldStrike(true, false, m, new Vector3(0f, 7f, 1f), Reach, MaxHeight), "too high");
-        Assert.IsFalse(GrabActionClock.ShouldStrike(false, false, m, new Vector3(1f, 0f, 0f), Reach, MaxHeight), "rolled or jailed");
-        Assert.IsFalse(GrabActionClock.ShouldStrike(true, true, m, new Vector3(1f, 0f, 0f), Reach, MaxHeight), "sealed during the windup");
-    }
+    // Request1207 #1: 선딜레이 끝의 범위 재검사(헛손질)는 없어졌다 — Request1207MonsterTests가 시작 순간 판정을 본다.
 
     [Test]
     public void MasterInterval_UsesGrabTimingTotal()

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Request1202 P1 #8: 술래 잡기 한 번의 시간(선딜레이 → GrabKill 클립 → 후딜레이)을 재는 시계(본인 화면).
-// 좌클릭 잡기는 선딜레이가 끝나는 순간(Struck)에 그때도 대상이 범위 안이면 잡기를 요청하고, 아니면 헛손질로 동작만 끝까지 이어 간다.
+// 좌클릭 잡기는 선딜레이가 끝나는 순간(Struck)에 잡기를 요청한다 — 범위는 선딜레이를 시작한 순간에 이미 쟀다(Request1207 #1, 헛손질 없음).
 // 돌진 접촉 잡기·AI 잡힘 따라가기처럼 이미 맞은 잡기는 선딜레이 없이 클립부터 시작한다(BeginAtStrike).
 public sealed class GrabActionClock
 {
@@ -32,8 +32,4 @@ public sealed class GrabActionClock
         }
         return step;
     }
-
-    // 선딜레이가 끝난 순간 잡기를 요청할지: 대상이 아직 잡을 수 있고, 봉인되지 않았고, 몸 앞면에서 잡기 거리·높이 안.
-    public static bool ShouldStrike(bool targetCatchable, bool sealedNow, Vector3 monsterFeet, Vector3 targetFeet, float reachFromCenter, float maxHeight) =>
-        targetCatchable && !sealedNow && MonsterGrabKillTrigger.InReach(monsterFeet, targetFeet, reachFromCenter, maxHeight);
 }

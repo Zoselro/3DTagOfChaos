@@ -34,7 +34,8 @@ public static class GrabKillAuthority
         confirmedVictims.Clear();
     }
 
-    // 괴물 화면이 본 순간(§46.2 GK1): 괴물·쿠키 위치와 그때의 PhotonNetwork.ServerTimestamp. Valid가 false면 옛 규칙(방장 화면 지금 위치).
+    // 괴물 화면이 잡기를 시작한 순간(§46.2 GK1, Request1207 #1 — 좌클릭은 선딜레이를 시작한 순간, 돌진 접촉은 닿은 순간): 괴물·쿠키 위치와 그때의 서버 시각.
+    // Valid가 false면 옛 규칙(방장 화면 지금 위치).
     public struct GrabClaim
     {
         public bool Valid;
@@ -47,7 +48,21 @@ public static class GrabKillAuthority
     public static bool DebugJudgeSameActor;
     public static string LastJudgeDetail { get; private set; }
 
-    public static float LastClaimAge { get; private set; }               // 시험·로그용
+    public static float LastClaimAge { get; private set; }               // 시험·로그용(시계 차이만 지운 값 — 선딜레이를 빼기 전)
+
+    // Request1207 #1: 좌클릭 잡기는 선딜레이(GrabTiming.WindupSeconds)를 시작한 순간의 시각을 싣고 선딜레이가 끝날 때 보낸다 — 받는 범위(GrabClaimMaxAge)에서
+    // 선딜레이만큼을 빼고 잰다. 요청에 좌클릭·돌진 접촉 구분 칸이 없어(형식 불변) 모든 요청에 같게 적용한다: 0 ~ 선딜레이는 0으로, 그 뒤는 선딜레이를 뺀 값.
+    // 결과: 받는 범위 −0.1 ~ (0.6 + 0.3) 초 — 예전과 같은 0.6초의 지연 여유가 선딜레이 뒤에 남는다. 미래 시각(음수)은 그대로 둬 위조를 거절한다.
+    public static float WindupAdjustedAge(float claimAge) => claimAge <= 0f ? claimAge : Mathf.Max(0f, claimAge - GrabTiming.WindupSeconds);
+
+    // 잡기를 시작한 순간(방장 공용 시계). 기록 없음·옛 요청은 지금. 너무 오래된 시각은 받는 범위 끝까지만 되돌린다(어차피 ClaimTooOld).
+    public static double SeenAt(GrabClaim claim)
+    {
+        double now = NetAuthority.Time;
+        if (!claim.Valid) return now;
+        float age = Mathf.Clamp(NetAuthority.AgeOf(claim.SeenStamp), 0f, NetSecurityRules.GrabClaimMaxAge + GrabTiming.WindupSeconds);
+        return now - age;
+    }
     public static NetSecurityRules.GrabVerdict LastVerdict { get; private set; }
 
     // 방장: RequestGrabKill RPC를 받은 즉시(처형 연출이 몸을 소켓으로 옮기기 전) 부른다. 확정했으면 true.
@@ -66,7 +81,7 @@ public static class GrabKillAuthority
         bool hunt = phase == GamePhase.Hunt || phase == GamePhase.TimeAttack;
         bool alive = !RoomState.IsBroken(victim) && !confirmedVictims.Contains(victim.ActorNumber) && !RoomState.IsMonster(victim.ActorNumber);
         bool onMap = !EscapeSessions.Current.HasLeftMap(victim.ActorNumber) && !EscapeSessions.Current.IsVehicleProtected(victim.ActorNumber); // 문 닫힌 호박 마차 안·해치 닫힌 콜라 대포 안·비행 중은 잡히지 않는다(§68.7·§68.9)
-        if (onMap && cookie.IsDodgeInvulnerable) // 구르는 중에는 잡히지 않는다(§69 C3) — 방장 화면에서 본 회피 상태
+        if (onMap && GrabDodgeLedger.WasDodgingAt(cookie, SeenAt(claim))) // 구르는 중에는 잡히지 않는다(§69 C3) — 방장 화면에서 본 회피 상태, 잡기를 시작한 순간 기준(Request1207 #1)
         {
             LastVerdict = verdict = NetSecurityRules.GrabVerdict.Dodging;
             Debug.LogWarning($"[GrabKill] Rejected (dodging): monster actor {sender.ActorNumber} -> actor {victim.ActorNumber}.");
@@ -135,8 +150,9 @@ public static class GrabKillAuthority
                         && PositionHistory.TryGet(monster.View.ViewID, out PositionTrack monsterTrack))
         {
             float age = NetAuthority.AgeOf(claim.SeenStamp);                       // 기록 되돌림(본 시각)은 예전 그대로
-            float claimAge = Clock.ClaimAge(monster.View.OwnerActorNr, claim.SeenStamp);   // §108 C2 받는 범위는 시계 차이를 지운 값으로
-            LastClaimAge = claimAge;
+            float rawClaimAge = Clock.ClaimAge(monster.View.OwnerActorNr, claim.SeenStamp);   // §108 C2 받는 범위는 시계 차이를 지운 값으로
+            LastClaimAge = rawClaimAge;
+            float claimAge = WindupAdjustedAge(rawClaimAge);   // Request1207 #1 선딜레이만큼은 오래돼도 된다
             double now = NetAuthority.Time;
             double seenAt = now - Mathf.Max(0f, age);
             double from = seenAt - NetSecurityRules.GrabRewindWindow;
@@ -157,7 +173,7 @@ public static class GrabKillAuthority
                     dashNote = $", dash path {dashError:F1} m";
                     monsterError = Mathf.Min(monsterError, dashError);
                 }
-                detail = $"seen {Flat(claim.Cookie - claim.Monster):F1} m, now {nowDistance:F1} m, path error cookie {cookieError:F1} / monster {monsterError:F1} m{dashNote}, age {age * 1000f:F0} ms (clock-corrected {claimAge * 1000f:F0} ms)";
+                detail = $"seen {Flat(claim.Cookie - claim.Monster):F1} m, now {nowDistance:F1} m, path error cookie {cookieError:F1} / monster {monsterError:F1} m{dashNote}, age {age * 1000f:F0} ms (clock-corrected {rawClaimAge * 1000f:F0} ms, judged {claimAge * 1000f:F0} ms)";
                 return NetSecurityRules.JudgeGrabClaim(claim.Monster, claim.Cookie, reach, maxHeight, claimAge, cookieError, monsterError);
             }
         }

@@ -783,7 +783,7 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
     }
 
     // Request1202 P1 #8 좌클릭 잡기: 선딜레이(GrabTiming.WindupSeconds) 동안 제자리에서 준비하고, 끝나는 순간 GrabKill 클립을 틀며
-    // MonsterGrabKillTrigger.Strike()가 그때 대상이 범위 안이면 잡기를 요청한다. 선딜레이 중 상태는 Idle(클립 진행도는 클립 구간 기준 그대로).
+    // MonsterGrabKillTrigger.Strike()가 시작한 순간의 위치·시각으로 잡기를 요청한다(Request1207 #1). 선딜레이 중 상태는 Idle(클립 진행도는 클립 구간 기준 그대로).
     public void BeginGrabWindup()
     {
         StopDashForGrab();
@@ -809,6 +809,29 @@ public class MonsterController : MonoBehaviour, /* IPunObservable, */ IRespawnab
         Actions.Leave(MonsterActionKind.Grab, Time.time); // §109 B 취소 — 0.3초 뒤에 다음 행동
         ChangeState(MonsterMoveState.Idle);
         Debug.Log($"[MonsterController] Grab kill rejected by the master ({reason ?? "no reason"}) — cancelled.");
+    }
+
+    // Request1207 #1: 거절은 늦게 올 수 있다 — 지금 잡는 대상의 거절일 때만 끊는다(앞 잡기의 늦은 거절이 다음 잡기를 끊지 않게).
+    public void CancelGrabKillForCookie(int cookieViewId, string reason = null)
+    {
+        if (!pv.IsMine || !IsGrabKilling) return;
+        if (grabKillTrigger == null || !grabKillTrigger.IsGrabbingCookie(cookieViewId))
+        {
+            Debug.Log($"[MonsterController] Ignored a late grab rejection for cookie view {cookieViewId} ({reason ?? "no reason"}) — grabbing another target.");
+            return;
+        }
+        CancelGrabKill(reason);
+    }
+
+    public void CancelGrabKillForDecoy(int decoyId, string reason = null)
+    {
+        if (!pv.IsMine || !IsGrabKilling) return;
+        if (grabKillTrigger == null || !grabKillTrigger.IsGrabbingDecoy(decoyId))
+        {
+            Debug.Log($"[MonsterController] Ignored a late grab rejection for AI {decoyId} ({reason ?? "no reason"}) — grabbing another target.");
+            return;
+        }
+        CancelGrabKill(reason);
     }
 
     // 상태가 바뀔 때(이전, 새) — 괴물 소리(MonsterAudio). 본인·원격 모두 이 경로로 상태가 바뀐다.
