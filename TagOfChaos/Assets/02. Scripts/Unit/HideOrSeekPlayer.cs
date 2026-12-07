@@ -366,7 +366,7 @@ public class HideOrSeekPlayer : NetBehaviour /* §115 S7: 예전 MonoBehaviourPu
         if (lifePresenter != null) lifePresenter.CancelGrabKill();
         if (pv.IsMine && awaitingDeathUntil > 0f) CancelAwaitedDeath(rejected: true, why);
         NetEntity monsterView = NetEntity.Find(monsterViewId);
-        if (monsterView != null && monsterView.IsMine && monsterView.TryGetComponent(out MonsterController monster)) monster.CancelGrabKill(why);
+        if (monsterView != null && monsterView.IsMine && monsterView.TryGetComponent(out MonsterController monster)) monster.CancelGrabKillForCookie(pv.ViewID, why);
     }
 
     // 들린 본인: 좌·우를 번갈아 누른 시각을 모은다(같은 쪽을 거듭 누르면 세지 않는다). 다 모이면 드는 쪽 주인에게 내려 달라고 한다.
