@@ -2,11 +2,11 @@
   "mcpServers": {
     "unityMCP": {
       "type": "http",
-      "url": "https://counting-getting-medicaid-refinance.trycloudflare.com/mcp"
+      "url": "https://evening-once-philadelphia-doe.trycloudflare.com/mcp"
     },
     "blenderMCP": {
       "type": "http",
-      "url": "https://residence-photos-office-anytime.trycloudflare.com/mcp"
+      "url": "https://clicking-plane-competitors-bags.trycloudflare.com/mcp"
     }
   }
 }
