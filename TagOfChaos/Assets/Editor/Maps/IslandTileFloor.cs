@@ -83,6 +83,7 @@ public static class IslandTileFloor
         {
             (Mesh src, Material[] mats) = Source(kv.Key.prefab);
             if (src == null) continue;
+            mats = HobFlourIsland.GroundSkin(key, mats);   // 2026-12-10 사용자: 밀가루 섬 타일은 큰 섬 들판 잔디 재질(메시·해치 자르기는 그대로)
             string name = $"{kv.Key.prefab}_{key}_{kv.Key.cx}_{kv.Key.cz}";
             Mesh mesh = Combine(src, kv.Value, name);
             string path = $"{MeshFolder}/{name}.asset";
