@@ -256,6 +256,17 @@ public class Request1202ItemTests
     }
 
     [Test]
+    public void BazookaChargeHold_StartsOnceAfterBeep_WhileStillCharging()
+    {
+        Assert.AreEqual(1.98f, BazookaRules.HoldStartSeconds);
+        Assert.IsFalse(BazookaRules.ShouldStartHold(true, 1.97f, false), "beep still playing");
+        Assert.IsTrue(BazookaRules.ShouldStartHold(true, BazookaRules.HoldStartSeconds, false), "boundary starts the hold");
+        Assert.IsTrue(BazookaRules.ShouldStartHold(true, 3.5f, false), "late clock keeps holding instead of rewinding the beep");
+        Assert.IsFalse(BazookaRules.ShouldStartHold(true, 2.5f, true), "already holding");
+        Assert.IsFalse(BazookaRules.ShouldStartHold(false, 2.5f, false), "fired or cancelled");
+    }
+
+    [Test]
     public void StairNotice_OncePerRound_LocalSurvivorOnHeavenOnly()
     {
         Assert.IsTrue(SkyFallRules.StairNoticeDue(true, true, false));
