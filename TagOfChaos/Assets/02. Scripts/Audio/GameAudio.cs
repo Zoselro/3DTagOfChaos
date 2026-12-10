@@ -19,13 +19,14 @@ public static class GameAudio
         if (runtime != null) runtime.Play(id, true, position, null, false);
     }
 
-    // 3D 한 번, 대상을 따라가며(달리는 캐릭터 등).
-    public static void PlayOn(SoundId id, Transform target)
+    // 3D 한 번, 대상을 따라가며(달리는 캐릭터 등). 돌려받은 핸들로 도중에 멈출 수 있다(무시해도 된다).
+    public static AudioHandle PlayOn(SoundId id, Transform target)
     {
         AudioRuntime runtime = Runtime();
-        if (runtime == null) return;
-        if (target == null) runtime.Play(id, false, Vector3.zero, null, false);
-        else runtime.Play(id, true, target.position, target, false);
+        if (runtime == null) return default;
+        return target == null
+            ? runtime.Play(id, false, Vector3.zero, null, false)
+            : runtime.Play(id, true, target.position, target, false);
     }
 
     // 캐릭터가 내는 소리(DistanceFadePlan.md §2.6): 내 캐릭터면 2D(듣는 위치가 내 머리라 3D면 좌우가 흔들린다), 남의 캐릭터면 그 몸을 따라가는 3D.

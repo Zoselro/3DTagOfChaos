@@ -77,8 +77,8 @@ public class EyeExpressionPresenter : MonoBehaviour
     private void ReadShared()
     {
         if (entity == null || !Net.Session.InRoom) return;
-        if (NetEyeExpression.TryRead(OwnerId, out int expression, out int at)) state.SetShared(expression, at);
-        else state.Clear();
+        bool found = NetEyeExpression.TryRead(OwnerId, out int expression, out int at);
+        state.ApplyShared(found, expression, at, entity.IsMine);
         Refresh();
     }
 

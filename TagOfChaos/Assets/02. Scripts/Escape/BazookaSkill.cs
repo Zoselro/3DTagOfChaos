@@ -33,6 +33,9 @@ public class BazookaSkill : MonoBehaviour
     private bool charging;
     private double chargeSince;
     private AudioHandle chargeBeep;
+    private AudioHandle chargeHold;   // Request1202 9.4 held final beep after the one-shot warning
+    private float beepStartedAt;      // Time.unscaledTime when the warning beep started
+    private bool holdStarted;
     private double remoteBeepSince;   // 다른 화면: 경고음을 낸 충전 시작 시각(같은 충전에 두 번 내지 않음)
 
     public bool IsAiming => aiming;
@@ -55,7 +58,7 @@ public class BazookaSkill : MonoBehaviour
         ProjectileSystem.ThrowRejected -= OnThrowRejected;
         ProjectileSystem.Finished -= OnRocketFinished;
         if (charging) CancelCharge();
-        chargeBeep.Stop();
+        StopChargeSounds();
         if (Local == this) { Local = null; PlayerInput.BazookaAiming = false; RestoreFov(); }
         if (model != null) Destroy(model);
     }
@@ -122,8 +125,7 @@ public class BazookaSkill : MonoBehaviour
         if (monster != null && !monster.Actions.IsIdle(Time.time)) return false;
         charging = true;
         chargeSince = Net.Clock.Time;
-        chargeBeep.Stop();
-        chargeBeep = GameAudio.StartLoop(SoundId.BazookaChargeBeep, null);   // 본인은 2D(캐릭터 소리 규칙), 다른 화면은 3D
+        StartChargeSounds(null);   // own screen is 2D (character sound rule), other screens are 3D
         SendCharge(chargeSince);
         return true;
     }
@@ -136,12 +138,37 @@ public class BazookaSkill : MonoBehaviour
             case BazookaRules.Charge.Cancel: CancelCharge(); break;
             case BazookaRules.Charge.Fire: CancelCharge(); TryFire(); break;
         }
+        UpdateHold(charging, null);
+    }
+
+    // Request1202 9.4: play the warning beep once (no loop), and remember the real start time for the held final beep.
+    private void StartChargeSounds(Transform target)
+    {
+        StopChargeSounds();
+        chargeBeep = target == null ? GameAudio.Play(SoundId.BazookaChargeBeep) : GameAudio.PlayOn(SoundId.BazookaChargeBeep, target);
+        beepStartedAt = Time.unscaledTime;
+    }
+
+    private void UpdateHold(bool stillCharging, Transform target)
+    {
+        if (!BazookaRules.ShouldStartHold(stillCharging, Time.unscaledTime - beepStartedAt, holdStarted)) return;
+        holdStarted = true;
+        chargeHold = GameAudio.StartLoop(SoundId.BazookaChargeHold, target);
+    }
+
+    private void StopChargeSounds()
+    {
+        chargeBeep.Stop();
+        chargeHold.Stop();
+        chargeBeep = default;
+        chargeHold = default;
+        holdStarted = false;
     }
 
     private void CancelCharge()
     {
         charging = false;
-        chargeBeep.Stop();
+        StopChargeSounds();
         SendCharge(0d);
     }
 
@@ -159,11 +186,12 @@ public class BazookaSkill : MonoBehaviour
     private void UpdateRemoteBeep()
     {
         double since = pv.Owner != null && Net.State.TryGetPlayer(RoomState.IdOf(pv.Owner), ChargeProp, out object v) && v is double d ? d : 0d;
-        if (BazookaRules.ChargeAudible(since, Net.Clock.Time))
-        {
-            if (since != remoteBeepSince) { chargeBeep.Stop(); chargeBeep = GameAudio.StartLoop(SoundId.BazookaChargeBeep, transform); remoteBeepSince = since; }
-        }
-        else if (remoteBeepSince != 0d) { chargeBeep.Stop(); remoteBeepSince = 0d; }
+        double now = Net.Clock.Time;
+        // A new charge starts its beep only while fresh (ChargeAudible); a started one lasts until the property returns to 0 (RemoteChargeLive caps a stale one).
+        if (since != remoteBeepSince && BazookaRules.ChargeAudible(since, now)) { StartChargeSounds(transform); remoteBeepSince = since; }
+        if (remoteBeepSince == 0d) return;
+        if (since == remoteBeepSince && BazookaRules.RemoteChargeLive(since, now)) UpdateHold(true, transform);
+        else { StopChargeSounds(); remoteBeepSince = 0d; }
     }
 
     // 발사(충전이 끝나면 부른다, 시험에서도 부른다). 쐈으면 true.

@@ -43,6 +43,21 @@ public class SfxReplace1123Tests
         Assert.Less(knock.clips[0].length, 1f, "three short knocks");
     }
 
+    // Request1202 9.4: held tone after the warning — same 3D settings as the beep, short seamless loop clip.
+    [Test]
+    public void BazookaChargeHold_MatchesBeepAndLoopsShort()
+    {
+        Assert.AreEqual(528, (int)SoundId.BazookaChargeHold);
+        var beep = Entry(SoundId.BazookaChargeBeep);
+        var hold = Entry(SoundId.BazookaChargeHold);
+        Assert.IsTrue(hold.HasClip);
+        Assert.AreEqual(beep.space, hold.space);
+        Assert.AreEqual(beep.bus, hold.bus);
+        Assert.AreEqual(beep.volume, hold.volume, 1e-4f);
+        Assert.AreEqual(beep.maxDistance, hold.maxDistance, 1e-4f);
+        Assert.AreEqual(0.5f, hold.clips[0].length, 0.01f, "650 whole 1.3 kHz cycles");
+    }
+
     // 공유하던 ID를 나눴다: 대포는 섬광탄·물풍선 소리를, 거인은 술래·마녀 발소리를, 껌 수류탄은 슬라임 '철퍽'을 더 쓰지 않는다.
     [Test]
     public void SharedSounds_AreSplit()

@@ -47,6 +47,19 @@ public static class BazookaRules
     // 다른 화면: 그 술래의 충전 시작 시각(플레이어 속성, 0 = 충전 아님)으로 경고음을 낼지. 늦게 받은 지난 충전은 내지 않는다.
     public static bool ChargeAudible(double since, double now) => since > 0 && now - since < ChargeSeconds;
 
+    // Request1202 9.4: other screens keep the charge sounds while the charge property is set (the shooter sends 0 on fire or cancel).
+    // Upper bound for a stale charge whose 0 never arrives (shooter left).
+    public const float RemoteHoldGraceSeconds = 3f;
+
+    public static bool RemoteChargeLive(double since, double now) => since > 0 && now - since < ChargeSeconds + RemoteHoldGraceSeconds;
+
+    // Request1202 9.4: the warning beep plays once; if the charge is still on this long (real time) after the beep started,
+    // the held final beep (BazookaChargeHold) loops until fire or cancel, so a late clock never rewinds the beep.
+    public const float HoldStartSeconds = 1.98f;
+
+    public static bool ShouldStartHold(bool stillCharging, float sinceBeepStart, bool holdStarted) =>
+        stillCharging && !holdStarted && sinceBeepStart >= HoldStartSeconds;
+
     // Request1202 P1 #9 껌 적중 봉인(5초) 중에는 쏘지 못한다(clock = Net.Clock.Time) — 쏘는 화면(BazookaSkill)과 방장(ThrowHandler)이 같이 쓴다.
     public static bool SealBlocksFire(IEscapeStateView s, int actor, double clock) => MonsterEffectRules.IsSealed(s, actor, clock);
 

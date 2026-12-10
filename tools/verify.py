@@ -25,7 +25,10 @@ pull would add are removed first only when byte-identical (e.g. Unity-generated 
 stashes, resets or forces. Otherwise the tests still run and the report marks them reference-only.
 
 Exit code: 0 = verified, 1 = compile errors or new test failures,
-           3 = Unity MCP unreachable or the run did not finish (PR must be a draft),
+           3 = Unity MCP unreachable, or the tests did not run / did not finish (PR must be a draft):
+               the test job ended in a failure state (e.g. 'failed' — MCP for Unity auto-fails a job
+               that does not initialize in time) without reporting any test failure, or it ran 0 tests
+               (with --tests: no test matched the given names),
            4 = passed, but the PC project was not on the expected commit (reference-only).
 """
 
@@ -43,6 +46,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KNOWN_FILE = os.path.join(HERE, "known_failures.txt")
 POLL_SECONDS = 50
 RUN_LIMIT_SECONDS = 60 * 60
+# Test job states that mean the job itself broke (not "some tests failed")
+JOB_FAILED_STATES = ("failed", "error", "errored", "cancelled", "canceled", "aborted", "timeout", "timed_out")
 DISCONNECT_RETRIES = 20
 # Messages that mean "the editor setup is wrong", not "the code is wrong"
 ENVIRONMENT_PATTERNS = [
@@ -330,10 +335,13 @@ def step_tests(unity, log, names=None):
     if not job:
         raise Unreachable("run_tests gave no job_id: " + json.dumps(r, ensure_ascii=False)[:300])
     started = time.time()
+    error = None
     while True:
         r = unity.call("get_test_job", {"job_id": job, "wait_timeout": POLL_SECONDS, "include_failed_tests": True})
         data = r.get("data") or {}
         status = data.get("status")
+        if not r.get("success", True):
+            error = r.get("error") or r.get("message") or error
         progress = data.get("progress") or {}
         log(f"tests: {status} {progress.get('completed')}/{progress.get('total')}")
         if status not in ("running", "pending", "queued", None):
@@ -346,8 +354,31 @@ def step_tests(unity, log, names=None):
         if all(f.get("full_name") != g.get("full_name") for g in failures):
             failures.append(f)
     total = progress.get("total") or result.get("total") or 0
-    return {"job": job, "status": status, "total": total, "failures": failures,
+    error = data.get("error") or result.get("error") or error
+    return {"job": job, "status": status, "total": total, "failures": failures, "error": error,
             "seconds": round(((data.get("finished_unix_ms") or 0) - (data.get("started_unix_ms") or 0)) / 1000)}
+
+
+def tests_not_run(tests_r, names=None):
+    """Why the test step must not count as a pass even with no failures, or None if it really ran.
+
+    The job counts as not run when it ran 0 tests, or when it ended in a failure state
+    (JOB_FAILED_STATES) without reporting a single failed test — then nothing was verified.
+    A failure state that does list failed tests is left to the normal classification (exit 1).
+    """
+    if tests_r is None:
+        return None
+    status = str(tests_r.get("status") or "").lower()
+    total = tests_r.get("total") or 0
+    broke = status in JOB_FAILED_STATES and not tests_r.get("failures")
+    if total > 0 and not broke:
+        return None
+    error = f" · {one_line(tests_r['error'], 120)}" if tests_r.get("error") else ""
+    if broke:
+        return f"시험이 돌지 않음(작업 상태 {status}, 총 {total}){error}"
+    if names:
+        return f"선택한 시험이 하나도 없음(--tests 이름에 맞는 시험 0개, 작업 상태 {status or '?'}){error}"
+    return f"시험이 돌지 않음(작업 상태 {status or '?'}, 총 0){error}"
 
 
 def adopt_started_job(unity, asked_ms, log):
@@ -400,15 +431,19 @@ def report(compile_r, console_r, tests_r, groups, known, unreachable, sync_r=Non
     if console_r is not None:
         mark = "✅" if console_r["errors"] == 0 else "❌"
         lines.append(f"| Console | {mark} 오류 {console_r['errors']} · 경고 {console_r['warnings']} |")
+    not_run = tests_not_run(tests_r, names)
     if tests_r is not None:
         failed = sum(len(v) for v in groups.values())
         passed = max(tests_r["total"] - failed, 0)
         mark = "✅" if not groups["new"] else "❌"
         label = "EditMode 선택(" + ", ".join(f"`{n}`" for n in names) + ")" if names else "EditMode 전체"
-        lines.append(
-            f"| {label} | {mark} {tests_r['total']}개 중 통과 {passed} · 새 실패 {len(groups['new'])} · "
-            f"기존 실패 {len(groups['known'])} · 환경 문제 {len(groups['environment'])} ({tests_r['seconds']}초) |"
-        )
+        if not_run and not groups["new"]:
+            lines.append(f"| {label} | ⚠️ **{not_run}** |")
+        else:
+            lines.append(
+                f"| {label} | {mark} {tests_r['total']}개 중 통과 {passed} · 새 실패 {len(groups['new'])} · "
+                f"기존 실패 {len(groups['known'])} · 환경 문제 {len(groups['environment'])} ({tests_r['seconds']}초) |"
+            )
     out = ["### Unity 검증 (tools/verify.py)", ""] + lines
     titles = {
         "new": "새 실패 — 이 PR에서 확인 필요",
@@ -477,6 +512,10 @@ def main():
     bad = (compile_r is not None and not compile_r["ok"]) or (console_r and console_r["errors"] > 0) or groups["new"]
     if bad:
         return 1
+    not_run = tests_not_run(tests_r, names)
+    if not_run:
+        log("tests: " + not_run)
+        return 3
     return 4 if sync_r is not None and not sync_r["matches"] else 0
 
 

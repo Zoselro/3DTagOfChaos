@@ -22,4 +22,9 @@ public static class EmoteWheelRules
 
     // E10: 열린 중에 이렇게 되면 바로 닫고 고른 것은 없던 일로 한다.
     public static bool ShouldCancel(in EmoteWheelConditions c) => c.Monster || IsBlocked(c);
+
+    // Request1202Plan.md 9.1: releasing the key this soon after opening is a tap and cancels (no pick, no cooldown).
+    public const float TapCancelSeconds = 0.15f;
+
+    public static bool IsTapCancel(float openSeconds) => openSeconds < TapCancelSeconds;
 }

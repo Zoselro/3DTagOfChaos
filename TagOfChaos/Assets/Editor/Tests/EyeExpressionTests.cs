@@ -115,6 +115,45 @@ public class EyeExpressionTests
     }
 
     [Test]
+    public void Wheel_BecomingSeekerWhileOpen_Cancels()
+    {
+        var open = new EmoteWheelConditions();
+        Assert.IsTrue(EmoteWheelRules.CanOpen(open));
+        Assert.IsFalse(EmoteWheelRules.ShouldCancel(open));
+        open.Monster = true;
+        Assert.IsTrue(EmoteWheelRules.ShouldCancel(open), "E10 seeker while open");
+    }
+
+    [Test]
+    public void Wheel_QuickRelease_IsTapCancel()
+    {
+        float limit = EmoteWheelRules.TapCancelSeconds;
+        Assert.AreEqual(0.15f, limit, 1e-6f);
+        Assert.IsTrue(EmoteWheelRules.IsTapCancel(0f), "released the same frame");
+        Assert.IsTrue(EmoteWheelRules.IsTapCancel(limit - 0.001f), "just under the limit");
+        Assert.IsFalse(EmoteWheelRules.IsTapCancel(limit), "exactly the limit picks");
+        Assert.IsFalse(EmoteWheelRules.IsTapCancel(limit + 0.001f));
+        Assert.IsFalse(EmoteWheelRules.IsTapCancel(2f));
+    }
+
+    [Test]
+    public void State_MissingSharedKey_KeepsOwnPickClearsOthers()
+    {
+        var mine = new EyeExpressionState();
+        Assert.IsTrue(mine.TryPick(Happy, 1000));
+        mine.ApplyShared(false, 0, 0, true);
+        Assert.AreEqual(Happy, mine.ExpressionAt(1000 + Ms(1f)), "own pick survives a notification before my write echoes");
+        mine.ApplyShared(true, Sad, 2000, true);
+        Assert.AreEqual(Sad, mine.Expression, "shared value still applies to my own character");
+
+        var other = new EyeExpressionState();
+        other.SetShared(Angry, 1000);
+        other.ApplyShared(false, 0, 0, false);
+        Assert.AreEqual(Default, other.Expression, "other players clear when the key is gone");
+        Assert.AreEqual(0, other.At);
+    }
+
+    [Test]
     public void Wheel_NoPickerRegistered_PicksDefault()
     {
         Assert.AreEqual(Default, EmoteWheelInput.CurrentPick());

@@ -59,6 +59,14 @@ public sealed class EyeExpressionState
         at = sharedAt;
     }
 
+    // Applies a shared-value read. A missing key clears other players' expressions, but not my own character's:
+    // my pick is shown before my write echoes back, so another notification arriving first must not wipe it.
+    public void ApplyShared(bool found, int sharedExpression, int sharedAt, bool localOwner)
+    {
+        if (found) SetShared(sharedExpression, sharedAt);
+        else if (!localOwner) Clear();
+    }
+
     public void Clear()
     {
         expression = NetEyeExpression.Default;
