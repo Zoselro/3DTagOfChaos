@@ -558,3 +558,8 @@ map 코드(B5 메시 사본·계단·실내·선반·빛 판·타일 비우기) 
 - 담당
   - ui-audio: 새 클립과 생성 스크립트, `SoundId.BazookaChargeHold`, 카탈로그 항목, 3D 한 번 재생 핸들(`GameAudio`)
   - escape-items: `BazookaSkill`, `BazookaRules`(이어 붙일 시점 상수와 판정)
+- 결과(2026-12-10)
+  - 커밋: ui-audio `8994efff`, escape-items `16914af6`·`2a4d08a9`, `.meta`는 PC에서 바이트 그대로 가져옴(`844d3d08`).
+  - 리뷰(escape-items, Sonnet): Medium 1건은 다른 화면 끝 소리가 사실상 나지 않던 문제이고, `2a4d08a9`에서 고쳤다.
+  - 검증: `844d3d08`에서 관련 9개 클래스 137개가 모두 통과했다. 직전 커밋 `16914af6`의 EditMode 전체는 1128/1130, 새 실패 0이었다.
+  - 사용자 확인이 필요한 것: 실제로 쏴서 경고음이 되감기지 않는지.
