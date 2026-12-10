@@ -12,7 +12,8 @@ public interface IEmoteWheelCharacter
 // - 표정 바퀴 키(KeyAction.EmoteWheel)를 누르면 연다. 첫 화면·술래·E9 상태면 열지 않는다.
 // - 열린 동안 PlayerInput.EmoteWheelOpen이 켜져 CursorPolicy가 커서를 풀고 시점을 멈춘다(이동은 그대로, E5).
 //   잠긴 커서를 풀면 화면 가운데에서 시작한다.
-// - 열린 중 E9가 되면 바로 닫고 취소(E10). 키를 떼면 화면(IEmoteWheelPicker)이 고른 칸을 EyeExpressionPresenter로 넘긴다.
+// - While open, becoming the seeker or an E9 state closes and cancels at once (E10). On release the picker's slot goes to
+//   EyeExpressionPresenter, except a tap (released within EmoteWheelRules.TapCancelSeconds) which cancels and picks nothing.
 // 화면(ui)은 정적 이벤트·속성만 본다 — 내 캐릭터가 나중에 생겨도 따로 찾지 않는다.
 [DisallowMultipleComponent]
 public class EmoteWheelInput : MonoBehaviour
@@ -46,6 +47,7 @@ public class EmoteWheelInput : MonoBehaviour
     private IEmoteWheelCharacter character;
     private EyeExpressionPresenter presenter;
     private bool open;
+    private float openedAt; // unscaled seconds, for the tap check
 
     public void Init(IEmoteWheelCharacter owner, EyeExpressionPresenter eyes)
     {
@@ -74,18 +76,24 @@ public class EmoteWheelInput : MonoBehaviour
             return;
         }
         if (PlayerInput.EmoteWheelHeld) return;
+        if (EmoteWheelRules.IsTapCancel(Time.unscaledTime - openedAt))
+        {
+            Close(true);
+            return;
+        }
         int pick = CurrentPick();
         Close(false);
         if (presenter != null) presenter.PickLocal(pick);
     }
 
-    // 여는 순간에만 장면·역할을 본다(판 중에는 바뀌지 않는다). 매 프레임은 E9만.
+    // The scene is checked only when opening (it cannot change while open). The seeker role and E9 are read every frame
+    // so becoming the seeker while open cancels the wheel (E10); IsLocalMonster only reads one shared value.
     private EmoteWheelConditions Gather(bool opening)
     {
         var c = new EmoteWheelConditions
         {
             TitleScene = opening && SceneManager.GetActiveScene().name == SceneNames.Lobby,
-            Monster = opening && RoomState.IsLocalMonster(),
+            Monster = RoomState.IsLocalMonster(),
             Cutscene = PlayerInput.CutsceneActive,
             Chatting = PlayerInput.IsChatting,
             Menu = PlayerInput.IsMenuOpen || EscMenu.IsOpen || ConfirmDialog.AnyOpen || GamePhaseState.Current == GamePhase.Result,
@@ -97,6 +105,7 @@ public class EmoteWheelInput : MonoBehaviour
     private void Open()
     {
         open = true;
+        openedAt = Time.unscaledTime;
         PlayerInput.EmoteWheelOpen = true;
         Opened?.Invoke();
     }
