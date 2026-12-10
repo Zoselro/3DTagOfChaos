@@ -31,7 +31,7 @@ Unity 컴파일과 시험은 Actions에서 돌리지 않는다(저장소가 수 
    ```bash
    python3 tools/verify.py --sync-branch <작업 브랜치> --expect-sha $(git rev-parse HEAD) --out <스크래치 폴더>/verify.md
    ```
-   - 종료 코드 0 = 통과, 1 = 컴파일 오류·Console 오류·새 시험 실패, 3 = Unity MCP 연결 안 됨 또는 시험이 끝나지 않음, 4 = PC가 그 커밋이 아니어서 참고용 결과.
+   - 종료 코드 0 = 통과, 1 = 컴파일 오류·Console 오류·새 시험 실패, 3 = Unity MCP 연결 안 됨, 시험이 끝나지 않음, 또는 시험이 돌지 않음(작업 실패 상태·총 0개, `--tests`로 고른 시험 0개 — 표에 ⚠️로 적힘), 4 = PC가 그 커밋이 아니어서 참고용 결과.
    - 3이면 `.claude/rules/01_Unity_Blender_MCP.md`대로 사용자에게 새 터널 주소를 받아 다시 돌린다. 끝내 못 돌리면 Draft PR로 만들고 "Unity 검증 못 함"을 본문에 적는다.
    - 4이면(PC가 다른 브랜치이거나 저장 안 한 변경이 있음) PC를 받아오지 않은 것이다. 이유를 사용자에게 알리고, 결과는 "참고용"으로 본문에 적고 Draft PR로 만든다.
    - 1이면 고칠 수 있는 오류는 담당자가 고쳐 3단계부터 다시 한다. 못 고치면 Draft PR로 만든다.
