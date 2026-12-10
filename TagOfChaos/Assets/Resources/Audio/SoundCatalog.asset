@@ -1533,3 +1533,16 @@ MonoBehaviour:
     cooldown: 0
     maxInstances: 2
     importance: 1
+  - id: 808
+    clips:
+    - {fileID: 8300000, guid: cb7e60da3ab049c699c97302632c1f33, type: 3}
+    volume: 1
+    pitchRange: {x: 1, y: 1}
+    space: 0
+    bus: 3
+    maxDistance: 40
+    minDistance: 6
+    falloff: 3
+    cooldown: 0
+    maxInstances: 1
+    importance: 1

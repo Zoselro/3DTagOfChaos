@@ -777,7 +777,8 @@ public static class HeavenOfBakeryMapBuilder
         // §89.17 건물 자리 밖 전부 밀밭(흙 바닥 + 2 m 밀밭 덩어리) — 상자 표시를 놓은 뒤 FillWheat가 깐다(예전: 8 × 7 m 밀밭 둘)
         // n += BuildWheatField(flour, 2, new Vector3(-15f, 0f, 6f), new Vector2(8f, 7f), rng);
         // n += BuildWheatField(flour, 2, new Vector3(15f, 0f, 6f), new Vector2(8f, 7f), rng);
-        SubGround(flour, "Flour", "Soil", 0f);
+        // SubGround(flour, "Flour", "Soil", 0f);
+        SubGround(flour, "Flour", HobFlourIsland.GroundMaterial, 0f);   // 2026-12-10 사용자: 밀가루 섬 바닥은 큰 섬 들판 잔디(M_HQ_Grass)
         // §89.16 작은 절벽 폭포(가까이서 종이처럼 얇았다) 대신 섬 뒤 가장자리에서 구름으로 떨어지는 큰 폭포(HOB_Waterfall) — 안 부서지는 "Waterfalls" 묶음
         // GameObject cliff = PutLocal("HOB_WaterfallCliff", Group(flour, "Deco"), new Vector3(0f, 0f, 22f), 180f);   // 예전 절벽 + HOB_Waterfall_Small
         {
@@ -1001,32 +1002,202 @@ public static class HeavenOfBakeryMapBuilder
         return n;
     }
 
-    // 큰 섬 중앙 광장 둘레(Map/Environment): 돌길 사이 8방향(22.5° + 45° k), 광장 바깥 돌 고리(반지름 16 m) 밖 잔디 18 m에 벤치 4 · 꽃밭 4, 벤치 옆 높은 가로등 4.
-    // 돌길 타일·기존 장식과 1.6 m 안이면 건너뛴다.
-    private static int BuildPlazaDecor(Transform map)
+    // // 큰 섬 중앙 광장 둘레(Map/Environment): 돌길 사이 8방향(22.5° + 45° k), 광장 바깥 돌 고리(반지름 16 m) 밖 잔디 18 m에 벤치 4 · 꽃밭 4, 벤치 옆 높은 가로등 4.
+    // // 돌길 타일·기존 장식과 1.6 m 안이면 건너뛴다.
+    // private static int BuildPlazaDecorOld(Transform map)
+    // {
+    //     Transform shared = Env(map, "Shared_Decor"), light = Env(map, "Lighting_Decor");
+    //     Transform paths = map.Find("Paths");
+    //     var blocked = new List<Vector3>();
+    //     if (paths != null) foreach (Transform t in paths.GetComponentsInChildren<Transform>()) if (t != paths) blocked.Add(Flat(t.position));
+    //     Transform field = map.Find("FieldDeco");
+    //     if (field != null) foreach (Transform t in field) blocked.Add(Flat(t.position));
+    //     bool Free(Vector3 p, float r) => blocked.All(b => (b - p).magnitude >= r + 1.6f);
+    //     int n = 0;
+    //     for (int k = 0; k < 8; k++)
+    //     {
+    //         float a = 22.5f + k * 45f;
+    //         Vector3 p = Polar(18f, a);   // 13 m는 광장 둘레 돌 고리 위였다(걷는 길)
+    //         bool bench = k % 2 == 0;
+    //         Quaternion face = Quaternion.LookRotation(-Polar(1f, a));
+    //         if (Free(p, bench ? 1.0f : 1.1f) && Put(bench ? "HOB_Bench" : "HOB_FlowerBed", shared, p, face, bench) != null) { blocked.Add(p); n++; }
+    //         if (bench)
+    //         {
+    //             Vector3 lp = Polar(19.4f, a + 6f);
+    //             if (Free(lp, 0.6f) && Put("HOB_LampPost_Tall", light, lp, Quaternion.identity) != null) { blocked.Add(lp); n++; }
+    //         }
+    //     }
+    //     return n;
+    // }
+
+    // 큰 섬 중앙 광장 둘레(Map/Environment): 광장(r 16)과 둥근 길(r 22) 사이 잔디에, 고리에서 바깥으로 나가는 길(탈출구·경사로) 입구 양옆 묶음.
+    // 비대칭: 30°(탈출구)·경사로 202.6° 큰 묶음(벤치 + 가로등 + 꽃밭), 경사로 322.6° 중간(벤치 + 꽃밭), 30° 반대쪽·150° 양옆 꽃밭 하나, 나머지 입구는 비운다.
+    // 길 줄기·술래방 문 줄(N·E·S·W)·광장 계단(r 17.2 안)·고리 길 타일은 막지 않고, 충돌체끼리는 4 m 넘게 띄운다(벤치에 붙인 가로등은 한 덩어리).
+    // 막힘은 지금 씬의 FieldDeco·Paths(타일·길가 가로등)·Markers로 판정한다 — P92가 FieldDeco를 옮긴 뒤에도 다시 놓을 수 있게.
+    private static int BuildPlazaDecor(Transform map) => PlacePlazaDecor(map);
+
+    private const float PlazaDecorInnerR = 17.2f, PlazaDecorOuterR = 21.6f, PlazaDecorClearR = 22f, PlazaDecorGap = 4f;
+    private static readonly HashSet<string> PlazaDecorPrefabs = new HashSet<string> { "HOB_Bench", "HOB_FlowerBed", "HOB_LampPost_Tall" };
+
+    private enum PlazaFace { Center, Path }
+
+    private struct PlazaItem
+    {
+        public string Prefab; public float R, L, Radius; public bool Collider, Attached; public PlazaFace Face;
+        public PlazaItem(string prefab, float r, float l, float radius, bool collider, PlazaFace face = PlazaFace.Center, bool attached = false)
+        { Prefab = prefab; R = r; L = l; Radius = radius; Collider = collider; Face = face; Attached = attached; }
+    }
+
+    // (길 방향 °, 옆 +1 = 각도가 커지는 쪽, 묶음) — R = 길 줄기 방향 거리, L = 길 가운데 줄에서 옆으로(m)
+    private static IEnumerable<(float deg, int side, PlazaItem[] items)> PlazaClusters()
+    {
+        PlazaItem BenchC(float r, float l) => new PlazaItem("HOB_Bench", r, l, 1.0f, true);
+        PlazaItem BenchP(float r, float l) => new PlazaItem("HOB_Bench", r, l, 1.0f, true, PlazaFace.Path);
+        PlazaItem Lamp(float r, float l) => new PlazaItem("HOB_LampPost_Tall", r, l, 0.3f, true, PlazaFace.Center, true);
+        PlazaItem Bed(float r, float l) => new PlazaItem("HOB_FlowerBed", r, l, 1.1f, false);
+        float exitN = ExitDeg(0), exitE = ExitDeg(1), rampSW = RampEntryDeg(0), rampSE = RampEntryDeg(2);
+        yield return (exitN, 1, new[] { BenchC(19.4f, 5.0f), Lamp(19.6f, 6.55f), Bed(18.0f, 8.2f), Bed(18.0f, 3.4f) });
+        yield return (exitN, -1, new[] { Bed(19.2f, 3.6f) });
+        yield return (rampSW, 1, new[] { BenchC(19.4f, 5.0f), Lamp(19.6f, 6.55f), Bed(18.0f, 8.2f) });
+        yield return (rampSE, 1, new[] { BenchP(19.4f, 4.4f), Bed(19.0f, 6.7f) });
+        yield return (exitE, 1, new[] { Bed(19.2f, 3.6f) });
+        yield return (exitE, -1, new[] { Bed(19.2f, 3.6f) });
+    }
+
+    private static float ExitDeg(int i) => Mathf.Atan2(Exits[i].pos.z, Exits[i].pos.x) * Mathf.Rad2Deg;
+    private static float RampEntryDeg(int s) { Vector3 e = RampEntry(s); return Mathf.Atan2(e.z, e.x) * Mathf.Rad2Deg; }
+
+    // 광장에서 나가는 길 줄기(방향 °, 반 폭) — BuildPaths와 같은 길: 탈출구 4 · 경사로 입구 · 과일 밭 자리
+    private static IEnumerable<(float deg, float half)> PlazaPathRays()
+    {
+        for (int i = 0; i < Exits.Length; i++) yield return (ExitDeg(i), 2f);
+        for (int s = 0; s < Slots.Length; s++) yield return (RampEntryDeg(s), 2f);
+        foreach (float d in LotDeg) yield return (d, 1f);
+    }
+
+    private static float RayLateral(Vector3 p, float deg)
+    {
+        Vector3 u = Polar(1f, deg);
+        if (Vector3.Dot(Flat(p), u) <= 0f) return float.MaxValue;
+        return Mathf.Abs(Vector3.Dot(Flat(p), new Vector3(-u.z, 0f, u.x)));
+    }
+
+    // 지금 씬에서 광장 둘레를 막는 것: (가운데, 회전, 반 크기 xz, 충돌체 여부)
+    private static List<(Vector3 c, Quaternion rot, Vector2 half, bool hard)> PlazaBlockers(Transform map)
+    {
+        var list = new List<(Vector3, Quaternion, Vector2, bool)>();
+        void AddBounds(Transform t, bool hard)
+        {
+            Renderer[] rs = t.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) { list.Add((Flat(t.position), Quaternion.identity, new Vector2(0.3f, 0.3f), hard)); return; }
+            Bounds b = rs[0].bounds;
+            foreach (Renderer r in rs) b.Encapsulate(r.bounds);
+            list.Add((Flat(b.center), Quaternion.identity, new Vector2(b.extents.x, b.extents.z), hard));
+        }
+        Transform paths = map.Find("Paths");
+        if (paths != null)
+            foreach (Transform t in paths)
+            {
+                if (t.name == "Lamps") { foreach (Transform lamp in t) AddBounds(lamp, lamp.GetComponentInChildren<Collider>() != null); continue; }
+                Renderer r = t.GetComponentInChildren<Renderer>();
+                if (r == null) { list.Add((Flat(t.position), Quaternion.identity, Vector2.one, false)); continue; }
+                Bounds lb = r.localBounds;
+                Vector3 e = Vector3.Scale(lb.extents, r.transform.lossyScale);
+                list.Add((Flat(r.transform.TransformPoint(lb.center)), Quaternion.Euler(0f, r.transform.eulerAngles.y, 0f), new Vector2(Mathf.Abs(e.x), Mathf.Abs(e.z)), false));   // 타일은 돌려진 사각형
+            }
+        Transform field = map.Find("FieldDeco");
+        if (field != null) foreach (Transform t in field) AddBounds(t, t.GetComponentInChildren<Collider>() != null);
+        Transform markers = map.Find("Markers");
+        if (markers != null) foreach (Transform m in markers) list.Add((Flat(m.position), Quaternion.identity, new Vector2(3f, 3f), false));
+        return list;
+    }
+
+    private static int PlacePlazaDecor(Transform map)
     {
         Transform shared = Env(map, "Shared_Decor"), light = Env(map, "Lighting_Decor");
-        Transform paths = map.Find("Paths");
-        var blocked = new List<Vector3>();
-        if (paths != null) foreach (Transform t in paths.GetComponentsInChildren<Transform>()) if (t != paths) blocked.Add(Flat(t.position));
-        Transform field = map.Find("FieldDeco");
-        if (field != null) foreach (Transform t in field) blocked.Add(Flat(t.position));
-        bool Free(Vector3 p, float r) => blocked.All(b => (b - p).magnitude >= r + 1.6f);
-        int n = 0;
-        for (int k = 0; k < 8; k++)
+        var blockers = PlazaBlockers(map);
+        var own = new List<(Vector3 p, float r, bool hard)>();
+        var rays = PlazaPathRays().ToArray();
+        float doorClear = RoomDoorWidth / 2f + 1.5f;
+
+        float RectGap(Vector3 p, (Vector3 c, Quaternion rot, Vector2 half, bool hard) b)
         {
-            float a = 22.5f + k * 45f;
-            Vector3 p = Polar(18f, a);   // 13 m는 광장 둘레 돌 고리 위였다(걷는 길)
-            bool bench = k % 2 == 0;
-            Quaternion face = Quaternion.LookRotation(-Polar(1f, a));
-            if (Free(p, bench ? 1.0f : 1.1f) && Put(bench ? "HOB_Bench" : "HOB_FlowerBed", shared, p, face, bench) != null) { blocked.Add(p); n++; }
-            if (bench)
+            Vector3 l = Quaternion.Inverse(b.rot) * (Flat(p) - b.c);
+            float dx = Mathf.Max(0f, Mathf.Abs(l.x) - b.half.x), dz = Mathf.Max(0f, Mathf.Abs(l.z) - b.half.y);
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        bool Free(Vector3 p, PlazaItem it, Vector3 anchor)
+        {
+            float m = Flat(p).magnitude;
+            if (m - it.Radius < PlazaDecorInnerR || m + it.Radius > PlazaDecorOuterR) return false;
+            if (rays.Any(ray => RayLateral(p, ray.deg) - it.Radius < ray.half + (it.Collider ? 1f : 0.2f))) return false;
+            if (AxisDeg.Any(a => RayLateral(p, a) - it.Radius < doorClear)) return false;
+            foreach (var b in blockers)
+                if (RectGap(p, b) - it.Radius < (it.Collider && b.hard ? PlazaDecorGap : 0.3f)) return false;
+            foreach (var o in own)
             {
-                Vector3 lp = Polar(19.4f, a + 6f);
-                if (Free(lp, 0.6f) && Put("HOB_LampPost_Tall", light, lp, Quaternion.identity) != null) { blocked.Add(lp); n++; }
+                if (it.Attached && (o.p - anchor).sqrMagnitude < 0.01f) continue;
+                float gap = (o.p - Flat(p)).magnitude - o.r - it.Radius;
+                if (gap < (it.Collider && o.hard ? PlazaDecorGap : 0f)) return false;
+            }
+            return true;
+        }
+
+        int n = 0;
+        foreach ((float deg, int side, PlazaItem[] items) in PlazaClusters())
+        {
+            Vector3 u = Polar(1f, deg), t = new Vector3(-u.z, 0f, u.x) * side;
+            Vector3 bench = Vector3.positiveInfinity;
+            foreach (PlazaItem it in items)
+            {
+                Vector3 p = u * it.R + t * it.L;
+                if (!Free(p, it, bench)) continue;
+                Quaternion rot = it.Prefab == "HOB_LampPost_Tall" ? Quaternion.identity
+                               : it.Face == PlazaFace.Path ? Quaternion.LookRotation(-t) : Quaternion.LookRotation(-Flat(p).normalized);
+                Transform parent = it.Prefab == "HOB_LampPost_Tall" ? light : shared;
+                if (Put(it.Prefab, parent, p, rot, it.Collider) == null) continue;
+                own.Add((Flat(p), it.Radius, it.Collider));
+                if (it.Prefab == "HOB_Bench") bench = Flat(p);
+                n++;
             }
         }
         return n;
+    }
+
+    // 지금 열린 천국 씬의 광장 둘레 장식만 다시 놓는다(전체 Build 없이). Map/Environment의 Shared_Decor·Lighting_Decor 바로 아래에서
+    // 광장 반경(r 22) 안의 HOB_Bench·HOB_FlowerBed·HOB_LampPost_Tall만 지운다 — FieldDeco(P92·P90)·서브 맵 Environment·길가 가로등(Paths/Lamps)은 건드리지 않는다.
+    // 여러 번 돌려도 같다. 씬은 dirty만 표시하고 저장하지 않는다.
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Rebuild Plaza Decor")]
+    public static void RebuildPlazaDecorMenu() => Debug.Log(RebuildPlazaDecor());
+
+    public static string RebuildPlazaDecor()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return "[HeavenOfBakeryMap] stop Play Mode first";
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath) return "[HeavenOfBakeryMap] open " + ScenePath + " first";
+        Transform map = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Map")?.transform;
+        if (map == null) return "[HeavenOfBakeryMap] Map missing";
+        int removed = 0;
+        Transform env = map.Find("Environment");
+        if (env != null)
+            foreach (string g in new[] { "Shared_Decor", "Lighting_Decor" })
+            {
+                Transform group = env.Find(g);
+                if (group == null) continue;
+                foreach (Transform c in group.Cast<Transform>().ToList())
+                {
+                    GameObject source = PrefabUtility.GetCorrespondingObjectFromSource(c.gameObject);
+                    string name = source != null ? source.name : c.name;
+                    if (!PlazaDecorPrefabs.Contains(name) || Flat(c.position).magnitude >= PlazaDecorClearR) continue;
+                    Object.DestroyImmediate(c.gameObject);
+                    removed++;
+                }
+            }
+        Physics.SyncTransforms();
+        int placedCount = PlacePlazaDecor(map);
+        EditorSceneManager.MarkSceneDirty(scene);
+        return $"[HeavenOfBakeryMap] plaza decor removed {removed}, placed {placedCount}";
     }
 
     // ---------------------------------------------------------------- §89.17 sub-map floors (no green grass)
@@ -1122,39 +1293,9 @@ public static class HeavenOfBakeryMapBuilder
         return n;
     }
 
-    // 밀가루: 건물 자리·건물 앞 흙길·상자 등 표시 둘레를 빼고 섬 전체를 2 m 밀밭 덩어리로 덮는다(충돌체 없음 — 밀 사이로 걸어 다닌다).
-    private static int FillWheat(Transform content, System.Random rng)
-    {
-        if (content == null) return 0;
-        Transform field = Group(Env(content, "FlourFactory_Decor"), "WheatFields");   // §89.19 예전 content/WheatFields
-        var keep = new List<Vector3>();
-        foreach (string g in new[] { "Markers", "Chests", "Deco" })
-        {
-            Transform t = content.Find(g);
-            if (t != null) foreach (Transform c in t) keep.Add(content.InverseTransformPoint(c.position));
-        }
-        Transform env = content.Find("Environment");                                    // §89.19 장식 군집·울타리·깃발·가로등 둘레도 비운다
-        if (env != null)
-            foreach (Transform g in env)
-                if (g.name != "GroundTiles")
-                    foreach (Transform c in g) if (c.name != "WheatFields") keep.Add(content.InverseTransformPoint(c.position));
-        const float S = 2f;
-        int n = 0;
-        for (int i = -14; i <= 14; i++)
-            for (int j = -14; j <= 14; j++)
-            {
-                float x = i * S, z = j * S;
-                if (new Vector2(x, z).magnitude + 1.1f > SubGroundR) continue;
-                if (x + 1.5f > BuildingRect.xMin && x - 1.5f < BuildingRect.xMax && z + 1.5f > BuildingRect.yMin && z - 1.5f < BuildingRect.yMax) continue;
-                if (Mathf.Abs(x) < 2.2f && z < BuildingRect.yMin + 1f) continue;                  // 입구 → 건물 앞 흙길
-                if (Mathf.Abs(x) < 5.5f && z > -7.5f && z < 1f) continue;                        // §89.19 건물 앞 밀가루 타일 마당
-                if (keep.Any(k => new Vector2(k.x - x, k.z - z).magnitude < 2.1f)) continue;     // 상자·로켓·무지개 자리 둘레 빈터
-                float yaw = rng.Next(4) * 90f;
-                if (PutLocal("HOB_WheatPatch", field, new Vector3(x + (float)(rng.NextDouble() - 0.5) * 0.3f, 0f, z + (float)(rng.NextDouble() - 0.5) * 0.3f), yaw, false,
-                             0.95f + (float)rng.NextDouble() * 0.12f) != null) n++;
-            }
-        return n;
-    }
+    // 밀가루: 섬 전체(울타리 안 r 66)를 밀밭으로 덮는다(충돌체 없음 — 밀 사이로 걸어 다닌다). 2026-12-10 사용자 결정으로 HobFlourIsland로 옮김
+    // (예전: 2 m 격자 ±28 m, SubGroundR 안, 건물 넓이 사각·건물 앞 흙길 x 0·밀가루 타일 마당 빈터 → 지금: 건물 충돌체·입구 경사판 → 경사로 꼭대기 길·대포·착지·해치 둘레만 비움).
+    private static int FillWheat(Transform content, System.Random rng) => HobFlourIsland.FillWheat(content, rng);
 
     private static void PlaceBuilding(Transform building, Transform content, Vector3 local, bool keepTilt = true)
     {

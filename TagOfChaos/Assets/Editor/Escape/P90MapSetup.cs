@@ -4,6 +4,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Request1009Plan.md §90 맵 배치:
 // T2 술래 벽장(재료 건물마다): Request1202 #26부터 앞문 바깥 땅(ClosetSpotRules). 이미 있는 벽장은 옮기지 않는다(맵마다 에디터에서 맞춘 자리).
@@ -491,6 +492,8 @@ public static class P90MapSetup
     {
         placed.Clear();
         Transform deco = Find("FieldDeco");
+        Transform hobMap = Find("Map");
+        CollectPathTiles(hobMap != null ? hobMap.Find("Paths") : null);   // 길 타일 위·옆(1.5 m 안)에는 하우스를 두지 않는다
         foreach (Transform t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(t => t.name.StartsWith("HOB_Greenhouse") || t.name.StartsWith("HOB_Watermelon") || t.name.StartsWith("HOB_Grape") || t.name.StartsWith("HOB_Apple") || t.name.StartsWith("HOB_Strawberry") || t.name.StartsWith("HOB_MelonVineRow") || t.name.StartsWith("FallSign")).ToList())
             if (t != null) Object.DestroyImmediate(t.gameObject);
         Physics.SyncTransforms();
@@ -540,6 +543,7 @@ public static class P90MapSetup
         Quaternion rot = Quaternion.Euler(0f, alongZ ? 0f : 90f, 0f);
         if (!Physics.Raycast(new Vector3(at.x, 30f, at.z), Vector3.down, out RaycastHit hit, 40f, ~0, QueryTriggerInteraction.Ignore) || Mathf.Abs(hit.point.y) > 1f) return null;
         if (!Clear(hit.point, 8f, rect)) return null;
+        if (!OffPaths(Footprint(hit.point, alongZ))) return null;
         foreach (Vector2 c in new[] { new Vector2(7, 15), new Vector2(-7, 15), new Vector2(7, -15), new Vector2(-7, -15) })
         {
             Vector3 corner = hit.point + rot * new Vector3(c.x, 0f, c.y) + Vector3.up * 10f;
@@ -575,6 +579,7 @@ public static class P90MapSetup
                     Vector3 at = outward * o + lateral * ll;
                     if (!Physics.Raycast(new Vector3(at.x, 30f, at.z), Vector3.down, out RaycastHit hit, 40f, ~0, QueryTriggerInteraction.Ignore) || Mathf.Abs(hit.point.y) > 1f) continue;
                     if (!Clear(hit.point, 8f, rect)) continue;
+                    if (!OffPaths(Footprint(hit.point, alongZ))) continue;
                     bool ok = true;
                     foreach (Vector2 c in new[] { new Vector2(7, 15), new Vector2(-7, 15), new Vector2(7, -15), new Vector2(-7, -15) })
                     {
@@ -599,6 +604,214 @@ public static class P90MapSetup
                     return gh;
                 }
         return null;
+    }
+
+    // ---------------- 길 위 비닐하우스 옮기기(식물이 길 타일 위에서 자라지 않게) ----------------
+    // 하우스 바닥 사각형(모델 bounds)은 길 타일(Map/Paths, 광장 고리 r 22~26 포함)에서 PathClear m 넘게 떨어진 잔디 위여야 한다.
+    public const string HobScenePath = "Assets/Scenes/Maps/HeavenOfBakery.unity";
+    public const float PathClear = 1.5f;
+    public const float PlazaRingIn = 22f, PlazaRingOut = 26f;
+    private static readonly Vector2 GreenhouseHalf = new Vector2(7.25f, 15.25f);   // SK_Greenhouse 모델 bounds 반 크기(폭 x, 길이 z) — 7.22 × 15.2
+    private const float MoveReach = 16f, MoveStep = 0.5f, HouseGap = 4f, RemovePenalty = 3f, TightPenalty = 2f, TightBelow = 2.5f;
+    private const int MaxRemoved = 8;
+    private static readonly List<Rect> pathTiles = new List<Rect>();
+
+    private static void CollectPathTiles(Transform paths)
+    {
+        pathTiles.Clear();
+        if (paths == null) return;
+        Transform lamps = paths.Find("Lamps");
+        foreach (Renderer r in paths.GetComponentsInChildren<Renderer>())
+        {
+            if (lamps != null && r.transform.IsChildOf(lamps)) continue;
+            if (r.bounds.size.y >= 1f) continue;   // 납작한 바닥 타일만(Request1122Tests와 같은 기준)
+            pathTiles.Add(Rect.MinMaxRect(r.bounds.min.x, r.bounds.min.z, r.bounds.max.x, r.bounds.max.z));
+        }
+    }
+
+    private static Rect Footprint(Vector3 at, bool alongZ)
+    {
+        Vector2 h = alongZ ? GreenhouseHalf : new Vector2(GreenhouseHalf.y, GreenhouseHalf.x);
+        return Rect.MinMaxRect(at.x - h.x, at.z - h.y, at.x + h.x, at.z + h.y);
+    }
+
+    private static float RectGap(Rect a, Rect b)
+    {
+        float dx = Mathf.Max(0f, Mathf.Max(a.xMin - b.xMax, b.xMin - a.xMax));
+        float dz = Mathf.Max(0f, Mathf.Max(a.yMin - b.yMax, b.yMin - a.yMax));
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
+
+    // 가장 가까운 길 타일까지(타일이 없으면 큰 값).
+    private static float PathGap(Rect r)
+    {
+        float best = float.MaxValue;
+        foreach (Rect t in pathTiles) { float g = RectGap(r, t); if (g < best) best = g; }
+        return best;
+    }
+
+    // 광장 고리(r 22~26)와의 틈: 사각형의 가장 가까운·먼 점이 고리 띠에서 떨어진 거리.
+    private static bool OffPlazaRing(Rect r)
+    {
+        float nx = Mathf.Clamp(0f, r.xMin, r.xMax), nz = Mathf.Clamp(0f, r.yMin, r.yMax);
+        float near = Mathf.Sqrt(nx * nx + nz * nz);
+        float fx = Mathf.Max(Mathf.Abs(r.xMin), Mathf.Abs(r.xMax)), fz = Mathf.Max(Mathf.Abs(r.yMin), Mathf.Abs(r.yMax));
+        float far = Mathf.Sqrt(fx * fx + fz * fz);
+        return near > PlazaRingOut + PathClear || far < PlazaRingIn - PathClear;
+    }
+
+    private static bool OffPaths(Rect r) => PathGap(r) > PathClear && OffPlazaRing(r);
+
+    private static Rect FlatBounds(Transform t)
+    {
+        Renderer[] rs = t.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return new Rect(t.position.x, t.position.z, 0f, 0f);
+        Bounds b = rs[0].bounds;
+        foreach (Renderer r in rs) b.Encapsulate(r.bounds);
+        return Rect.MinMaxRect(b.min.x, b.min.z, b.max.x, b.max.z);
+    }
+
+    private static bool Inside(Rect r, Vector3 p) => p.x > r.xMin && p.x < r.xMax && p.z > r.yMin && p.z < r.yMax;
+
+    [MenuItem("Tools/TagOfChaos/Maps/Heaven Of Bakery/Move Greenhouses Off Paths")]
+    private static void MoveGreenhousesMenu() => Debug.Log(MoveGreenhousesOffPaths());
+
+    // 열린 HeavenOfBakery 씬에서 길에 걸친 하우스만 가까운 잔디로 옮긴다(각도 그대로 — 입구가 길 쪽을 계속 본다). 안의 이랑·덩굴·과일도 같이.
+    // 새 자리를 막는 FieldDeco 장식(§92 배치도가 다시 놓는 것)은 지운다 — 하우스 안에 남으면 §92가 하우스 안 물건으로 여겨 그대로 둔다.
+    // 씬은 dirty 표시만(저장·NavMesh 굽기 없음). 이어서 저장 → §92 Prop Layout → Fill Passability Gaps.
+    public static string MoveGreenhousesOffPaths()
+    {
+        const string tag = "[P90MapSetup Move Greenhouses] ";
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return tag + "stop Play Mode first.";
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != HobScenePath) return tag + "open " + HobScenePath + " first (active: " + scene.path + ").";
+        GameObject mapGo = GameObject.Find("Map");
+        Transform map = mapGo != null ? mapGo.transform : null;
+        Transform deco = map != null ? map.Find("FieldDeco") : null;
+        Transform paths = map != null ? map.Find("Paths") : null;
+        if (deco == null || paths == null) return tag + "Map/FieldDeco or Map/Paths is missing.";
+
+        Physics.SyncTransforms();
+        placed.Clear();
+        CollectPathTiles(paths);
+        var blocks = new List<Rect>();
+        foreach (string group in new[] { "Lots", "FieldBuildings" })
+        {
+            Transform g = map.Find(group);
+            if (g == null) continue;
+            foreach (Transform b in g) { Rect r = FlatBounds(b); blocks.Add(Rect.MinMaxRect(r.xMin - 2f, r.yMin - 2f, r.xMax + 2f, r.yMax + 2f)); }
+        }
+
+        List<Transform> houses = deco.Cast<Transform>().Where(t => t.name.StartsWith("HOB_Greenhouse")).OrderBy(t => t.name).ToList();
+        var rects = houses.ToDictionary(h => h, FlatBounds);
+        // 하우스 안 물건(§92와 같은 기준: 위치가 하우스 bounds 안인 FieldDeco 자식)과 옮기지 않는 것(하우스·딸기 집)
+        var owner = new Dictionary<Transform, Transform>();
+        var fixedProps = new HashSet<Transform>();
+        foreach (Transform t in deco)
+        {
+            if (t.name.StartsWith("HOB_Greenhouse") || t.name.StartsWith("HOB_House_")) { fixedProps.Add(t); continue; }
+            Transform h = houses.FirstOrDefault(x => Inside(rects[x], t.position));
+            if (h != null) { owner[t] = h; fixedProps.Add(t); }
+        }
+
+        var log = new List<string>();
+        int moved = 0;
+        foreach (Transform h in houses)
+        {
+            Rect r = rects[h];
+            if (OffPaths(r)) { log.Add($"{h.name} kept (path gap {PathGap(r):F1}m)"); continue; }
+            var group = new List<Transform> { h };
+            group.AddRange(owner.Where(kv => kv.Value == h).Select(kv => kv.Key));
+            var own = new HashSet<Collider>(group.SelectMany(t => t.GetComponentsInChildren<Collider>()));
+            if (!FindGreenhouseSpot(h, r, houses.Where(o => o != h).Select(o => rects[o]).ToList(), blocks, new HashSet<Transform>(group), own, deco, fixedProps, out Vector3 delta, out List<Transform> remove))
+            {
+                Debug.LogWarning(tag + h.name + ": no grass spot within " + MoveReach + " m - not moved.");
+                log.Add(h.name + " none");
+                continue;
+            }
+            var removedNames = remove.Select(t => t.name).ToList();
+            foreach (Transform t in remove) Undo.DestroyObjectImmediate(t.gameObject);
+            foreach (Transform t in group)
+            {
+                Undo.RecordObject(t, "Move Greenhouses Off Paths");
+                t.position += delta;
+            }
+            Physics.SyncTransforms();
+            rects[h] = new Rect(r.x + delta.x, r.y + delta.z, r.width, r.height);
+            moved++;
+            log.Add($"{h.name} {h.position - delta:F0}->{h.position:F1} yaw {h.eulerAngles.y:F0} path gap {PathGap(rects[h]):F1}m, contents {group.Count - 1}, removed {removedNames.Count}{(removedNames.Count > 0 ? " (" + string.Join(", ", removedNames) + ")" : "")}");
+        }
+        if (moved > 0) EditorSceneManager.MarkSceneDirty(scene);
+        return tag + string.Join(" | ", log) + (moved > 0 ? " | scene dirty (not saved): save, then run §92 Prop Layout and Fill Passability Gaps" : "");
+    }
+
+    // 지금 자리에서 MoveReach m 안(MoveStep 격자)을 훑어 가장 좋은 자리: 옮긴 거리 + 지울 장식 수 × RemovePenalty + 길에 바짝 붙음 벌점.
+    private static bool FindGreenhouseSpot(Transform h, Rect r, List<Rect> others, List<Rect> blocks, HashSet<Transform> group, HashSet<Collider> own, Transform deco, HashSet<Transform> fixedProps,
+                                           out Vector3 bestDelta, out List<Transform> bestRemove)
+    {
+        bestDelta = Vector3.zero; bestRemove = null;
+        float bestScore = float.MaxValue;
+        Quaternion rot = h.rotation;
+        Vector3 boxHalf = new Vector3(GreenhouseHalf.x + 0.55f, 4f, GreenhouseHalf.y + 0.55f);   // 7.8 × 4 × 15.8(자리 찾기와 같은 상자)
+        int steps = Mathf.RoundToInt(MoveReach / MoveStep);
+        for (int ix = -steps; ix <= steps; ix++)
+            for (int iz = -steps; iz <= steps; iz++)
+            {
+                Vector2 d = new Vector2(ix * MoveStep, iz * MoveStep);
+                if (d.sqrMagnitude > MoveReach * MoveReach || d.magnitude >= bestScore) continue;
+                Rect q = new Rect(r.x + d.x, r.y + d.y, r.width, r.height);
+                float gap = PathGap(q);
+                if (gap <= PathClear || !OffPlazaRing(q)) continue;
+                if (others.Any(o => RectGap(q, o) < HouseGap) || blocks.Any(b => b.Overlaps(q))) continue;
+                Vector3 at = h.position + new Vector3(d.x, 0f, d.y);
+                if (!Clear(at, 8f, new Vector2(q.width / 2f, q.height / 2f))) continue;
+                var remove = new HashSet<Transform>();
+                bool ok = true;
+                foreach (Collider col in Physics.OverlapBox(at + Vector3.up * 4.6f, boxHalf, rot, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (own.Contains(col) || col.name == PassabilityGapFill.GroupName) continue;   // 틈 메움 상자는 옮긴 뒤 Fill Passability Gaps가 다시 만든다
+                    Transform top = col.transform;
+                    while (top.parent != null && top.parent != deco) top = top.parent;
+                    if (top.parent != deco || (fixedProps.Contains(top) && !group.Contains(top))) { ok = false; break; }
+                    remove.Add(top);
+                }
+                if (!ok) continue;
+                foreach (Transform t in deco)
+                {
+                    if (!Inside(q, t.position)) continue;
+                    if (group.Contains(t)) continue;
+                    if (fixedProps.Contains(t)) { ok = false; break; }   // 다른 하우스·그 안 물건·딸기 집
+                    remove.Add(t);
+                }
+                if (!ok || remove.Count > MaxRemoved) continue;
+                float score = d.magnitude + RemovePenalty * remove.Count + TightPenalty * Mathf.Max(0f, TightBelow - gap);
+                if (score >= bestScore) continue;
+                if (!FlatGround(at, rot, h.position.y, own, remove)) continue;
+                bestScore = score;
+                bestDelta = new Vector3(d.x, 0f, d.y);
+                bestRemove = remove.ToList();
+            }
+        return bestRemove != null;
+    }
+
+    // 가운데와 네 귀퉁이 아래가 지금 하우스 바닥 높이(±0.8 m)의 땅(자기 묶음·지울 장식·틈 메움 상자는 건너뜀).
+    private static bool FlatGround(Vector3 at, Quaternion rot, float floorY, HashSet<Collider> own, HashSet<Transform> remove)
+    {
+        foreach (Vector2 c in new[] { Vector2.zero, new Vector2(7, 15), new Vector2(-7, 15), new Vector2(7, -15), new Vector2(-7, -15) })
+        {
+            Vector3 from = at + rot * new Vector3(c.x, 0f, c.y) + Vector3.up * 30f;
+            RaycastHit[] hits = Physics.RaycastAll(from, Vector3.down, 40f, ~0, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            bool ground = false;
+            foreach (RaycastHit hit in hits)
+            {
+                if (own.Contains(hit.collider) || hit.collider.name == PassabilityGapFill.GroupName || remove.Any(t => hit.collider.transform.IsChildOf(t))) continue;
+                ground = Mathf.Abs(hit.point.y - floorY) <= 0.8f;
+                break;
+            }
+            if (!ground) return false;
+        }
+        return true;
     }
 
     private static void Scale(Transform t, float k) { if (t != null) t.localScale = Vector3.one * k; }

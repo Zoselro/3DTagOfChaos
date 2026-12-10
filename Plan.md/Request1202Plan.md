@@ -563,3 +563,17 @@ map 코드(B5 메시 사본·계단·실내·선반·빛 판·타일 비우기) 
   - 리뷰(escape-items, Sonnet): Medium 1건은 다른 화면 끝 소리가 사실상 나지 않던 문제이고, `2a4d08a9`에서 고쳤다.
   - 검증: `844d3d08`에서 관련 9개 클래스 137개가 모두 통과했다. 직전 커밋 `16914af6`의 EditMode 전체는 1128/1130, 새 실패 0이었다.
   - 사용자 확인이 필요한 것: 실제로 쏴서 경고음이 되감기지 않는지.
+
+## 10. Request1210b — HeavenOfBakery 환경음 교체와 지옥 환경음(2026-12-10)
+
+예전 HauntedBakery(으스스한 빵집) 맵 소리가 HOB에 그대로 쓰이고 있었다(`AmbBakery` 804: 61·116 Hz 드론 + 638·665 Hz 맥놀이).
+
+### 10.1 결정(사용자)
+- 하늘 환경음: 후보 A(구름 위 바람·먼 새·밀밭 바스락)를 쓴다. `AmbBakery.ogg`의 내용만 바꾸고 이름·GUID는 그대로 둔다(804는 HOB 씬에서만 쓴다).
+- 지옥 환경음: 후보 F(타 버린 빵집 — 과열 오븐 웅웅거림 E1·E2·B2, 빵 갈라짐, 쇠 삐걱임, 뜨거운 바람)를 쓴다. 지옥 곡 `BakeryHellRock`(E 단조)에 맞췄다. 새 번호 `AmbBakeryHell = 808`.
+- 섞는 방식: **점점 섞기**. `HellShiftPresenter.Shown`(0~1)을 따라 equal-power로 섞는다(하늘 cos(s·π/2), 지옥 sin(s·π/2)). 판이 끝나 Shown이 0이 되면 하늘로 돌아온다.
+- 씬은 고치지 않는다. `AmbientEmitter`가 코드로 정한 짝(804 → 808)을 보고 지옥판을 함께 튼다. 네트워크 형식은 그대로다.
+- 후보 원본과 생성 스크립트: `ArtSource/10. Audio/Source~/HobAmbience/`.
+
+### 10.2 담당
+- `ui-audio-specialist`: 소리 파일·`SoundId`·`SoundCatalog`·`AudioCatalogBuilder`·`AmbientEmitter`·시험.

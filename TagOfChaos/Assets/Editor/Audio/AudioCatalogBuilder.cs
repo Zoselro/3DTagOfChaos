@@ -238,7 +238,7 @@ public static class SoundDefaults
                 e.pitchRange = Vector2.one;
                 e.cooldown = 0f;
                 if (id == SoundId.AmbFactory) { e.maxDistance = 28f; e.maxInstances = 4; } // 기계 여러 곳(ChocolateFactoryAssets)
-                else if (id == SoundId.AmbCandyForest || id == SoundId.AmbGingerbread || id == SoundId.AmbCarnival || id == SoundId.AmbBakery)
+                else if (id == SoundId.AmbCandyForest || id == SoundId.AmbGingerbread || id == SoundId.AmbCarnival || id == SoundId.AmbBakery || id == SoundId.AmbBakeryHell)
                 {
                     Flat(e, SoundBus.Ambience); // 맵 바탕(AmbientZone, 맵 전체) — 어디서나 같은 크기
                     e.maxInstances = 1;
