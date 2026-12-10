@@ -2,7 +2,7 @@
   "mcpServers": {
     "unityMCP": {
       "type": "http",
-      "url": "https://evening-once-philadelphia-doe.trycloudflare.com/mcp"
+      "url": "https://pond-console-clients-cancelled.trycloudflare.com/mcp"
     },
     "blenderMCP": {
       "type": "http",
