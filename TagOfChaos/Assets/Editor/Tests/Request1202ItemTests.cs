@@ -267,6 +267,16 @@ public class Request1202ItemTests
     }
 
     [Test]
+    public void BazookaRemoteCharge_LivesUntilZeroOrGraceEnds()
+    {
+        Assert.AreEqual(3f, BazookaRules.RemoteHoldGraceSeconds);
+        Assert.IsTrue(BazookaRules.RemoteChargeLive(10, 12.0), "past ChargeSeconds the hold continues until 0 arrives");
+        Assert.IsTrue(BazookaRules.RemoteChargeLive(10, 14.9));
+        Assert.IsFalse(BazookaRules.RemoteChargeLive(10, 15.0), "stale charge capped");
+        Assert.IsFalse(BazookaRules.RemoteChargeLive(0, 0.5), "0 = not charging");
+    }
+
+    [Test]
     public void StairNotice_OncePerRound_LocalSurvivorOnHeavenOnly()
     {
         Assert.IsTrue(SkyFallRules.StairNoticeDue(true, true, false));

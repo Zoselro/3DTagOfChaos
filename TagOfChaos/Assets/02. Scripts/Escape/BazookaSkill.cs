@@ -186,12 +186,12 @@ public class BazookaSkill : MonoBehaviour
     private void UpdateRemoteBeep()
     {
         double since = pv.Owner != null && Net.State.TryGetPlayer(RoomState.IdOf(pv.Owner), ChargeProp, out object v) && v is double d ? d : 0d;
-        if (BazookaRules.ChargeAudible(since, Net.Clock.Time))
-        {
-            if (since != remoteBeepSince) { StartChargeSounds(transform); remoteBeepSince = since; }
-            UpdateHold(true, transform);
-        }
-        else if (remoteBeepSince != 0d) { StopChargeSounds(); remoteBeepSince = 0d; }
+        double now = Net.Clock.Time;
+        // A new charge starts its beep only while fresh (ChargeAudible); a started one lasts until the property returns to 0 (RemoteChargeLive caps a stale one).
+        if (since != remoteBeepSince && BazookaRules.ChargeAudible(since, now)) { StartChargeSounds(transform); remoteBeepSince = since; }
+        if (remoteBeepSince == 0d) return;
+        if (since == remoteBeepSince && BazookaRules.RemoteChargeLive(since, now)) UpdateHold(true, transform);
+        else { StopChargeSounds(); remoteBeepSince = 0d; }
     }
 
     // 발사(충전이 끝나면 부른다, 시험에서도 부른다). 쐈으면 true.
