@@ -777,7 +777,8 @@ public static class HeavenOfBakeryMapBuilder
         // §89.17 건물 자리 밖 전부 밀밭(흙 바닥 + 2 m 밀밭 덩어리) — 상자 표시를 놓은 뒤 FillWheat가 깐다(예전: 8 × 7 m 밀밭 둘)
         // n += BuildWheatField(flour, 2, new Vector3(-15f, 0f, 6f), new Vector2(8f, 7f), rng);
         // n += BuildWheatField(flour, 2, new Vector3(15f, 0f, 6f), new Vector2(8f, 7f), rng);
-        SubGround(flour, "Flour", "Soil", 0f);
+        // SubGround(flour, "Flour", "Soil", 0f);
+        SubGround(flour, "Flour", HobFlourIsland.GroundMaterial, 0f);   // 2026-12-10 사용자: 밀가루 섬 바닥은 큰 섬 들판 잔디(M_HQ_Grass)
         // §89.16 작은 절벽 폭포(가까이서 종이처럼 얇았다) 대신 섬 뒤 가장자리에서 구름으로 떨어지는 큰 폭포(HOB_Waterfall) — 안 부서지는 "Waterfalls" 묶음
         // GameObject cliff = PutLocal("HOB_WaterfallCliff", Group(flour, "Deco"), new Vector3(0f, 0f, 22f), 180f);   // 예전 절벽 + HOB_Waterfall_Small
         {
@@ -1292,39 +1293,9 @@ public static class HeavenOfBakeryMapBuilder
         return n;
     }
 
-    // 밀가루: 건물 자리·건물 앞 흙길·상자 등 표시 둘레를 빼고 섬 전체를 2 m 밀밭 덩어리로 덮는다(충돌체 없음 — 밀 사이로 걸어 다닌다).
-    private static int FillWheat(Transform content, System.Random rng)
-    {
-        if (content == null) return 0;
-        Transform field = Group(Env(content, "FlourFactory_Decor"), "WheatFields");   // §89.19 예전 content/WheatFields
-        var keep = new List<Vector3>();
-        foreach (string g in new[] { "Markers", "Chests", "Deco" })
-        {
-            Transform t = content.Find(g);
-            if (t != null) foreach (Transform c in t) keep.Add(content.InverseTransformPoint(c.position));
-        }
-        Transform env = content.Find("Environment");                                    // §89.19 장식 군집·울타리·깃발·가로등 둘레도 비운다
-        if (env != null)
-            foreach (Transform g in env)
-                if (g.name != "GroundTiles")
-                    foreach (Transform c in g) if (c.name != "WheatFields") keep.Add(content.InverseTransformPoint(c.position));
-        const float S = 2f;
-        int n = 0;
-        for (int i = -14; i <= 14; i++)
-            for (int j = -14; j <= 14; j++)
-            {
-                float x = i * S, z = j * S;
-                if (new Vector2(x, z).magnitude + 1.1f > SubGroundR) continue;
-                if (x + 1.5f > BuildingRect.xMin && x - 1.5f < BuildingRect.xMax && z + 1.5f > BuildingRect.yMin && z - 1.5f < BuildingRect.yMax) continue;
-                if (Mathf.Abs(x) < 2.2f && z < BuildingRect.yMin + 1f) continue;                  // 입구 → 건물 앞 흙길
-                if (Mathf.Abs(x) < 5.5f && z > -7.5f && z < 1f) continue;                        // §89.19 건물 앞 밀가루 타일 마당
-                if (keep.Any(k => new Vector2(k.x - x, k.z - z).magnitude < 2.1f)) continue;     // 상자·로켓·무지개 자리 둘레 빈터
-                float yaw = rng.Next(4) * 90f;
-                if (PutLocal("HOB_WheatPatch", field, new Vector3(x + (float)(rng.NextDouble() - 0.5) * 0.3f, 0f, z + (float)(rng.NextDouble() - 0.5) * 0.3f), yaw, false,
-                             0.95f + (float)rng.NextDouble() * 0.12f) != null) n++;
-            }
-        return n;
-    }
+    // 밀가루: 섬 전체(울타리 안 r 66)를 밀밭으로 덮는다(충돌체 없음 — 밀 사이로 걸어 다닌다). 2026-12-10 사용자 결정으로 HobFlourIsland로 옮김
+    // (예전: 2 m 격자 ±28 m, SubGroundR 안, 건물 넓이 사각·건물 앞 흙길 x 0·밀가루 타일 마당 빈터 → 지금: 건물 충돌체·입구 경사판 → 경사로 꼭대기 길·대포·착지·해치 둘레만 비움).
+    private static int FillWheat(Transform content, System.Random rng) => HobFlourIsland.FillWheat(content, rng);
 
     private static void PlaceBuilding(Transform building, Transform content, Vector3 local, bool keepTilt = true)
     {
