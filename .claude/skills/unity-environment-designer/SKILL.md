@@ -18,6 +18,10 @@ description: TagOfChaos 맵 5개의 환경 아트·소품 배치·공간 구성�
   - 빌더의 흩어 놓기 규칙: `Scatter`(소품 목록·개수·반경·각도·회전), `BuildGroundQuadrants`, `BuildBackdrop`, `BuildFieldDeco` 등
   - 배치 SO: 예) `Assets/03. SO/Maps/CandyForestLayout.asset`(`locked`이면 빌더가 위치표를 다시 만들지 않는다)
   - 공용 도구: `RoundMapKit.Placement`(빈자리 판정 `IsFree`·`Take`)
+- **빌더 뒤에 도는 배치 도구가 있는지 먼저 찾는다.** 빌더가 만든 장식을 나중에 메뉴 도구가 다시 옮기는 맵이 있다.
+  예) HeavenOfBakery 큰 섬 들판은 `Editor/Escape/P90MapSetup.cs`(바나나 숲·비닐하우스)와 `Editor/Escape/P92PropLayout.cs`(§92 승인 배치도)가 `FieldDeco`를 다시 쓴다.
+  이런 맵은 빌더가 아니라 그 도구를 고쳐야 효과가 있다. 씬 파일의 실제 프리팹 이름·개수(`grep -c <프리팹 GUID 또는 이름>`)와 스크린샷으로 코드 판단을 꼭 대조한다.
+  그 도구의 주인은 OWNERS로 확인한다(`P90`·`P92`는 `escape-core`).
 - 무작위는 시드가 고정이다(`new System.Random(36)` 등). 시드를 바꾸면 맵 전체 배치가 바뀌므로 계획에 적고 승인받는다.
 - 빌더 메뉴·전체 목록은 `TagOfChaos/Assets/Editor/Maps/`에 있다(맵별 `*MapBuilder.cs`, `*Assets.cs`, `Hob*.cs`).
 
