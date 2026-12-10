@@ -14,12 +14,16 @@ public static class P92PropLayout
     private const string Farm = "Assets/04. Prefabs/Escape/P90/Farm/";
     private const float IslandR = 81f, PlazaR = 20f;
     private const int Seed = 9210;
+    private const float GroupGap = 4f;   // 다른 무리의 사물 사이 최소 빈틈(괴물 통로)
+    private const float FaceSpread = 30f;   // 무리 가운데 쪽을 볼 때 흔들림(±도)
+    private static int groupId;
 
     private struct Slot
     {
         public string Prefab;   // 파일 이름(확장자 없이)
         public Vector3 At;
         public float Yaw, Scale, Radius;
+        public int Group;       // 0: 무리 밖(낱개). 다른 무리끼리는 괴물 통로(GroupGap)를 비운다.
     }
 
     private struct Item
@@ -28,6 +32,7 @@ public static class P92PropLayout
         public Vector2 Offset;   // 무리 가운데 기준(x, z)
         public float Yaw, Scale;
         public bool FaceCenter, Core;   // Core: 무리가 놓이려면 반드시 들어가야 하는 것
+        public float Jitter;            // FaceCenter일 때 무리 가운데 쪽 방향에 더하는 각도(도)
         public float Radius;            // 0이 아니면 간격 반지름(나무: 줄기 둘레 — 잎은 서로 겹쳐도 된다)
     }
 
@@ -54,6 +59,7 @@ public static class P92PropLayout
         Transform deco = map.Find("FieldDeco");
         ground = map.Find("Ground");
         rng = new System.Random(Seed);
+        groupId = 0;
         why.Clear(); slots.Clear(); pathRects.Clear(); keep.Clear(); blocks.Clear(); radius1.Clear();
 
         // ---- 그대로 둘 것: 비닐하우스와 그 안, 딸기 집
@@ -153,13 +159,15 @@ public static class P92PropLayout
             items.Add(new Item { Prefab = bp, Scale = bs, Yaw = rng.Next(360), Core = true });
             string sa = SmallA[rng.Next(SmallA.Length)], sb = SmallB[rng.Next(SmallB.Length)];
             float off = br + Mathf.Max(R(sa, 1f), R(sb, 1f)) + 0.6f;
-            items.Add(new Item { Prefab = sa, Scale = 1f, Offset = Dir(m + 1.6f) * off, Yaw = rng.Next(360), Core = true });
-            items.Add(new Item { Prefab = sb, Scale = 1f, Offset = Dir(m - 1.6f) * off, Yaw = rng.Next(360), Core = true });
+            items.Add(new Item { Prefab = sa, Scale = 1f, Offset = Dir(m + 1.6f) * off, FaceCenter = true, Jitter = Spread(), Core = true });
+            items.Add(new Item { Prefab = sb, Scale = 1f, Offset = Dir(m - 1.6f) * off, FaceCenter = true, Jitter = Spread(), Core = true });
             float ring = off + 0.4f;
             for (int k = 0; k < 8; k++)
             {
-                float a = m + Mathf.PI + (k - 3.5f) * 0.42f;   // 바깥 반 바퀴는 비우고 안쪽(길 쪽)으로 꽃 둘레
-                items.Add(new Item { Prefab = k % 2 == 0 ? "HOB_FlowerBed" : "HOB_FlowerBush", Scale = 0.8f, Offset = Dir(a) * (ring + 1.6f), Yaw = rng.Next(360) });
+                // 바깥 반 바퀴는 비우고 안쪽(길 쪽)으로 꽃 둘레. 각도·반경은 조금 흔들되 반경은 바깥으로만(서로 간격이 줄지 않게).
+                float a = m + Mathf.PI + (k - 3.5f) * 0.42f + Range(-0.05f, 0.05f);
+                string fp = k % 2 == 0 ? "HOB_FlowerBed" : "HOB_FlowerBush";
+                items.Add(new Item { Prefab = fp, Scale = 0.8f * Vary(), Offset = Dir(a) * (ring + 1.6f + Range(0f, 0.5f)), FaceCenter = true, Jitter = Spread() });
             }
             if (Group(Dir(m) * 34f, items, 20f, false)) ok++;
         }
@@ -190,8 +198,9 @@ public static class P92PropLayout
                     Vector2 p = e + inw * t.x + tan * (t.y * s);
                     if (!Place(Make("HOB_Strawberry", p, rng.Next(360), 0.8f), true, false)) continue;
                     both++;
-                    Place(Make("HOB_FlowerBush", p + inw * 2.8f - tan * (1.2f * s), rng.Next(360), 1f), true, true);
-                    Place(Make("HOB_FlowerBed", p + inw * 1.0f + tan * (2.8f * s), rng.Next(360), 1f), true, true);
+                    Vector2 fb1 = p + inw * 2.8f - tan * (1.2f * s), fb2 = p + inw * 1.0f + tan * (2.8f * s);
+                    Place(Make("HOB_FlowerBush", fb1, Face(fb1, p), Vary()), true, true);
+                    Place(Make("HOB_FlowerBed", fb2, Face(fb2, p), Vary()), true, true);
                     done = true;
                     break;
                 }
@@ -214,7 +223,7 @@ public static class P92PropLayout
         foreach (Vector2 o in new[] { new Vector2(-7, -2), new Vector2(7, -2), new Vector2(0, -5) })
             items.Add(new Item { Prefab = "HOB_FruitCart", Scale = 1f, Offset = o, FaceCenter = true, Core = true });
         foreach (Vector2 o in new[] { new Vector2(-3, -0.5f), new Vector2(3, -0.5f) })
-            items.Add(new Item { Prefab = "HOB_Bench", Scale = 1f, Offset = o, Yaw = 90f, Core = true });
+            items.Add(new Item { Prefab = "HOB_Bench", Scale = 1f, Offset = o, FaceCenter = true, Core = true });   // 장터 가운데를 본다
         return Group(new Vector2(-44, -44), items, 12f, false) ? "market ok" : "market FAILED";
     }
 
@@ -230,11 +239,12 @@ public static class P92PropLayout
             for (int k = 0; k < 5; k++)
             {
                 string p = (k + g) % 2 == 0 ? "HOB_BananaTree_A" : "HOB_BananaTree_B";
-                float s = (p.EndsWith("A") ? 0.9f : 1.0f) + (float)rng.NextDouble() * 0.15f;
-                items.Add(new Item { Prefab = p, Scale = s, Offset = Dir(k * 1.2566f + 0.3f + g) * 5.2f, Yaw = rng.Next(360), Core = k < 3, Radius = 1.7f * s });
+                float s = (p.EndsWith("A") ? 0.9f : 1.0f) * Vary();
+                // 다섯 그루 고리: 각도 ±0.06 rad, 반경 5.8~6.4 m(예전 5.2 m 고리보다 줄기 사이가 좁아지지 않는다)
+                items.Add(new Item { Prefab = p, Scale = s, Offset = Dir(k * 1.2566f + 0.3f + g + Range(-0.06f, 0.06f)) * Range(5.8f, 6.4f), Yaw = rng.Next(360), Core = k < 3, Radius = 1.7f * s });
             }
             for (int k = 0; k < 4; k++)
-                items.Add(new Item { Prefab = k % 2 == 0 ? "HOB_Bush_Round" : "HOB_Bush_Berry", Scale = 1f, Offset = Dir(k * 1.5708f + 0.8f + g) * 9.4f, Yaw = rng.Next(360) });
+                items.Add(new Item { Prefab = k % 2 == 0 ? "HOB_Bush_Round" : "HOB_Bush_Berry", Scale = Vary(), Offset = Dir(k * 1.5708f + 0.8f + g + Range(-0.15f, 0.15f)) * Range(9.8f, 10.4f), FaceCenter = true, Jitter = Spread() });
             if (Group(c, items, 22f, false) || Group(c, items, 60f, false)) ok++;   // 가까이 빈 땅이 없으면 섬 안 가장 가까운 빈 곳
             g++;
         }
@@ -250,10 +260,11 @@ public static class P92PropLayout
         {
             float a = deg * Mathf.Deg2Rad;
             Vector2 rad = Dir(a), tan = new Vector2(-rad.y, rad.x), c = rad * 29.2f;
-            if (Place(Make("HOB_Bush_Round", c + tan * 5.4f, rng.Next(360), 1f), false, true)) n++;
-            if (Place(Make("HOB_Bush_Round", c - tan * 5.4f, rng.Next(360), 1f), false, true)) n++;
+            Vector2 j1 = c + tan * 5.4f, j2 = c - tan * 5.4f, j3 = c + tan * 8.2f - rad * 0.6f;
+            if (Place(Make("HOB_Bush_Round", j1, Face(j1, c), Vary()), false, true)) n++;
+            if (Place(Make("HOB_Bush_Round", j2, Face(j2, c), Vary()), false, true)) n++;
             // if (Place(Make(k % 2 == 0 ? "HOB_Cupcake_Cream" : "HOB_Cupcake_Pink", c + tan * 8.2f - rad * 0.6f, rng.Next(360), 1f), false, true)) n++;
-            if (Place(Make("HOB_FlowerBush", c + tan * 8.2f - rad * 0.6f, rng.Next(360), 1f), false, true)) n++;   // 컵케이크는 뺀다(사용자 요청)
+            if (Place(Make("HOB_FlowerBush", j3, Face(j3, c), Vary()), false, true)) n++;   // 컵케이크는 뺀다(사용자 요청)
             k++;
         }
         return $"junctions {n}/21";
@@ -300,11 +311,13 @@ public static class P92PropLayout
         int n = 0, k = 0;
         for (float deg = 0f; deg < 360f; deg += 7.5f)
         {
-            Vector2 p = Dir(deg * Mathf.Deg2Rad) * 79f;
+            // 7.5도 간격 그대로에 각도 ±1.5도·반경 안쪽 0~1.2 m 흔들림(섬 끝 81 m 밖으로는 안 나간다)
+            Vector2 p = Dir((deg + Range(-1.5f, 1.5f)) * Mathf.Deg2Rad) * (79f - Range(0f, 1.2f));
             if (exits.Any(e => (e - p).magnitude < 13f)) continue;
             string prefab = cycle[k % cycle.Length];
-            if (Place(new Slot { Prefab = prefab, At = new Vector3(p.x, 0, p.y), Yaw = rng.Next(360), Scale = 1f, Radius = R(prefab, 1f) }, false, true)) { n++; k++; }
-            else if (Place(new Slot { Prefab = prefab, At = new Vector3(p.x * 0.95f, 0, p.y * 0.95f), Yaw = rng.Next(360), Scale = 1f, Radius = R(prefab, 1f) }, false, true)) { n++; k++; }
+            float sc = prefab.StartsWith("HOB_Rock") ? 1f : Vary();   // 바위는 그대로, 덤불·꽃만 크기 흔들림
+            if (Place(new Slot { Prefab = prefab, At = new Vector3(p.x, 0, p.y), Yaw = Face(p, Vector2.zero), Scale = sc, Radius = R(prefab, sc) }, false, true)) { n++; k++; }
+            else if (Place(new Slot { Prefab = prefab, At = new Vector3(p.x * 0.95f, 0, p.y * 0.95f), Yaw = Face(p, Vector2.zero), Scale = sc, Radius = R(prefab, sc) }, false, true)) { n++; k++; }
         }
         return $"rim {n}";
     }
@@ -313,13 +326,14 @@ public static class P92PropLayout
     private static bool Group(Vector2 center, List<Item> items, float search, bool nearExit)
     {
         int rings = Mathf.CeilToInt(search / 1.5f);
+        int gid = ++groupId;
         for (int ri = 0; ri <= rings; ri++)
         {
             int steps = ri == 0 ? 1 : 8 + ri * 4;
             for (int si = 0; si < steps; si++)
             {
                 Vector2 c = center + (ri == 0 ? Vector2.zero : Dir(si * Mathf.PI * 2f / steps) * (ri * 1.5f));
-                var want = items.Select(it => ToSlot(it, c)).ToList();
+                var want = items.Select(it => ToSlot(it, c, gid)).ToList();
                 int mark = slots.Count;
                 bool all = true;
                 for (int i = 0; i < items.Count && all; i++)
@@ -333,12 +347,13 @@ public static class P92PropLayout
         return false;
     }
 
-    private static Slot ToSlot(Item it, Vector2 c)
+    // FaceCenter: 섬 가운데가 아니라 이 무리의 가운데(c)를 본다(Offset의 반대 방향).
+    private static Slot ToSlot(Item it, Vector2 c, int gid)
     {
         Vector2 p = c + it.Offset;
         float yaw = it.Yaw;
-        if (it.FaceCenter && it.Offset.sqrMagnitude > 0.01f) yaw = Mathf.Atan2(-it.Offset.x, -it.Offset.y) * Mathf.Rad2Deg;
-        return new Slot { Prefab = it.Prefab, At = new Vector3(p.x, 0, p.y), Yaw = yaw, Scale = it.Scale, Radius = it.Radius > 0f ? it.Radius : R(it.Prefab, it.Scale) };
+        if (it.FaceCenter && it.Offset.sqrMagnitude > 0.01f) yaw = Mathf.Atan2(-it.Offset.x, -it.Offset.y) * Mathf.Rad2Deg + it.Jitter;
+        return new Slot { Prefab = it.Prefab, At = new Vector3(p.x, 0, p.y), Yaw = yaw, Scale = it.Scale, Radius = it.Radius > 0f ? it.Radius : R(it.Prefab, it.Scale), Group = gid };
     }
 
     // 자리가 비었으면 slots에 넣고 true. nudge면 1.2 m 안에서 조금 비켜 본다(작은 장식).
@@ -378,7 +393,12 @@ public static class P92PropLayout
         foreach (Rect q in blocks) if (CircleRect(p, r, q)) return No("block");
         foreach ((Vector2 kp, float kr) in keep) if ((kp - p).magnitude < kr + r) return No("keep");
         foreach (Vector2 e in exits) if ((e - p).magnitude < (nearExit ? 5.5f : 10f) + r) return No("exit");
-        foreach (Slot o in slots) if ((V2(o.At) - p).magnitude < o.Radius + r + 0.4f) return No("slot:" + o.Prefab);
+        foreach (Slot o in slots)
+        {
+            // 같은 무리·낱개끼리는 0.4 m, 서로 다른 무리끼리는 괴물 통로 4 m를 비운다(무리가 맞붙어 좁은 틈이 생기지 않게).
+            float gap = o.Group != 0 && s.Group != 0 && o.Group != s.Group ? GroupGap : 0.4f;
+            if ((V2(o.At) - p).magnitude < o.Radius + r + gap) return No("slot:" + o.Prefab);
+        }
         // 땅: 본섬 바닥(높이 0 근처)이어야 하고, 발자리 위에 다른 충돌체가 없어야 한다.
         foreach (Vector2 d in new[] { Vector2.zero, new Vector2(r, 0), new Vector2(-r, 0), new Vector2(0, r), new Vector2(0, -r) })
         {
@@ -394,6 +414,16 @@ public static class P92PropLayout
     }
 
     // ---------------------------------------------------------------- 도움
+    private static float Range(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+    private static float Vary() => Range(0.85f, 1.15f);   // 장식용 자연물 낱개 크기 흔들림
+    private static float Spread() => Range(-FaceSpread, FaceSpread);
+    // from에서 to 쪽을 보는 방향(+Z 앞) ± FaceSpread
+    private static float Face(Vector2 from, Vector2 to)
+    {
+        Vector2 d = to - from;
+        float baseYaw = d.sqrMagnitude > 0.0001f ? Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg : 0f;
+        return baseYaw + Spread();
+    }
     private static float[] RadialAngles() =>
         new[] { new Vector2(60, 34), new Vector2(-60, 34), new Vector2(-35, -60), new Vector2(35, -60), new Vector2(-70, -28), new Vector2(60, -46), new Vector2(10, 74) }
             .Select(v => (Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg + 360f) % 360f).OrderBy(a => a).ToArray();
