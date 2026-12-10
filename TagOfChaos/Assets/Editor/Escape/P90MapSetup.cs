@@ -729,6 +729,7 @@ public static class P90MapSetup
                 log.Add(h.name + " none");
                 continue;
             }
+            var removedNames = remove.Select(t => t.name).ToList();
             foreach (Transform t in remove) Undo.DestroyObjectImmediate(t.gameObject);
             foreach (Transform t in group)
             {
@@ -738,7 +739,7 @@ public static class P90MapSetup
             Physics.SyncTransforms();
             rects[h] = new Rect(r.x + delta.x, r.y + delta.z, r.width, r.height);
             moved++;
-            log.Add($"{h.name} {h.position - delta:F0}->{h.position:F1} yaw {h.eulerAngles.y:F0} path gap {PathGap(rects[h]):F1}m, contents {group.Count - 1}, removed {remove.Count}{(remove.Count > 0 ? " (" + string.Join(", ", remove.Select(t => t.name)) + ")" : "")}");
+            log.Add($"{h.name} {h.position - delta:F0}->{h.position:F1} yaw {h.eulerAngles.y:F0} path gap {PathGap(rects[h]):F1}m, contents {group.Count - 1}, removed {removedNames.Count}{(removedNames.Count > 0 ? " (" + string.Join(", ", removedNames) + ")" : "")}");
         }
         if (moved > 0) EditorSceneManager.MarkSceneDirty(scene);
         return tag + string.Join(" | ", log) + (moved > 0 ? " | scene dirty (not saved): save, then run §92 Prop Layout and Fill Passability Gaps" : "");
