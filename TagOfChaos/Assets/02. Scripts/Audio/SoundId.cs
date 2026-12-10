@@ -85,6 +85,7 @@ public enum SoundId
     WitchCloseUp = 525,  // 마녀 얼굴 클로즈업에 다가가 닿는 순간(사용자 효과음 2026-11-26). 등장(WitchAppear) = 내 시점 → 마녀로 카메라 이동 소리
     MonsterWarpKnock = 526,  // Request1202 #25: monster warp arrival, knocking on a wooden door three times (3D)
     BazookaChargeBeep = 527, // Request1202 #27: monster bazooka 2.0 s target warning beeps before firing (one-shot clip, 3D)
+    BazookaChargeHold = 528, // Request1202 9.4: held long beep after the warning until fire or cancel (seamless 0.5 s loop of the final beep, 3D)
 
     // 도구
     StunAimHum = 600,
