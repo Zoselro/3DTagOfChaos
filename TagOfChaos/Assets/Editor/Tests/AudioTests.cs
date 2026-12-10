@@ -416,4 +416,50 @@ public class AudioTests
             Assert.AreEqual(world.Contains(id) ? SoundSpace.World3D : SoundSpace.Flat2D, e.space, id.ToString());
         }
     }
+
+    // Request1202Plan §10: HOB 바탕음은 지옥 정도를 따라 지옥판과 equal-power로 섞인다.
+    [Test]
+    public void HellBlend_IsEqualPower_AndClamped()
+    {
+        AmbientZone.HellBlend(0f, out float sky, out float hell);
+        Assert.AreEqual(1f, sky, 1e-5f); Assert.AreEqual(0f, hell, 1e-5f);
+        AmbientZone.HellBlend(0.5f, out sky, out hell);
+        Assert.AreEqual(sky, hell, 1e-5f, "half way is even");
+        Assert.AreEqual(1f, sky * sky + hell * hell, 1e-5f, "equal power");
+        AmbientZone.HellBlend(1f, out sky, out hell);
+        Assert.AreEqual(0f, sky, 1e-5f); Assert.AreEqual(1f, hell, 1e-5f);
+        AmbientZone.HellBlend(-0.5f, out sky, out hell);
+        Assert.AreEqual(1f, sky, 1e-5f, "below 0 clamps"); Assert.AreEqual(0f, hell, 1e-5f);
+        AmbientZone.HellBlend(2f, out sky, out hell);
+        Assert.AreEqual(0f, sky, 1e-5f, "above 1 clamps"); Assert.AreEqual(1f, hell, 1e-5f);
+    }
+
+    [Test]
+    public void HellCounterpart_OnlyBakeryHasHellPair()
+    {
+        Assert.AreEqual(SoundId.AmbBakeryHell, AmbientZone.HellCounterpart(SoundId.AmbBakery));
+        Assert.AreEqual(SoundId.None, AmbientZone.HellCounterpart(SoundId.AmbFactory));
+        Assert.AreEqual(SoundId.None, AmbientZone.HellCounterpart(SoundId.None));
+    }
+
+    [Test]
+    public void AmbBakeryHell_IsFlatLoopLikeSkyAmbience()
+    {
+        var catalog = Resources.Load<SoundCatalogSO>(SoundCatalogSO.ResourcePath);
+        Assert.IsTrue(catalog.TryGet(SoundId.AmbBakery, out SoundCatalogSO.Entry sky));
+        Assert.IsTrue(catalog.TryGet(SoundId.AmbBakeryHell, out SoundCatalogSO.Entry hell));
+        Assert.IsTrue(hell.HasClip, "hell ambience has a clip");
+        Assert.AreEqual(SoundSpace.Flat2D, hell.space);
+        Assert.AreEqual(SoundBus.Ambience, hell.bus);
+        Assert.AreEqual(sky.volume, hell.volume, 1e-5f, "same level as the sky ambience");
+        Assert.AreEqual(1, hell.maxInstances);
+        Assert.AreEqual(Vector2.one, hell.pitchRange, "loop is not pitch shifted");
+        foreach (SoundCatalogSO.Entry e in new[] { sky, hell })
+        {
+            AudioClip clip = e.clips[0];
+            Assert.AreEqual(60f, clip.length, 0.05f, e.id + " is a 60 s loop");
+            Assert.AreEqual(1, clip.channels, e.id + " is mono");
+            Assert.AreEqual(44100, clip.frequency, e.id + " sample rate");
+        }
+    }
 }
