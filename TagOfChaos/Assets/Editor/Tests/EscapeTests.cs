@@ -470,6 +470,22 @@ public class EscapeTests
         }
     }
 
+    // Request1202Plan.md 11.7: 메뉴 일괄 배치는 실제 모델 맵을 열지 않고 건너뛴다(맵 빌더가 맞춘 값을 지키려고).
+    [Test]
+    public void MapSetupMenus_SkipRealMapsWithoutOpeningScenes()
+    {
+        string before = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+        string guards = EscapeMapSetup.SetupRoomGuards();
+        string all = EscapeMapSetup.SetupAll();
+        Assert.AreEqual(before, UnityEngine.SceneManagement.SceneManager.GetActiveScene().path, "active scene unchanged");
+        foreach (string map in MapScenes.MapNames)
+        {
+            Assert.IsTrue(MapScenes.IsRealMap(map), map + " real map");
+            StringAssert.Contains($"{map}: skipped (real map", guards);
+            StringAssert.Contains($"{map}: skipped (real map", all);
+        }
+    }
+
     // 판에 쓰는 맵 씬: Test_ 씬이 남아 있으면 그것(HeavenOfBakery), 아니면 실제 모델 맵(§74 P19 — 나머지 Test_ 씬 4개는 백업 폴더로 옮겼다).
     private static string PlayableMapPath(string map)
     {

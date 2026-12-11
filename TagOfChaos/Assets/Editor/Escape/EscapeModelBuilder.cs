@@ -67,10 +67,10 @@ public static class EscapeModelBuilder
         LinkCatalogModels();
         AssetDatabase.SaveAssets();
 
-        if (rebuildScenes) EscapeMapSetup.SetupAll();
+        string scenes = rebuildScenes ? EscapeMapSetup.SetupAll() : null;
         return $"{LogTag} models {models.Length}, materials extracted {extracted}, items linked {linked}" +
                (missing.Count > 0 ? $", missing item models: {string.Join(", ", missing)}" : string.Empty) +
-               (rebuildScenes ? ", map scenes rebuilt" : string.Empty);
+               (rebuildScenes ? $", map scenes rebuilt | {scenes}" : string.Empty);
     }
 
     public static string[] ModelPaths() =>
