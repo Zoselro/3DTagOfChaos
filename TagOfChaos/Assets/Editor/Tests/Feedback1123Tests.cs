@@ -88,6 +88,81 @@ public class Feedback1123Tests
         Assert.IsFalse(HellShift.MapHasHell("CandyForest"));
     }
 
+    // Request1202Plan.md 11장: TagOfChaos/Sky 하늘은 SkyMoodLayer가 복사본의 _Hell만 움직이고(노출·밝기는 그대로), 되돌리면 원래 하늘로 돌아간다.
+    [Test]
+    public void Hell_SkyLayerDrivesHellSwirl()
+    {
+        UnityEngine.Shader shader = UnityEngine.Shader.Find("TagOfChaos/Sky");
+        if (shader == null) Assert.Inconclusive("TagOfChaos/Sky shader not found");
+        var sky = new UnityEngine.Material(shader);
+        sky.SetFloat("_Exposure", 0.7f);
+        sky.SetFloat("_Brightness", 1.3f);
+        UnityEngine.Material sky0 = UnityEngine.RenderSettings.skybox;
+        UnityEngine.Color fog0 = UnityEngine.RenderSettings.fogColor;
+        UnityEngine.Color amb0 = UnityEngine.RenderSettings.ambientSkyColor;
+        UnityEngine.Color eq0 = UnityEngine.RenderSettings.ambientEquatorColor;
+        UnityEngine.Color gr0 = UnityEngine.RenderSettings.ambientGroundColor;
+        var layer = new SkyMoodLayer();
+        try
+        {
+            UnityEngine.RenderSettings.skybox = sky;
+            layer.Capture();
+            UnityEngine.Material copy = layer.Copy;
+            Assert.IsNotNull(copy);
+            Assert.AreSame(copy, UnityEngine.RenderSettings.skybox, "copy is the live skybox");
+            Assert.AreEqual(1.3f, copy.GetFloat("_Brightness"), 1e-4f, "copy carries the brightness at capture");
+            layer.Apply(0f);
+            Assert.AreEqual(0f, copy.GetFloat(SkyMoodLayer.HellProperty), 1e-4f);
+            layer.Apply(0.5f);
+            Assert.AreEqual(0.5f, copy.GetFloat(SkyMoodLayer.HellProperty), 1e-4f, "same smooth curve as the other layers");
+            layer.Apply(1f);
+            Assert.AreEqual(1f, copy.GetFloat(SkyMoodLayer.HellProperty), 1e-4f);
+            Assert.AreEqual(0.7f, copy.GetFloat("_Exposure"), 1e-4f, "map exposure untouched");
+            Assert.AreEqual(1.3f, copy.GetFloat("_Brightness"), 1e-4f, "brightness untouched");
+            Assert.AreEqual(0f, sky.GetFloat(SkyMoodLayer.HellProperty), 1e-4f, "original asset untouched");
+            layer.Restore();
+            Assert.AreSame(sky, UnityEngine.RenderSettings.skybox, "restored to the original skybox");
+        }
+        finally
+        {
+            layer.Restore();
+            UnityEngine.RenderSettings.skybox = sky0;
+            UnityEngine.RenderSettings.fogColor = fog0;
+            UnityEngine.RenderSettings.ambientSkyColor = amb0;
+            UnityEngine.RenderSettings.ambientEquatorColor = eq0;
+            UnityEngine.RenderSettings.ambientGroundColor = gr0;
+            UnityEngine.Object.DestroyImmediate(sky);
+        }
+    }
+
+    // SkyMoodLayer는 하늘이 없어도(skybox null) 오류 없이 돈다.
+    [Test]
+    public void Hell_SkyLayerWithoutSkybox()
+    {
+        UnityEngine.Material sky0 = UnityEngine.RenderSettings.skybox;
+        UnityEngine.Color fog0 = UnityEngine.RenderSettings.fogColor;
+        UnityEngine.Color amb0 = UnityEngine.RenderSettings.ambientSkyColor;
+        UnityEngine.Color eq0 = UnityEngine.RenderSettings.ambientEquatorColor;
+        UnityEngine.Color gr0 = UnityEngine.RenderSettings.ambientGroundColor;
+        var layer = new SkyMoodLayer();
+        try
+        {
+            UnityEngine.RenderSettings.skybox = null;
+            layer.Capture();
+            Assert.IsNull(layer.Copy);
+            Assert.DoesNotThrow(() => { layer.Apply(0.5f); layer.Apply(1f); layer.Restore(); });
+        }
+        finally
+        {
+            layer.Restore();
+            UnityEngine.RenderSettings.skybox = sky0;
+            UnityEngine.RenderSettings.fogColor = fog0;
+            UnityEngine.RenderSettings.ambientSkyColor = amb0;
+            UnityEngine.RenderSettings.ambientEquatorColor = eq0;
+            UnityEngine.RenderSettings.ambientGroundColor = gr0;
+        }
+    }
+
     // §99.3·Q3 완전한 지옥이면 추격·타임어택에 모두(술래 포함) 락 곡, 준비 단계·다른 맵은 그대로
     [Test]
     public void Hell_PlaysRockForEveryone()
