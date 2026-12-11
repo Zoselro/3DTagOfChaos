@@ -680,3 +680,11 @@ map 코드(B5 메시 사본·계단·실내·선반·빛 판·타일 비우기) 
 - 문제: `EscapeMapSetup.SetupAll`·`SetupRoomGuards`와 `EscapeModelBuilder`의 씬 다시 만들기는 이미 없는 `TestMapBuilder.ScenePath(map)`를 찾다가 조용히 건너뛴다.
 - 결정: 경로를 `MapScenes.ScenePath(map)`로 바꾼다. 실제 맵(`MapScenes.IsRealMap`)이면 씬을 바꾸지 않고 결과에 "real map — rerun its map builder"를 적는다. 실제 맵 빌더가 `Apply` 뒤에 맞추는 값(지킴이 크기·맵 반경·스폰·마녀 위치)이 기본값으로 되돌아가지 않게 하기 위해서다. 담당: escape-core, 시험 1개.
 - 함께 정리: `RoundMapKit.cs:389`와 `CandyForestMapBuilder.cs:755`의 Test 씬 빌드 설정 끄기 줄은 쓸모가 없어 지운다(동작 변화 없음). 담당: map-specialist.
+
+### 11.8 술래 알림을 대기실 알림판으로, 랜덤 술래는 숨김(2026-12-11 사용자 승인)
+- 배너 제거: `GameLobbyScene`의 `MonsterRevealBanner`(자식 `MonsterRevealText`)를 지운다. 담당: ui-audio(에디터 작업, 바이트 그대로 가져옴).
+- 알림 자리: 대기실 알림판(`HudNoticeBoard`, `NoticeBoardLayout.Lobby`)의 쌓이는 줄(`NoticeLaneKind.Toast`, Row0~2)에 한 번 띄운다. 띄우는 때는 지금과 같다(정해질 때·늦게 들어올 때·가마솥 `ShowAgain`). 담당: monster(`MonsterRevealController`).
+- 랜덤 술래 숨김: 새 방 키 `NetKeys.RandomMonsterActors`(int[], Room, Lifetime.Round — 더하기만, 형식 불변)를 net이 넣는다. 방장이 무작위로 뽑을 때 함께 쓰고, 술래 목록을 지우거나 줄일 때 맞춰 지운다(monster).
+  - 랜덤 술래는 이름에서 빼고, 본인에게도 "당신이 술래예요"를 띄우지 않는다(사용자 결정: 아무에게도 안 알림). 모두 랜덤이면 이름 없는 "술래가 정해졌다!"만 띄운다. 가마솥으로 들어간 사람은 지금처럼 이름이 나온다.
+  - 대기실 상태 문구(`GameLobbyController.BuildMonsterNames`)도 랜덤 술래 이름을 빼고, 이름이 없을 때의 문구를 더한다(ui-audio).
+- 남는 한계: 방장이 랜덤 술래가 되면 방장 교체로 짐작할 수 있다(이번에 고치지 않음).

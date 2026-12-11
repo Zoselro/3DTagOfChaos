@@ -54,6 +54,8 @@ public class RoomLifecycleWatcher : NetBehaviour /* §115 S7: 예전 MonoBehavio
         if (outcome == MonsterPresenceOutcome.Present && !listChanged) return;
 
         var props = new NetProps { { NetKeys.MonsterActorNumbers, remaining } };
+        int[] random = MonsterRoster.CurrentRandom();
+        if (random.Length > 0) props[NetKeys.RandomMonsterActors] = MonsterRoster.TrimRandom(random, remaining); // 11.8: 남은 술래 기준
         if (outcome == MonsterPresenceOutcome.ReturnToLobby)
             BeginMonstersGoneReturn(props, $"All monsters left ({trigger}, list [{string.Join(",", monsters)}])"); // 목록 갱신과 한 번에 보낸다
         else if (outcome == MonsterPresenceOutcome.ContinueWithout)

@@ -13,6 +13,37 @@ public static class MonsterRoster
         return RoomState.TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] cached) ? cached : new int[0];
     }
 
+    // 방장 기준 무작위로 뽑힌 괴물 번호(Request1202Plan.md 11.8): Current()와 같은 규칙(마지막으로 보낸 값 → 방 캐시). 없으면 빈 배열.
+    public static int[] CurrentRandom()
+    {
+        if (AuthorityProps.TryGetExpectedRoom(NetKeys.RandomMonsterActors, out object sent))
+            return sent as int[] ?? new int[0];
+        return RoomState.RandomMonsters();
+    }
+
+    // 무작위로 채운 뒤의 RandomMonsterActors 값(11.8): 이전 무작위 번호 중 next에 남은 것 + before에 없던(새로 채운) 번호. 순서 유지·중복 없음.
+    public static int[] RandomAfterFill(int[] previousRandom, int[] before, int[] next)
+    {
+        if (next == null || next.Length == 0) return new int[0];
+        before = before ?? new int[0];
+        var list = new List<int>(next.Length);
+        foreach (int a in next)
+        {
+            bool fresh = System.Array.IndexOf(before, a) < 0;
+            bool kept = previousRandom != null && System.Array.IndexOf(previousRandom, a) >= 0;
+            if ((fresh || kept) && !list.Contains(a)) list.Add(a);
+        }
+        return list.ToArray();
+    }
+
+    // 술래 목록을 줄일 때 맞춰 줄인 RandomMonsterActors 값(11.8): 남은 술래에 든 무작위 번호만. 남는 것이 없으면 null(키 지움).
+    public static int[] TrimRandom(int[] random, int[] remainingMonsters)
+    {
+        if (random == null || random.Length == 0 || remainingMonsters == null || remainingMonsters.Length == 0) return null;
+        int[] kept = Remaining(random, remainingMonsters);
+        return kept.Length > 0 ? kept : null;
+    }
+
     // 방에 남아 있는 괴물만(퇴장한 사람이 여럿이어도 한 번에 정확한 목록).
     public static int[] Remaining(int[] monsters, ICollection<int> present)
     {

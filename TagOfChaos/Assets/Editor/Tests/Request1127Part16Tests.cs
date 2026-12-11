@@ -138,4 +138,69 @@ public class Request1127Part16Tests
         }
         Assert.AreEqual(profile.entries.Count, profile.entries.Select(e => e.material).Distinct().Count(), "one sky material per scene");
     }
+
+    // ---------------- Request1202Plan.md 11.8 random monsters stay hidden ----------------
+
+    [Test]
+    public void RandomMonsterKey_WrittenWithTheFill()
+    {
+        CollectionAssert.AreEqual(new[] { 2 }, MonsterRoster.RandomAfterFill(null, new[] { 3 }, new[] { 3, 2 }), "cauldron volunteer is not random");
+        CollectionAssert.AreEqual(new[] { 4, 1 }, MonsterRoster.RandomAfterFill(new int[0], new int[0], new[] { 4, 1 }), "all random");
+        CollectionAssert.AreEqual(new[] { 4, 1 }, MonsterRoster.RandomAfterFill(new[] { 4 }, new[] { 3, 4 }, new[] { 3, 4, 1 }), "earlier random pick kept");
+        CollectionAssert.IsEmpty(MonsterRoster.RandomAfterFill(new[] { 9 }, new[] { 3 }, new[] { 3 }), "left random dropped, nothing new");
+        CollectionAssert.IsEmpty(MonsterRoster.RandomAfterFill(null, null, null));
+    }
+
+    [Test]
+    public void RandomMonsterKey_TrimmedWithTheRoster()
+    {
+        CollectionAssert.AreEqual(new[] { 2 }, MonsterRoster.TrimRandom(new[] { 2, 4 }, new[] { 3, 2 }));
+        Assert.IsNull(MonsterRoster.TrimRandom(new[] { 4 }, new[] { 3 }), "no random monster left: clear the key");
+        Assert.IsNull(MonsterRoster.TrimRandom(new[] { 4 }, new int[0]));
+        Assert.IsNull(MonsterRoster.TrimRandom(null, new[] { 3 }));
+    }
+
+    [Test]
+    public void RevealText_HidesRandomMonsters()
+    {
+        const string format = "{0} M", local = "L", unknown = "U";
+        Assert.AreEqual("L", MonsterRevealController.Choose(true, "Me", format, local, unknown), "cauldron monster sees the own text");
+        Assert.AreEqual("U", MonsterRevealController.Choose(false, "", format, local, unknown), "random monster itself: nothing revealed");
+        Assert.AreEqual("A M", MonsterRevealController.Choose(false, "A", format, local, unknown), "partly random: only the cauldron name");
+        Assert.AreEqual("U", MonsterRevealController.Choose(false, null, format, local, unknown), "all random: no names");
+
+        int[] visible = RoomState.VisibleMonsters(new[] { 3, 5 }, new[] { 5 });
+        Assert.IsFalse(System.Array.IndexOf(visible, 5) >= 0, "random pick 5 is not a visible monster");
+        Assert.IsTrue(System.Array.IndexOf(visible, 3) >= 0);
+    }
+
+    // Request1202Plan.md 11.8: 대기실 상태 문구 — 보이는 술래 이름이 없으면 이름 없는 문구(방장 / 다른 사람)
+    [Test]
+    public void LobbyReadyStatus_HidesRandomMonsterNames()
+    {
+        const string master = "M {0}", others = "O {0} {1}", masterHidden = "MH", othersHidden = "OH {0}";
+        Assert.AreEqual("M A", GameLobbyController.ReadyStatusText(true, "A", "", master, others, masterHidden, othersHidden), "host, visible name");
+        Assert.AreEqual("O A Host", GameLobbyController.ReadyStatusText(false, "A", "Host", master, others, masterHidden, othersHidden), "guest, visible name");
+        Assert.AreEqual("MH", GameLobbyController.ReadyStatusText(true, "", "", master, others, masterHidden, othersHidden), "host, all random");
+        Assert.AreEqual("OH Host", GameLobbyController.ReadyStatusText(false, "", "Host", master, others, masterHidden, othersHidden), "guest, all random");
+        Assert.AreEqual("OH Host", GameLobbyController.ReadyStatusText(false, null, "Host", master, others, masterHidden, othersHidden), "null names count as hidden");
+    }
+
+    // 11.8: 대기실 패널 프리팹에 이름 없는 문구가 들어 있고 인자 수가 맞다(방장: 인자 없음, 다른 사람: {0} = 방장)
+    [Test]
+    public void LobbyReadyStatus_HiddenTextsSetInPanelPrefab()
+    {
+        var panel = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/UI/Scene/GameLobbyPanel/GameLobbyPanel.prefab");
+        Assert.IsNotNull(panel);
+        var controller = panel.GetComponentInChildren<GameLobbyController>(true);
+        Assert.IsNotNull(controller);
+        var so = new SerializedObject(controller);
+        string master = so.FindProperty("readyForMasterHiddenFormat").stringValue;
+        string others = so.FindProperty("readyForOthersHiddenFormat").stringValue;
+        Assert.IsFalse(string.IsNullOrEmpty(master));
+        Assert.IsFalse(string.IsNullOrEmpty(others));
+        Assert.IsFalse(master.Contains("{"), "host text takes no argument");
+        Assert.IsTrue(others.Contains("{0}") && !others.Contains("{1}"), "guest text takes the host name only");
+        Assert.DoesNotThrow(() => string.Format(others, "Host"));
+    }
 }

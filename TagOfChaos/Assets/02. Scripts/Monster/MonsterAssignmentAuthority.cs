@@ -160,10 +160,13 @@ public class MonsterAssignmentAuthority : NetBehaviour /* §115 S7: 예전 MonoB
         // 지금 방에 남은 사람과의 교집합 — 응답 전에 두 번째 괴물이 나가도 둘 다 빠진다(F-04).
         int[] remaining = MonsterRoster.Remaining(monsters, NetPlayer.Slots);
         Debug.Log($"[MonsterAssignment] Monster (actor {otherPlayer.ActorNumber}) left the lobby. Remaining monsters: {remaining.Length}. Selection restarts for missing seats.");
-        AuthorityProps.SetRoom(new NetProps
+        var props = new NetProps
         {
             { NetKeys.MonsterActorNumbers, remaining.Length > 0 ? remaining : null },
-        });
+        };
+        int[] random = MonsterRoster.CurrentRandom();
+        if (random.Length > 0) props[NetKeys.RandomMonsterActors] = MonsterRoster.TrimRandom(random, remaining); // 11.8: 남은 술래 기준
+        AuthorityProps.SetRoom(props);
     }
 
     // 괴물은 정원이 찼을 때만 존재한다(사용자 결정 §30.7-1). 선정 후 괴물이 아닌 사람이 나가 정원 미달이 되면 선정을
@@ -185,6 +188,7 @@ public class MonsterAssignmentAuthority : NetBehaviour /* §115 S7: 예전 MonoB
         AuthorityProps.SetRoom(new NetProps
         {
             { NetKeys.MonsterActorNumbers, null },
+            { NetKeys.RandomMonsterActors, null }, // 11.8
         });
         Debug.Log("[MonsterAssignment] Room is no longer full. Monster selection reset.");
         return true;
@@ -207,10 +211,12 @@ public class MonsterAssignmentAuthority : NetBehaviour /* §115 S7: 예전 MonoB
         int[] next = ReadyRules.FillRandom(roster, new List<int>(NetPlayer.Slots), capacity, rng);
         if (next.Length == roster.Length) return;
         randomRequested = true;
-        ConfirmMonsters(next, "random - everyone ready");
+        // 11.8: 무작위로 채운 번호를 같은 요청에 함께 쓴다(화면이 랜덤 술래를 숨긴다). 이미 무작위로 뽑힌 번호는 유지한다.
+        ConfirmMonsters(next, "random - everyone ready", MonsterRoster.RandomAfterFill(MonsterRoster.CurrentRandom(), roster, next));
     }
 
-    private void ConfirmMonsters(int[] monsterActorNumbers, string reason)
+    // randomPicked가 null이면(가마솥 확정) RandomMonsterActors는 건드리지 않는다 — 이미 무작위로 뽑힌 값이 그대로 남는다.
+    private void ConfirmMonsters(int[] monsterActorNumbers, string reason, int[] randomPicked = null)
     {
         if (monsterActorNumbers.Length == 0) return;
 
@@ -218,6 +224,7 @@ public class MonsterAssignmentAuthority : NetBehaviour /* §115 S7: 예전 MonoB
         {
             { NetKeys.MonsterActorNumbers, monsterActorNumbers },
         };
+        if (randomPicked != null) props[NetKeys.RandomMonsterActors] = randomPicked.Length > 0 ? randomPicked : null;
 
         AuthorityProps.SetRoom(props);
         Debug.Log($"[MonsterAssignment] Monsters confirmed: [{string.Join(",", monsterActorNumbers)}] (by {reason}).");

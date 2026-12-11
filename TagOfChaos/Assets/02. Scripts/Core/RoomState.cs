@@ -126,6 +126,21 @@ public static class RoomState
     public static int TimeAttackSeconds() =>
         Net.Session.IsOffline && TryGetInt(NetKeys.TimeAttackDuration, out int seconds) && seconds > 0 ? seconds : WitchTimerMinutes * 60;
 
+    // 대기실에서 무작위로 뽑힌 괴물 번호(Request1202Plan.md 11.8). 없으면 빈 배열.
+    public static int[] RandomMonsters() =>
+        TryGetIntArray(NetKeys.RandomMonsterActors, out int[] picked) ? picked : System.Array.Empty<int>();
+
+    // 화면에 드러내도 되는 괴물 번호: monsters에서 randomPicked에 든 번호를 뺀 것(순서 유지). null은 빈 배열로 본다.
+    public static int[] VisibleMonsters(int[] monsters, int[] randomPicked)
+    {
+        if (monsters == null || monsters.Length == 0) return System.Array.Empty<int>();
+        if (randomPicked == null || randomPicked.Length == 0) return (int[])monsters.Clone();
+        var visible = new System.Collections.Generic.List<int>(monsters.Length);
+        foreach (int actor in monsters)
+            if (System.Array.IndexOf(randomPicked, actor) < 0) visible.Add(actor);
+        return visible.ToArray();
+    }
+
     public static int MonsterCount() => TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters) ? monsters.Length : 0;
 
     // 방에 실제로 남아 있는 괴물 수 — 이미 나간 번호가 목록에 남아 있어도 세지 않는다(Request1009Plan.md §43).
