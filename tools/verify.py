@@ -179,6 +179,10 @@ System.Func<string, string> git = delegate (string args) {
 string target = "__BRANCH__";
 string branch = git("rev-parse --abbrev-ref HEAD");
 string before = git("rev-parse HEAD");
+// Refresh stale stat info first (e.g. Unity re-saved a file with only CRLF line endings): otherwise diff can
+// report nothing while merge still refuses with "local changes would be overwritten". -q: never fails, only
+// updates index stat data; it does not touch working-tree files or blob contents.
+git("update-index -q --refresh");
 string dirty = git("diff --name-only -z HEAD");
 string dirtyModified = git("diff --name-only -z --diff-filter=M HEAD");
 string dirtyDeleted = git("diff --name-only -z --diff-filter=D HEAD");
@@ -243,6 +247,20 @@ SKIP_KO = {
 }
 
 
+def parse_sync_result(text):
+    """key=value lines from SYNC_CODE. A line that does not start with a key continues the previous value
+    (multi-line git errors such as the file list of a refused merge), joined with newlines."""
+    info, last = {}, None
+    for line in text.splitlines():
+        m = re.match(r"([a-z][a-z-]*)=(.*)", line)
+        if m:
+            last = m.group(1)
+            info[last] = m.group(2)
+        elif last is not None and line.strip():
+            info[last] += "\n" + line
+    return info
+
+
 def step_sync(unity, branch, expect_sha, log):
     """Safely update the PC project to the PR commit: same branch, fast-forward only. Uncommitted changes stop the
     sync unless every changed tracked file is byte-identical to the incoming commit (editor output already copied
@@ -260,7 +278,7 @@ def step_sync(unity, branch, expect_sha, log):
         mcp.TIMEOUT = saved
     if not r.get("success"):
         raise Unreachable("sync failed: " + json.dumps(r, ensure_ascii=False)[:300])
-    info = dict(line.split("=", 1) for line in str((r.get("data") or {}).get("result", "")).splitlines() if "=" in line)
+    info = parse_sync_result(str((r.get("data") or {}).get("result", "")))
     head = info.get("after") or info.get("before") or ""
     skip = info.get("skip")
     if expect_sha:
@@ -268,6 +286,9 @@ def step_sync(unity, branch, expect_sha, log):
         matches = len(expect) >= 7 and head.lower().startswith(expect)
     else:
         matches = not skip
+    if skip and "\n" in info.get("error", ""):
+        # Keep the full git message (e.g. the file list after "would be overwritten by merge:") in the log.
+        log("sync: git error:\n" + "\n".join("[verify]   " + l for l in info["error"].splitlines()))
     note = SKIP_KO.get(skip, skip) if skip else ("받아옴" if info.get("pulled") == "yes" else "")
     if skip and info.get("error"):
         note += f" ({one_line(info['error'], 120)})"
