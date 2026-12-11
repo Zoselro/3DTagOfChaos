@@ -19,6 +19,14 @@ public class LoadingOverlay : MonoBehaviour
     private const float BarHeight = 16f;
     private const float BarBottom = 72f;
     private const float CaptionHeight = 56f;
+    private const float PlatePadX = 28f;     // 받침이 바 양옆으로 나오는 폭
+    private const float PlatePadBottom = 14f;
+    private const float PlatePadTop = 2f;
+    private const float PlateRadius = 22f;
+    private static readonly Color PlateColor = new Color(0f, 0f, 0f, 0.4f);      // 문구·바 뒤 반투명 받침(밝은 그림에서도 읽히게)
+    private static readonly Color TrackColor = new Color(1f, 1f, 1f, 0.3f);      // 받침 위에서 구분되는 밝은 바 바탕
+    private const float CaptionOutline = 0.2f;                                   // VoiceRecorderPanel과 같은 검은 외곽선
+    private static readonly Color32 CaptionOutlineColor = new Color32(0, 0, 0, 204);
     private const float FollowRate = 8f;     // 진행 바가 실제 값을 따라가는 빠르기(초당 남은 거리 비율)
     private const float FollowMinSpeed = 0.5f; // 남은 거리가 작아도 최소 이만큼(초당)은 움직인다
 
@@ -31,6 +39,7 @@ public class LoadingOverlay : MonoBehaviour
     private AspectRatioFitter artFitter;
     private GameObject progressGroup;
     private TextMeshProUGUI caption;
+    private Material captionMaterial;
     private Slider bar;
     private float nextRefresh;
     private bool fontApplied;
@@ -102,8 +111,15 @@ public class LoadingOverlay : MonoBehaviour
 
         WoodSkinSO skin = WoodSkinSO.Current;
         Color fillColor = skin != null ? skin.purple : new Color(0.72f, 0.32f, 1f, 0.9f);
-        Color trackColor = skin != null ? skin.backdrop : new Color(0f, 0f, 0f, 0.55f);
         Sprite round = RoundSprite();
+
+        // 문구와 바를 함께 덮는 둥근 받침(맨 뒤에 그려지도록 먼저 만든다)
+        Image plate = Stretched("Plate", progressGroup.transform, round, PlateColor, PlateRadius);
+        var plateRt = (RectTransform)plate.transform;
+        plateRt.anchorMin = new Vector2(0.5f - BarWidthRatio * 0.5f, 0f);
+        plateRt.anchorMax = new Vector2(0.5f + BarWidthRatio * 0.5f, 0f);
+        plateRt.offsetMin = new Vector2(-PlatePadX, BarBottom - PlatePadBottom);
+        plateRt.offsetMax = new Vector2(PlatePadX, BarBottom + BarHeight + 4f + CaptionHeight + PlatePadTop);
 
         var barGo = new GameObject("Bar", typeof(RectTransform), typeof(Slider));
         barGo.transform.SetParent(progressGroup.transform, false);
@@ -114,14 +130,14 @@ public class LoadingOverlay : MonoBehaviour
         barRt.sizeDelta = new Vector2(0f, BarHeight);
         barRt.anchoredPosition = new Vector2(0f, BarBottom);
 
-        Image track = Stretched("Background", barRt, round, trackColor);
+        Image track = Stretched("Background", barRt, round, TrackColor, BarHeight * 0.5f);
         var fillArea = new GameObject("Fill Area", typeof(RectTransform));
         fillArea.transform.SetParent(barRt, false);
         var areaRt = (RectTransform)fillArea.transform;
         areaRt.anchorMin = Vector2.zero;
         areaRt.anchorMax = Vector2.one;
         areaRt.offsetMin = areaRt.offsetMax = Vector2.zero;
-        Image fill = Stretched("Fill", areaRt, round, fillColor);
+        Image fill = Stretched("Fill", areaRt, round, fillColor, BarHeight * 0.5f);
 
         bar = barGo.GetComponent<Slider>();
         bar.fillRect = (RectTransform)fill.transform;
@@ -144,11 +160,27 @@ public class LoadingOverlay : MonoBehaviour
         capRt.anchoredPosition = new Vector2(0f, BarBottom + BarHeight + 4f);
         caption.richText = true;
         caption.textWrappingMode = TextWrappingModes.NoWrap;
+        OutlineCaption();
 
         progressGroup.SetActive(false);
     }
 
-    private static Image Stretched(string name, Transform parent, Sprite sprite, Color color)
+    // 외곽선은 지금 글꼴 머티리얼을 복사한 이 문구 전용 머티리얼에만 쓴다(공유 폰트 머티리얼은 그대로).
+    // 글꼴이 바뀌면(ApplyFont) 새 글꼴 아틀라스로 다시 복사하고, 예전 복사본은 지운다.
+    private void OutlineCaption()
+    {
+        Material source = caption.font != null ? caption.font.material : null;
+        if (source == null) return;
+        var outlined = new Material(source) { name = source.name + " (LoadingCaption)" };
+        outlined.EnableKeyword(ShaderUtilities.Keyword_Outline);
+        outlined.SetFloat(ShaderUtilities.ID_OutlineWidth, CaptionOutline);
+        outlined.SetColor(ShaderUtilities.ID_OutlineColor, CaptionOutlineColor);
+        caption.fontSharedMaterial = outlined;
+        if (captionMaterial != null) Destroy(captionMaterial);
+        captionMaterial = outlined;
+    }
+
+    private static Image Stretched(string name, Transform parent, Sprite sprite, Color color, float radius)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(Image));
         go.transform.SetParent(parent, false);
@@ -163,7 +195,7 @@ public class LoadingOverlay : MonoBehaviour
         {
             img.sprite = sprite;
             img.type = Image.Type.Sliced;
-            img.pixelsPerUnitMultiplier = sprite.border.x / (BarHeight * 0.5f); // 양 끝이 바 높이의 반지름인 반원
+            img.pixelsPerUnitMultiplier = sprite.border.x / radius; // 모서리가 radius 픽셀인 둥근 모양
         }
         return img;
     }
@@ -336,6 +368,7 @@ public class LoadingOverlay : MonoBehaviour
         TMP_Text sample = FindFirstObjectByType<TMP_Text>();
         if (sample == null || sample == fullText || sample == bannerText || sample == caption || sample.font == null) return;
         fullText.font = bannerText.font = caption.font = sample.font;
+        OutlineCaption();
         fontApplied = true;
     }
 }
