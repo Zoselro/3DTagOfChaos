@@ -97,4 +97,33 @@ public class RoomSyncTests
         Assert.IsTrue(NetKeys.IsSelfKey(NetKeys.LoadedScene));
         CollectionAssert.DoesNotContain(NetKeys.RoundPlayerKeys, NetKeys.LoadedScene, "must survive the round reset");
     }
+
+    // ---------------- Request1202Plan.md 11.8 무작위 괴물 숨기기 ----------------
+
+    [Test]
+    public void VisibleMonsters_HidesRandomPicks()
+    {
+        CollectionAssert.IsEmpty(RoomState.VisibleMonsters(new[] { 3, 5 }, new[] { 5, 3 }));      // 전부 랜덤
+        CollectionAssert.AreEqual(new[] { 2, 7 }, RoomState.VisibleMonsters(new[] { 2, 4, 7 }, new[] { 4 })); // 일부 랜덤, 순서 유지
+        CollectionAssert.AreEqual(new[] { 4, 2 }, RoomState.VisibleMonsters(new[] { 4, 2 }, new int[0]));     // 랜덤 없음
+        CollectionAssert.AreEqual(new[] { 4, 2 }, RoomState.VisibleMonsters(new[] { 4, 2 }, null));
+        CollectionAssert.IsEmpty(RoomState.VisibleMonsters(null, new[] { 1 }));
+        CollectionAssert.IsEmpty(RoomState.VisibleMonsters(null, null));
+    }
+
+    [Test]
+    public void RandomMonsterActors_IsRoomRoundMasterKey()
+    {
+        bool found = false;
+        foreach (NetKeys.Scope s in NetKeys.Scopes)
+        {
+            if (s.Key != NetKeys.RandomMonsterActors) continue;
+            found = true;
+            Assert.AreEqual(NetKeys.Target.Room, s.Target);
+            Assert.AreEqual(NetKeys.Lifetime.Round, s.Lifetime, "cleared by the round reset");
+            Assert.AreEqual(NetKeys.Writer.Master, s.Writer);
+        }
+        Assert.IsTrue(found, "RandomMonsterActors must be declared in NetKeys.Scopes");
+        CollectionAssert.Contains(NetKeys.RoundRoomKeys, NetKeys.RandomMonsterActors);
+    }
 }

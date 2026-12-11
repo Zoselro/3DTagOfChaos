@@ -7,6 +7,8 @@ public static class NetKeys
 {
     // 괴물 선정(GameRule.md §2)
     public const string MonsterActorNumbers = "MonsterActorNumbers"; // int[]
+    // 대기실에서 무작위로 뽑힌 괴물 번호(Request1202Plan.md 11.8) — 화면이 누가 술래인지 숨길 때 쓴다.
+    public const string RandomMonsterActors = "RandomMonsterActors"; // int[]
 
     // 판 시작 신호 겸 준비 끝 시각(Request1009Plan.md §25.5 C)
     public const string PrepareEndTime = "PrepareEndTime";
@@ -95,6 +97,7 @@ public static class NetKeys
     public static readonly Scope[] Scopes =
     {
         new Scope(MonsterActorNumbers, Target.Room, Lifetime.Round),
+        new Scope(RandomMonsterActors, Target.Room, Lifetime.Round),
         new Scope(PrepareEndTime, Target.Room, Lifetime.Round),
         new Scope(MonsterDepartedAt, Target.Room, Lifetime.Round),
         new Scope(GameResult, Target.Room, Lifetime.Round),
