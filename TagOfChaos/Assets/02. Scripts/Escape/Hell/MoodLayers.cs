@@ -21,17 +21,25 @@ public abstract class MoodLayer : IMoodLayer
 }
 
 // 하늘(스카이박스 복사본)·안개·주변광·태양 → 점점 빨갛게.
+// TagOfChaos/Sky(_Hell 있음): 소용돌이(_Hell)만 움직인다. _Exposure는 맵별 노출, _Brightness는 밝기 설정이라 건드리지 않는다.
+// 예전 Procedural(_SkyTint·_GroundColor·_Exposure): 색과 노출을 섞는다.
 public sealed class SkyMoodLayer : MoodLayer
 {
+    public const string HellProperty = "_Hell";
     private Material original, copy;
     private Color tint0, ground0, fog0, ambSky0, ambEq0, ambGround0, sun0;
-    private float exposure0, sunI0;
+    private float exposure0, hell0, sunI0;
+    private bool hasHell;
     private Light sun;
+
+    public Material Copy => copy;
 
     public override void Capture()
     {
         original = RenderSettings.skybox;
         if (original != null) { copy = new Material(original) { name = original.name + "_Hell" }; RenderSettings.skybox = copy; }
+        hasHell = copy != null && copy.HasProperty(HellProperty);
+        if (hasHell) hell0 = copy.GetFloat(HellProperty);
         if (copy != null && copy.HasProperty("_SkyTint")) tint0 = copy.GetColor("_SkyTint");
         if (copy != null && copy.HasProperty("_GroundColor")) ground0 = copy.GetColor("_GroundColor");
         if (copy != null && copy.HasProperty("_Exposure")) exposure0 = copy.GetFloat("_Exposure");
@@ -45,9 +53,13 @@ public sealed class SkyMoodLayer : MoodLayer
     {
         if (copy != null)
         {
-            if (copy.HasProperty("_SkyTint")) copy.SetColor("_SkyTint", Mix(tint0, HellPalette.SkyTint, k));
-            if (copy.HasProperty("_GroundColor")) copy.SetColor("_GroundColor", Mix(ground0, HellPalette.SkyGround, k));
-            if (copy.HasProperty("_Exposure")) copy.SetFloat("_Exposure", Mathf.Lerp(exposure0, HellPalette.SkyExposure, Ease(k)));
+            if (hasHell) copy.SetFloat(HellProperty, Mathf.Lerp(hell0, 1f, Ease(k)));
+            else
+            {
+                if (copy.HasProperty("_SkyTint")) copy.SetColor("_SkyTint", Mix(tint0, HellPalette.SkyTint, k));
+                if (copy.HasProperty("_GroundColor")) copy.SetColor("_GroundColor", Mix(ground0, HellPalette.SkyGround, k));
+                if (copy.HasProperty("_Exposure")) copy.SetFloat("_Exposure", Mathf.Lerp(exposure0, HellPalette.SkyExposure, Ease(k)));
+            }
         }
         RenderSettings.fogColor = Mix(fog0, HellPalette.Fog, k);
         RenderSettings.ambientSkyColor = Mix(ambSky0, HellPalette.AmbientSky, k);
@@ -58,8 +70,14 @@ public sealed class SkyMoodLayer : MoodLayer
 
     public override void Restore()
     {
+        if (copy != null && hasHell) copy.SetFloat(HellProperty, hell0);
         if (original != null) RenderSettings.skybox = original;
-        if (copy != null) Object.Destroy(copy);
+        if (copy != null)
+        {
+            if (Application.isPlaying) Object.Destroy(copy);
+            else Object.DestroyImmediate(copy);
+            copy = null;
+        }
         RenderSettings.fogColor = fog0;
         RenderSettings.ambientSkyColor = ambSky0; RenderSettings.ambientEquatorColor = ambEq0; RenderSettings.ambientGroundColor = ambGround0;
         if (sun != null) { sun.color = sun0; sun.intensity = sunI0; }

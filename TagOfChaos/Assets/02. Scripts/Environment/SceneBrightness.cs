@@ -19,6 +19,7 @@ public sealed class SceneBrightness : MonoBehaviour
     [SerializeField] private List<LightBase> lights = new List<LightBase>();
 
     public float Factor => factor;
+    public const string SkyBrightnessProperty = "_Brightness";
     public bool Captured => captured;
 
 #if UNITY_EDITOR
@@ -50,7 +51,26 @@ public sealed class SceneBrightness : MonoBehaviour
         int n = 0;
         foreach (LightBase b in lights)
             if (b.light != null) { b.light.intensity = b.intensity * value; n++; }
+        ApplySky(value);
         return n;
+    }
+
+    // Request1202Plan.md 11장 Q12: 하늘(TagOfChaos/Sky)의 밝기 배율도 같은 값으로(하늘만 밝게 남지 않게). 하늘 머티리얼은 씬마다 따로라 다른 씬으로 번지지 않는다.
+    // skybox가 없거나 _Brightness가 없으면 건너뛴다. 머티리얼 에셋 저장은 호출한 도구가 한다.
+    public static bool ApplySky(float value)
+    {
+        Material sky = RenderSettings.skybox;
+        if (sky == null || !sky.HasProperty(SkyBrightnessProperty)) return false;
+        sky.SetFloat(SkyBrightnessProperty, value);
+        UnityEditor.EditorUtility.SetDirty(sky);
+        return true;
+    }
+
+    // 하늘 적용 도구(SkyProfileApplier)가 안개 기준색을 지평선 색으로 바꿀 때: 기준을 갈아 끼우고 지금 배율을 곱해 쓴다(순서가 바뀌어도 배율 유지).
+    public void EditorRebaseFog(Color baseFog)
+    {
+        fogColor = baseFog;
+        RenderSettings.fogColor = Scale(baseFog, captured ? factor : 1f);
     }
 
     public static Color Scale(Color c, float value) => new Color(c.r * value, c.g * value, c.b * value, c.a);

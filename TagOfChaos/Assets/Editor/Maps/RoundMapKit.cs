@@ -380,13 +380,11 @@ public static class RoundMapKit
         }
     }
 
-    // 실제 맵 씬을 빌드 설정에 넣고 테스트 씬은 끈다. 판마다 고르는 맵 목록(GameSettings.gameMapScenes)의 테스트 씬 이름을 바꾼다.
+    // 실제 맵 씬을 빌드 설정에 넣는다. 판마다 고르는 맵 목록(GameSettings.gameMapScenes)의 테스트 씬 이름을 바꾼다.
     public static void AddToBuildSettings(string scenePath, string mapName)
     {
         var scenes = EditorBuildSettings.scenes.ToList();
         if (!scenes.Any(s => s.path == scenePath)) scenes.Add(new EditorBuildSettingsScene(scenePath, true));
-        foreach (EditorBuildSettingsScene s in scenes)
-            if (s.path == TestMapBuilder.ScenePath(mapName)) s.enabled = false;
         EditorBuildSettings.scenes = scenes.ToArray();
 
         var settings = AssetDatabase.LoadAssetAtPath<GameSettingsSO>("Assets/Resources/GameSettings.asset");

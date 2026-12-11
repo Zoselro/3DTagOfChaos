@@ -28,17 +28,21 @@ public static class EscapeMapSetup
     }
 
     [MenuItem("Tools/TagOfChaos/Escape/Setup All Map Scenes")]
-    public static void SetupAll()
+    public static void SetupAllMenu() => Debug.Log(SetupAll());
+
+    // 실제 모델 맵은 건너뛴다(Request1202Plan.md 11.7): 그 맵 빌더가 Apply 뒤에 지킴이 크기·맵 반경·스폰·마녀 위치를 맞추므로
+    // 여기서 Apply만 돌리면 그 값이 기본값으로 되돌아간다. 실제 맵은 그 맵 빌더를 다시 돌린다.
+    public static string SetupAll()
     {
+        var report = new List<string>();
         foreach (string map in MapScenes.MapNames)
         {
-            string path = TestMapBuilder.ScenePath(map);
-            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) == null) continue;
-            Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
-            Debug.Log(Apply(scene, map));
+            if (!TryOpenMapScene(map, report, out Scene scene)) continue;
+            report.Add(Apply(scene, map));
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
         }
+        return "[EscapeMapSetup] setup all — " + string.Join(", ", report);
     }
 
     // 술래방 지킴이만 붙인다(§28.15 E1) — 상자·로켓 배치는 그대로 두고 맵 씬마다 MonsterRoomGuard만 맞춘다.
@@ -50,9 +54,7 @@ public static class EscapeMapSetup
         var report = new List<string>();
         foreach (string map in MapScenes.MapNames)
         {
-            string path = TestMapBuilder.ScenePath(map);
-            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) == null) continue;
-            Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+            if (!TryOpenMapScene(map, report, out Scene scene)) continue;
             Transform room = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).FirstOrDefault(t => t.name == "MonsterRoom");
             if (room == null) { report.Add($"{map}: no MonsterRoom"); continue; }
             MonsterRoomGuard guard = BindRoomGuard(room);
@@ -61,6 +63,17 @@ public static class EscapeMapSetup
             report.Add($"{map}: inner {guard.InnerHalf:F2}");
         }
         return "[EscapeMapSetup] room guards — " + string.Join(", ", report);
+    }
+
+    // 실제 맵이거나 씬 파일이 없으면 열지 않고 이유를 남긴다.
+    private static bool TryOpenMapScene(string map, List<string> report, out Scene scene)
+    {
+        scene = default;
+        if (MapScenes.IsRealMap(map)) { report.Add($"{map}: skipped (real map — rerun its map builder)"); return false; }
+        string path = MapScenes.ScenePath(map);
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) == null) { report.Add($"{map}: scene missing"); return false; }
+        scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+        return true;
     }
 
     public static string Apply(Scene scene, string map)

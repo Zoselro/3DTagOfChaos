@@ -14,6 +14,7 @@ public static class CarnivalMapBuilder
 {
     public const string MapName = "CursedCandyCarnival";
     public const string ScenePath = "Assets/Scenes/Maps/" + MapName + ".unity";
+    public const string SourceScene = MapScenes.SourceFolder + "/Test_CursedCandyCarnival.unity";   // 원본 틀(§74 P19에서 백업 폴더로 옮김)
     public const string GeneratedFolder = CarnivalMapAssets.GeneratedFolder;
     private const string MenuRoot = "Tools/TagOfChaos/Maps/";
 
@@ -77,9 +78,7 @@ public static class CarnivalMapBuilder
     {
         if (CarnivalMapAssets.LoadPrefab("CUR_Bld_SafetyBelt") == null) return "[CarnivalMap] prefabs missing — run Build Carnival Map Prefabs first";
         placed.Clear(); reachCache.Clear();
-        string source = TestMapBuilder.ScenePath(MapName);
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
-        if (!AssetDatabase.CopyAsset(source, ScenePath)) return "[CarnivalMap] copy failed";
+        if (!MapScenes.ReplaceSceneFromSource(SourceScene, ScenePath, out string sourceError)) return $"[CarnivalMap] {sourceError}";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         TwistedPropBuilder.EnsureFolder(GeneratedFolder);
 
@@ -664,6 +663,8 @@ public static class CarnivalMapBuilder
         RenderSettings.ambientLight = SceneAmbient;
         RenderSettings.ambientSkyColor = SceneAmbient;
         RenderSettings.fogDensity = SceneFogDensity;
+        // Request1202Plan.md 11장: 하늘·메인 카메라 Skybox 모드·안개색(지평선)은 SkyProfiles.asset을 따른다(복사한 테스트 씬의 단색 배경으로 돌아가지 않게).
+        if (SkyProfileApplier.ApplyToScene(scene) == null) Debug.LogWarning($"[CarnivalMap] no sky profile for {scene.name} in {SkyProfile.AssetPath}");
         GameObject lighting = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "MapLighting");
         Transform old = lighting != null ? lighting.transform.Find("PointLights") : null;
         if (old != null) old.gameObject.SetActive(false);

@@ -16,7 +16,7 @@ public static class CandyForestMapBuilder
     public const string MapName = "CandyForest";
     public const string ScenePath = "Assets/Scenes/Maps/" + MapName + ".unity";
     public const string LayoutPath = "Assets/03. SO/Maps/CandyForestLayout.asset";
-    private const string SourceScene = "Assets/_CleanupBackup/2026-11-13/Test_CandyForest.unity"; // §74 P19: 원본 틀은 백업 폴더로 옮김
+    public const string SourceScene = MapScenes.SourceFolder + "/Test_CandyForest.unity"; // §74 P19: 원본 틀은 백업 폴더로 옮김
     private const string MenuRoot = "Tools/TagOfChaos/CandyForest/";
 
     private static readonly string[] KeepInMap = { "Background", WitchPath.FarBackdropName, "Ground", "MonsterRoom" };
@@ -47,8 +47,7 @@ public static class CandyForestMapBuilder
         if (CandyForestAssets.LoadPrefab("CF_Bld_Q1") == null) return "[CandyForestMap] prefabs missing — run 1 Import Models first";
         CandyForestLayoutSO layout = LoadLayout(out string layoutReport);
 
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
-        if (!AssetDatabase.CopyAsset(SourceScene, ScenePath)) return "[CandyForestMap] copy failed";
+        if (!MapScenes.ReplaceSceneFromSource(SourceScene, ScenePath, out string sourceError)) return $"[CandyForestMap] {sourceError}";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
 
         Transform map = scene.GetRootGameObjects().First(g => g.name == "Map").transform;
@@ -752,8 +751,6 @@ public static class CandyForestMapBuilder
     {
         var scenes = EditorBuildSettings.scenes.ToList();
         if (!scenes.Any(s => s.path == ScenePath)) scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
-        foreach (EditorBuildSettingsScene s in scenes)
-            if (s.path == TestMapBuilder.ScenePath(MapName)) s.enabled = false;
         EditorBuildSettings.scenes = scenes.ToArray();
 
         var settings = AssetDatabase.LoadAssetAtPath<GameSettingsSO>("Assets/Resources/GameSettings.asset");

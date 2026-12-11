@@ -577,3 +577,106 @@ map 코드(B5 메시 사본·계단·실내·선반·빛 판·타일 비우기) 
 
 ### 10.2 담당
 - `ui-audio-specialist`: 소리 파일·`SoundId`·`SoundCatalog`·`AudioCatalogBuilder`·`AmbientEmitter`·시험.
+
+## 11. Request1211 — 맵별 로딩 화면, 하늘 분위기, 안 쓰는 씬 정리(2026-12-11, grilling)
+
+### 11.1 결정 사항(사용자 답, Q1~Q23)
+**로딩 화면**
+- 맵으로 갈 때는 그 맵 그림을, 대기실(GameLobby)로 돌아갈 때는 `LobbyScene` 그림을 화면 가득 띄운다. 비율이 다르면 확대해서 채우고 가장자리를 자른다(Q2·Q9·Q13).
+  - 갈 곳은 지금 활성 씬으로 판단한다. 맵에서 불러오는 중이면 대기실, 대기실에서 불러오는 중이면 `RoomScene`의 맵이다. 네트워크 코드는 바꾸지 않는다.
+- 그림
+  - 4개 맵과 로비는 PC `프로젝트 리소스/로딩화면/new/`의 그림을 쓴다(1344×756).
+  - HOB는 상위 폴더의 그림을 쓴다(1920×1080, Q15).
+  - new 그림은 Lanczos로 1920×1080까지 확대해서 넣는다. 원본은 그대로 둔다(Q16·Q21).
+- 문구와 게이지
+  - 가운데 아래에 `Loading....(n %)`를 띄운다. 점은 1~4개로 움직이고 자리는 4칸으로 고정한다(Q3).
+  - 그 바로 아래에 Slider를 둔다(Q4).
+    - 화면 폭의 약 40%, 얇게(약 16px), 둥근 바
+    - 손잡이 없음, 클릭 불가
+    - UI 스킨의 공용 색 하나
+    - 바는 부드럽게 따라가고, 숫자는 바와 같은 값
+- 방장 정보를 기다리는 동안에도 그림은 유지한다. 처음 로비로 갈 때는 지금처럼 로딩 화면이 없다(Q10).
+
+**하늘**(Q1·Q5·Q6·Q7·Q8·Q11·Q12·Q14·Q17·Q18·Q19)
+- 대상은 맵 5개와 대기실, 모두 6곳이다.
+- 수식으로 그리는 새 하늘 셰이더(Built-in Skybox)를 만든다. 구름은 천천히 흐르고, 해와 달을 그릴 수 있다. 소용돌이는 HOB 지옥에만 쓴다.
+- 떠다니는 조각이나 땅의 빛줄기 같은 물체는 넣지 않는다.
+
+  | 곳 | 하늘(새 그림 기준) |
+  |---|---|
+  | CandyForest | 어두운 보랏빛 회색 폭풍 구름, 보라 빛 번짐 |
+  | ChocolateFactory | 갈색·주황 해질녘 하늘, 연기 느낌 구름 |
+  | CursedCandyCarnival | 보라 구름 밤하늘, 보름달 |
+  | GingerbreadVillage | 짙은 보라 구름 밤하늘, 달 없음 |
+  | 대기실 GameLobby | 로비 그림처럼 보라 구름 밤하늘과 달 |
+  | HeavenOfBakery | 파란 하늘, 흰 구름, 햇빛 줄기. 지옥 진행에 따라 빨간 소용돌이가 커진다 |
+
+- 맵별 값은 설정 에셋 하나에 표로 모으고, 에디터 메뉴로 각 씬에 적용한다. 바꾸는 것:
+  - skybox
+  - 카메라 Skybox 모드
+  - 안개색(하늘 지평선 색)
+- 땅을 비추는 밝기(해 조명, 주변광)는 지금 그대로 둔다.
+- 게임 밝기 설정이 하늘에도 반영되게 한다.
+
+**정리(삭제)**(Q20·Q22·Q23)
+- 지울 것
+  - `Scenes/Maps/Test/Test_HeavenOfBakery.unity`와 `Test` 폴더, 빈 `Scenes/Maps/Original` 폴더
+  - `Scenes/Cinematic`, `Editor/Cinematic`(`CineHOB.cs`), `02. Scripts/Cinematic`(`CinePuppet.cs`)
+- 같이 정리할 참조
+  - 빌드 목록
+  - `AudioTests`의 `Test_HeavenOfBakery` 시험 1건
+  - `DestructionRules.asset`의 1줄과 `Fractured/MonsterRoom_Test_HeavenOfBakery.asset`
+  - HOB 빌더가 시험 씬을 복사하던 부분(이제 HeavenOfBakery 씬을 바로 고친다)
+- `TestMapBuilder`는 남긴다. 전체 정리는 다음 작업으로 미룬다.
+
+### 11.2 설계
+- 로딩
+  - `LoadingOverlay`는 그림을 고르는 일(씬 이름 → 그림 이름, 순수 함수 `LoadingArt`)과 화면 그리기를 나눈다(캡슐화).
+  - 진행률은 지금처럼 `Net.Scenes`(Photon·Steam 공통)만 읽는다. Photon 타입은 쓰지 않는다.
+- 하늘
+  - 하늘 값은 `SkyProfile` 에셋(맵마다 한 줄)에 담는다.
+  - 적용은 에디터 도구 하나가 맡고(단일 책임), 셰이더는 값만 받는다.
+  - 지옥 전환은 `SkyMoodLayer`가 셰이더의 `_Hell`(0~1) 값을 함께 움직인다. 방장 판정이나 네트워크 형식은 바뀌지 않는다(화면만 바뀜).
+  - 밝기: `SceneBrightness`가 skybox의 노출값도 조정한다.
+
+### 11.3 담당과 순서
+1. 동시에 진행(각자 따로 작업 공간)
+   - `ui-audio-specialist`: 그림 확대와 가져오기(`Resources/UI/Loading/`), `LoadingOverlay`, Cinematic 세 폴더 삭제, `AudioTests` 정리, 시험
+   - `map-specialist`: 하늘 셰이더(`09. Environment/Shaders/`), `SkyProfile`과 적용 메뉴, HOB 빌더 수정, Test·Original 폴더 삭제, 빌드 목록 정리
+2. 1번이 끝난 뒤
+   - `escape-core`: `SkyMoodLayer`의 `_Hell` 연결, `DestructionRules` 정리
+   - `player-specialist`: `SceneBrightness`가 skybox에도 적용되게
+3. 메인 세션
+   - 합치고 푸시한다.
+   - PC 에디터에서 하늘 적용 메뉴를 돌리고, 바뀐 씬 6개를 바이트 그대로 가져와 커밋한다.
+   - `verify.py`로 검증한다.
+   - Play Mode에서 확인한다(맵 5개와 대기실 하늘, 로딩 화면 두 종류, HOB 지옥 전환).
+   - PR을 만들고, 리뷰 1명을 붙여 올린다.
+
+### 11.4 시험
+- `LoadingArt`
+  - 맵 이름 5개 → 그 맵 그림
+  - 맵에 있을 때 → 로비 그림
+  - 그림이 없는 씬 → 어두운 화면
+- 진행률 값의 범위, 문구 형식(`Loading....(42 %)`)
+- `SkyProfile`: 6곳이 모두 들어 있는지, 씬 6개의 skybox와 카메라 모드
+- 삭제한 씬과 폴더를 가리키는 곳이 남지 않았는지(빌드 목록, `DestructionRules`)
+
+### 11.5 위험
+- 씬 6개를 다시 저장하므로 다른 작업과 씬 충돌이 날 수 있다. 하늘을 적용하는 동안에는 다른 씬 작업을 하지 않는다.
+- 하늘이 어두워지면 화면이 어둡게 느껴질 수 있다. Play Mode 스크린샷으로 확인하고, 셰이더 노출값만 조정한다.
+- 1344×756 그림은 확대해도 덜 선명하다. 나중에 원본을 같은 이름으로 바꿔 끼우면 된다.
+- HOB 빌더는 Test 씬 없이 돌아야 한다. 처음부터 다시 만드는 경로가 막히지 않는지 리뷰에서 본다.
+
+### 11.6 후속 — 맵 빌더가 실제 씬을 지우는 문제(2026-12-11 사용자 승인)
+- 원인: `Carnival`·`ChocolateFactory`·`GingerbreadVillage` 빌더는 실제 씬을 먼저 지우고 `Scenes/Maps/Test/Test_<맵>`을 복사한다. 그런데 원본은 11-13 정리 때 `_CleanupBackup/2026-11-13/`으로 옮겨졌다.
+- 고칠 것:
+  - 세 빌더의 원본을 백업 경로로 바꾼다(`CandyForest`와 같게).
+  - 4개 빌더 모두 원본이 없으면 실제 씬을 지우지 않고 오류를 돌려준다.
+  - 시험을 추가한다.
+- 담당은 `map-specialist`. 빌더는 실제로 돌리지 않는다.
+
+### 11.7 EscapeMapSetup 경로 문제(2026-12-11 사용자 결정)
+- 문제: `EscapeMapSetup.SetupAll`·`SetupRoomGuards`와 `EscapeModelBuilder`의 씬 다시 만들기는 이미 없는 `TestMapBuilder.ScenePath(map)`를 찾다가 조용히 건너뛴다.
+- 결정: 경로를 `MapScenes.ScenePath(map)`로 바꾼다. 실제 맵(`MapScenes.IsRealMap`)이면 씬을 바꾸지 않고 결과에 "real map — rerun its map builder"를 적는다. 실제 맵 빌더가 `Apply` 뒤에 맞추는 값(지킴이 크기·맵 반경·스폰·마녀 위치)이 기본값으로 되돌아가지 않게 하기 위해서다. 담당: escape-core, 시험 1개.
+- 함께 정리: `RoundMapKit.cs:389`와 `CandyForestMapBuilder.cs:755`의 Test 씬 빌드 설정 끄기 줄은 쓸모가 없어 지운다(동작 변화 없음). 담당: map-specialist.

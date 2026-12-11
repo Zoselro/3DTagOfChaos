@@ -179,13 +179,37 @@ System.Func<string, string> git = delegate (string args) {
 string target = "__BRANCH__";
 string branch = git("rev-parse --abbrev-ref HEAD");
 string before = git("rev-parse HEAD");
+// Refresh stale stat info first (e.g. Unity re-saved a file with only CRLF line endings): otherwise diff can
+// report nothing while merge still refuses with "local changes would be overwritten". -q: never fails, only
+// updates index stat data; it does not touch working-tree files or blob contents.
+git("update-index -q --refresh");
 string dirty = git("diff --name-only -z HEAD");
 string dirtyModified = git("diff --name-only -z --diff-filter=M HEAD");
 string dirtyDeleted = git("diff --name-only -z --diff-filter=D HEAD");
+string staged = git("diff --cached --name-only -z HEAD");
 string result = "branch=" + branch + "\nbefore=" + before;
 if (branch != target) return result + "\nskip=other-branch";
 string fetch = git("fetch origin " + target);
 if (fetch.StartsWith("!ERR")) return result + "\nskip=fetch-failed\nerror=" + fetch;
+// Index entries that differ from HEAD while the working-tree file already equals HEAD (e.g. an older sync staged a
+// CRLF version): re-add the working-tree file so the index matches HEAD again. The working tree is not touched.
+// Files also changed in the working tree are left to the check below; anything else stops the sync.
+if (staged.StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\nerror=" + staged;
+int restored = 0;
+if (staged.Length > 0) {
+    var worktreeChanged = new System.Collections.Generic.HashSet<string>(dirty.Split('\0'));
+    foreach (string entry in staged.Split('\0')) {
+        string f = entry.Trim();
+        if (f.Length == 0 || worktreeChanged.Contains(f)) continue;
+        string head = git("rev-parse \"HEAD:" + f + "\"");
+        string mine = git("hash-object -- \"" + f + "\"");
+        if (head.StartsWith("!ERR") || mine.StartsWith("!ERR") || mine != head) return result + "\nskip=uncommitted-changes\ndirty=" + f;
+        string add = git("add -- \"" + f + "\"");
+        if (add.StartsWith("!ERR")) return result + "\nskip=uncommitted-changes\nerror=" + add;
+        restored++;
+    }
+}
+result += "\nindex-restored=" + restored;
 // Tracked files the editor changed on the PC (scenes, prefabs, meshes) whose bytes were already copied into the
 // incoming commit: stage them only when every one is byte-identical to the incoming version, so the fast-forward
 // keeps them. Any other change stops the sync (nothing is overwritten or lost).
@@ -231,16 +255,37 @@ foreach (string rel in added.Split('\n')) {
 }
 foreach (string full in identical) System.IO.File.Delete(full);
 string merge = git("merge --ff-only FETCH_HEAD");
-if (merge.StartsWith("!ERR")) return result + "\nskip=not-fast-forward\nerror=" + merge;
+if (merge.StartsWith("!ERR")) {
+    // Diagnostics for the next run: what the index holds for the refused files.
+    var refused = new System.Collections.Generic.List<string>();
+    foreach (string line in merge.Split('\n')) if (line.StartsWith("\t") && line.Trim().Length > 0) refused.Add("\"" + line.Trim() + "\"");
+    string diag = "\n--- git diff --cached --stat HEAD\n" + git("diff --cached --stat HEAD");
+    if (refused.Count > 0) diag += "\n--- git ls-files -s\n" + git("ls-files -s -- " + string.Join(" ", refused.ToArray()));
+    return result + "\nskip=not-fast-forward\nerror=" + merge + diag;
+}
 return result + "\nafter=" + git("rev-parse HEAD") + "\npulled=yes";
 '''
 SKIP_KO = {
     "other-branch": "PC 프로젝트가 다른 브랜치에 있음",
     "uncommitted-changes": "PC에 저장(커밋) 안 한 변경이 있음(받을 커밋과 내용이 다름)",
     "fetch-failed": "PC에서 GitHub fetch 실패",
-    "not-fast-forward": "빨리 감기로 받을 수 없음(PC에만 있는 커밋)",
+    "not-fast-forward": "빨리 감기로 받을 수 없음(PC에만 있는 커밋이거나 로컬 변경과 겹침)",
     "untracked-differs": "받을 파일과 내용이 다른 git 밖 파일이 PC에 있음",
 }
+
+
+def parse_sync_result(text):
+    """key=value lines from SYNC_CODE. A line that does not start with a key continues the previous value
+    (multi-line git errors such as the file list of a refused merge), joined with newlines."""
+    info, last = {}, None
+    for line in text.splitlines():
+        m = re.match(r"([a-z][a-z-]*)=(.*)", line)
+        if m:
+            last = m.group(1)
+            info[last] = m.group(2)
+        elif last is not None and line.strip():
+            info[last] += "\n" + line
+    return info
 
 
 def step_sync(unity, branch, expect_sha, log):
@@ -260,7 +305,7 @@ def step_sync(unity, branch, expect_sha, log):
         mcp.TIMEOUT = saved
     if not r.get("success"):
         raise Unreachable("sync failed: " + json.dumps(r, ensure_ascii=False)[:300])
-    info = dict(line.split("=", 1) for line in str((r.get("data") or {}).get("result", "")).splitlines() if "=" in line)
+    info = parse_sync_result(str((r.get("data") or {}).get("result", "")))
     head = info.get("after") or info.get("before") or ""
     skip = info.get("skip")
     if expect_sha:
@@ -268,6 +313,11 @@ def step_sync(unity, branch, expect_sha, log):
         matches = len(expect) >= 7 and head.lower().startswith(expect)
     else:
         matches = not skip
+    if info.get("index-restored", "0") not in ("", "0"):
+        log(f"sync: index-restored={info['index-restored']} (index entries reset to HEAD content; working tree untouched)")
+    if skip and "\n" in info.get("error", ""):
+        # Keep the full git message (e.g. the file list after "would be overwritten by merge:") in the log.
+        log("sync: git error:\n" + "\n".join("[verify]   " + l for l in info["error"].splitlines()))
     note = SKIP_KO.get(skip, skip) if skip else ("받아옴" if info.get("pulled") == "yes" else "")
     if skip and info.get("error"):
         note += f" ({one_line(info['error'], 120)})"

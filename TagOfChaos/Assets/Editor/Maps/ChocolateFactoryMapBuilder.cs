@@ -15,6 +15,7 @@ public static class ChocolateFactoryMapBuilder
 {
     public const string MapName = "ChocolateFactory";
     public const string ScenePath = "Assets/Scenes/Maps/" + MapName + ".unity";
+    public const string SourceScene = MapScenes.SourceFolder + "/Test_ChocolateFactory.unity";   // 원본 틀(§74 P19에서 백업 폴더로 옮김)
     public const string GeneratedFolder = ChocolateFactoryAssets.GeneratedFolder;
     public const string RecipePath = "Assets/03. SO/Escape/Recipes/Recipe_ChocolateFactory.asset";
     private const string MenuRoot = "Tools/TagOfChaos/Maps/";
@@ -99,9 +100,7 @@ public static class ChocolateFactoryMapBuilder
         if (AssetDatabase.LoadAssetAtPath<GameObject>(ChocolateFactoryAssets.PrefabPath("Gear")) == null || ChocolateFactoryAssets.LoadProp(ChocolateFactoryAssets.ShedName) == null)
             return "[ChocolateFactoryMap] prefabs missing — run Build Chocolate Factory Buildings first";
         placed.Clear(); reachCache.Clear(); ownFloors.Clear();
-        string source = TestMapBuilder.ScenePath(MapName);
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
-        if (!AssetDatabase.CopyAsset(source, ScenePath)) return "[ChocolateFactoryMap] copy failed";
+        if (!MapScenes.ReplaceSceneFromSource(SourceScene, ScenePath, out string sourceError)) return $"[ChocolateFactoryMap] {sourceError}";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         TwistedPropBuilder.EnsureFolder(GeneratedFolder);
 
@@ -751,6 +750,8 @@ public static class ChocolateFactoryMapBuilder
         RenderSettings.ambientLight = SceneAmbient;
         RenderSettings.ambientSkyColor = SceneAmbient;
         RenderSettings.fogDensity = SceneFogDensity;
+        // Request1202Plan.md 11장: 하늘·메인 카메라 Skybox 모드·안개색(지평선)은 SkyProfiles.asset을 따른다(복사한 테스트 씬의 단색 배경으로 돌아가지 않게).
+        if (SkyProfileApplier.ApplyToScene(scene) == null) Debug.LogWarning($"[ChocolateFactoryMap] no sky profile for {scene.name} in {SkyProfile.AssetPath}");
         GameObject lighting = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "MapLighting");
         Transform old = lighting != null ? lighting.transform.Find("PointLights") : null;
         if (old != null) old.gameObject.SetActive(false);

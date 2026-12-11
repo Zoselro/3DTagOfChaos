@@ -17,6 +17,7 @@ public static class GingerbreadVillageMapBuilder
 {
     public const string MapName = "GingerbreadVillage";
     public const string ScenePath = "Assets/Scenes/Maps/" + MapName + ".unity";
+    public const string SourceScene = MapScenes.SourceFolder + "/Test_GingerbreadVillage.unity";   // 원본 틀(§74 P19에서 백업 폴더로 옮김)
     public const string GeneratedFolder = "Assets/09. Environment/GingerbreadVillage/Generated";
     private const string PropPrefabs = "Assets/04. Prefabs/Environment/GingerbreadVillage";
     private const string BuildingPrefabs = "Assets/04. Prefabs/Environment/GingerbreadBuildings";
@@ -102,9 +103,7 @@ public static class GingerbreadVillageMapBuilder
         if (Prop("GIN_ClockTower") == null || Building("GIN_RuneBuilding") == null)
             return "[GingerbreadMap] prefabs missing — run Gingerbread 2·3·5 menus first";
         placed.Clear(); placedUg.Clear(); reachCache.Clear(); noTiles.Clear(); towers.Clear(); helixCentres.Clear();
-        string source = TestMapBuilder.ScenePath(MapName);
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
-        if (!AssetDatabase.CopyAsset(source, ScenePath)) return "[GingerbreadMap] copy failed";
+        if (!MapScenes.ReplaceSceneFromSource(SourceScene, ScenePath, out string sourceError)) return $"[GingerbreadMap] {sourceError}";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         TwistedPropBuilder.EnsureFolder(GeneratedFolder);
 
