@@ -14,6 +14,7 @@ public static class CarnivalMapBuilder
 {
     public const string MapName = "CursedCandyCarnival";
     public const string ScenePath = "Assets/Scenes/Maps/" + MapName + ".unity";
+    public const string SourceScene = MapScenes.SourceFolder + "/Test_CursedCandyCarnival.unity";   // 원본 틀(§74 P19에서 백업 폴더로 옮김)
     public const string GeneratedFolder = CarnivalMapAssets.GeneratedFolder;
     private const string MenuRoot = "Tools/TagOfChaos/Maps/";
 
@@ -77,9 +78,8 @@ public static class CarnivalMapBuilder
     {
         if (CarnivalMapAssets.LoadPrefab("CUR_Bld_SafetyBelt") == null) return "[CarnivalMap] prefabs missing — run Build Carnival Map Prefabs first";
         placed.Clear(); reachCache.Clear();
-        string source = TestMapBuilder.ScenePath(MapName);
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
-        if (!AssetDatabase.CopyAsset(source, ScenePath)) return "[CarnivalMap] copy failed";
+        // string source = TestMapBuilder.ScenePath(MapName);   // Scenes/Maps/Test에는 이미 원본이 없다(Request1202Plan.md 11.6)
+        if (!MapScenes.ReplaceSceneFromSource(SourceScene, ScenePath, out string sourceError)) return $"[CarnivalMap] {sourceError}";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         TwistedPropBuilder.EnsureFolder(GeneratedFolder);
 

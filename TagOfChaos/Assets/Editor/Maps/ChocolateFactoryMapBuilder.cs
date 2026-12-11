@@ -15,6 +15,7 @@ public static class ChocolateFactoryMapBuilder
 {
     public const string MapName = "ChocolateFactory";
     public const string ScenePath = "Assets/Scenes/Maps/" + MapName + ".unity";
+    public const string SourceScene = MapScenes.SourceFolder + "/Test_ChocolateFactory.unity";   // 원본 틀(§74 P19에서 백업 폴더로 옮김)
     public const string GeneratedFolder = ChocolateFactoryAssets.GeneratedFolder;
     public const string RecipePath = "Assets/03. SO/Escape/Recipes/Recipe_ChocolateFactory.asset";
     private const string MenuRoot = "Tools/TagOfChaos/Maps/";
@@ -99,9 +100,8 @@ public static class ChocolateFactoryMapBuilder
         if (AssetDatabase.LoadAssetAtPath<GameObject>(ChocolateFactoryAssets.PrefabPath("Gear")) == null || ChocolateFactoryAssets.LoadProp(ChocolateFactoryAssets.ShedName) == null)
             return "[ChocolateFactoryMap] prefabs missing — run Build Chocolate Factory Buildings first";
         placed.Clear(); reachCache.Clear(); ownFloors.Clear();
-        string source = TestMapBuilder.ScenePath(MapName);
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
-        if (!AssetDatabase.CopyAsset(source, ScenePath)) return "[ChocolateFactoryMap] copy failed";
+        // string source = TestMapBuilder.ScenePath(MapName);   // Scenes/Maps/Test에는 이미 원본이 없다(Request1202Plan.md 11.6)
+        if (!MapScenes.ReplaceSceneFromSource(SourceScene, ScenePath, out string sourceError)) return $"[ChocolateFactoryMap] {sourceError}";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         TwistedPropBuilder.EnsureFolder(GeneratedFolder);
 

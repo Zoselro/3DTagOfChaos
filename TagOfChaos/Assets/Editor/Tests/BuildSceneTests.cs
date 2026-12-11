@@ -106,4 +106,41 @@ public class BuildSceneTests
         Assert.Less(Vector4.Distance(SceneBrightness.Scale(entry.horizon, factor), RenderSettings.fogColor), 0.01f, sceneName + " fog = horizon x brightness");
         Assert.AreEqual(factor, entry.material.GetFloat(SkyProfile.BrightnessProperty), 1e-4f, sceneName + " sky brightness = scene brightness");
     }
+
+    // Request1202Plan.md 11.6: 실제 모델 맵 빌더 4개의 원본 틀이 있다(없으면 빌더가 오류를 돌려준다).
+    private static readonly string[] BuilderSources =
+    {
+        CandyForestMapBuilder.SourceScene, CarnivalMapBuilder.SourceScene,
+        ChocolateFactoryMapBuilder.SourceScene, GingerbreadVillageMapBuilder.SourceScene,
+    };
+
+    [TestCaseSource(nameof(BuilderSources))]
+    public void MapBuilderSource_Exists(string source)
+    {
+        Assert.NotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(source), source);
+    }
+
+    // 원본이 없으면 대상 씬을 지우지 않는다(임시 폴더의 빈 씬으로 확인하고 지운다).
+    [Test]
+    public void ReplaceSceneFromSource_KeepsTargetWhenSourceMissing()
+    {
+        const string folder = "Assets/__ReplaceSceneTest";
+        string target = folder + "/Target.unity";
+        try
+        {
+            if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", "__ReplaceSceneTest");
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            Assert.IsTrue(EditorSceneManager.SaveScene(scene, target));
+            EditorSceneManager.CloseScene(scene, true);
+
+            bool ok = MapScenes.ReplaceSceneFromSource(folder + "/Missing.unity", target, out string error);
+            Assert.IsFalse(ok);
+            StringAssert.StartsWith("source scene missing: ", error);
+            Assert.NotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(target), "target scene must survive");
+        }
+        finally
+        {
+            AssetDatabase.DeleteAsset(folder);
+        }
+    }
 }
