@@ -5,7 +5,7 @@ using UnityEngine;
 
 // 맵 하늘 값 표(Request1202Plan.md 11장 "하늘"): 씬마다 한 줄. SkyProfileApplier가 이 값을 하늘 머티리얼(TagOfChaos/Sky)에 쓰고
 // 씬의 RenderSettings.skybox·메인 카메라 Skybox 모드·안개색(= 지평선 색)을 맞춘다. 해 조명·주변광·안개 밀도는 건드리지 않는다.
-// 지옥 정도(_Hell)와 밝기 배율(_Brightness)은 판에서 바뀌는 값이라 표에 없다(머티리얼에는 기본값 0·1로 쓴다).
+// 지옥 정도(_Hell)는 판에서 바뀌는 값이라 표에 없다(머티리얼에는 0으로 쓴다). 밝기 배율(_Brightness)은 SceneBrightness가 정하므로 표도 적용 도구도 건드리지 않는다.
 public class SkyProfile : ScriptableObject
 {
     public const string AssetPath = "Assets/09. Environment/Sky/SkyProfiles.asset";
@@ -97,7 +97,7 @@ public class SkyProfile : ScriptableObject
             m.SetFloat("_HellTwist", hellTwist);
             m.SetFloat(ExposureProperty, exposure);
             m.SetFloat(HellProperty, 0f);
-            m.SetFloat(BrightnessProperty, 1f);
+            // _Brightness는 SceneBrightness(밝기 도구)의 몫이라 쓰지 않는다 — 다시 적용해도 대기실 1.3배가 1로 돌아가지 않게.
         }
     }
 

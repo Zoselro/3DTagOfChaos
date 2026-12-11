@@ -101,6 +101,9 @@ public class BuildSceneTests
         Camera[] mains = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Camera>(true)).Where(c => c.CompareTag("MainCamera")).ToArray();
         Assert.IsNotEmpty(mains, sceneName + " main camera");
         foreach (Camera c in mains) Assert.AreEqual(CameraClearFlags.Skybox, c.clearFlags, sceneName + " camera clear flags");
-        Assert.Less(Vector4.Distance(entry.horizon, RenderSettings.fogColor), 0.01f, sceneName + " fog = horizon");
+        SceneBrightness brightness = Object.FindFirstObjectByType<SceneBrightness>(FindObjectsInactive.Include);
+        float factor = brightness != null && brightness.Captured ? brightness.Factor : 1f;   // 대기실은 밝기 도구 1.3배
+        Assert.Less(Vector4.Distance(SceneBrightness.Scale(entry.horizon, factor), RenderSettings.fogColor), 0.01f, sceneName + " fog = horizon x brightness");
+        Assert.AreEqual(factor, entry.material.GetFloat(SkyProfile.BrightnessProperty), 1e-4f, sceneName + " sky brightness = scene brightness");
     }
 }

@@ -71,6 +71,17 @@ public static class SkyProfileApplier
         if (SceneManager.GetActiveScene() != scene) SceneManager.SetActiveScene(scene);
         RenderSettings.skybox = sky;
         RenderSettings.fogColor = entry.horizon;
+        // 밝기 도구(SceneBrightness)가 있는 씬(대기실 1.3배): 안개 기준색을 지평선으로 갈아 끼우고 배율을 곱하며, 하늘 _Brightness도 같은 배율로.
+        // 어느 도구를 먼저 돌려도 결과가 같다.
+        SceneBrightness brightness = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<SceneBrightness>(true)).FirstOrDefault();
+        string scaled = "";
+        if (brightness != null && brightness.Captured)
+        {
+            brightness.EditorRebaseFog(entry.horizon);
+            SceneBrightness.ApplySky(brightness.Factor);
+            EditorUtility.SetDirty(brightness);
+            scaled = $", brightness x{brightness.Factor}";
+        }
         int cameras = 0;
         foreach (Camera c in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Camera>(true)).Where(c => c.CompareTag("MainCamera")))
         {
@@ -78,7 +89,7 @@ public static class SkyProfileApplier
             EditorUtility.SetDirty(c);
             cameras++;
         }
-        return $"skybox {sky.name}, fog #{ColorUtility.ToHtmlStringRGB(entry.horizon)}, main cameras {cameras}";
+        return $"skybox {sky.name}, fog #{ColorUtility.ToHtmlStringRGB(entry.horizon)}{scaled}, main cameras {cameras}";
     }
 
     // 표의 값을 머티리얼에 쓴다(머티리얼은 표의 사본 — 손으로 고친 값은 덮인다).

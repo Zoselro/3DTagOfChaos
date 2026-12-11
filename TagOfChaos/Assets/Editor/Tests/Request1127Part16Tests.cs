@@ -99,4 +99,43 @@ public class Request1127Part16Tests
         Color c = SceneBrightness.Scale(new Color(0.2f, 0.1f, 0.4f, 1f), 1.3f);
         Assert.AreEqual(0.26f, c.r, 1e-4f); Assert.AreEqual(1f, c.a, 1e-4f);
     }
+
+    // Request1202Plan.md 11장 Q12: 밝기 도구가 하늘(TagOfChaos/Sky)의 _Brightness도 같은 배율로 쓴다. _Brightness가 없는 하늘은 건너뛴다.
+    [Test]
+    public void SceneBrightness_ScalesSkyBrightnessOnly()
+    {
+        Material saved = RenderSettings.skybox;
+        var sky = new Material(Shader.Find(SkyProfile.ShaderName));
+        var other = new Material(Shader.Find("Skybox/Procedural"));
+        try
+        {
+            RenderSettings.skybox = sky;
+            Assert.IsTrue(SceneBrightness.ApplySky(1.3f));
+            Assert.AreEqual(1.3f, sky.GetFloat(SceneBrightness.SkyBrightnessProperty), 1e-4f);
+            RenderSettings.skybox = other;
+            Assert.IsFalse(SceneBrightness.ApplySky(1.3f), "sky without _Brightness is skipped");
+            RenderSettings.skybox = null;
+            Assert.IsFalse(SceneBrightness.ApplySky(1.3f), "no skybox is skipped");
+        }
+        finally
+        {
+            RenderSettings.skybox = saved;
+            Object.DestroyImmediate(sky);
+            Object.DestroyImmediate(other);
+        }
+    }
+
+    // 대기실 하늘만 1.3배이고 맵 하늘 5개는 1(머티리얼이 씬마다 따로). 하늘 적용 메뉴를 돌린 뒤에 통과한다.
+    [Test]
+    public void SkyBrightness_OnlyWaitingRoomIsScaled()
+    {
+        var profile = AssetDatabase.LoadAssetAtPath<SkyProfile>(SkyProfile.AssetPath);
+        Assert.NotNull(profile);
+        foreach (SkyProfile.Entry e in profile.entries)
+        {
+            float expected = e.SceneName == SceneNames.GameLobby ? SceneBrightnessTool.LobbyFactor : 1f;
+            Assert.AreEqual(expected, e.material.GetFloat(SkyProfile.BrightnessProperty), 1e-4f, e.SceneName);
+        }
+        Assert.AreEqual(profile.entries.Count, profile.entries.Select(e => e.material).Distinct().Count(), "one sky material per scene");
+    }
 }
