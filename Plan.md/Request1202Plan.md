@@ -675,3 +675,8 @@ map 코드(B5 메시 사본·계단·실내·선반·빛 판·타일 비우기) 
   - 4개 빌더 모두 원본이 없으면 실제 씬을 지우지 않고 오류를 돌려준다.
   - 시험을 추가한다.
 - 담당은 `map-specialist`. 빌더는 실제로 돌리지 않는다.
+
+### 11.7 EscapeMapSetup 경로 문제(2026-12-11 사용자 결정)
+- 문제: `EscapeMapSetup.SetupAll`·`SetupRoomGuards`와 `EscapeModelBuilder`의 씬 다시 만들기는 이미 없는 `TestMapBuilder.ScenePath(map)`를 찾다가 조용히 건너뛴다.
+- 결정: 경로를 `MapScenes.ScenePath(map)`로 바꾼다. 실제 맵(`MapScenes.IsRealMap`)이면 씬을 바꾸지 않고 결과에 "real map — rerun its map builder"를 적는다. 실제 맵 빌더가 `Apply` 뒤에 맞추는 값(지킴이 크기·맵 반경·스폰·마녀 위치)이 기본값으로 되돌아가지 않게 하기 위해서다. 담당: escape-core, 시험 1개.
+- 함께 정리: `RoundMapKit.cs:389`와 `CandyForestMapBuilder.cs:755`의 Test 씬 빌드 설정 끄기 줄은 쓸모가 없어 지운다(동작 변화 없음). 담당: map-specialist.
