@@ -29,6 +29,11 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
     [SerializeField] private string selectingMonstersFormat = "Choosing {0} monsters ({1}/{0}) - {2} more must enter the cauldron";
     [SerializeField] private string readyForMasterFormat = "Monster: {0} - you can start the game";   // {0}=괴물 닉네임 목록
     [SerializeField] private string readyForOthersFormat = "Monster: {0} - waiting for host {1} to start"; // {1}=방장 닉네임
+    // Request1202Plan.md 11.8: 무작위로 뽑힌 술래는 이름을 알리지 않는다 — 보이는 술래 이름이 하나도 없을 때 쓰는 문구
+    [Tooltip("방장 화면: 보이는 술래 이름이 없을 때(모두 무작위 술래). 인자 없음")]
+    [SerializeField] private string readyForMasterHiddenFormat = "The monster is ready - you can start the game";
+    [Tooltip("방장이 아닌 사람 화면: 보이는 술래 이름이 없을 때. {0} = 시작할 사람(방장) 닉네임")]
+    [SerializeField] private string readyForOthersHiddenFormat = "The monster is ready - waiting for host {0} to start";
     // 정원·괴물은 정해졌는데 아직 대기실을 불러오는 사람이 있을 때(Request1009Plan.md §43 — 막 재입장한 사람). {0} = 기다리는 사람 수
     [SerializeField] private string waitingArrivalFormat = "Waiting for {0} player(s) to enter the lobby...";
     [Tooltip("시작을 눌러 맵으로 옮겨 가는 중(버튼 잠김, §46 후속).")]
@@ -367,15 +372,22 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
             return;
         }
 
-        string monsterNames = BuildMonsterNames();
-        if (RoomState.IsLocalHost())
-        {
-            statusText.text = string.Format(readyForMasterFormat, monsterNames);
-            return;
-        }
+        bool isHost = RoomState.IsLocalHost();
+        // 시작할 사람 = 호스트(가장 먼저 들어온 사람). 방장 화면에서는 쓰지 않으므로 찾지 않는다.
+        string hostName = isHost ? string.Empty : DisplayName(NetPlayer.Find(RoomState.HostActor()));
+        statusText.text = ReadyStatusText(isHost, BuildMonsterNames(), hostName,
+            readyForMasterFormat, readyForOthersFormat, readyForMasterHiddenFormat, readyForOthersHiddenFormat);
+    }
 
-        // 시작할 사람 = 호스트(가장 먼저 들어온 사람).
-        statusText.text = string.Format(readyForOthersFormat, monsterNames, DisplayName(NetPlayer.Find(RoomState.HostActor())));
+    // 준비가 끝났을 때의 상태 문구를 고른다(순수 함수 — 시험용). monsterNames가 비면(보이는 술래가 없으면,
+    // Request1202Plan.md 11.8) 이름 없는 문구를 쓴다. 방장: {0}=술래 이름 / 인자 없음. 다른 사람: {0}=술래 이름, {1}=방장 / {0}=방장.
+    public static string ReadyStatusText(bool isHost, string monsterNames, string hostName,
+        string masterFormat, string othersFormat, string masterHiddenFormat, string othersHiddenFormat)
+    {
+        bool hidden = string.IsNullOrEmpty(monsterNames);
+        if (isHost)
+            return hidden ? masterHiddenFormat : string.Format(masterFormat, monsterNames);
+        return hidden ? string.Format(othersHiddenFormat, hostName) : string.Format(othersFormat, monsterNames, hostName);
     }
 
     private static int PlayersNotInLobby()
@@ -393,11 +405,12 @@ public class GameLobbyController : NetBehaviour /* §115 S7: 예전 MonoBehaviou
         return string.IsNullOrEmpty(player.NickName) ? "#" + player.ActorNumber : player.NickName;
     }
 
+    // 화면에 드러내도 되는 술래(가마솥으로 정해진 술래)의 이름만 — 무작위로 뽑힌 술래는 빼 둔다(Request1202Plan.md 11.8).
     private string BuildMonsterNames()
     {
         nameBuilder.Clear();
         if (!RoomState.TryGetIntArray(NetKeys.MonsterActorNumbers, out int[] monsters)) return string.Empty;
-        foreach (int actor in monsters)
+        foreach (int actor in RoomState.VisibleMonsters(monsters, RoomState.RandomMonsters()))
         {
             NetPlayer p = NetPlayer.Find(actor);
             if (p == null) continue;
