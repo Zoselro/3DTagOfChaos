@@ -1518,7 +1518,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 50.000015}
+  m_AnchoredPosition: {x: 0, y: -190}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
 --- !u!114 &1940580015424624391
@@ -2916,7 +2916,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 8082515167359648665}
   m_HandleRect: {fileID: 1054216195069289600}
   m_Direction: 2
-  m_Value: 1
+  m_Value: 0
   m_Size: 1
   m_NumberOfSteps: 0
   m_OnValueChanged:
@@ -2997,7 +2997,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 2150773298
+    rgba: 2349999682
   m_fontColor: {r: 0.26, g: 0.15, b: 0.07, a: 0.55}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -3115,8 +3115,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 18, y: 20}
-  m_SizeDelta: {x: 352, y: 30}
+  m_AnchoredPosition: {x: 3, y: 20}
+  m_SizeDelta: {x: 290, y: 30}
   m_Pivot: {x: 0, y: 0}
 --- !u!222 &4877905046002229695
 CanvasRenderer:
@@ -3542,7 +3542,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 7, y: 0}
+  m_AnchoredPosition: {x: 7.0000153, y: 0}
   m_SizeDelta: {x: -46, y: -8}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &6286555997325177079
@@ -3905,7 +3905,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4281479730
+    rgba: 4279379522
   m_fontColor: {r: 0.26, g: 0.15, b: 0.07, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -4413,6 +4413,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 540216400282173426}
     m_Modifications:
+    - target: {fileID: 1833460978840247399, guid: c51f4e5772fe8764994720d67f71bb90, type: 3}
+      propertyPath: m_fontColor32.rgba
+      value: 4290964479
+      objectReference: {fileID: 0}
     - target: {fileID: 2871894925444958818, guid: c51f4e5772fe8764994720d67f71bb90, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5
@@ -4497,6 +4501,10 @@ PrefabInstance:
       propertyPath: m_text
       value: "\uC544\uB2C8\uC694"
       objectReference: {fileID: 0}
+    - target: {fileID: 5340001700067398376, guid: c51f4e5772fe8764994720d67f71bb90, type: 3}
+      propertyPath: m_fontColor32.rgba
+      value: 4290964479
+      objectReference: {fileID: 0}
     - target: {fileID: 5718382913717916466, guid: c51f4e5772fe8764994720d67f71bb90, type: 3}
       propertyPath: m_Name
       value: ConfirmDialog
@@ -4508,6 +4516,10 @@ PrefabInstance:
     - target: {fileID: 6581520013821755555, guid: c51f4e5772fe8764994720d67f71bb90, type: 3}
       propertyPath: m_text
       value: "\uB85C\uBE44\uB85C \uB098\uAC08\uAE4C\uC694?"
+      objectReference: {fileID: 0}
+    - target: {fileID: 6581520013821755555, guid: c51f4e5772fe8764994720d67f71bb90, type: 3}
+      propertyPath: m_fontColor32.rgba
+      value: 4290964479
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
