@@ -751,8 +751,6 @@ public static class CandyForestMapBuilder
     {
         var scenes = EditorBuildSettings.scenes.ToList();
         if (!scenes.Any(s => s.path == ScenePath)) scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
-        foreach (EditorBuildSettingsScene s in scenes)
-            if (s.path == TestMapBuilder.ScenePath(MapName)) s.enabled = false;
         EditorBuildSettings.scenes = scenes.ToArray();
 
         var settings = AssetDatabase.LoadAssetAtPath<GameSettingsSO>("Assets/Resources/GameSettings.asset");

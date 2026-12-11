@@ -129,7 +129,6 @@ public static class HeavenOfBakeryMapBuilder
             return "[HeavenOfBakeryMap] prefabs missing — run Heaven Of Bakery/Build Prefabs and the waterfall builder first";
         placed.Clear(); pathSegs.Clear(); keepOut.Clear();
         // Request1202Plan.md 11장: 원본 틀 Test_HeavenOfBakery 씬을 지웠다 — 복사하지 않고 HeavenOfBakery 씬을 그 자리에서 다시 만든다.
-        // string source = TestMapBuilder.ScenePath(MapName);
         // if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
         // if (!AssetDatabase.CopyAsset(source, ScenePath)) return "[HeavenOfBakeryMap] copy failed";
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null) return $"[HeavenOfBakeryMap] {ScenePath} missing";

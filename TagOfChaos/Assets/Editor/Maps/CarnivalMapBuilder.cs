@@ -78,7 +78,6 @@ public static class CarnivalMapBuilder
     {
         if (CarnivalMapAssets.LoadPrefab("CUR_Bld_SafetyBelt") == null) return "[CarnivalMap] prefabs missing — run Build Carnival Map Prefabs first";
         placed.Clear(); reachCache.Clear();
-        // string source = TestMapBuilder.ScenePath(MapName);   // Scenes/Maps/Test에는 이미 원본이 없다(Request1202Plan.md 11.6)
         if (!MapScenes.ReplaceSceneFromSource(SourceScene, ScenePath, out string sourceError)) return $"[CarnivalMap] {sourceError}";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         TwistedPropBuilder.EnsureFolder(GeneratedFolder);

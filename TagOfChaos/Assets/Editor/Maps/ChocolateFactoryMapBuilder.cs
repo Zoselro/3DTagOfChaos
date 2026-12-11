@@ -100,7 +100,6 @@ public static class ChocolateFactoryMapBuilder
         if (AssetDatabase.LoadAssetAtPath<GameObject>(ChocolateFactoryAssets.PrefabPath("Gear")) == null || ChocolateFactoryAssets.LoadProp(ChocolateFactoryAssets.ShedName) == null)
             return "[ChocolateFactoryMap] prefabs missing — run Build Chocolate Factory Buildings first";
         placed.Clear(); reachCache.Clear(); ownFloors.Clear();
-        // string source = TestMapBuilder.ScenePath(MapName);   // Scenes/Maps/Test에는 이미 원본이 없다(Request1202Plan.md 11.6)
         if (!MapScenes.ReplaceSceneFromSource(SourceScene, ScenePath, out string sourceError)) return $"[ChocolateFactoryMap] {sourceError}";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         TwistedPropBuilder.EnsureFolder(GeneratedFolder);

@@ -103,7 +103,6 @@ public static class GingerbreadVillageMapBuilder
         if (Prop("GIN_ClockTower") == null || Building("GIN_RuneBuilding") == null)
             return "[GingerbreadMap] prefabs missing — run Gingerbread 2·3·5 menus first";
         placed.Clear(); placedUg.Clear(); reachCache.Clear(); noTiles.Clear(); towers.Clear(); helixCentres.Clear();
-        // string source = TestMapBuilder.ScenePath(MapName);   // Scenes/Maps/Test에는 이미 원본이 없다(Request1202Plan.md 11.6)
         if (!MapScenes.ReplaceSceneFromSource(SourceScene, ScenePath, out string sourceError)) return $"[GingerbreadMap] {sourceError}";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         TwistedPropBuilder.EnsureFolder(GeneratedFolder);
