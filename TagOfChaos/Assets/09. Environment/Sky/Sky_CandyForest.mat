@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Sky_CandyForest
+  m_Shader: {fileID: 4800000, guid: a297f8ad64cb4590927fb6f0ced97330, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _BottomPower: 0.6
+    - _Brightness: 1
+    - _CloudAlpha: 0.95
+    - _CloudCover: 0.78
+    - _CloudScale: 1.4
+    - _CloudSoftness: 0.32
+    - _CloudSpeed: 0.005
+    - _Exposure: 1
+    - _GlowPower: 5
+    - _GlowStrength: 0.9
+    - _Hell: 0
+    - _HellSpin: 0.0524
+    - _HellTwist: 4
+    - _RayStrength: 0
+    - _SunDetail: 0
+    - _SunHalo: 0
+    - _SunOn: 0
+    - _SunSize: 0.04
+    - _TopPower: 0.7
+    m_Colors:
+    - _BottomColor: {r: 0.12, g: 0.1, b: 0.15, a: 1}
+    - _CloudColorA: {r: 0.4, g: 0.36, b: 0.48, a: 1}
+    - _CloudColorB: {r: 0.15, g: 0.13, b: 0.2, a: 1}
+    - _CloudDir: {r: 1, g: 0, b: 0.3, a: 0}
+    - _GlowColor: {r: 0.62, g: 0.28, b: 0.95, a: 1}
+    - _GlowDir: {r: 0.3, g: 0.05, b: 1, a: 0}
+    - _HellColorA: {r: 1, g: 0.25, b: 0.12, a: 1}
+    - _HellColorB: {r: 0.35, g: 0.02, b: 0.04, a: 1}
+    - _HorizonColor: {r: 0.36, g: 0.32, b: 0.42, a: 1}
+    - _SunColor: {r: 1, g: 1, b: 1, a: 1}
+    - _SunDir: {r: 0.4, g: 0.35, b: 0.8, a: 0}
+    - _TopColor: {r: 0.13, g: 0.11, b: 0.19, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

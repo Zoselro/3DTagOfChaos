@@ -5,7 +5,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Heaven Of Bakery 실제 모델 맵 씬(Request1009Plan.md §89 HB6). Test_HeavenOfBakery를 복사한 HeavenOfBakery 씬의 놀이 공간을
+// Heaven Of Bakery 실제 모델 맵 씬(Request1009Plan.md §89 HB6). HeavenOfBakery 씬의 놀이 공간을(처음에는 Test_HeavenOfBakery를 복사했고, Request1202Plan.md 11장부터 그 자리에서)
 // Blender로 만든 HOB_ 모델(§89 HB1~HB3)로 바꾼다:
 //   떠 있는 섬(r 100) · 가운데 둥근 광장 + 술래방 정자 · 북쪽 고원 슬롯 3(NW·NE 12 m, N 15 m — 높이는 슬롯에 고정, 결정 D1) ·
 //   고원 위 서브 맵 묶음 3(아몬드·초콜릿·밀가루 — 판마다 슬롯이 바뀐다, MapLayoutRandomizer) · 나선 경사로 2(W→NW, E→NE, 입구 건물 없음 D5) ·
@@ -128,17 +128,21 @@ public static class HeavenOfBakeryMapBuilder
         if (P("HOB_Island_Main") == null || P("HOB_Wheat") == null || P("HOB_Waterfall") == null)
             return "[HeavenOfBakeryMap] prefabs missing — run Heaven Of Bakery/Build Prefabs and the waterfall builder first";
         placed.Clear(); pathSegs.Clear(); keepOut.Clear();
-        string source = TestMapBuilder.ScenePath(MapName);
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
-        if (!AssetDatabase.CopyAsset(source, ScenePath)) return "[HeavenOfBakeryMap] copy failed";
+        // Request1202Plan.md 11장: 원본 틀 Test_HeavenOfBakery 씬을 지웠다 — 복사하지 않고 HeavenOfBakery 씬을 그 자리에서 다시 만든다.
+        // string source = TestMapBuilder.ScenePath(MapName);
+        // if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
+        // if (!AssetDatabase.CopyAsset(source, ScenePath)) return "[HeavenOfBakeryMap] copy failed";
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null) return $"[HeavenOfBakeryMap] {ScenePath} missing";
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         HobPrefabBuilder.EnsureFolder(GeneratedFolder);
 
         Transform map = scene.GetRootGameObjects().First(g => g.name == "Map").transform;
-        // 테스트 맵의 임시 건물(수리 자리·소켓·빛이 붙은 정자)은 재료 건물 모델이 올 때까지 쓴다
+        // 재료 건물 자리(수리 자리·소켓·빛이 붙은 Building_Q1~Q4)는 지우지 않고 옮겨 다시 쓴다. 테스트 맵에서는 Map 바로 밑에,
+        // 이미 만든 씬에서는 서브 맵·과일 밭 "Buildings" 묶음 밑에 있다. 이미 세운 건물은 기울기가 없어 UprightTilt가 단위 회전을 준다.
         for (int q = 0; q < 4; q++)
         {
-            placeholders[q] = map.Find($"Building_Q{q + 1}");
+            // placeholders[q] = map.Find($"Building_Q{q + 1}");
+            placeholders[q] = FindPlaceholder(map, $"Building_Q{q + 1}");
             placeholderTilt[q] = placeholders[q] != null ? UprightTilt(placeholders[q]) : Quaternion.identity;
             if (placeholders[q] != null) placeholders[q].SetParent(null, true);
         }
@@ -1344,6 +1348,14 @@ public static class HeavenOfBakeryMapBuilder
         return Quaternion.FromToRotation(best, Vector3.up);
     }
 
+    // Map 밑에서 이름이 같은 재료 건물 자리(바로 밑이 먼저, 없으면 QuadrantBuilding이 붙은 첫 자손)
+    private static Transform FindPlaceholder(Transform map, string name)
+    {
+        Transform direct = map.Find(name);
+        if (direct != null) return direct;
+        return map.GetComponentsInChildren<QuadrantBuilding>(true).Select(b => b.transform).FirstOrDefault(t => t.name == name);
+    }
+
     private static Quaternion TiltOf(Transform building)
     {
         int q = System.Array.IndexOf(placeholders, building);
@@ -1832,15 +1844,18 @@ public static class HeavenOfBakeryMapBuilder
         RenderSettings.ambientSkyColor = new Color(0.72f, 0.8f, 0.95f);
         RenderSettings.ambientEquatorColor = new Color(0.86f, 0.8f, 0.74f);
         RenderSettings.ambientGroundColor = new Color(0.5f, 0.46f, 0.42f);
-        string skyPath = GeneratedFolder + "/HOB_Sky.mat";
-        var sky = AssetDatabase.LoadAssetAtPath<Material>(skyPath);
-        if (sky == null) { sky = new Material(Shader.Find("Skybox/Procedural")); AssetDatabase.CreateAsset(sky, skyPath); }
-        sky.SetColor("_SkyTint", new Color(0.55f, 0.72f, 1f));
-        sky.SetColor("_GroundColor", new Color(0.8f, 0.86f, 0.95f));
-        sky.SetFloat("_AtmosphereThickness", 0.8f);
-        sky.SetFloat("_Exposure", 1.25f);
-        EditorUtility.SetDirty(sky);
-        RenderSettings.skybox = sky;
+        // 예전 절차 하늘(HOB_Sky.mat, Skybox/Procedural) — Request1202Plan.md 11장에서 SkyProfiles.asset(Sky_HeavenOfBakery, TagOfChaos/Sky)으로 바꿨다.
+        // 하늘·메인 카메라 Skybox 모드·안개색(프로필 지평선 = 위의 하늘색 안개와 같은 값)은 SkyProfileApplier가 맞춘다.
+        // string skyPath = GeneratedFolder + "/HOB_Sky.mat";
+        // var sky = AssetDatabase.LoadAssetAtPath<Material>(skyPath);
+        // if (sky == null) { sky = new Material(Shader.Find("Skybox/Procedural")); AssetDatabase.CreateAsset(sky, skyPath); }
+        // sky.SetColor("_SkyTint", new Color(0.55f, 0.72f, 1f));
+        // sky.SetColor("_GroundColor", new Color(0.8f, 0.86f, 0.95f));
+        // sky.SetFloat("_AtmosphereThickness", 0.8f);
+        // sky.SetFloat("_Exposure", 1.25f);
+        // EditorUtility.SetDirty(sky);
+        // RenderSettings.skybox = sky;
+        if (SkyProfileApplier.ApplyToScene(scene) == null) Debug.LogWarning($"[HeavenOfBakeryMap] no sky profile for {MapName} in {SkyProfile.AssetPath}");
         foreach (Camera c in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Camera>(true)).Where(c => c.CompareTag("MainCamera")))
             c.clearFlags = CameraClearFlags.Skybox;                                    // 테스트 맵 카메라는 단색 배경이었다(하늘이 검게 보임)
         GameObject lighting = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "MapLighting");

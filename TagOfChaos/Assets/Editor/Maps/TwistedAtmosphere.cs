@@ -253,7 +253,9 @@ public static class TwistedAtmosphere
             sun.intensity = look.SunIntensity;
             EditorUtility.SetDirty(sun);
         }
-        Camera cam = Camera.main;
+        // Request1202Plan.md 11장: 하늘·카메라 Skybox 모드·안개색(지평선)은 SkyProfiles.asset을 따른다 — 표에 없을 때만 예전 단색 배경.
+        string sky = SkyProfileApplier.ApplyToScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        Camera cam = sky == null ? Camera.main : null;
         if (cam != null)
         {
             cam.clearFlags = CameraClearFlags.SolidColor;

@@ -751,6 +751,8 @@ public static class ChocolateFactoryMapBuilder
         RenderSettings.ambientLight = SceneAmbient;
         RenderSettings.ambientSkyColor = SceneAmbient;
         RenderSettings.fogDensity = SceneFogDensity;
+        // Request1202Plan.md 11장: 하늘·메인 카메라 Skybox 모드·안개색(지평선)은 SkyProfiles.asset을 따른다(복사한 테스트 씬의 단색 배경으로 돌아가지 않게).
+        if (SkyProfileApplier.ApplyToScene(scene) == null) Debug.LogWarning($"[ChocolateFactoryMap] no sky profile for {scene.name} in {SkyProfile.AssetPath}");
         GameObject lighting = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "MapLighting");
         Transform old = lighting != null ? lighting.transform.Find("PointLights") : null;
         if (old != null) old.gameObject.SetActive(false);
