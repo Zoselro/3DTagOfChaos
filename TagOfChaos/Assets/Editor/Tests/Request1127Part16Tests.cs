@@ -185,4 +185,22 @@ public class Request1127Part16Tests
         Assert.AreEqual("OH Host", GameLobbyController.ReadyStatusText(false, "", "Host", master, others, masterHidden, othersHidden), "guest, all random");
         Assert.AreEqual("OH Host", GameLobbyController.ReadyStatusText(false, null, "Host", master, others, masterHidden, othersHidden), "null names count as hidden");
     }
+
+    // 11.8: 대기실 패널 프리팹에 이름 없는 문구가 들어 있고 인자 수가 맞다(방장: 인자 없음, 다른 사람: {0} = 방장)
+    [Test]
+    public void LobbyReadyStatus_HiddenTextsSetInPanelPrefab()
+    {
+        var panel = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/UI/Scene/GameLobbyPanel/GameLobbyPanel.prefab");
+        Assert.IsNotNull(panel);
+        var controller = panel.GetComponentInChildren<GameLobbyController>(true);
+        Assert.IsNotNull(controller);
+        var so = new SerializedObject(controller);
+        string master = so.FindProperty("readyForMasterHiddenFormat").stringValue;
+        string others = so.FindProperty("readyForOthersHiddenFormat").stringValue;
+        Assert.IsFalse(string.IsNullOrEmpty(master));
+        Assert.IsFalse(string.IsNullOrEmpty(others));
+        Assert.IsFalse(master.Contains("{"), "host text takes no argument");
+        Assert.IsTrue(others.Contains("{0}") && !others.Contains("{1}"), "guest text takes the host name only");
+        Assert.DoesNotThrow(() => string.Format(others, "Host"));
+    }
 }
