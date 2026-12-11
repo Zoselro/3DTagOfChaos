@@ -7,11 +7,13 @@ public static class LoadingArt
     public const string Suffix = "_Loading";
     public const string LobbyArt = "Lobby";
 
-    // 활성 씬과 방의 씬으로 지금 불러오는 곳. 처음 로비(LobbyScene)나 이름이 없으면 null.
+    // 활성 씬과 방의 씬으로 지금 불러오는 곳. 이름이 없으면 null.
+    // 처음 로비(LobbyScene)에서는 방이 맵에 있을 때(진행 중인 판에 늦게 들어감)만 그 맵, 대기실로 들어가거나 모르면 null(예전 어두운 패널 그대로).
     // 활성 씬이 이미 방의 씬이면(불러오기가 끝나 막 바뀐 때) 그 씬 자체 — 대기실에서 맵을 불러 막 들어온 순간을 "맵 → 대기실"로 오판하지 않게.
     public static string Destination(string activeScene, string roomScene)
     {
-        if (string.IsNullOrEmpty(activeScene) || activeScene == SceneNames.Lobby) return null;
+        if (string.IsNullOrEmpty(activeScene)) return null;
+        if (activeScene == SceneNames.Lobby) return SceneNames.IsMapScene(roomScene) ? roomScene : null;
         if (activeScene == SceneNames.GameLobby) return roomScene;
         if (activeScene == roomScene) return activeScene;
         return SceneNames.GameLobby;

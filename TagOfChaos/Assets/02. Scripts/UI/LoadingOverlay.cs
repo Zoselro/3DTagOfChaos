@@ -40,10 +40,12 @@ public class LoadingOverlay : MonoBehaviour
     private GameObject progressGroup;
     private TextMeshProUGUI caption;
     private Material captionMaterial;
+    private Sprite roundSprite; // Sprite.Create로 만든 것 — OnDestroy에서 해제
     private Slider bar;
     private float nextRefresh;
     private bool fontApplied;
     private bool artChosen;
+    private bool artFromLoad; // 씬 불러오기로 고른 그림(꺼질 때까지 유지). 방장 기다림으로 고른 그림은 불러오기가 시작되면 다시 고른다.
     private bool showingProgress;
     private float shownProgress;
     private int shownPercent = -1;
@@ -111,7 +113,7 @@ public class LoadingOverlay : MonoBehaviour
 
         WoodSkinSO skin = WoodSkinSO.Current;
         Color fillColor = skin != null ? skin.purple : new Color(0.72f, 0.32f, 1f, 0.9f);
-        Sprite round = RoundSprite();
+        Sprite round = roundSprite = RoundSprite();
 
         // 문구와 바를 함께 덮는 둥근 받침(맨 뒤에 그려지도록 먼저 만든다)
         Image plate = Stretched("Plate", progressGroup.transform, round, PlateColor, PlateRadius);
@@ -242,6 +244,14 @@ public class LoadingOverlay : MonoBehaviour
         return t;
     }
 
+    private void OnDestroy()
+    {
+        if (roundSprite != null) Destroy(roundSprite);
+        if (captionMaterial != null) Destroy(captionMaterial);
+        roundSprite = null;
+        captionMaterial = null;
+    }
+
     private void Update()
     {
         if (Time.unscaledTime >= nextRefresh)
@@ -259,7 +269,7 @@ public class LoadingOverlay : MonoBehaviour
         bool sceneLoading = Net.Session.InRoom && PunSceneLoad.IsBusy;
         bool waitingHost = !sceneLoading && RoundStartGate.Waiting();   // §108 L2 판 시작 값이 올 때까지 로딩 화면을 그대로
         bool loading = sceneLoading || waitingHost;
-        if (loading && !artChosen) ChooseArt(sceneLoading);
+        if (loading && (!artChosen || (sceneLoading && !artFromLoad))) ChooseArt(sceneLoading);
         else if (!loading && artChosen) ClearArt();
         if (sceneLoading)
         {
@@ -294,6 +304,7 @@ public class LoadingOverlay : MonoBehaviour
     private void ChooseArt(bool sceneLoading)
     {
         artChosen = true;
+        artFromLoad = sceneLoading;
         string active = SceneManager.GetActiveScene().name;
         string path = sceneLoading ? LoadingArt.ForLoad(active, RoomSceneFollower.RoomScene()) : LoadingArt.ResourcePath(active);
         Sprite sprite = path != null ? Resources.Load<Sprite>(path) : null;
@@ -305,6 +316,7 @@ public class LoadingOverlay : MonoBehaviour
     private void ClearArt()
     {
         artChosen = false;
+        artFromLoad = false;
         art.sprite = null; // 그림 참조를 놓아 다음 씬 전환 때 내려갈 수 있게
         art.enabled = false;
     }

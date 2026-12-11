@@ -30,6 +30,17 @@ public class LoadingArtTests
         Assert.AreEqual("UI/Loading/CandyForest_Loading", LoadingArt.ForLoad("CandyForest", "CandyForest"));
     }
 
+    [TestCase("CandyForest")]
+    [TestCase("HeavenOfBakery")]
+    [TestCase("Test_GingerbreadVillage")]
+    public void FromFirstLobby_LateJoin_ShowsRoomMap(string map)
+    {
+        Assert.AreEqual("UI/Loading/" + SceneNames.MapOf(map) + "_Loading", LoadingArt.ForLoad(SceneNames.Lobby, map));
+    }
+
+    [TestCase(SceneNames.Lobby, null)]
+    [TestCase(SceneNames.Lobby, "")]
+    [TestCase(SceneNames.Lobby, "PlayerTestScene")]
     [TestCase("PlayerTestScene", "PlayerTestScene")]
     [TestCase(SceneNames.GameLobby, "SomeUnknownScene")]
     [TestCase(SceneNames.GameLobby, null)]
