@@ -32,7 +32,7 @@ public class SkyProfile : ScriptableObject
         public Color cloudShade = Color.gray;
         [Range(0f, 1f)] public float cloudCover = 0.5f;
         public float cloudScale = 1.5f;
-        [Range(0.02f, 0.6f)] public float cloudSoftness = 0.25f;
+        [Range(0.01f, 0.4f)] public float cloudSoftness = 0.08f;   // 구름 경계 폭(작을수록 또렷)
         [Range(0f, 1f)] public float cloudAlpha = 0.9f;
         public float cloudSpeed = 0.004f;     // 아주 천천히
         public Vector2 cloudDir = new Vector2(1f, 0.3f);

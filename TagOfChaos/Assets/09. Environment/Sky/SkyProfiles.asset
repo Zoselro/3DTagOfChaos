@@ -22,10 +22,10 @@ MonoBehaviour:
     bottomPower: 0.6
     cloudLit: {r: 0.4, g: 0.36, b: 0.48, a: 1}
     cloudShade: {r: 0.15, g: 0.13, b: 0.2, a: 1}
-    cloudCover: 0.78
-    cloudScale: 1.4
-    cloudSoftness: 0.32
-    cloudAlpha: 0.95
+    cloudCover: 0.68
+    cloudScale: 1.3
+    cloudSoftness: 0.07
+    cloudAlpha: 0.97
     cloudSpeed: 0.005
     cloudDir: {x: 1, y: 0.3}
     sunOn: 0
@@ -55,7 +55,7 @@ MonoBehaviour:
     cloudShade: {r: 0.18, g: 0.12, b: 0.09, a: 1}
     cloudCover: 0.6
     cloudScale: 1.2
-    cloudSoftness: 0.42
+    cloudSoftness: 0.16
     cloudAlpha: 0.85
     cloudSpeed: 0.006
     cloudDir: {x: 1, y: -0.2}
@@ -84,22 +84,22 @@ MonoBehaviour:
     bottomPower: 0.6
     cloudLit: {r: 0.3, g: 0.24, b: 0.42, a: 1}
     cloudShade: {r: 0.09, g: 0.07, b: 0.15, a: 1}
-    cloudCover: 0.55
-    cloudScale: 1.6
-    cloudSoftness: 0.25
-    cloudAlpha: 0.9
+    cloudCover: 0.58
+    cloudScale: 1.5
+    cloudSoftness: 0.08
+    cloudAlpha: 0.95
     cloudSpeed: 0.004
     cloudDir: {x: 1, y: 0.3}
     sunOn: 1
     sunDir: {x: -0.55, y: 0.45, z: 0.7}
     sunColor: {r: 0.92, g: 0.92, b: 1.0, a: 1}
     sunSize: 0.06
-    sunHalo: 0.5
-    sunDetail: 0.8
+    sunHalo: 0.35
+    sunDetail: 0.4
     glowDir: {x: -0.55, y: 0.45, z: 0.7}
     glowColor: {r: 0.45, g: 0.4, b: 0.7, a: 1}
-    glowStrength: 0.35
-    glowPower: 10
+    glowStrength: 0.12
+    glowPower: 32
     rayStrength: 0
     hellBright: {r: 1, g: 0.25, b: 0.12, a: 1}
     hellDark: {r: 0.35, g: 0.02, b: 0.04, a: 1}
@@ -115,10 +115,10 @@ MonoBehaviour:
     bottomPower: 0.6
     cloudLit: {r: 0.26, g: 0.18, b: 0.38, a: 1}
     cloudShade: {r: 0.08, g: 0.05, b: 0.13, a: 1}
-    cloudCover: 0.65
+    cloudCover: 0.62
     cloudScale: 1.5
-    cloudSoftness: 0.3
-    cloudAlpha: 0.92
+    cloudSoftness: 0.08
+    cloudAlpha: 0.95
     cloudSpeed: 0.004
     cloudDir: {x: 1, y: 0.3}
     sunOn: 0
@@ -146,22 +146,22 @@ MonoBehaviour:
     bottomPower: 0.6
     cloudLit: {r: 0.32, g: 0.25, b: 0.45, a: 1}
     cloudShade: {r: 0.1, g: 0.07, b: 0.16, a: 1}
-    cloudCover: 0.6
-    cloudScale: 1.6
-    cloudSoftness: 0.25
-    cloudAlpha: 0.9
+    cloudCover: 0.58
+    cloudScale: 1.5
+    cloudSoftness: 0.08
+    cloudAlpha: 0.95
     cloudSpeed: 0.004
     cloudDir: {x: 1, y: 0.3}
     sunOn: 1
     sunDir: {x: -0.6, y: 0.4, z: 0.65}
     sunColor: {r: 0.95, g: 0.93, b: 1.0, a: 1}
     sunSize: 0.055
-    sunHalo: 0.45
-    sunDetail: 0.8
+    sunHalo: 0.35
+    sunDetail: 0.4
     glowDir: {x: -0.6, y: 0.4, z: 0.65}
     glowColor: {r: 0.45, g: 0.38, b: 0.7, a: 1}
-    glowStrength: 0.3
-    glowPower: 10
+    glowStrength: 0.12
+    glowPower: 32
     rayStrength: 0
     hellBright: {r: 1, g: 0.25, b: 0.12, a: 1}
     hellDark: {r: 0.35, g: 0.02, b: 0.04, a: 1}
@@ -178,9 +178,9 @@ MonoBehaviour:
     cloudLit: {r: 1, g: 1, b: 1, a: 1}
     cloudShade: {r: 0.78, g: 0.84, b: 0.95, a: 1}
     cloudCover: 0.45
-    cloudScale: 1.3
-    cloudSoftness: 0.3
-    cloudAlpha: 0.95
+    cloudScale: 1.4
+    cloudSoftness: 0.06
+    cloudAlpha: 0.97
     cloudSpeed: 0.004
     cloudDir: {x: 1, y: 0.3}
     sunOn: 1

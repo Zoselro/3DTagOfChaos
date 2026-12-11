@@ -18,8 +18,8 @@ Shader "TagOfChaos/Sky"
         _CloudColorA ("Cloud lit", Color) = (0.42, 0.36, 0.52, 1)
         _CloudColorB ("Cloud shade", Color) = (0.14, 0.11, 0.20, 1)
         _CloudCover ("Cloud cover", Range(0, 1)) = 0.55
-        _CloudScale ("Cloud scale", Float) = 1.6
-        _CloudSoftness ("Cloud softness", Range(0.02, 0.6)) = 0.25
+        _CloudScale ("Cloud scale (bigger = smaller clumps)", Float) = 1.5
+        _CloudSoftness ("Cloud edge softness", Range(0.01, 0.4)) = 0.08
         _CloudAlpha ("Cloud opacity", Range(0, 1)) = 0.9
         _CloudSpeed ("Cloud speed", Float) = 0.004
         _CloudDir ("Cloud direction (xz)", Vector) = (1, 0, 0.3, 0)
@@ -152,7 +152,8 @@ Shader "TagOfChaos/Sky"
                 half disc = smoothstep(edge, edge + (1.0 - edge) * 0.25, sd);
                 float2 discUv = (dir - sunDir * sd).xz / max(_SunSize, 1e-3);
                 disc *= 1.0 - _SunDetail * 0.35 * smoothstep(0.45, 0.75, vnoise(discUv * 3.0 + 7.1));
-                half halo = pow(saturate(sd), 1.0 / max(_SunSize * _SunSize, 1e-5) * 0.02) * _SunHalo;
+                // halo falls to 1/e about 3 disc radii from the centre (was ~10 radii and washed half the sky)
+                half halo = pow(saturate(sd), 0.25 / max(_SunSize * _SunSize, 1e-5)) * _SunHalo;
                 half sunMask = _SunOn * saturate(y * 8.0 + 0.5);
 
                 // sun rays: angular streaks around the sun, no seam (integer harmonics)
@@ -167,15 +168,22 @@ Shader "TagOfChaos/Sky"
                     rays = saturate(streak * 1.4 + 0.2) * smoothstep(0.35, 0.98, sd) * _RayStrength;
                 }
 
-                // clouds: plane projection, slow drift, faded at the horizon
-                float2 cuv = dir.xz / (max(y, 0.0) + 0.12) * (_CloudScale * 0.1);
+                // clouds: plane projection (clumps visible from ~10 degrees up), slow drift, faded at the horizon.
+                // fbm of value noise has a narrow spread (about 0.5 +- 0.11), so cover maps to a threshold near 0.5
+                // and the edge width is small; a second sample shifted toward the light shades the clumps.
+                float2 cuv = dir.xz / (max(y, 0.0) + 0.2) * _CloudScale;
                 float2 drift = normalize(_CloudDir.xz + float2(1e-4, 0)) * (t * _CloudSpeed);
-                float n = fbm(cuv + drift);
-                float n2 = fbm(cuv * 1.9 - drift * 1.6 + 3.7);
-                float density = smoothstep(1.0 - _CloudCover, 1.0 - _CloudCover + _CloudSoftness, n * 0.75 + n2 * 0.35);
-                half horizonFade = smoothstep(-0.02, 0.18, y);
+                float n = fbm(cuv + drift) * (1.0 / 0.9375);
+                float2 lightXZ = sunDir.xz * _SunOn + glowDir.xz * saturate(_GlowStrength);
+                float2 toLight = normalize(lightXZ + float2(1e-4, 1e-4)) * 0.12;
+                float nl = fbm(cuv + drift + toLight) * (1.0 / 0.9375);
+                float thr = 0.5 + (0.5 - _CloudCover) * 0.6;
+                float density = smoothstep(thr, thr + _CloudSoftness, n);
+                half horizonFade = smoothstep(0.0, 0.12, y);
                 half cloud = density * _CloudAlpha * horizonFade;
-                half3 cloudCol = lerp(_CloudColorB.rgb, _CloudColorA.rgb, saturate(n2 * 1.3 - 0.1));
+                half thick = smoothstep(thr, thr + 0.25, n);                      // 0 at the rim, 1 deep inside
+                half lit = saturate((n - nl) * 5.0 + 0.5);                        // facing the light
+                half3 cloudCol = lerp(_CloudColorB.rgb, _CloudColorA.rgb, saturate(lit * 0.65 + (1.0 - thick) * 0.55));
                 cloudCol += _GlowColor.rgb * _GlowStrength * 0.35 * pow(saturate(dot(dir, glowDir)), _GlowPower * 0.5);
                 cloudCol += _SunColor.rgb * halo * sunMask * 0.5;
 

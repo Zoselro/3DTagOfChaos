@@ -27,20 +27,20 @@ Material:
     m_Floats:
     - _BottomPower: 0.6
     - _Brightness: 1
-    - _CloudAlpha: 0.9
-    - _CloudCover: 0.55
-    - _CloudScale: 1.6
-    - _CloudSoftness: 0.25
+    - _CloudAlpha: 0.95
+    - _CloudCover: 0.58
+    - _CloudScale: 1.5
+    - _CloudSoftness: 0.08
     - _CloudSpeed: 0.004
     - _Exposure: 1
-    - _GlowPower: 10
-    - _GlowStrength: 0.35
+    - _GlowPower: 32
+    - _GlowStrength: 0.12
     - _Hell: 0
     - _HellSpin: 0.0524
     - _HellTwist: 4
     - _RayStrength: 0
-    - _SunDetail: 0.8
-    - _SunHalo: 0.5
+    - _SunDetail: 0.4
+    - _SunHalo: 0.35
     - _SunOn: 1
     - _SunSize: 0.06
     - _TopPower: 0.8

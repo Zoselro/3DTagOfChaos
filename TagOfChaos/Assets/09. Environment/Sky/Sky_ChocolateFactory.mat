@@ -30,7 +30,7 @@ Material:
     - _CloudAlpha: 0.85
     - _CloudCover: 0.6
     - _CloudScale: 1.2
-    - _CloudSoftness: 0.42
+    - _CloudSoftness: 0.16
     - _CloudSpeed: 0.006
     - _Exposure: 1
     - _GlowPower: 4

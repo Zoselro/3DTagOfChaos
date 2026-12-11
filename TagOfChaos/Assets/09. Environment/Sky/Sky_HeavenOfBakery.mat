@@ -27,10 +27,10 @@ Material:
     m_Floats:
     - _BottomPower: 0.6
     - _Brightness: 1
-    - _CloudAlpha: 0.95
+    - _CloudAlpha: 0.97
     - _CloudCover: 0.45
-    - _CloudScale: 1.3
-    - _CloudSoftness: 0.3
+    - _CloudScale: 1.4
+    - _CloudSoftness: 0.06
     - _CloudSpeed: 0.004
     - _Exposure: 1
     - _GlowPower: 8
