@@ -15,7 +15,7 @@ RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
   m_Fog: 1
-  m_FogColor: {r: 0.103999995, g: 0.091, b: 0.15599999, a: 1}
+  m_FogColor: {r: 0.234, g: 0.16899998, b: 0.351, a: 1}
   m_FogMode: 3
   m_FogDensity: 0.012
   m_LinearFogStart: 0
@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 1
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 245b3e03637b416fa08d343ad38aa207, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -7648,7 +7648,7 @@ Camera:
   m_GameObject: {fileID: 837824509}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 2
+  m_ClearFlags: 1
   m_BackGroundColor: {r: 0.103999995, g: 0.091, b: 0.15599999, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
@@ -10810,7 +10810,7 @@ MonoBehaviour:
   ambientEquator: {r: 0.14, g: 0.11, b: 0.19, a: 1}
   ambientGround: {r: 0.05, g: 0.04, b: 0.06, a: 1}
   ambientLight: {r: 0.22, g: 0.18, b: 0.34, a: 1}
-  fogColor: {r: 0.08, g: 0.07, b: 0.12, a: 1}
+  fogColor: {r: 0.18, g: 0.13, b: 0.27, a: 1}
   cameraBackground: {r: 0.08, g: 0.07, b: 0.12, a: 1}
   lights:
   - light: {fileID: 1342261036}

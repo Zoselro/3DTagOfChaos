@@ -34,7 +34,7 @@ Material:
     - _CloudSpeed: 0.006
     - _Exposure: 1
     - _GlowPower: 4
-    - _GlowStrength: 1.0
+    - _GlowStrength: 1
     - _Hell: 0
     - _HellSpin: 0.0524
     - _HellTwist: 4
@@ -49,7 +49,7 @@ Material:
     - _CloudColorA: {r: 0.45, g: 0.31, b: 0.21, a: 1}
     - _CloudColorB: {r: 0.18, g: 0.12, b: 0.09, a: 1}
     - _CloudDir: {r: 1, g: 0, b: -0.2, a: 0}
-    - _GlowColor: {r: 1.0, g: 0.45, b: 0.15, a: 1}
+    - _GlowColor: {r: 1, g: 0.45, b: 0.15, a: 1}
     - _GlowDir: {r: -0.6, g: 0.02, b: 0.8, a: 0}
     - _HellColorA: {r: 1, g: 0.25, b: 0.12, a: 1}
     - _HellColorB: {r: 0.35, g: 0.02, b: 0.04, a: 1}

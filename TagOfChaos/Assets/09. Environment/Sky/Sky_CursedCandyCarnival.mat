@@ -54,7 +54,7 @@ Material:
     - _HellColorA: {r: 1, g: 0.25, b: 0.12, a: 1}
     - _HellColorB: {r: 0.35, g: 0.02, b: 0.04, a: 1}
     - _HorizonColor: {r: 0.16, g: 0.12, b: 0.24, a: 1}
-    - _SunColor: {r: 0.92, g: 0.92, b: 1.0, a: 1}
+    - _SunColor: {r: 0.92, g: 0.92, b: 1, a: 1}
     - _SunDir: {r: -0.55, g: 0.45, b: 0.7, a: 0}
     - _TopColor: {r: 0.05, g: 0.04, b: 0.11, a: 1}
   m_BuildTextureStacks: []
