@@ -6,7 +6,11 @@
 #   D Wah   96 BPM  minor 12-bar blues, wah funk rhythm guitar, slide lead, swung 16ths
 # Seamless loop: every note is placed on a circular timeline (tails past the end fold onto
 # the start), and every filter / reverb / delay / limiter after that is circular.
-# Usage: python3 gen.py [A B C D]   -> review/HellGuitar_<X>_<Name>.ogg (needs ffmpeg)
+#   E MusicBox 100 BPM heavenly music box swallowed by distorted guitar (heaven burning)
+#   F Oven   120 BPM industrial: bakery machines as percussion, machine-like drop riff
+#   G Waltz  150 BPM 3/4 twisted fairy-tale circus waltz, wobbling tempo
+#   H Choir   80 BPM formant choir + organ, descending cathedral-metal riff and solo
+# Usage: python3 gen.py [A B C D E F G H]   -> review/HellGuitar_<X>_<Name>.ogg (needs ffmpeg)
 import numpy as np, wave, subprocess, os, sys
 
 SR = 44100
@@ -43,21 +47,24 @@ def rms_active(x):
 
 # ---------------- timeline ----------------
 class Timeline:
-    def __init__(self, bpm, bars, seed):
-        self.bpm, self.bars, self.spb = bpm, bars, 60.0 / bpm
-        self.N = int(round(bars * 4 * self.spb * SR))
+    def __init__(self, bpm, bars, seed, bpb=4, warp=0.0, warp_k=0):
+        self.bpm, self.bars, self.spb, self.bpb = bpm, bars, 60.0 / bpm, bpb
+        self.warp, self.warp_k = warp, warp_k                  # tempo wobble (beats), integer cycles per loop
+        self.N = int(round(bars * bpb * self.spb * SR))
         self.r = np.random.default_rng(seed)
         self.tracks = {}
         self.t = np.arange(self.N) / SR
 
-    def beat_t(self, beats): return beats * self.spb
+    def sec(self, beat):
+        if not self.warp: return beat * self.spb
+        return (beat + self.warp * np.sin(2 * np.pi * self.warp_k * beat / (self.bars * self.bpb))) * self.spb
     def track(self, name):
         if name not in self.tracks: self.tracks[name] = np.zeros(self.N)
         return self.tracks[name]
 
     def add(self, name, sig, beat, jitter=0.0, gain=1.0):
         buf = self.track(name)
-        p = int(round(beat * self.spb * SR))
+        p = int(round(self.sec(beat) * SR))
         if jitter: p += int(self.r.normal(0, jitter) * SR)
         p %= self.N; i = 0; n = len(sig)
         while i < n:                                   # circular fold
@@ -66,7 +73,7 @@ class Timeline:
 
     def lfo_cycles(self, per_beat):
         """integer cycles over the loop so the LFO is periodic"""
-        return round(per_beat * self.bars * 4)
+        return round(per_beat * self.bars * self.bpb)
 
 # ---------------- plucked string (Karplus-Strong, block-vectorised) ----------------
 def string(r, f0, dur, t60=2.0, bright=0.7, pick=0.15, vel=1.0, rel=0.02, bend=None, low=1.0):
@@ -612,8 +619,359 @@ def song_D():
              (pan(bass, 0), -2.5), (drums, -3.5)]
     return T, mixdown(T, parts)
 
+# =====================================================================================
+# E..H: HeavenOfBakery-flavoured candidates (sky bakery that burns into hell, twisted
+# sweets fairy tale). Darker cabinets than A..D.
+# =====================================================================================
+CAB_DARK_METAL = chain(G_hp(80, 2), G_pk(120, 3, 0.5), G_pk(500, -3, 0.9), G_pk(2200, 2.5, 0.7), G_lp(3900, 4), G_lp(7000, 4))
+CAB_DARK_CRUNCH = chain(G_hp(80, 2), G_pk(1000, 2.5, 1.1), G_lp(4200, 4), G_lp(8000, 3))
+CAB_DARK_CLEAN = chain(G_hp(90, 2), G_pk(2400, 1.5, 1.0), G_lp(4800, 3))
+DARKEN = chain(G_pk(6500, -2.5, 1.2), G_lp(11000, 2))
+
+def qfreq(T, f):
+    D = T.N / SR; return round(f * D) / D                         # integer cycles per loop
+
+def tine(r, f, dec=1.4, vel=1.0):
+    """music box / celesta tine"""
+    n = int(dec * 3 * SR); tt = np.arange(n) / SR; y = np.zeros(n)
+    for ratio, a, d in ((1, 1.0, 1.0), (2.0, 0.06, 0.5), (5.4, 0.22, 0.14), (11.3, 0.08, 0.05)):
+        if f * ratio < 16000: y += a * np.sin(2 * np.pi * f * ratio * tt + r.uniform(0, 6.28)) * np.exp(-tt / (dec * d))
+    cl = efilt(r.standard_normal(n) * np.exp(-tt / 0.0015), G_hp(3000, 2)) * 0.08
+    return vel * (y + cl) * np.minimum(1, tt / 0.001)
+
+def choir(r, notes, dur, vowel='a', att=0.6, rel=0.9, voices=3):
+    n = int((dur + rel) * SR); tt = np.arange(n) / SR; y = np.zeros(n)
+    for m in notes:
+        for _ in range(voices):
+            f = mf(m) * 2 ** (r.normal(0, 7) / 1200)
+            inst = f * (1 + 0.006 * np.sin(2 * np.pi * r.uniform(4.5, 5.8) * tt + r.uniform(0, 6.28)))
+            y += 2 * ((r.uniform() + np.cumsum(inst) / SR) % 1) - 1
+    y += 0.4 * r.standard_normal(n)                              # breath
+    F1, F2, F3 = {'a': (780, 1150, 2850), 'o': (450, 800, 2800), 'u': (330, 700, 2600)}[vowel]
+    g = lambda f: (0.02 + G_bp(F1, 5)(f) + 0.6 * G_bp(F2, 7)(f) + 0.25 * G_bp(F3, 9)(f)) * G_lp(3200, 2)(f) * G_hp(110, 2)(f)
+    y = efilt(y, g)
+    env = np.minimum(1, tt / att) ** 1.5
+    nd = int(dur * SR); env[nd:] *= 0.5 + 0.5 * np.cos(np.pi * np.arange(n - nd) / (n - nd))
+    return y * env
+
+def organ(r, notes, dur, rel=0.35):
+    n = int((dur + rel) * SR); tt = np.arange(n) / SR; y = np.zeros(n)
+    for m in notes:
+        f = mf(m)
+        for ratio, a in ((0.5, 0.6), (1, 1.0), (2, 0.7), (3, 0.35), (4, 0.3), (6, 0.12)):
+            y += a * np.sin(2 * np.pi * f * ratio * tt + r.uniform(0, 6.28))
+    y *= 1 + 0.12 * np.sin(2 * np.pi * 6.3 * tt)
+    env = np.minimum(1, tt / 0.03); nd = int(dur * SR)
+    env[nd:] *= 0.5 + 0.5 * np.cos(np.pi * np.arange(n - nd) / (n - nd))
+    return y * env
+
+def clank(r, f, dec=0.25):
+    n = int(dec * 4 * SR); tt = np.arange(n) / SR; y = np.zeros(n)
+    for ratio, a, d in ((1, 1.0, 1.0), (2.76, 0.6, 0.6), (5.40, 0.4, 0.4), (8.93, 0.25, 0.25), (13.34, 0.15, 0.15)):
+        y += a * np.sin(2 * np.pi * f * ratio * r.uniform(0.995, 1.005) * tt) * np.exp(-tt / (dec * d))
+    y += 0.5 * efilt(r.standard_normal(n), G_hp(2000, 2)) * np.exp(-tt / 0.004)
+    return y / np.abs(y).max()
+
+def steam(r, dur=0.7):
+    n = int(dur * SR); tt = np.arange(n) / SR
+    y = efilt(r.standard_normal(n), chain(G_hp(2500, 2), G_lp(9000, 2)))
+    env = np.minimum(1, tt / 0.12) * np.minimum(1, (dur - tt) / (0.5 * dur)) ** 1.5
+    return y * env / np.abs(y).max()
+
+def ding(r, f, dec=1.4):
+    n = int(dec * 3 * SR); tt = np.arange(n) / SR; y = np.zeros(n)
+    for ratio, a, d in ((1, 1.0, 1.0), (2.0, 0.35, 0.6), (2.76, 0.3, 0.45), (5.4, 0.15, 0.2)):
+        y += a * np.sin(2 * np.pi * f * ratio * tt) * np.exp(-tt / (dec * d))
+    return y * np.minimum(1, tt / 0.0008)
+
+def tick(r):
+    n = int(0.02 * SR); tt = np.arange(n) / SR
+    return efilt(r.standard_normal(n), chain(G_hp(2000, 2), G_lp(6500, 2))) * np.exp(-tt / 0.0025)
+
+def drumbus(T, spec, ir2, wet):
+    d = np.zeros((2, T.N))
+    for nm, p, db in spec:
+        if nm in T.tracks: d += 10 ** (db / 20) * pan(T.tracks[nm] / rms(T.tracks[nm]), p)
+    return d + np.stack([send(d.sum(0), ir2[i], wet) for i in range(2)])
+
+def darken(mix): return np.stack([cfilt(c, DARKEN) for c in mix])
+
+def place_line(T, track, r, line, B, **kw):
+    for bt, d, m in line:
+        T.add(track, string(r, mf(m), d * T.spb, **kw), B + bt, 0.003)
+
+# ---------------- E  BURNT MUSIC BOX (100 BPM, 24 bars) ----------------
+def song_E():
+    T = Timeline(100, 24, 505); r = T.r
+    M = [[(0, .5, 71), (.5, .5, 74), (1, 1, 79), (2, 1, 78), (3, 1, 76)],
+         [(0, .5, 74), (.5, .5, 71), (1, 1, 72), (2, .5, 74), (2.5, .5, 72), (3, 1, 71)],
+         [(0, .5, 69), (.5, .5, 72), (1, 1, 71), (2, 1, 67), (3, 1, 69)],
+         [(0, 1.5, 67), (1.5, .5, 69), (2, 2, 66)]]
+    Mm = [[(b, d, 75 if m == 74 else m) for b, d, m in bar] for bar in M]   # harmonic-minor twist (D -> D#)
+    CV = {'G': [55, 59, 62, 67], 'D': [50, 57, 62, 66], 'C': [48, 55, 60, 64], 'Em': [52, 55, 59, 64],
+          'Am': [57, 60, 64, 69], 'B': [47, 54, 59, 63]}
+    RT = {'G': 43, 'D': 38, 'C': 36, 'Em': 40, 'Am': 45, 'B': 35}
+    heaven, hell = ['G', 'D', 'C', 'D'], ['Em', 'C', 'Am', 'B']
+    sag = lambda b: -60 * np.clip((b - 4) / 4, 0, 1) if b < 8 else (-35 if b < 20 else -60 * (1 - (b - 20) / 4))
+    for b in range(24):
+        B = b * 4; mb = b < 8 or b >= 20; c = (heaven if b < 4 else hell)[b % 4]
+        if mb or b % 4 == 3:                                       # music box (quiet fragments in the hell part)
+            for bt, d, m in M[b % 4]:
+                vel = 1.0 if mb else 0.35
+                T.add('box', tine(r, mf(m + 12) * 2 ** (sag(b + bt / 4) / 1200), 1.3, vel), B + bt, 0.004)
+        if b < 8 or b >= 20:                                       # clean arpeggio guitar
+            for e, k in enumerate((0, 1, 2, 3, 2, 1, 2, 1)):
+                T.add('arp', string(r, mf(CV[c][k]), 0.9 * T.spb * 2, t60=2.5, bright=0.6, pick=0.2, vel=0.7, rel=0.1),
+                      B + e * .5, 0.004)
+        if 8 <= b < 20:
+            for side in ('gL', 'gR'):
+                for e in range(8):
+                    T.add(side, strum(r, power(RT[c] if RT[c] >= 38 else RT[c] + 12),
+                                      .5 * T.spb, gap=0.004, t60=0.3 if e % 2 else 2, bright=0.5 if e % 2 else 0.8,
+                                      rel=0.02, vel=0.8 if e % 2 else 1.0), B + e * .5, 0.004)
+            for bt, d, m in Mm[b % 4]:
+                bend = (lambda t, D=d * T.spb: -1.0 * np.clip((t - 0.6 * D) / (0.4 * D), 0, 1) ** 2) if d >= 2 else vib(0.15, 5.5, 0.2, 0.2)
+                T.add('lead', string(r, mf(m), d * T.spb, t60=4, bright=0.85, rel=0.05, bend=bend, low=0.9), B + bt, 0.003)
+                if b >= 16:
+                    sc = [64, 66, 67, 69, 71, 72, 75, 76, 78, 79, 81]
+                    h = sc[max(0, sc.index(m) - 2)] if m in sc else m - 3
+                    T.add('lead', string(r, mf(h), d * T.spb, t60=4, bright=0.8, rel=0.05, vel=0.7), B + bt, 0.003)
+            for q, off in enumerate((0, 0, 7, 0)):
+                T.add('bass', string(r, mf(RT[c] - 12 if RT[c] - 12 >= 28 else RT[c]) * 2 ** (off / 12), T.spb * 0.9,
+                                     t60=1.5, bright=0.4, rel=0.03), B + q, 0.003)
+        if b == 19:
+            for side in ('gL', 'gR'):                              # last ringing chord dissolves into the music box
+                T.add(side, strum(r, power(40), 4 * 4 * T.spb, gap=0.015, t60=9, bright=0.8, rel=0.5,
+                                  bend=vib(0.1, 4.5, 1, 1)), B + 4, 0.004)
+    K = Kit(r, kick={'hi': 130, 'lo': 46, 'dec': 0.3}, snare={'tone': 180, 'dec': 0.2}, crash={'dec': 2.2})
+    for b in range(8, 20):
+        B = b * 4
+        for o in (0, 1.5, 2): K.hit(T, 'kick', B + o)
+        K.hit(T, 'snare', B + 1); K.hit(T, 'snare', B + 3)
+        for e in range(8): K.hit(T, 'hat', B + e * .5, 0.6 if e % 2 else 0.8)
+        if b % 4 == 0: K.hit(T, 'crash', B)
+        if b >= 16:
+            for e in range(8): K.hit(T, 'kick', B + e * .5 + .25, 0.5)
+    K.hit(T, 'crash', 80, 1.0)
+    for s in range(8): K.hit(T, 'snare', 28 + 2 + s * .25, 0.4 + 0.07 * s)
+    # oven hum swelling in bars 4..20 (E1 E2 B2), periodic over the loop
+    tt = T.t; beat = tt / T.spb
+    hum_env = np.clip((beat - 16) / 16, 0, 1) * np.clip((88 - beat) / 8, 0, 1)
+    hum = sum(a * np.sin(2 * np.pi * qfreq(T, mf(m)) * tt) for m, a in ((28, 1.0), (40, 0.5), (47, 0.3)))
+    hum = hum * hum_env * (0.8 + 0.2 * np.sin(2 * np.pi * T.lfo_cycles(0.125) * tt * SR / T.N))
+    box = cfilt(T.tracks['box'], chain(G_hp(300, 2), G_lp(9000, 2)))
+    box = box * (1 - 0.5 * np.clip((beat - 16) / 16, 0, 1) * np.clip((96 - beat) / 16, 0, 1))  # muffles as it burns
+    arp = amp(T.tracks['arp'], 1.5, 0.15, 100, 0, CAB_DARK_CLEAN)
+    gL = amp(T.tracks['gL'], 9, 0.3, 200, 3.5, CAB_DARK_METAL); gR = amp(T.tracks['gR'], 9, 0.3, 200, 3.5, CAB_DARK_METAL)
+    ld = amp(T.tracks['lead'], 11, 0.25, 300, 3.5, CAB_DARK_METAL)
+    bass = cfilt(np.tanh(2 * T.tracks['bass'] / rms_active(T.tracks['bass'])), chain(G_hp(35, 2), G_lp(2000, 2)))
+    hall = [room_ir(np.random.default_rng(91 + i), 2.6, 3.2, 200, 6000, 0.03) for i in range(2)]
+    room = [room_ir(np.random.default_rng(95 + i), 0.9) for i in range(2)]
+    drums = drumbus(T, (('dr_kick', 0, 0), ('dr_snare', 0.05, -1), ('dr_hat', 0.35, -16), ('dr_crash', -0.4, -13)), room, 0.3)
+    ldw = ld + 0.3 * delay(ld, 0.75 * T.spb, 0.3)
+    hw = lambda x, lv: np.stack([send(x, hall[i], lv) for i in range(2)])
+    parts = [(pan(box, 0.15) + hw(box, 0.8), -5), (pan(arp, -0.3) + hw(arp, 0.6), -9),
+             (pan(gL, -0.85), -4), (pan(gR, 0.85), -4), (pan(ldw, 0.05) + hw(ldw, 0.5), -5),
+             (pan(bass, 0), -5), (pan(hum, 0), -14), (drums, -3.5)]
+    return T, darken(mixdown(T, parts))
+
+# ---------------- F  OVEN FACTORY (120 BPM, 28 bars) ----------------
+def song_F():
+    T = Timeline(120, 28, 606); r = T.r
+    F1 = [(0, 2, 40), (3, 1, 40), (4, 2, 35), (7, 1, 40), (8, 1, 40), (10, 2, 43), (12, 1, 40), (14, 1, 41), (15, 1, 40)]
+    F2 = [(0, 3, 40), (4, 1, 40), (5, 1, 40), (6, 2, 38), (8, 3, 40), (12, 1, 35), (13, 1, 35), (14, 2, 36)]
+    for b in range(28):
+        B = b * 4
+        riff = (4 <= b < 12) or (16 <= b < 27)
+        if riff:
+            for side in ('gL', 'gR'):
+                for i, d, m in (F1 if b % 2 == 0 else F2):
+                    T.add(side, strum(r, power(m), d * .25 * T.spb * 0.92, gap=0.002, t60=0.35, bright=0.6, pick=0.18,
+                                      rel=0.006), B + i * .25)
+                    if side == 'gL':
+                        T.add('bass', string(r, mf(m - 12 if m - 12 >= 28 else m), d * .25 * T.spb * 0.92, t60=0.8,
+                                             bright=0.5, rel=0.006), B + i * .25)
+        if 12 <= b < 16 and b % 2 == 0:                              # stab + feedback whine in the break
+            for side in ('gL', 'gR'):
+                T.add(side, strum(r, power(35), 7 * T.spb, gap=0.01, t60=8, bright=0.8, rel=0.3), B)
+        if 16 <= b < 24:                                             # creaking-metal lead (slow bends)
+            ln = {16: (0, 4, 71, 1), 17: (0, 4, 72, -1), 18: (0, 4, 76, -2), 19: (0, 2, 75, 1), 20: (0, 4, 71, 1),
+                  21: (0, 4, 72, -1), 22: (0, 2, 79, -3), 23: (0, 4, 76, -12)}[b]
+            bt, d, m, bd = ln; D = d * T.spb
+            bend = lambda t, bd=bd, D=D: bd * np.clip((t - 0.35 * D) / (0.5 * D), 0, 1) + 0.12 * np.sin(2 * np.pi * 4 * t)
+            T.add('lead', string(r, mf(m), D, t60=6, bright=0.85, rel=0.1, bend=bend, low=0.45), B + bt, 0.003)
+        # machines (always): conveyor ticks, clanks, steam, timer ding
+        for s in range(16): T.add('tick', tick(r) * (1.0 if s % 4 == 0 else 0.5), B + s * .25)
+        for s, m in ((2, 52), (7, 59), (10, 52), (15, 64)):
+            T.add('clank', clank(r, mf(m), 0.22) * r.uniform(0.6, 1.0), B + s * .25, 0.002)
+        if b % 2 == 1: T.add('steam', steam(r, 0.9), B + 3.3)
+        if b % 8 == 3 or b == 27:
+            for o in (3.0, 3.25): T.add('ding', ding(r, mf(88), 1.2), B + o)
+    K = Kit(r, kick={'hi': 160, 'lo': 45, 'dec': 0.2, 'click': 1.0}, snare={'tone': 240, 'dec': 0.12, 'snap': 1.3},
+            crash={'dec': 1.2})
+    for b in range(28):
+        B = b * 4; riff = (4 <= b < 12) or (16 <= b < 27)
+        if riff:
+            for s in ((0, 6, 8, 11) if b % 2 == 0 else (0, 3, 8, 12, 14)): K.hit(T, 'kick', B + s * .25, jitter=0)
+            for s in (4, 12):
+                K.hit(T, 'snare', B + s * .25, jitter=0)
+                T.add('clank', clank(r, mf(47), 0.12) * 0.8, B + s * .25)   # metal-sheet slam on the backbeat
+            if b % 4 == 0: K.hit(T, 'china', B)
+        else:
+            K.hit(T, 'kick', B); K.hit(T, 'kick', B + 2, 0.8)
+            if b >= 12: K.hit(T, 'snare', B + 3, 0.7)
+    tt = T.t
+    hum = sum(a * np.sin(2 * np.pi * qfreq(T, mf(m)) * tt) for m, a in ((28, 1.0), (40, 0.5), (47, 0.3)))
+    hum *= 0.75 + 0.25 * np.sin(2 * np.pi * T.lfo_cycles(0.5) * tt * SR / T.N)
+    gL = amp(T.tracks['gL'], 10, 0.3, 160, 4.0, CAB_DARK_METAL); gR = amp(T.tracks['gR'], 10, 0.3, 160, 4.0, CAB_DARK_METAL)
+    ld = amp(T.tracks['lead'], 12, 0.25, 300, 3.0, CAB_DARK_METAL)
+    bass = cfilt(np.tanh(2.5 * T.tracks['bass'] / rms_active(T.tracks['bass'])), chain(G_hp(35, 2), G_lp(1800, 2)))
+    room = [room_ir(np.random.default_rng(101 + i), 1.0, 1.4, 200, 6000) for i in range(2)]
+    hall = [room_ir(np.random.default_rng(105 + i), 2.2) for i in range(2)]
+    drums = drumbus(T, (('dr_kick', 0, 0), ('dr_snare', 0.05, -2), ('dr_china', 0.3, -12),
+                        ('clank', -0.3, -6), ('tick', 0.45, -17), ('steam', 0.5, -16), ('ding', -0.5, -12)), room, 0.35)
+    ldw = ld + 0.35 * delay(ld, 1.5 * T.spb, 0.35)
+    parts = [(pan(gL, -0.85), -2.5), (pan(gR, 0.85), -2.5),
+             (pan(ldw, 0.1) + np.stack([send(ldw, hall[i], 0.6) for i in range(2)]), -7),
+             (pan(bass, 0), -4), (pan(hum, 0), -13), (drums, -2.5)]
+    return T, darken(mixdown(T, parts))
+
+# ---------------- G  TWISTED FAIRY-TALE WALTZ (150 BPM 3/4, 48 bars, wobbling tempo) ----------------
+def song_G():
+    T = Timeline(150, 48, 707, bpb=3, warp=0.35, warp_k=8); r = T.r
+    prog = ['Em', 'Em', 'B7', 'B7', 'Am', 'Em', 'C7', 'B7']
+    CV = {'Em': [52, 55, 59, 64], 'B7': [51, 54, 57, 59], 'Am': [52, 57, 60, 64], 'C7': [52, 55, 58, 60]}
+    RT = {'Em': 40, 'B7': 35, 'Am': 45, 'C7': 36}
+    W = [[(0, 1, 71), (1, .5, 72), (1.5, .5, 71), (2, 1, 70)], [(0, 2, 71), (2, 1, 64)],
+         [(0, 1, 75), (1, 1, 78), (2, 1, 81)], [(0, 2, 78), (2, 1, 75)],
+         [(0, 1, 72), (1, 1, 76), (2, 1, 81)], [(0, 2, 79), (2, 1, 76)],
+         [(0, 1, 70), (1, 1, 72), (2, 1, 76)], [(0, 1, 75), (1, 1, 72), (2, 1, 71)]]
+    for b in range(48):
+        B = b * 3; c = prog[b % 8]; sec = b // 8                   # 0,1 clean / 2,3 heavy / 4 break / 5 full
+        T.add('clean', string(r, mf(RT[c] + 12 if RT[c] < 40 else RT[c]), T.spb * 0.9, t60=1.5, bright=0.55, rel=0.03), B, 0.004)
+        for q in (1, 2):
+            T.add('clean', strum(r, CV[c], T.spb * 0.35, gap=0.006, up=q == 2, t60=1.0, bright=0.7, vel=0.75), B + q, 0.006)
+        if sec == 1 or sec == 4:                                   # clean single-note melody, a bit tipsy
+            for bt, d, m in W[b % 8]:
+                gr = (lambda t: -1 + min(1, t / 0.07)) if d >= 1 else None
+                T.add('cmel', string(r, mf(m), d * T.spb * 0.95, t60=2, bright=0.8, pick=0.12, rel=0.05, bend=gr, low=0.9), B + bt, 0.006)
+        if sec in (2, 3, 5):
+            for bt, d, m in W[b % 8]:
+                D = d * T.spb
+                bend = (lambda t, D=D: -1.5 * np.clip((t - 0.55 * D) / (0.45 * D), 0, 1) ** 2 + vib(0.15, 5, 0.15, 0.2)(t)) if d >= 2 \
+                    else (lambda t: -1 + min(1, t / 0.06))
+                T.add('lead', string(r, mf(m), D, t60=4, bright=0.85, rel=0.04, bend=bend, low=0.8), B + bt, 0.004)
+                if sec == 5: T.add('lead', string(r, mf(m - 4 if m - 4 not in (66, 68) else m - 3), D, t60=4, bright=0.8, rel=0.04, vel=0.7), B + bt, 0.004)
+            for side in ('gL', 'gR'):
+                T.add(side, strum(r, power(RT[c] if RT[c] >= 38 else RT[c] + 12), T.spb * 1.0, gap=0.008, t60=3, rel=0.02), B, 0.004)
+                for q in (1, 2):
+                    T.add(side, strum(r, [RT[c] if RT[c] >= 38 else RT[c] + 12, (RT[c] if RT[c] >= 38 else RT[c] + 12) + 7],
+                                      T.spb * 0.4, gap=0.003, t60=0.2, bright=0.4, rel=0.01, vel=0.8), B + q, 0.004)
+        if sec == 4 and b % 2 == 1:                                # drunk chromatic slides in the break
+            T.add('lead', string(r, mf(76), 2 * T.spb, t60=4, bright=0.8, rel=0.05,
+                                 bend=lambda t: -5 * min(1, t / 0.9), low=0.7), B + 1, 0.004)
+        bm = RT[c] - 12 if RT[c] - 12 >= 28 else RT[c]
+        T.add('bass', string(r, mf(bm), T.spb * 1.8, t60=1.5, bright=0.4, rel=0.03), B, 0.004)
+        if b % 2: T.add('bass', string(r, mf(bm + 7), T.spb * 0.9, t60=1.2, bright=0.4, rel=0.03), B + 2, 0.004)
+    K = Kit(r, kick={'hi': 140, 'lo': 50, 'dec': 0.25}, snare={'tone': 200, 'dec': 0.14}, crash={'dec': 1.6})
+    for b in range(48):
+        B = b * 3; sec = b // 8; heavy = sec in (2, 3, 5)
+        K.hit(T, 'kick', B, 1.0 if heavy else 0.7)
+        if heavy:
+            K.hit(T, 'snare', B + 1); K.hit(T, 'hat', B + 2, 0.7); K.hit(T, 'hat', B + 1.5, 0.4)
+            if b % 8 == 0: K.hit(T, 'crash', B)
+        else:
+            K.hit(T, 'hat', B + 1, 0.6); K.hit(T, 'hat', B + 2, 0.6); K.hit(T, 'ghost', B + 2, 0.35, track='dr_snare')
+        if b % 8 == 7:
+            for i in range(4): K.hit(T, 'tom%d' % i, B + 1 + i * .5, 0.6 + 0.08 * i, track='dr_tom')
+    cl = amp(T.tracks['clean'], 1.4, 0.15, 90, 0, CAB_DARK_CLEAN)
+    cm = amp(T.tracks['cmel'], 1.6, 0.15, 120, 0, CAB_DARK_CLEAN)
+    gL = amp(T.tracks['gL'], 8, 0.3, 160, 3.0, CAB_DARK_METAL); gR = amp(T.tracks['gR'], 8, 0.3, 160, 3.0, CAB_DARK_METAL)
+    ld = amp(T.tracks['lead'], 10, 0.25, 280, 3.0, CAB_DARK_METAL)
+    bass = cfilt(np.tanh(1.8 * T.tracks['bass'] / rms_active(T.tracks['bass'])), chain(G_hp(35, 2), G_lp(2000, 2)))
+    room = [room_ir(np.random.default_rng(111 + i), 0.9) for i in range(2)]
+    hall = [room_ir(np.random.default_rng(115 + i), 2.0) for i in range(2)]
+    drums = drumbus(T, (('dr_kick', 0, 0), ('dr_snare', 0.05, -2), ('dr_hat', 0.35, -13), ('dr_crash', -0.4, -13),
+                        ('dr_tom', -0.15, -4)), room, 0.3)
+    hw = lambda x, lv: np.stack([send(x, hall[i], lv) for i in range(2)])
+    ldw = ld + 0.25 * delay(ld, 1.0 * T.spb, 0.3)
+    parts = [(pan(cl, -0.25) + hw(cl, 0.5), -7), (pan(cm, 0.3) + hw(cm, 0.6), -7),
+             (pan(gL, -0.85), -5), (pan(gR, 0.85), -5), (pan(ldw, 0.05) + hw(ldw, 0.5), -5),
+             (pan(bass, 0), -5), (drums, -4)]
+    return T, darken(mixdown(T, parts))
+
+# ---------------- H  CRUMBLING HEAVEN CHOIR (80 BPM, 18 bars) ----------------
+def song_H():
+    T = Timeline(80, 18, 808); r = T.r
+    CV = {'Em': [52, 55, 59, 64, 67], 'C': [48, 55, 60, 64, 67], 'Am': [45, 57, 60, 64, 69], 'B': [47, 54, 59, 63, 66],
+          'D': [50, 54, 57, 62, 66]}
+    prog = ['Em', 'C', 'Am', 'B', 'Em', 'B', 'C', 'B', 'Em', 'B', 'C', 'B', 'Em', 'C', 'D', 'B', 'Em', 'B']
+    for b, c in enumerate(prog):
+        B = b * 4
+        T.add('choir', choir(r, CV[c], 4 * T.spb + 0.25, 'a' if b % 2 == 0 else 'o', att=0.5, rel=0.9), B - 0.15, 0.0)
+        if b < 4 or b >= 12:
+            T.add('organ', organ(r, [x - 12 for x in CV[c][:4]] + [CV[c][0] - 24], 4 * T.spb, 0.4), B)
+    R1 = [(0, 1.5, 40), (1.5, .5, 40), (2, 1, 38), (3, 1, 36)]           # E D C
+    R2 = [(0, 2, 35), (2, .5, 35), (2.5, .5, 35), (3, .5, 36), (3.5, .5, 38)]   # B .. C D
+    for b in range(4, 18):
+        B = b * 4
+        for side in ('gL', 'gR'):
+            if 12 <= b < 16:
+                T.add(side, strum(r, power({'Em': 40, 'C': 36, 'D': 38, 'B': 35}[prog[b]]), 4 * T.spb,
+                                  gap=0.012, t60=8, bright=0.8, rel=0.2, bend=vib(0.1, 4.5, 1, 1)), B, 0.005)
+                for e in (2.5, 3, 3.5):
+                    T.add(side, strum(r, [35, 42], .5 * T.spb, gap=0.003, t60=0.25, bright=0.4, rel=0.01, vel=0.7), B + e, 0.004)
+            else:
+                for bt, d, m in (R1 if b % 2 == 0 else R2):
+                    T.add(side, strum(r, power(m), d * T.spb, gap=0.01, t60=6, bright=0.8, rel=0.04,
+                                      bend=vib(0.1, 4.5, 0.5, 0.5) if d >= 1.5 else None), B + bt, 0.005)
+        for bt, d, m in (R1 if b % 2 == 0 else R2):
+            if 12 <= b < 16: break
+            T.add('bass', string(r, mf(m - 12 if m - 12 >= 28 else m), d * T.spb, t60=3, bright=0.35, rel=0.05), B + bt, 0.003)
+        if 12 <= b < 16:
+            rt = {'Em': 28, 'C': 36, 'D': 38, 'B': 35}[prog[b]]
+            T.add('bass', string(r, mf(rt), 4 * T.spb, t60=4, bright=0.35, rel=0.1), B, 0.003)
+    solo = {12: [(0, 2, 79, 'v'), (2, .5, 78, None), (2.5, .5, 76, None), (3, 1, 74, 'v')],
+            13: [(0, 1, 72, None), (1, 1, 76, None), (2, 2, 79, 'b')],
+            14: [(0, .5, 78, None), (.5, .5, 79, None), (1, .5, 81, None), (1.5, .5, 83, None), (2, 2, 86, 'v')],
+            15: [(0, 2, 87, 'v'), (2, 1, 83, None), (3, 1, 78, 'v')]}
+    for b, ln in solo.items():
+        for bt, d, m, k in ln:
+            bend = vib(0.3, 5.5, 0.15, 0.3) if k == 'v' else ((lambda t: -2 + 2 * min(1, t / 0.15) + vib(0.25, 5.5, 0.3, 0.3)(t)) if k == 'b' else None)
+            T.add('lead', string(r, mf(m), d * T.spb, t60=5, bright=0.85, rel=0.08, bend=bend, low=0.85), b * 4 + bt, 0.003)
+    K = Kit(r, kick={'hi': 120, 'lo': 44, 'dec': 0.4}, snare={'tone': 170, 'dec': 0.24}, crash={'dec': 2.6},
+            toms=(160, 120, 90, 66))
+    T.add('bell', ding(r, mf(52), 3.0), 0)
+    for i in range(4): K.hit(T, 'tom3', 12 + 2 + i * .5, 0.5 + 0.12 * i, track='dr_tom')   # timpani-like roll into the riff
+    for b in range(4, 18):
+        B = b * 4
+        K.hit(T, 'kick', B); K.hit(T, 'kick', B + 2.5, 0.85)
+        K.hit(T, 'snare', B + 1); K.hit(T, 'snare', B + 3)
+        if b % 2 == 0: K.hit(T, 'crash', B)
+        else:
+            for q in range(4): K.hit(T, 'ride', B + q, 0.6)
+        if b in (11, 17):
+            for i, tm in enumerate(('tom0', 'tom1', 'tom2', 'tom3') * 2): K.hit(T, tm, B + 2 + i * .25, 0.7, track='dr_tom')
+    ch = T.tracks['choir']; og = cfilt(T.tracks['organ'], chain(G_hp(40, 2), G_lp(5000, 2)))
+    gL = amp(T.tracks['gL'], 9, 0.3, 120, 3.5, CAB_DARK_METAL); gR = amp(T.tracks['gR'], 9, 0.3, 120, 3.5, CAB_DARK_METAL)
+    ld = amp(T.tracks['lead'], 12, 0.25, 300, 3.5, CAB_DARK_METAL)
+    bass = cfilt(np.tanh(2 * T.tracks['bass'] / rms_active(T.tracks['bass'])), chain(G_hp(32, 2), G_lp(1800, 2)))
+    cath = [room_ir(np.random.default_rng(121 + i), 4.5, 5.0, 150, 5000, 0.04) for i in range(2)]
+    room = [room_ir(np.random.default_rng(125 + i), 1.6, 2.0) for i in range(2)]
+    drums = drumbus(T, (('dr_kick', 0, 0), ('dr_snare', 0.05, -1), ('dr_crash', -0.4, -12), ('dr_ride', 0.4, -13),
+                        ('dr_tom', -0.15, -3)), room, 0.4)
+    cw = lambda x, lv: np.stack([send(x, cath[i], lv) for i in range(2)])
+    ldw = ld + 0.3 * delay(ld, 1.5 * T.spb, 0.3)
+    parts = [(pan(ch, 0) * np.array([[1.0], [0.92]]) + cw(ch, 0.9), -4), (pan(og, -0.2) + cw(og, 0.7), -8),
+             (pan(T.tracks['bell'], 0.2) + cw(T.tracks['bell'], 1.0), -14),
+             (pan(gL, -0.85), -4.5), (pan(gR, 0.85), -4.5), (pan(ldw, 0.05) + cw(ldw, 0.5), -5),
+             (pan(bass, 0), -5), (drums, -4)]
+    return T, darken(mixdown(T, parts))
+
 SONGS = {'A': ('HellGuitar_A_Doom', song_A), 'B': ('HellGuitar_B_Surf', song_B),
-         'C': ('HellGuitar_C_Thrash', song_C), 'D': ('HellGuitar_D_Wah', song_D)}
+         'C': ('HellGuitar_C_Thrash', song_C), 'D': ('HellGuitar_D_Wah', song_D),
+         'E': ('HellGuitar_E_MusicBox', song_E), 'F': ('HellGuitar_F_Oven', song_F),
+         'G': ('HellGuitar_G_Waltz', song_G), 'H': ('HellGuitar_H_Choir', song_H)}
 
 if __name__ == '__main__':
     for key in (sys.argv[1:] or list(SONGS)):
