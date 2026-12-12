@@ -48,10 +48,12 @@ def put(buf, sig, at):
     at = int(at); a = max(0, at); b = min(len(buf), at + len(sig))
     if b > a: buf[a:b] += sig[a - at:b - at]
 
-def build(orig):
+def build(orig, riff=None):
+    """riff: optional replacement for the guitar part (same length/alignment as orig[:, ATTACK_SAMPLE:]);
+    the intro itself is always derived from orig, so it stays identical."""
     r = np.random.default_rng(909)
-    riff = orig[:, ATTACK_SAMPLE:]
-    rr = rms(riff[:, :int(4 * SR)])                               # riff loudness reference
+    rr = rms(orig[:, ATTACK_SAMPLE:ATTACK_SAMPLE + int(4 * SR)])  # riff loudness reference
+    if riff is None: riff = orig[:, ATTACK_SAMPLE:]
     db = lambda d: rr * 10 ** (d / 20)
     L = INTRO + TAIL; T0 = PRE                                    # intro buffer starts PRE before 0 s
     n = T0 + L; t = (np.arange(n) - T0) / SR                      # t = 0 at the start of the file
