@@ -17,7 +17,8 @@
 # Riff chords (bass chroma per bar from the downbeat, bar 2.8554 s):
 #   G D E C | G B G B | E A D B | B E E(fermata) E
 #
-# Usage: python3 noharp_hellrock.py [HR1 HR2 HR3 HR4] [--preview DIR]
+#   FAST100/112/126  no intro, harp removed, guitar part sped up (pitch kept) - see below
+# Usage: python3 noharp_hellrock.py [HR1 HR2 HR3 HR4 FAST100 FAST112 FAST126] [--preview DIR]
 import numpy as np, subprocess, os, sys, wave, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen, intro_hellrock as ih
@@ -154,14 +155,42 @@ def write(name, y, preview):
             os.makedirs(preview, exist_ok=True)
             subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-c:a', 'libmp3lame', '-b:a', '192k', os.path.join(preview, name + '.mp3')], check=True)
 
+# ---------------- faster riff without intro (FAST100 / FAST112 / FAST126) ----------------
+# Harp is removed at the original speed first, then the guitar part (from 10 ms before the
+# 9.700 s downbeat) is time-stretched with pitch kept. ffmpeg atempo (WSOLA) was chosen over
+# rubberband (crisp/percussive and mixed): steepest-200 high-band attack rises 20.3/19.8/18.6 dB
+# for atempo vs 13.9/13.1/12.6 dB for rubberband (original 21.1 dB), no doubled onsets, eighth
+# jitter 12.4/7.7 ms vs 18.4/18.9 ms, and sustain roughness on the fermata 1.95-2.01 dB vs
+# 2.04-2.11 dB (original 1.97 dB).
+RIFF_BPM = 60 / (2 * ih.EIGHTH)               # 84.05
+FAST = {'FAST100': ('HellRock_Fast100', 100), 'FAST112': ('HellRock_Fast112', 112), 'FAST126': ('HellRock_Fast126', 126)}
+
+def atempo(x, ratio):
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-af', 'atempo=%.6f' % ratio,
+                        '-f', 'f32le', '-'], input=x.T.astype('<f4').tobytes(), capture_output=True, check=True)
+    return np.frombuffer(r.stdout, '<f4').reshape(-1, 2).T.astype(np.float64)
+
+def fast_riff(clean, bpm):
+    y = atempo(clean[:, A - int(0.010 * SR):], bpm / RIFF_BPM)
+    f = int(0.005 * SR); y[:, :f] *= 0.5 - 0.5 * np.cos(np.pi * np.arange(f) / f)   # click-free start before the attack
+    loud = np.nonzero(np.abs(y).max(0) > 10 ** (-60 / 20))[0][-1]
+    return y[:, :loud + int(0.03 * SR)]                                              # trailing silence <= 30 ms
+
 def main():
     args = sys.argv[1:]; preview = None
     if '--preview' in args: i = args.index('--preview'); preview = args[i + 1]; args = args[:i] + args[i + 2:]
+    keys = args or list(LAYERS) + list(FAST)
     orig = ih.decode(git_bytes(ASSET, ih.SOURCE_COMMIT))
     heaven = ih.decode(git_bytes(HEAVEN))
     clean = remove_harp(orig, heaven)
-    base, _ = ih.build(orig, clean[:, A:])
-    for key in (args or list(LAYERS)):
+    base = ih.build(orig, clean[:, A:])[0] if any(k in LAYERS for k in keys) else None
+    for key in keys:
+        if key in FAST:
+            name, bpm = FAST[key]
+            z, gain_db, gr = finish(fast_riff(clean, bpm))
+            write(name, z, preview)
+            print('%s  %.3f s  %d BPM  gain %+.1f dB  limiter max GR %.1f dB' % (name, z.shape[1] / SR, bpm, gain_db, gr))
+            continue
         name, fn = LAYERS[key]
         y = base.copy()
         if fn:
